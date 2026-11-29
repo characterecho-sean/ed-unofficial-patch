@@ -229,10 +229,15 @@ copy /y "%ROOT%\third_party\openxr\loader\openxr_loader.dll" "%BUILD%\openxr_loa
 copy /y "%ROOT%\third_party\openxr\loader\OPENXR-LOADER-LICENSE.txt" "%BUILD%\OPENXR-LOADER-LICENSE.txt" >nul || exit /b 1
 REM The PCL source stays in the ignored, pinned NVIDIA SDK subset. The
 REM compiled graphics DLL carries its original SDK notice in every package.
-set "REFLEX=%ROOT%\third_party\reflex"
-if defined EDUP_REFLEX_SDK set "REFLEX=%EDUP_REFLEX_SDK%"
-set "REFLEXFLAGS=/DEDVR_HAVE_REFLEX_PCL=0"
-if /I not "%REFLEX%"=="none" set REFLEXFLAGS=/DEDVR_HAVE_REFLEX_PCL=1 /I"%REFLEX%\Reflex_Stats"
+set REFLEX=
+set REFLEX_NONE=
+if /I "%EDUP_REFLEX_SDK%"=="none" set REFLEX_NONE=1
+if not defined REFLEX_NONE if defined EDUP_REFLEX_SDK set REFLEX=%EDUP_REFLEX_SDK%
+if not defined REFLEX_NONE if not defined REFLEX if exist "%ROOT%\third_party\reflex\Reflex_Stats\pclstats.h" set REFLEX=%ROOT%\third_party\reflex
+if not defined REFLEX_NONE if not defined REFLEX if exist "%LOCALAPPDATA%\EDUP\reflex-sdk\Reflex_Stats\pclstats.h" set REFLEX=%LOCALAPPDATA%\EDUP\reflex-sdk
+if not defined REFLEX_NONE if not defined REFLEX if exist "%LOCALAPPDATA%\EDVR\reflex-sdk\Reflex_Stats\pclstats.h" set REFLEX=%LOCALAPPDATA%\EDVR\reflex-sdk
+set REFLEXFLAGS=/DEDUP_HAVE_REFLEX_PCL=0
+if defined REFLEX set REFLEXFLAGS=/DEDUP_HAVE_REFLEX_PCL=1 /I"%REFLEX%\Reflex_Stats"
 REM A compile-only build is not validation and skips the Python gates; the
 REM full build runs every one of them.
 if defined EDUP_COMPILE_ONLY goto python_gates_done
@@ -496,7 +501,7 @@ python "tools\gen_exports.py" --source "%SystemRoot%\System32\d3d11.dll" ^
     --extra-export edvrAcquireNativeTemporal ^
     --extra-export edvrAcquireNativeSharpen ^
     --extra-export edvrAcquireNativeFrame ^
-    --extra-export edvrAcquireNativeReflexFrame ^
+    --extra-export edupAcquireNativeReflexFrame ^
     --extra-export edvrAcquireNativeTiming ^
     --extra-export edvrAcquireDesktopWindow ^
     --extra-export edvrReadNativePresentTrace ^
@@ -777,13 +782,13 @@ if defined EDUP_DLL_ONLY if not defined EDUP_COMPILE_ONLY (
         )
 )
 
-REM The Linux wrapper stages the checkout-local Reflex SDK before taking its
-REM compile-only receipt fingerprint. Wine only verifies the selected copy.
-if /I not "%REFLEX%"=="none" (
-    if not defined EDUP_COMPILE_ONLY (
-        python tools\fetch_reflex.py --dest "%REFLEX%" || exit /b 1
-    )
+REM SDK acquisition is explicit: builds only verify an already staged copy.
+REM A missing SDK keeps PCL statistics out of the graphics DLL.
+if defined REFLEX (
     python tools\fetch_reflex.py --verify "%REFLEX%" || exit /b 1
+) else (
+    echo [edup] No Reflex SDK selected: building without PCL statistics.
+    echo [edup] To fetch it once: python tools\fetch_reflex.py
 )
 
 if not exist "%OBJ%\d3d11" mkdir "%OBJ%\d3d11"
@@ -925,12 +930,12 @@ if defined EDUP_SIGN (
 copy /y "%BUILD%\d3d11.dll" "%BUILD%\edvr_openxr_graphics.dll" >nul || exit /b 1
 echo [edup] built %BUILD%\edvr_openxr_graphics.dll
 REM Change the notice only after both new graphics files are in place.
-if /I "%REFLEX%"=="none" (
+if defined REFLEX (
+    copy /y "%REFLEX%\license.txt" "%BUILD%\NVIDIA-REFLEX-LICENSE.txt" >nul || exit /b 1
+) else (
     if exist "%BUILD%\NVIDIA-REFLEX-LICENSE.txt" (
         del "%BUILD%\NVIDIA-REFLEX-LICENSE.txt" || exit /b 1
     )
-) else (
-    copy /y "%REFLEX%\license.txt" "%BUILD%\NVIDIA-REFLEX-LICENSE.txt" >nul || exit /b 1
 )
 
 REM The offline-only bench proxy (build\flat_sdk_bench_proxy.dll) is built by :rig_flat_sdk_bench_proxy among the test rigs below: it only reads

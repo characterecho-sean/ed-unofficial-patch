@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <string>
 #include "../common/native_reflex_setting.h"
 
 struct ID3D11Device;
@@ -58,16 +59,18 @@ class FrameDriver;
 enum class ModeStatus : uint8_t {
     Unavailable, Pending, ConfirmedOff, ConfirmedOn, ConfirmedOnWithBoostRequested,
     RequestRefused, WithdrawalRefused, ReadbackUnavailable, DriverReportsOff, DriverReportsOn,
+    RestartRequired,
 };
 
 // Snapshot of the current session's driver evidence for the settings menu.
 ModeStatus modeStatusForUser() noexcept;
 
 inline constexpr const char* kModeUnavailableHint =
-    "On and On + Boost need supported NVIDIA VR and an eye view under Mirror window > Image. Off remains available.";
+    "On and On + Boost need supported NVIDIA VR and an eye view under Mirror window > Image. "
+    "After starting with Off, select a mode and restart Elite. Off remains available.";
 
 // F8 shows driver evidence separately from the saved choice and eligibility.
-constexpr const char* modeStatusHint(ModeStatus status, bool canEnable) noexcept {
+constexpr const char* modeStatusHint(ModeStatus status, bool sourceReady) noexcept {
     switch (status) {
         case ModeStatus::WithdrawalRefused:
             return "The Off request failed. Close the VR session to retry Off, or restart Elite.";
@@ -81,18 +84,28 @@ constexpr const char* modeStatusHint(ModeStatus status, bool canEnable) noexcept
             return "The driver still reports Off. Check the graphics log.";
         case ModeStatus::Pending:
             return "Waiting to apply the saved mode.";
+        case ModeStatus::RestartRequired:
+            return "The mode is saved. Restart Elite to start Reflex.";
         case ModeStatus::ConfirmedOff:
-            if (canEnable) return "The driver reports Off.";
-            return "The driver reports Off. On and On + Boost need supported NVIDIA VR "
+            // Cold Off deliberately does not query an external driver policy.
+            if (sourceReady) return "ED-UP's Reflex request is Off.";
+            return "ED-UP's Reflex request is Off. On and On + Boost need supported NVIDIA VR "
                    "and an eye view under Mirror window > Image.";
         case ModeStatus::ConfirmedOn:
-            return canEnable ? "The driver reports On." : kModeUnavailableHint;
+            return sourceReady ? "The driver reports On." : kModeUnavailableHint;
         case ModeStatus::ConfirmedOnWithBoostRequested:
-            return canEnable ? "The driver reports On. Boost was requested." : kModeUnavailableHint;
+            return sourceReady ? "The driver reports On. Boost was requested." : kModeUnavailableHint;
         case ModeStatus::Unavailable:
             return kModeUnavailableHint;
     }
     return kModeUnavailableHint;
+}
+
+// Compose the same timing and driver-evidence text shown by the F8 tooltip.
+inline std::string modeTooltipHint(ModeStatus status, bool sourceReady) {
+    return std::string("Enabled sessions can switch On and On + Boost live. Off withdraws ED-UP's request. "
+                       "After starting with Off or turning it off, save an enabled mode and restart Elite.\n") +
+           modeStatusHint(status, sourceReady);
 }
 
 // Per native frame session. The provider serializes config updates, Presents
@@ -136,6 +149,26 @@ public:
     void deferRequest() noexcept {
         status_ = ModeStatus::Pending;
         retryNeeded_ = true;
+    }
+
+    // A cold-Off session must not initialize driver transport merely to offer
+    // an enabled choice. The saved request starts with the next VR session.
+    void deferUntilSessionStart() noexcept {
+        status_ = ModeStatus::RestartRequired;
+        observing_ = false;
+        retryNeeded_ = false;
+        retryDelay_ = 0;
+    }
+
+    // Retiring frame callbacks must not forget an accepted enable that still
+    // needs an owned Off withdrawal. Only its bounded cleanup remains live.
+    void retireFrameDriver() noexcept {
+        frameDriver_ = false;
+        if (!needsReset_) {
+            observing_ = false;
+            retryNeeded_ = false;
+            retryDelay_ = 0;
+        }
     }
 
     void acceptRequest() noexcept {

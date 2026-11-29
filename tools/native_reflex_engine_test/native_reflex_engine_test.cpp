@@ -40,6 +40,21 @@ void callbackOrder() {
         }, [&] { ++forwards; }, [] {});
     check(sleeps == 1 && forwards == 2 && !entered, "callback reentry sleeps once and preserves both originals");
 }
+void inactiveObservation() {
+    unsigned discovery = 0, originals = 0;
+    const auto invoke = [&](const FrameBoundaryCallbacks* observer) {
+        if (!engine_detail::admitFrameObservation(observer, [&] { ++originals; })) return;
+        ++discovery;
+        ++originals;
+    };
+    invoke(nullptr);
+    check(discovery == 0 && originals == 1,
+          "an inactive observer forwards once before receiver or scheduler TLS discovery");
+    FrameBoundaryCallbacks observer{};
+    invoke(&observer);
+    check(discovery == 1 && originals == 2,
+          "an active observer admits discovery without pre-forwarding another original");
+}
 void exceptionalForward() {
     bool entered = false; unsigned before = 0, after = 0, original = 0, aborted = 0;
     try {
@@ -179,9 +194,9 @@ void retainedJobs() {
     check(!registry.claim(first.key, first.app, result), "missing ticket has no global counter fallback");
 }
 void mirrorSources() {
-    const EdvrNativeReflexSource first{sizeof(EdvrNativeReflexSource),EDVR_NATIVE_REFLEX_FRAME_VERSION_1,4,81,9001};
-    const EdvrNativeReflexSource second{sizeof(EdvrNativeReflexSource),EDVR_NATIVE_REFLEX_FRAME_VERSION_1,4,82,9002};
-    EdvrNativeReflexSource eyes[2]{first,first};
+    const EdupNativeReflexSource first{sizeof(EdupNativeReflexSource),EDUP_NATIVE_REFLEX_FRAME_VERSION_1,4,81,9001};
+    const EdupNativeReflexSource second{sizeof(EdupNativeReflexSource),EDUP_NATIVE_REFLEX_FRAME_VERSION_1,4,82,9002};
+    EdupNativeReflexSource eyes[2]{first,first};
     check(validSource(first) && sameSource(selectMirrorSource(eyes, 3, 3, {}),first),
           "matching retained stereo sources select their exact pose and issuing token");
     for (unsigned requested : {1u, 2u, 3u}) {
@@ -218,7 +233,7 @@ int main(int argc, char** argv) {
     if (argc > 1 && !std::strcmp(argv[1], "--dry-run")) {
         std::puts("native_reflex_engine_test: dry-run (no game hooks or graphics)"); return 0;
     }
-    callbackOrder(); exceptionalForward(); callbackTable(); inputTokens(); supportedIdentity(); distantReplacement(); retainedJobs(); mirrorSources();
+    callbackOrder(); inactiveObservation(); exceptionalForward(); callbackTable(); inputTokens(); supportedIdentity(); distantReplacement(); retainedJobs(); mirrorSources();
     std::printf("native_reflex_engine_test: %u checks, %u failures\n", checks, failures);
     return failures ? 1 : 0;
 }

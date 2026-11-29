@@ -198,7 +198,8 @@ jobs:
             third_party/edhm_2dmigoto
             third_party/fsr4
             third_party/openxr/loader
-          key: edvr-deps-${{ steps.image.outputs.key }}-${{ hashFiles('tools/fetch_ngx.py', 'tools/fetch_ffx_dx11.py', 'tools/fetch_xess.py', 'tools/fetch_edhm_2dmigoto.py', 'tools/fetch_fsr4.py', 'tools/fetch_openxr_loader.py') }}
+            third_party/reflex
+          key: edvr-deps-${{ steps.image.outputs.key }}-${{ hashFiles('tools/fetch_ngx.py', 'tools/fetch_ffx_dx11.py', 'tools/fetch_xess.py', 'tools/fetch_edhm_2dmigoto.py', 'tools/fetch_fsr4.py', 'tools/fetch_openxr_loader.py', 'tools/fetch_reflex.py') }}
 
       - name: Fetch pinned public dependencies
         if: steps.deps.outputs.cache-hit != 'true'
@@ -215,6 +216,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'AMD FSR 4 SDK fetch failed' }
           python tools\fetch_openxr_loader.py
           if ($LASTEXITCODE -ne 0) { throw 'OpenXR loader fetch failed' }
+          python tools\fetch_reflex.py --dest third_party\reflex
+          if ($LASTEXITCODE -ne 0) { throw 'NVIDIA Reflex SDK fetch failed' }
 
       - name: Verify pinned public dependencies
         run: |
@@ -230,6 +233,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'AMD FSR 4 SDK verification failed' }
           python tools\fetch_openxr_loader.py --verify
           if ($LASTEXITCODE -ne 0) { throw 'OpenXR loader verification failed' }
+          python tools\fetch_reflex.py --verify third_party\reflex
+          if ($LASTEXITCODE -ne 0) { throw 'NVIDIA Reflex SDK verification failed' }
 
       - name: Save pinned dependency cache
         if: steps.deps.outputs.cache-hit != 'true'
@@ -242,6 +247,7 @@ jobs:
             third_party/edhm_2dmigoto
             third_party/fsr4
             third_party/openxr/loader
+            third_party/reflex
           key: ${{ steps.deps.outputs.cache-primary-key }}
 
       # Release tags compile from scratch: a tag's packages are the release, and

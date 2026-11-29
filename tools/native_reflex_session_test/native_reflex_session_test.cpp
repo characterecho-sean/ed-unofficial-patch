@@ -24,7 +24,9 @@ std::vector<Mark> marks;
 std::vector<uint64_t> inputFrames;
 std::atomic<const edvr::native_reflex::FrameBoundaryCallbacks*> enrolled{nullptr};
 thread_local uint64_t lateToken = 0;
-unsigned initialized = 0, shutDown = 0, observerInstalls = 0, inputInstalls = 0, detailRows = 0;
+unsigned initialized = 0, shutDown = 0, observerInstalls = 0, inputInstalls = 0, detailRows = 0, boundaryInstalls = 0;
+uint64_t nextPclToken = 0, pclOwner = 0, pclAdmission = 0;
+unsigned pclRejected = 0, pclPauses = 0, pclResumes = 0;
 bool collectDetail = false, messageObserverReady = true;
 }
 
@@ -43,7 +45,7 @@ bool inputGateInstallMessageObserver() { ++rig::observerInstalls; return rig::me
 void inputGateInstall() { ++rig::inputInstalls; }
 }
 namespace edvr::native_reflex {
-bool installFrameBoundaryHooks() noexcept { return true; }
+bool installFrameBoundaryHooks() noexcept { ++rig::boundaryInstalls; return true; }
 void setFrameBoundaryCallbacks(const FrameBoundaryCallbacks* value) noexcept { rig::enrolled.store(value); }
 const char* frameBoundaryHookStatus() noexcept { return "session_test"; }
 uint64_t currentLateRenderFrameToken() noexcept { return rig::lateToken; }
@@ -53,15 +55,48 @@ FrameBoundaryStats frameBoundaryStats() noexcept {
     return result;
 }
 namespace pcl {
-bool initialize() noexcept { ++rig::initialized; return true; }
-bool available() noexcept { return true; }
-void shutdown() noexcept { ++rig::shutDown; }
-void mark(uint32_t marker, uint64_t token) noexcept {
+Token initialize() noexcept {
     std::lock_guard<std::mutex> lock(rig::marksMutex);
+    ++rig::initialized;
+    rig::pclOwner = rig::pclAdmission = ++rig::nextPclToken;
+    return rig::pclOwner;
+}
+bool available() noexcept {
+    std::lock_guard<std::mutex> lock(rig::marksMutex);
+    return rig::pclAdmission != 0;
+}
+bool available(Token admission) noexcept {
+    std::lock_guard<std::mutex> lock(rig::marksMutex);
+    return admission && admission == rig::pclAdmission;
+}
+void shutdown(Token owner) noexcept {
+    std::lock_guard<std::mutex> lock(rig::marksMutex);
+    if (!owner || owner != rig::pclOwner) return;
+    ++rig::shutDown; rig::pclOwner = rig::pclAdmission = 0;
+}
+void shutdown() noexcept {
+    std::lock_guard<std::mutex> lock(rig::marksMutex);
+    ++rig::shutDown; rig::pclOwner = rig::pclAdmission = 0;
+}
+void pause(Token owner) noexcept {
+    std::lock_guard<std::mutex> lock(rig::marksMutex);
+    if (owner && owner == rig::pclOwner) { ++rig::pclPauses; rig::pclAdmission = 0; }
+}
+Token resume(Token owner) noexcept {
+    std::lock_guard<std::mutex> lock(rig::marksMutex);
+    if (!owner || owner != rig::pclOwner) return 0;
+    if (!rig::pclAdmission) { ++rig::pclResumes; rig::pclAdmission = ++rig::nextPclToken; }
+    return rig::pclAdmission;
+}
+void mark(Token admission, uint32_t marker, uint64_t token) noexcept {
+    std::lock_guard<std::mutex> lock(rig::marksMutex);
+    if (!admission || admission != rig::pclAdmission) { ++rig::pclRejected; return; }
     rig::marks.push_back({marker, token, GetCurrentThreadId()});
 }
-void inputFrame(uint64_t token) noexcept {
-    std::lock_guard<std::mutex> lock(rig::marksMutex); rig::inputFrames.push_back(token);
+void inputFrame(Token admission, uint64_t token) noexcept {
+    std::lock_guard<std::mutex> lock(rig::marksMutex);
+    if (!admission || admission != rig::pclAdmission) { ++rig::pclRejected; return; }
+    rig::inputFrames.push_back(token);
 }
 }
 }
@@ -105,14 +140,14 @@ bool createGraphics(Graphics& graphics) {
     check(deferred, "the same WARP device exposes a deferred context for rejection checks");
     return deferred;
 }
-EdvrNativeReflexFrameTable emptyTable() {
-    EdvrNativeReflexFrameTable table{};
-    table.size = sizeof(table); table.version = EDVR_NATIVE_REFLEX_FRAME_VERSION_1;
+EdupNativeReflexFrameTable emptyTable() {
+    EdupNativeReflexFrameTable table{};
+    table.size = sizeof(table); table.version = EDUP_NATIVE_REFLEX_FRAME_VERSION_1;
     return table;
 }
-HRESULT acquire(ID3D11Device* device, uint64_t generation, EdvrNativeReflexFrameTable& table) {
-    const EdvrNativeReflexFrameRequest request{sizeof(request), EDVR_NATIVE_REFLEX_FRAME_VERSION_1, device, generation};
-    return edvrAcquireNativeReflexFrame(&request, &table);
+HRESULT acquire(ID3D11Device* device, uint64_t generation, EdupNativeReflexFrameTable& table) {
+    const EdupNativeReflexFrameRequest request{sizeof(request), EDUP_NATIVE_REFLEX_FRAME_VERSION_1, device, generation};
+    return edupAcquireNativeReflexFrame(&request, &table);
 }
 FrameRecord snapshot(uint64_t token) {
     auto session = activeSession();
@@ -145,8 +180,8 @@ struct LateScope {
     }
     ~LateScope() { end(); }
 };
-struct Sources { EdvrNativeReflexSource eye[2]{}; bool stamped = false; };
-Sources submitPair(const EdvrNativeReflexFrameTable& table, Graphics& graphics, uint64_t pose) {
+struct Sources { EdupNativeReflexSource eye[2]{}; bool stamped = false; };
+Sources submitPair(const EdupNativeReflexFrameTable& table, Graphics& graphics, uint64_t pose) {
     Sources result;
     const HRESULT left = table.eyeSource(table.context, graphics.eye[0].Get(), 0, pose, &result.eye[0]);
     const HRESULT right = table.eyeSource(table.context, graphics.eye[1].Get(), 1, pose, &result.eye[1]);
@@ -164,24 +199,27 @@ const FrameBoundaryCallbacks* beginTick(uint64_t token, bool finishSimulation = 
     return callbacks;
 }
 
-void acquisition(Graphics& graphics, Graphics& foreign, EdvrNativeReflexFrameTable& table) {
+void acquisition(Graphics& graphics, Graphics& foreign, EdupNativeReflexFrameTable& table) {
     mouseMessageRemoved(true); mouseMessageRemoved(false);
     check(!activeSession() && markerOrder(90).empty(), "mouse messages without a session cannot create telemetry or a pending frame");
     auto missing = emptyTable();
     check(acquire(graphics.device.Get(), 41, missing) == E_PENDING, "provider refuses enrollment without an active native session");
-    const auto* driver = startFrameSession(graphics.device.Get(), 41);
+    check(!startFrameSession(graphics.device.Get(), 40, Mode::Off) && !activeSession() &&
+          rig::boundaryInstalls == 0 && rig::observerInstalls == 0 && rig::initialized == 0,
+          "Off returns before installing engine/message hooks or starting PCL");
+    const auto* driver = startFrameSession(graphics.device.Get(), 41, Mode::On);
     check(!driver && activeSession() && !activeSession()->driver && rig::enrolled.load() && rig::initialized == 1,
           "WARP retains a PCL-only production session without a hardware Reflex driver");
     check(rig::observerInstalls == 1 && rig::inputInstalls == 0,
           "Reflex session enrollment installs only the passive message observer and leaves keyboard capture to the menu");
     auto bad = emptyTable();
-    EdvrNativeReflexFrameRequest request{sizeof(request), 1, graphics.device.Get(), 41};
-    check(edvrAcquireNativeReflexFrame(nullptr, &bad) == E_INVALIDARG &&
-          edvrAcquireNativeReflexFrame(&request, nullptr) == E_INVALIDARG, "provider rejects null request and table pointers");
+    EdupNativeReflexFrameRequest request{sizeof(request), 1, graphics.device.Get(), 41};
+    check(edupAcquireNativeReflexFrame(nullptr, &bad) == E_INVALIDARG &&
+          edupAcquireNativeReflexFrame(&request, nullptr) == E_INVALIDARG, "provider rejects null request and table pointers");
     request.version = 2;
-    check(edvrAcquireNativeReflexFrame(&request, &bad) == E_INVALIDARG, "provider rejects an unknown request version");
+    check(edupAcquireNativeReflexFrame(&request, &bad) == E_INVALIDARG, "provider rejects an unknown request version");
     request.version = 1; request.size = sizeof(request) - 1;
-    check(edvrAcquireNativeReflexFrame(&request, &bad) == E_INVALIDARG, "provider rejects a truncated request");
+    check(edupAcquireNativeReflexFrame(&request, &bad) == E_INVALIDARG, "provider rejects a truncated request");
     bad.version = 2;
     check(acquire(graphics.device.Get(), 41, bad) == E_INVALIDARG, "provider rejects an unknown output table version");
     bad = emptyTable(); bad.size = sizeof(bad) - 1;
@@ -194,7 +232,7 @@ void acquisition(Graphics& graphics, Graphics& foreign, EdvrNativeReflexFrameTab
     auto duplicate = emptyTable();
     check(acquire(graphics.device.Get(), 41, duplicate) == E_PENDING, "a native session admits one active source provider");
     void* invalid = reinterpret_cast<void*>(uintptr_t(1));
-    EdvrNativeReflexSource source{};
+    EdupNativeReflexSource source{};
     check(table.poseConsumed(invalid, 1) == 0 && table.close(invalid) == E_INVALIDARG &&
           table.eyeSource(invalid, graphics.eye[0].Get(), 0, 1, &source) == E_PENDING && !validSource(source),
           "unissued contexts cannot address a provider session or manufacture a source");
@@ -243,7 +281,7 @@ void clickAttribution() {
 
 // Drive the public source callbacks on the qualified thread, then return
 // the same retained stamps a successful two-eye desktop draw would select.
-EdvrNativeReflexSource prepareMirrorSource(Graphics& graphics, const EdvrNativeReflexFrameTable& table,
+EdupNativeReflexSource prepareMirrorSource(Graphics& graphics, const EdupNativeReflexFrameTable& table,
                                           uint64_t token) {
     const uint64_t pose = token + 1000;
     const auto* callbacks = beginTick(token);
@@ -259,7 +297,7 @@ EdvrNativeReflexSource prepareMirrorSource(Graphics& graphics, const EdvrNativeR
     return selectMirrorSource(pair.eye, 3, 3, {});
 }
 
-void failedPresentAndRetry(Graphics& graphics, const EdvrNativeReflexFrameTable& table) {
+void failedPresentAndRetry(Graphics& graphics, const EdupNativeReflexFrameTable& table) {
     constexpr uint64_t token = 94;
     auto session = activeSession();
     const auto source = prepareMirrorSource(graphics, table, token);
@@ -284,7 +322,7 @@ void failedPresentAndRetry(Graphics& graphics, const EdvrNativeReflexFrameTable&
           "exactly one SDK Present bracket survives retries and a successful source cannot be reused");
 }
 
-void abortedWorkers(Graphics& graphics, const EdvrNativeReflexFrameTable& table) {
+void abortedWorkers(Graphics& graphics, const EdupNativeReflexFrameTable& table) {
     constexpr uint64_t token = 95;
     const auto* callbacks = beginTick(token, false);
     if (!callbacks) return;
@@ -304,7 +342,7 @@ void abortedWorkers(Graphics& graphics, const EdvrNativeReflexFrameTable& table)
           "the same worker accepts the following source and records its first command");
 }
 
-void detailedCapture(Graphics& graphics, const EdvrNativeReflexFrameTable& table) {
+void detailedCapture(Graphics& graphics, const EdupNativeReflexFrameTable& table) {
     auto session = activeSession();
     const auto poll = [&] { session->lastPollMs = 0; reportFrameSession(session->generation); };
     poll();
@@ -333,7 +371,7 @@ void detailedCapture(Graphics& graphics, const EdvrNativeReflexFrameTable& table
     check(rig::detailRows == 1, "disabling collection stops new rows while source completion stays active");
 }
 
-void completeAndDeduplicate(Graphics& graphics, Graphics& foreign, const EdvrNativeReflexFrameTable& table) {
+void completeAndDeduplicate(Graphics& graphics, Graphics& foreign, const EdupNativeReflexFrameTable& table) {
     constexpr uint64_t token = 101, pose = 1001;
     const auto completedBefore = activeSession()->completedFrames.load();
     mouseMessageRemoved(true);
@@ -346,7 +384,7 @@ void completeAndDeduplicate(Graphics& graphics, Graphics& foreign, const EdvrNat
     check(table.poseConsumed(table.context, pose) == 0, "a different scheduler ticket cannot borrow the LateRender scope");
     rig::lateToken = token;
     check(table.poseConsumed(table.context, pose) == token, "the active job accepts its actual returned render pose");
-    EdvrNativeReflexSource premature{};
+    EdupNativeReflexSource premature{};
     check(table.eyeSource(table.context, graphics.eye[0].Get(), 0, pose, &premature) == E_PENDING,
           "pose receipt without the first real owned graphics command cannot stamp an eye");
     issueCommand(foreign); issueCommand(graphics, graphics.deferred.Get());
@@ -354,13 +392,13 @@ void completeAndDeduplicate(Graphics& graphics, Graphics& foreign, const EdvrNat
           "foreign-device and deferred-context commands cannot start this render interval");
     issueCommand(graphics); issueCommand(graphics);
     check(snapshot(token).firstCommandQpc != 0, "the first owned immediate-context command starts rendering");
-    EdvrNativeReflexSource foreignSource{};
+    EdupNativeReflexSource foreignSource{};
     check(table.eyeSource(table.context, foreign.eye[0].Get(), 0, pose, &foreignSource) == E_INVALIDARG &&
           !validSource(foreignSource), "a real foreign WARP texture cannot receive this session's source");
     Sources sources;
     check(table.eyeSource(table.context, graphics.eye[0].Get(), 0, pose, &sources.eye[0]) == S_OK,
           "the left source is stamped only after its owned render command");
-    EdvrNativeReflexSource stored{};
+    EdupNativeReflexSource stored{};
     UINT bytes = sizeof(stored);
     check(graphics.eye[0]->GetPrivateData(kSourceGuid, &bytes, &stored) == S_OK && bytes == sizeof(stored) &&
           sameSource(stored, sources.eye[0]) && stored.generation == 41 && stored.frameToken == token && stored.poseSequence == pose,
@@ -395,14 +433,14 @@ void completeAndDeduplicate(Graphics& graphics, Graphics& foreign, const EdvrNat
     mouseMessageRemoved(false);
 }
 
-void refusedSources(Graphics& graphics, const EdvrNativeReflexFrameTable& table) {
+void refusedSources(Graphics& graphics, const EdupNativeReflexFrameTable& table) {
     auto wrongCallbacks = beginTick(102);
     if (!wrongCallbacks) return;
     {
         LateScope scope(wrongCallbacks, 102);
         table.poseConsumed(table.context, 1002); issueCommand(graphics);
-        EdvrNativeReflexSource wrong{};
-        EdvrNativeReflexSource stale{};
+        EdupNativeReflexSource wrong{};
+        EdupNativeReflexSource stale{};
         check(table.eyeSource(table.context, graphics.eye[0].Get(), 0, 9999, &wrong) == E_PENDING && !validSource(wrong),
               "a different pose sequence cannot stamp the current rendered eye");
         check(!readSource(graphics.eye[0].Get(), stale) && !validSource(stale),
@@ -414,7 +452,7 @@ void refusedSources(Graphics& graphics, const EdvrNativeReflexFrameTable& table)
 
     const auto* callbacks = beginTick(103);
     if (!callbacks) return;
-    EdvrNativeReflexSource refused[2]{};
+    EdupNativeReflexSource refused[2]{};
     {
         LateScope scope(callbacks, 103);
         table.poseConsumed(table.context, 1003); issueCommand(graphics);
@@ -426,13 +464,13 @@ void refusedSources(Graphics& graphics, const EdvrNativeReflexFrameTable& table)
     check(!beginFramePresent(graphics.device.Get(), refused[0]).owner && !snapshot(103).completed,
           "a runtime-refused eye invalidates the pair even when both source stamps exist");
     callbacks->afterTick(callbacks->context, 103);
-    EdvrNativeReflexSource mixed[2]{refused[0], refused[1]}; ++mixed[1].frameToken;
+    EdupNativeReflexSource mixed[2]{refused[0], refused[1]}; ++mixed[1].frameToken;
     const auto selected = selectMirrorSource(mixed, 3, 3, {});
     check(!validSource(selected) && !beginFramePresent(graphics.device.Get(), selected).owner,
           "mixed tick sources cannot assign a Present to a guessed producer");
 }
 
-void overlappingOwners(Graphics& graphics, const EdvrNativeReflexFrameTable& table) {
+void overlappingOwners(Graphics& graphics, const EdupNativeReflexFrameTable& table) {
     constexpr uint64_t token = 104, pose = 1004;
     const auto* callbacks = beginTick(token, false);
     if (!callbacks) return;
@@ -472,7 +510,7 @@ void overlappingOwners(Graphics& graphics, const EdvrNativeReflexFrameTable& tab
     callbacks->afterTick(callbacks->context, token);
 }
 
-void staleOwners(Graphics& graphics, EdvrNativeReflexFrameTable oldTable) {
+void staleOwners(Graphics& graphics, EdupNativeReflexFrameTable oldTable) {
     constexpr uint64_t token = 500;
     const auto* callbacks = beginTick(token);
     if (!callbacks) return;
@@ -487,14 +525,16 @@ void staleOwners(Graphics& graphics, EdvrNativeReflexFrameTable oldTable) {
     callbacks->afterTick(callbacks->context, token);
     mouseMessageRemoved(false); mouseMessageRemoved(true);
     check(activeSession()->pendingFlash.load(), "the old session can still have a click pending when it closes");
+    const auto stops = rig::shutDown;
     stopFrameSession(41);
-    check(!rig::enrolled.load() && !activeSession(), "normal session close detaches the callback owner");
-    startFrameSession(graphics.device.Get(), 42);
-    EdvrNativeReflexFrameTable table = emptyTable();
+    check(!rig::enrolled.load() && !activeSession() && rig::shutDown == stops + 1,
+          "normal session close detaches callbacks and stops PCL without a WM_QUIT");
+    startFrameSession(graphics.device.Get(), 42, Mode::On);
+    EdupNativeReflexFrameTable table = emptyTable();
     check(acquire(graphics.device.Get(), 42, table) == S_OK && table.context != oldTable.context,
           "new generation receives a distinct retained provider context");
     stopFrameSession(41);
-    check(activeSession() && activeSession()->generation == 42 && oldTable.close(oldTable.context) == S_OK &&
+    check(activeSession() && activeSession()->generation == 42 && oldTable.close(oldTable.context) == S_FALSE &&
           oldTable.close(oldTable.context) == S_FALSE && activeSession()->generation == 42,
           "stale generation close and old provider close cannot address the replacement session");
     callbacks = beginTick(token);
@@ -508,6 +548,13 @@ void staleOwners(Graphics& graphics, EdvrNativeReflexFrameTable oldTable) {
         check(oldTable.poseConsumed(oldTable.context, 2500) == 0 && table.poseConsumed(table.context, 2500) == token,
               "only the replacement provider can claim its same-numbered frame");
         issueCommand(graphics); pair = submitPair(table, graphics, 2500);
+        EdupNativeReflexSource retained{}, staleOutput{};
+        const bool stamped = readSource(graphics.eye[0].Get(), retained);
+        const auto staleResult = oldTable.eyeSource(oldTable.context, graphics.eye[0].Get(), 0, 2500, &staleOutput);
+        EdupNativeReflexSource afterStale{};
+        check(stamped && staleResult == E_PENDING && !validSource(staleOutput) &&
+              readSource(graphics.eye[0].Get(), afterStale) && sameSource(retained, afterStale),
+              "a retired provider cannot erase a replacement provider's stamp on a reused texture");
     }
     endFramePresent(oldReceipt, S_OK);
     check(!snapshot(token).presentEndQpc && !snapshot(token).completed,
@@ -530,7 +577,7 @@ void staleOwners(Graphics& graphics, EdvrNativeReflexFrameTable oldTable) {
     stopFrameSession(42);
     rig::messageObserverReady = false;
     const auto initializations = rig::initialized;
-    startFrameSession(graphics.device.Get(), 43);
+    startFrameSession(graphics.device.Get(), 43, Mode::On);
     check(activeSession() && !activeSession()->pclReady && rig::initialized == initializations,
           "without passive ping and shutdown observation, a new session starts no SDK worker and keeps PCL unavailable");
     callbacks = beginTick(token + 2);
@@ -538,7 +585,163 @@ void staleOwners(Graphics& graphics, EdvrNativeReflexFrameTable oldTable) {
     check(markerOrder(token + 2).empty(), "a refused observer cannot reuse a prior process-wide PCL marker sink");
     stopFrameSession(43);
     shutdownFrameTelemetry();
-    check(rig::shutDown == 1, "normal process telemetry shutdown reaches the PCL owner");
+    check(rig::shutDown >= stops + 3, "session and process telemetry shutdown reach the PCL owner");
+}
+
+void pausedAdmission(Graphics& graphics, const EdupNativeReflexFrameTable& table) {
+    constexpr uint64_t oldToken = 300, newToken = 301;
+    auto session = activeSession();
+    const auto epoch = session->admissionEpoch.load();
+    const auto owner = session->pclOwner;
+    const auto admission = session->pclAdmission.load();
+    const auto* callbacks = beginTick(oldToken, false);
+    if (!callbacks) return;
+    std::promise<bool> ready;
+    auto readyFuture = ready.get_future();
+    std::promise<void> release;
+    auto releaseFuture = release.get_future();
+    bool oldSourcePreserved = false;
+    EdupNativeReflexSource resumedSource{};
+    std::thread worker([&] {
+        LateScope scope(callbacks, oldToken);
+        const bool consumed = table.poseConsumed(table.context, 1300) == oldToken;
+        issueCommand(graphics);
+        const auto pair = submitPair(table, graphics, 1300);
+        ready.set_value(consumed && pair.stamped);
+        if (releaseFuture.wait_for(std::chrono::seconds(10)) != std::future_status::ready) return;
+        EdupNativeReflexSource refused{}, retained{};
+        oldSourcePreserved = table.eyeSource(table.context, graphics.eye[0].Get(), 0, 1300, &refused) == E_PENDING &&
+            !validSource(refused) && readSource(graphics.eye[0].Get(), retained) && sameSource(retained, resumedSource);
+    });
+    const bool workerReady = readyFuture.wait_for(std::chrono::seconds(10)) == std::future_status::ready;
+    check(workerReady && readyFuture.get(), "a retained old-epoch worker owns its source before profile pause");
+    const auto oldMarkers = markerOrder(oldToken);
+    size_t inputs = 0;
+    { std::lock_guard<std::mutex> lock(rig::marksMutex); inputs = rig::inputFrames.size(); }
+    setFrameSessionProcessing(41, false);
+    callbacks->inputBegin(callbacks->context, oldToken);
+    callbacks->normalPhaseReturned(callbacks->context, oldToken);
+    callbacks->beforeTick(callbacks->context, newToken);
+    mouseMessageRemoved(true);
+    check(activeSession() == session && !frameSourceTrackingActive() && !rig::enrolled.load() &&
+          table.active && !table.active(table.context) && session->newestToken == oldToken &&
+          markerOrder(oldToken) == oldMarkers && !session->pendingFlash.load(),
+          "Flat pause retains ownership but admits no new tick, input, marker, click or source metadata");
+    { std::lock_guard<std::mutex> lock(rig::marksMutex);
+      check(rig::inputFrames.size() == inputs, "paused actual callbacks emit no PCL input frames"); }
+    setFrameSessionProcessing(41, true);
+    check(activeSession() == session && session->admissionEpoch.load() != epoch &&
+          session->pclOwner == owner && session->pclAdmission.load() != admission &&
+          frameSourceTrackingActive() && table.active(table.context) && !availableForUser(),
+          "VR resumes the same provider and worker with fresh native/PCL admissions and no reused capability proof");
+    resumedSource = prepareMirrorSource(graphics, table, newToken);
+    release.set_value(); worker.join();
+    check(oldSourcePreserved && markerOrder(oldToken) == oldMarkers,
+          "same-handle old-epoch eyeSource and delayed callbacks cannot erase or mark the resumed source");
+    check(validSource(resumedSource) && endFramePresent(beginFramePresent(graphics.device.Get(), resumedSource), S_OK),
+          "resumed current-epoch callbacks complete a fresh source through the retained provider");
+    EdupNativeReflexSource refused{}, retained{};
+    check(table.eyeSource(table.context, graphics.eye[0].Get(), 0, 99999, &refused) == E_PENDING &&
+          !readSource(graphics.eye[0].Get(), retained),
+          "a current provider's invalid pose still deliberately clears its own source metadata");
+}
+
+void delayedMarkerAfterPause() {
+    constexpr uint64_t token = 400;
+    auto session = activeSession();
+    const auto* callbacks = beginTick(token, false);
+    if (!callbacks) return;
+    {
+        std::lock_guard<std::mutex> lock(session->recordsMutex);
+        reserveMarker(*findFrame(*session, token), Marker::SimulationEnd);
+    }
+    const auto failures = session->markerFailures.load();
+    const auto rejected = rig::pclRejected;
+    std::promise<void> entered, release;
+    auto enteredFuture = entered.get_future();
+    auto releaseFuture = release.get_future();
+    std::thread worker([&] {
+        emitWithDriver(session, token, Marker::SimulationEnd, [&] {
+            entered.set_value();
+            releaseFuture.wait_for(std::chrono::seconds(10));
+            return false;
+        });
+    });
+    check(enteredFuture.wait_for(std::chrono::seconds(10)) == std::future_status::ready,
+          "the production marker path captures its frame admission before a delayed driver result");
+    setFrameSessionProcessing(41, false);
+    setFrameSessionProcessing(41, true);
+    release.set_value(); worker.join();
+    FrameRecord retired{};
+    bool oldLookupRejected = false;
+    {
+        std::lock_guard<std::mutex> lock(session->recordsMutex);
+        oldLookupRejected = findFrame(*session, token) == nullptr;
+        retired = session->frames[token % session->frames.size()];
+    }
+    check(oldLookupRejected, "a resumed owner cannot admit the delayed driver's retired frame");
+    check(retired.token == token && retired.invalid &&
+          !(retired.completedMarkers & (1u << unsigned(Marker::SimulationEnd))),
+          "the retired ring slot retains invalidation without publishing the delayed driver's marker result");
+    check(session->markerFailures.load() == failures && !frameSessionFaulted() && rig::pclRejected == rejected + 1,
+          "an old delayed driver failure neither emits into resumed PCL nor poisons current-epoch health");
+    callbacks->afterTick(callbacks->context, token);
+}
+
+void delayedMouseAfterPause() {
+    auto capturedSession = processingSession();
+    const auto capturedEpoch = capturedSession->admissionEpoch.load();
+    mouseMessageRemoved(false);
+    setFrameSessionProcessing(41, false);
+    setFrameSessionProcessing(41, true);
+    check(activeSession() == capturedSession && capturedSession->admissionEpoch.load() != capturedEpoch,
+          "the delayed mouse continuation retains its original owner across a fresh admission");
+    // Resume precisely after message admission but before the removed-message
+    // continuation changes its held-edge and pending-flash state.
+    applyMouseMessage(*capturedSession, capturedEpoch, true);
+    check(!capturedSession->leftButtonDown.load() && !capturedSession->pendingFlash.load(),
+          "a delayed old-admission press cannot inject a click into the resumed owner");
+    const auto* callbacks = beginTick(450, false);
+    if (callbacks) {
+        check(!(snapshot(450).completedMarkers & (1u << unsigned(Marker::TriggerFlash))),
+              "the next resumed InputManager emits no flash for a retired mouse press");
+        callbacks->normalPhaseReturned(callbacks->context, 450);
+        callbacks->afterTick(callbacks->context, 450);
+    }
+    mouseMessageRemoved(false);
+    mouseMessageRemoved(true);
+    applyMouseMessage(*capturedSession, capturedEpoch, false);
+    check(capturedSession->leftButtonDown.load() && capturedSession->pendingFlash.load(),
+          "a delayed old-admission release cannot clear the resumed owner's real held edge");
+    callbacks = beginTick(451, false);
+    if (callbacks) {
+        check((snapshot(451).completedMarkers & (1u << unsigned(Marker::TriggerFlash))) != 0,
+              "a current-admission mouse press still reaches the next actual InputManager");
+        callbacks->normalPhaseReturned(callbacks->context, 451);
+        callbacks->afterTick(callbacks->context, 451);
+    }
+    mouseMessageRemoved(false);
+}
+
+void repeatedProviders(Graphics& graphics) {
+    startFrameSession(graphics.device.Get(), 44, Mode::On);
+    EdupNativeReflexFrameTable first{};
+    bool acquiredAll = true, retiredAll = true;
+    for (unsigned i = 0; i < 96; ++i) {
+        auto table = emptyTable();
+        if (acquire(graphics.device.Get(), 44, table) != S_OK) { acquiredAll = false; break; }
+        if (!i) first = table;
+        else retiredAll = retiredAll && first.context != table.context && first.close(first.context) == S_FALSE;
+        retiredAll = retiredAll && table.close(table.context) == S_OK && table.close(table.context) == S_FALSE;
+        retiredAll = retiredAll && first.poseConsumed(first.context, 6000 + i) == 0;
+    }
+    check(acquiredAll, "provider close reclaims capacity beyond 64 enrollments in one process");
+    check(retiredAll, "retained closed provider handles cannot target later enrollments");
+    {
+        std::lock_guard<std::mutex> lock(providerMutex);
+        check(providerContexts.empty(), "closed provider entries release their retained context storage");
+    }
+    stopFrameSession(44);
 }
 }
 
@@ -560,7 +763,11 @@ int main(int argc, char** argv) {
             refusedSources(graphics, table);
             overlappingOwners(graphics, table);
             detailedCapture(graphics, table);
+            pausedAdmission(graphics, table);
+            delayedMarkerAfterPause();
+            delayedMouseAfterPause();
             staleOwners(graphics, table);
+            repeatedProviders(graphics);
         }
     }
     stopFrameSession(41); stopFrameSession(42);

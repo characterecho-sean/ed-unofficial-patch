@@ -38,6 +38,7 @@ struct State {
     uint64_t generation = 0;
     edvr::native_reflex::ModeHistory lowLatency;
     edvr::native_reflex::FrameDriver* lowLatencyDriver = nullptr; // borrowed from explicit session owner
+    bool lowLatencyStarted = false;
     DWORD lowLatencyProducerThread = 0;
     uint64_t sequenceFloor = 0;
     bool active = false;
@@ -73,6 +74,7 @@ constexpr uint64_t kLowLatencyAvailable = uint64_t{1} << 60;
 constexpr uint64_t kLowLatencyNoSession = UINT64_MAX;
 std::atomic<uint64_t> g_lowLatencyStamp{kLowLatencyNoSession};
 std::atomic<edvr::native_reflex::ModeStatus> g_lowLatencyStatus{edvr::native_reflex::ModeStatus::Unavailable};
+std::atomic<bool> g_lowLatencyFramesActive{false};
 
 uint64_t lowLatencyConfigStamp() {
     return (uint64_t(edvr::Config::get().generation()) << 1) | uint64_t(edvr::runtimeVrProfile()) |
@@ -84,23 +86,50 @@ uint64_t lowLatencyConfigStamp() {
 // avoids issuing a mode request from a config change in flight.
 void refreshLowLatency(State& state, uint64_t cached, bool fromPresent) {
     using namespace edvr::native_reflex;
+    if (state.lowLatencyStarted)
+        setFrameSessionProcessing(state.generation, edvr::runtimeVrProfile() && !edvr::graphicsRuntimeDisabled());
     const uint64_t stamp = lowLatencyConfigStamp();
+    const bool cleanupWasPending = state.lowLatency.needsReset();
     bool changed = false;
     if (stamp != (cached & ~kLowLatencyObservationPending)) {
+        // Flat's key filter returns the fallback for this VR-only setting.
+        // That is not a user request to retire the saved VR transport.
+        const Mode saved = (stamp & 1)
+            ? parseMode(edvr::Config::get().getString("fix.nvidia_reflex", "off")) : Mode::Off;
+        const Mode wanted = (stamp & 1) && !edvr::graphicsRuntimeDisabled() ? saved : Mode::Off;
+        if (stamp != lowLatencyConfigStamp()) return;
         Mode mode = Mode::Off;
         if ((stamp & 1) && (stamp & kLowLatencyAvailable) && !(stamp & kLowLatencyTransportFault) &&
             !edvr::graphicsRuntimeDisabled() && state.lowLatencyDriver) {
-            mode = parseMode(edvr::Config::get().getString("fix.nvidia_reflex", "off"));
+            mode = saved;
         }
-        if (stamp != lowLatencyConfigStamp()) return;
-        changed = updateMode(state.lowLatency, state.device, mode, state.generation, state.lowLatencyDriver);
+        if (!state.lowLatencyStarted && wanted != Mode::Off && !state.lowLatency.needsReset()) {
+            changed = state.lowLatency.change(wanted);
+            state.lowLatency.deferUntilSessionStart();
+        } else {
+            changed = updateMode(state.lowLatency, state.device, mode, state.generation, state.lowLatencyDriver);
+        }
+        if (state.lowLatencyStarted && (stamp & 1) && saved == Mode::Off) {
+            // Request the owned withdrawal before retiring its frame driver.
+            // Pending readback/retries remain bounded by ModeHistory; there
+            // are no further Sleep, frame-marker or timing-report callbacks.
+            stopFrameSession(state.generation);
+            state.lowLatencyDriver = nullptr;
+            state.lowLatencyStarted = false;
+            state.lowLatency.retireFrameDriver();
+            g_lowLatencyFramesActive.store(false, std::memory_order_release);
+        }
     }
     // The Present that changed the mode precedes the new request.
     if (fromPresent && !changed) notePresent(state.lowLatency, state.device, state.generation);
-    if (fromPresent) reportFrameSession(state.generation);
+    if (fromPresent && state.lowLatencyStarted) reportFrameSession(state.generation);
+    // Cleanup may finish after an enabled choice's config generation was
+    // already cached. Revisit that saved choice once before taking the fast
+    // path, so a retired session can publish its restart requirement.
+    const bool cleanupFinished = !state.lowLatencyStarted && cleanupWasPending && !state.lowLatency.needsReset();
     g_lowLatencyStatus.store(state.lowLatency.status(), std::memory_order_release);
     g_lowLatencyStamp.store(stamp | (state.lowLatency.observing() ? kLowLatencyObservationPending : 0) |
-                               (state.lowLatency.retryNeeded() ? kLowLatencyNeedsRefresh : 0),
+                               ((state.lowLatency.retryNeeded() || cleanupFinished) ? kLowLatencyNeedsRefresh : 0),
                             std::memory_order_release);
 }
 
@@ -689,8 +718,10 @@ HRESULT WINAPI close(void* context) {
         edvr::retireGlitchConsumer();
         state->consumerAnnounced = false;
     }
-    edvr::native_reflex::stopFrameSession(state->generation);
+    if (state->lowLatencyStarted) edvr::native_reflex::stopFrameSession(state->generation);
     state->lowLatencyDriver = nullptr;
+    state->lowLatencyStarted = false;
+    g_lowLatencyFramesActive.store(false, std::memory_order_release);
     edvr::native_reflex::closeMode(state->lowLatency, state->device, state->generation);
     g_lowLatencyStamp.store(kLowLatencyNoSession, std::memory_order_release);
     g_lowLatencyStatus.store(edvr::native_reflex::ModeStatus::Unavailable, std::memory_order_release);
@@ -722,7 +753,7 @@ void native_reflex::updateOnGamePresent(ID3D11Device* device) {
     if (cached == lowLatencyConfigStamp()) {
         // The active transport owns the cadence and checks the producer.
         // It can publish new frame-source availability even with stable settings.
-        reportFrameSession(0);
+        if (g_lowLatencyFramesActive.load(std::memory_order_acquire)) reportFrameSession(0);
         return;
     }
     // Foreign Presents cannot advance readbacks or change the saved mode.
@@ -856,7 +887,13 @@ extern "C" HRESULT WINAPI edvrAcquireNativeFrame(
     g_current = &state;
     // NativeRuntimeHost acquires through the game producer dispatcher.
     state.lowLatencyProducerThread = GetCurrentThreadId();
-    state.lowLatencyDriver = edvr::native_reflex::startFrameSession(state.device, state.generation);
+    const auto requested = edvr::runtimeVrProfile() && !edvr::graphicsRuntimeDisabled()
+        ? edvr::native_reflex::parseMode(edvr::Config::get().getString("fix.nvidia_reflex", "off"))
+        : edvr::native_reflex::Mode::Off;
+    state.lowLatencyStarted = requested != edvr::native_reflex::Mode::Off;
+    if (state.lowLatencyStarted)
+        state.lowLatencyDriver = edvr::native_reflex::startFrameSession(state.device, state.generation, requested);
+    g_lowLatencyFramesActive.store(state.lowLatencyStarted, std::memory_order_release);
     g_lowLatencyStamp.store(kLowLatencyNeedsRefresh, std::memory_order_release);
     refreshLowLatency(state, kLowLatencyNeedsRefresh, false);
     table->context = &state;

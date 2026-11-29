@@ -9,11 +9,9 @@
   - Visual page (2026-10-27, `menu visual`): VR's menu has one now, beside the flat panel's Visual tab; World scale (`visual.world_scale`), the intro settings and the screen curve are on it; BUILT, NOT FLOWN. The Desktop window page (2026-10-28, `menu desktop_window`, docs\desktop-window.md) follows it: `visual.desktop_window` and its aspect and style keys. Sections "What it shows" and "Visual tab" below.
   - Flat F8 panel: a Visual tab between Performance and Debug (2026-10-22, `menu visual`), a HUD Anti-Aliasing row (2026-10-24, flat-only as `menu flat_performance`; on VR's Performance page too since 2026-11-03, `menu performance`, flown OK the same day); sections below.
   - Explorer Cam page (2026-10-08): REMOVED with Explorer Cam (F98, 2026-10-24); its keys are retired.
-  - Hotkeys page (2026-10-08): key, pad or HOTAS rebinding, FLOWN OK. Menu key
-    adoption can also read the named stock ControlSchemes presets (#182).
+  - Hotkeys page (2026-10-08): key, pad or HOTAS rebinding, FLOWN OK.
+    Menu adoption also reads named stock ControlSchemes presets (#182).
     General, Ship and OnFoot preset positions still await confirmation.
-  - **NVIDIA low latency:** historical automated virtual-HMD measurements;
-    final-DLL physical-headset validation is tracked in [input-latency.md](input-latency.md).
   - Performance page: one `UI quality` row (`fix.ui_quality`, off / 100% /
     125%; default 100) drives the cockpit panels' size and the UI layer;
     BUILT, NOT FLOWN as of its 2026-09-23 entry. Gone: the `HUD quality` row,
@@ -21,9 +19,9 @@
     (`experimental.foveation_centre`) and the three `Trim view` rows (ini-only
     since 2026-09-29). Its `Settlement detail` row: removed 2026-10-08 (claude/remove-settlement-detail).
   - Monitor page: no rows the compositor's frame timing filled (frame_flag v34).
-  - Single-line overlay: fits its text, keeps its font size across OpenXR
-    resolutions, shows application GPU/CPU timings. Full desktop gates
-    passed; headset checks: [combined test guide](native-render-benchmark-2026-09-15.md).
+  - Single-line overlay: fits text, keeps font size across OpenXR resolutions,
+    and shows application GPU/CPU timings. Full desktop gates passed;
+    headset checks: [combined test guide](native-render-benchmark-2026-09-15.md).
 - **State:** Supersedes and extends Feature 4 of performance.md
   (2026-09-05), which now points here. Written 2026-09-07 on branch
   `claude/ingame-settings-menu-78317d` off main `5e2d545`; claims are
@@ -292,12 +290,14 @@ window, VR view, still lists the row.
 ### NVIDIA low latency
 
 The VR Performance page offers **NVIDIA low latency** (`fix.nvidia_reflex`).
-**Off** is the default and withdraws a request ED-UP owns while keeping frame
-instrumentation active. Older profiles saved with Auto use Off. **On** enables
+**Off** is the default. A session started Off does not initialize Reflex hooks,
+PCL statistics or NVAPI. Older profiles saved with Auto use Off. **On** enables
 the per-frame low latency mode for an eligible native VR session. **On +
-Boost** also requests higher GPU clocks. The row dims when unavailable and Off
-remains selectable for recovery. A saved On choice waits until the paired
-runtime, SDK and actual rendered-frame source are available. The original game
+Boost** also requests higher GPU clocks. A cold Off session can save an On
+choice on an NVIDIA native VR device; restart the game to initialize Reflex.
+Off remains selectable for recovery and withdraws only a request ED-UP owns.
+A saved On choice waits until the paired runtime and actual rendered-frame
+source are available. The statistics SDK is optional. The original game
 mirror (`Mirror window` > `Image` > `Game`) cannot supply that source; select
 an ED-UP eye image to make it eligible. [NVIDIA Reflex programming
 guide](https://github.com/NVIDIA-RTX/Streamline/blob/main/docs/ProgrammingGuideReflex.md#80-nvidia-reflex-qa-checklist)

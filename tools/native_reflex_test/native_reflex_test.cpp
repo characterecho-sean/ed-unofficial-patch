@@ -128,10 +128,46 @@ void modeSelection() {
 
 void modeHint() {
     const char* hint = modeStatusHint(ModeStatus::ConfirmedOff, false);
-    check(std::strstr(hint, "driver reports Off") && std::strstr(hint, "Mirror window > Image"),
-          "F8 keeps confirmed Off visible alongside the enablement guidance");
+    check(std::strstr(hint, "Reflex request is Off") && !std::strstr(hint, "driver reports") &&
+          std::strstr(hint, "Mirror window > Image"),
+          "F8 reports the inactive ED-UP request without claiming an unobserved driver policy");
     check(!std::strstr(modeStatusHint(ModeStatus::Unavailable, false), "driver reports Off"),
           "F8 does not claim Off without driver evidence");
+    check(std::strstr(modeStatusHint(ModeStatus::RestartRequired, true), "Restart Elite"),
+          "a saved choice made from cold Off explains its next-session activation");
+    const auto coldTooltip = modeTooltipHint(ModeStatus::RestartRequired, false);
+    check(coldTooltip.find("Restart Elite") != std::string::npos &&
+          coldTooltip.find("Requests a live driver change") == std::string::npos,
+          "the composed cold-Off tooltip does not promise a live enable while requiring restart");
+    const auto enabledTooltip = modeTooltipHint(ModeStatus::ConfirmedOn, true);
+    check(enabledTooltip.find("switch On and On + Boost live") != std::string::npos &&
+          enabledTooltip.find("The driver reports On") != std::string::npos,
+          "the composed enabled-session tooltip retains live mode changes and driver proof");
+    const auto waitingTooltip = modeTooltipHint(ModeStatus::ConfirmedOff, false);
+    check(waitingTooltip.find("Mirror window > Image") != std::string::npos,
+          "the composed waiting-source tooltip explains how to qualify an eye image");
+}
+
+void deferredSessionAndRetirement() {
+    ModeHistory cold;
+    cold.change(Mode::On);
+    cold.deferUntilSessionStart();
+    check(cold.status() == ModeStatus::RestartRequired && !cold.observing() && !cold.retryNeeded() &&
+          !cold.confirmedMode(), "deferring startup does not fabricate driver proof or schedule vendor polling");
+
+    ModeHistory startup;
+    startup.change(Mode::Off, true); startup.acceptRequest(); startup.retireFrameDriver();
+    check(!startup.requiresDriver() && !startup.observing(),
+          "retiring a bootstrap-only transport needs no continuing Off observations");
+
+    ModeHistory owned;
+    owned.change(Mode::On, true); owned.acceptRequest();
+    owned.change(Mode::Off, true); owned.acceptRequest(); owned.retireFrameDriver();
+    check(owned.needsReset() && owned.observing() && owned.requiresDriver(),
+          "retiring frame callbacks preserves cleanup ownership of an accepted enable");
+    owned.recordReadback(true, false); owned.finishObservation();
+    check(!owned.needsReset() && !owned.requiresDriver() && !owned.observing(),
+          "confirmed owned withdrawal ends all retired-transport driver work");
 }
 
 void modeParameters() {
@@ -398,6 +434,7 @@ int main(int argc, char** argv) {
     if (std::strcmp(argv[1], "--self-test") != 0) return 2;
     modeSelection();
     modeHint();
+    deferredSessionAndRetirement();
     modeParameters();
     preserveExternalPolicy();
     reenrollOwnedSleepDevice();

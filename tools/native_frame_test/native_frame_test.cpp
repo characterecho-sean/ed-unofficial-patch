@@ -151,10 +151,13 @@ struct LatencyDriverCall {
 std::vector<LatencyDriverCall> g_latencyCalls;
 std::vector<unsigned> g_latencySamples;
 unsigned g_latencyObservations = 0;
+unsigned g_frameSessionStarts = 0, g_frameSessionStops = 0;
 std::vector<uint64_t> g_frameReports;
 bool g_reportFrameAvailable = true;
 bool g_frameTransportAvailable = true;
 bool g_refuseOff = false;
+bool g_frameProcessingActive = false;
+std::vector<bool> g_frameProcessingChanges;
 std::shared_ptr<edvr::native_reflex::FrameDriver> g_frameTransport;
 }
 
@@ -189,16 +192,27 @@ FrameDriver::~FrameDriver() { device_->Release(); }
 std::shared_ptr<FrameDriver> openFrameDriver(ID3D11Device* device) {
     return std::shared_ptr<FrameDriver>(new FrameDriver(device, false));
 }
-FrameDriver* startFrameSession(ID3D11Device* device, uint64_t) {
+FrameDriver* startFrameSession(ID3D11Device* device, uint64_t, Mode) {
+    ++g_frameSessionStarts;
+    g_frameProcessingActive = true;
     g_frameTransport = g_frameTransportAvailable ? openFrameDriver(device) : nullptr;
     fullFrameAvailable.store(g_frameTransportAvailable && g_reportFrameAvailable);
     return g_frameTransport.get();
 }
 void stopFrameSession(uint64_t) noexcept {
+    ++g_frameSessionStops;
+    g_frameProcessingActive = false;
     fullFrameAvailable.store(false);
     g_frameTransport.reset();
 }
+void setFrameSessionProcessing(uint64_t, bool enabled) noexcept {
+    if (g_frameProcessingActive == enabled) return;
+    g_frameProcessingActive = enabled;
+    g_frameProcessingChanges.push_back(enabled);
+    fullFrameAvailable.store(enabled && g_reportFrameAvailable);
+}
 void reportFrameSession(uint64_t generation) noexcept {
+    if (!g_frameProcessingActive) return;
     g_frameReports.push_back(generation);
     fullFrameAvailable.store(g_reportFrameAvailable);
 }
@@ -277,6 +291,28 @@ int wmain(int argc, wchar_t** argv) {
     if (!device) return 1;
     std::puts("native_frame_test: device ready");
 
+    {
+        EdvrNativeFrameRequest offRequest{sizeof(offRequest), EDVR_NATIVE_FRAME_VERSION_1, device.Get(), 40};
+        EdvrNativeFrameTable offTable{sizeof(offTable), EDVR_NATIVE_FRAME_VERSION_1};
+        check(edvrAcquireNativeFrame(&offRequest, &offTable) == S_OK && g_frameSessionStarts == 0 &&
+                  g_latencyCalls.empty(), "default Off creates no Reflex session or driver request");
+        for (unsigned i = 0; i < 8; ++i) edvr::native_reflex::updateOnGamePresent(device.Get());
+        check(g_frameSessionStarts == 0 && g_frameReports.empty() && g_latencyCalls.empty() &&
+                  g_latencyObservations == 0, "cold Off Presents perform no Reflex startup, reporting or NVAPI work");
+        edvr::Config::get().set("fix.nvidia_reflex", "on");
+        edvr::native_reflex::updateOnGamePresent(device.Get());
+        check(g_frameSessionStarts == 0 && g_latencyCalls.empty() &&
+                  edvr::native_reflex::modeStatusForUser() == edvr::native_reflex::ModeStatus::RestartRequired,
+              "saving On from cold Off defers startup until the next VR session");
+        edvr::Config::get().set("fix.nvidia_reflex", "off");
+        check(offTable.close(offTable.context) == S_OK && g_latencyCalls.empty(),
+              "closing a never-enabled session performs no driver cleanup");
+        // The rest of this rig deliberately exercises an opted-in session.
+        edvr::Config::get().set("fix.nvidia_reflex", "on");
+        g_frameReports.clear();
+        g_latencyCalls.clear(); g_latencySamples.clear(); g_latencyObservations = 0;
+    }
+
     // Reset the process channel so every assertion below observes this
     // provider's session rather than an earlier native-frame run.
     edvr::clearGlitchFrame();
@@ -332,8 +368,8 @@ int wmain(int argc, wchar_t** argv) {
         using edvr::native_reflex::updateOnGamePresent;
         auto& cfg = edvr::Config::get();
         const auto profile = edvr::runtimeProfileValue();
-        check(g_latencyCalls.size() == 1 && g_latencyCalls.back().mode == Mode::Off &&
-              !g_latencyCalls.back().alreadyOwned, "missing NVIDIA low latency setting defaults to Off in VR");
+        check(g_latencyCalls.size() == 1 && g_latencyCalls.back().mode == Mode::On &&
+              !g_latencyCalls.back().alreadyOwned, "an explicitly opted-in VR session starts its requested mode");
 
         cfg.set("fix.nvidia_reflex", "BoOsT");
         std::thread otherThread([&] { updateOnGamePresent(device.Get()); });
@@ -347,8 +383,8 @@ int wmain(int argc, wchar_t** argv) {
         check(g_latencyCalls.size() == 1, "live change requires the acquired producer and device");
         updateOnGamePresent(device.Get());
         check(g_latencyCalls.size() == 2 && g_latencyCalls.back().device == device.Get() &&
-              g_latencyCalls.back().mode == Mode::Boost && !g_latencyCalls.back().alreadyOwned,
-              "the enrolled producer applies the first enabled choice without prior mode ownership");
+              g_latencyCalls.back().mode == Mode::Boost && g_latencyCalls.back().alreadyOwned,
+              "the opted-in producer switches On to Boost while retaining accepted driver ownership");
 
         for (unsigned i = 0; i < 3; ++i) updateOnGamePresent(device.Get());
         check(g_latencySamples.empty(), "the Present applying the mode is outside the new observation window");
@@ -382,14 +418,22 @@ int wmain(int argc, wchar_t** argv) {
               g_latencySamples == std::vector<unsigned>{4, 16, 64},
               "continued session reporting does not duplicate driver mode requests or completed readbacks");
 
+        const auto stopsBeforeFlat = g_frameSessionStops;
+        const auto processingBeforeFlat = g_frameProcessingChanges.size();
         edvr::runtimeProfileSet(edvr::RuntimeProfile::Flat);
         updateOnGamePresent(device.Get());
         check(g_latencyCalls.size() == 3 && g_latencyCalls.back().mode == Mode::Off &&
               g_latencyCalls.back().alreadyOwned, "switching to flat withdraws the VR mode");
+        check(g_frameSessionStops == stopsBeforeFlat && g_frameTransport,
+              "flat's filtered Off fallback does not retire the saved VR transport");
+        check(g_frameProcessingChanges.size() == processingBeforeFlat + 1 && !g_frameProcessingChanges.back(),
+              "switching to flat pauses retained Reflex frame admission before further ticks");
         edvr::runtimeProfileSet(profile);
         updateOnGamePresent(device.Get());
         check(g_latencyCalls.size() == 4 && g_latencyCalls.back().mode == Mode::Boost,
               "switching back to VR restores the saved request");
+        check(g_frameProcessingChanges.size() == processingBeforeFlat + 2 && g_frameProcessingChanges.back(),
+              "switching back to VR resumes the retained frame owner without creating a new session");
     }
     edvr::publishGameDevice(device.Get());
     edvr::announceSceneArrived();
@@ -6662,11 +6706,14 @@ int wmain(int argc, wchar_t** argv) {
         check(edvrAcquireNativeFrame(&retryRequest, &retryTable) == S_OK && modeStatusForUser() == ModeStatus::ConfirmedOn,
               "the acquired On mode has a matching immediate driver readback");
         g_refuseOff = true;
+        const auto stops = g_frameSessionStops;
+        const auto reports = g_frameReports.size();
         config.set("fix.nvidia_reflex", "off");
         updateOnGamePresent(device.Get());
         const size_t refused = g_latencyCalls.size();
-        check(modeStatusForUser() == ModeStatus::WithdrawalRefused,
-              "a refused Off publishes the withdrawal failure for F8");
+        check(modeStatusForUser() == ModeStatus::WithdrawalRefused && g_frameSessionStops == stops + 1 &&
+                  !g_frameTransport && g_frameReports.size() == reports,
+              "a refused Off retires frame callbacks immediately while F8 retains owned withdrawal failure");
         g_refuseOff = false;
         std::thread foreign([&] { for (unsigned i = 0; i < 5; ++i) updateOnGamePresent(device.Get()); });
         foreign.join();
@@ -6678,8 +6725,64 @@ int wmain(int argc, wchar_t** argv) {
               g_latencyCalls.back().mode == edvr::native_reflex::Mode::Off &&
               modeStatusForUser() == ModeStatus::ConfirmedOff,
               "a verified live withdrawal publishes confirmed Off for F8");
+        for (unsigned i = 0; i < 80; ++i) updateOnGamePresent(device.Get());
+        const auto callsAfterCleanup = g_latencyCalls.size();
+        const auto readsAfterCleanup = g_latencyObservations;
+        for (unsigned i = 0; i < 8; ++i) updateOnGamePresent(device.Get());
+        check(g_frameSessionStops == stops + 1 && g_frameReports.size() == reports &&
+                  g_latencyCalls.size() == callsAfterCleanup && g_latencyObservations == readsAfterCleanup,
+              "settled Off performs no frame reporting, repeated shutdown or driver polling");
+        config.set("fix.nvidia_reflex", "boost");
+        updateOnGamePresent(device.Get());
+        check(modeStatusForUser() == ModeStatus::RestartRequired && g_latencyCalls.size() == callsAfterCleanup,
+              "re-enabling after live Off is saved without reviving this retired session");
         check(retryTable.close(retryTable.context) == S_OK && modeStatusForUser() == ModeStatus::Unavailable,
               "closing clears the driver readback published to F8");
+    }
+    {
+        using edvr::native_reflex::Mode;
+        using edvr::native_reflex::ModeStatus;
+        using edvr::native_reflex::modeStatusForUser;
+        using edvr::native_reflex::updateOnGamePresent;
+        auto& config = edvr::Config::get();
+        config.set("fix.nvidia_reflex", "on");
+        auto pendingEnableRequest = request;
+        pendingEnableRequest.generation = 46;
+        EdvrNativeFrameTable pendingEnable{sizeof(pendingEnable), EDVR_NATIVE_FRAME_VERSION_1};
+        check(edvrAcquireNativeFrame(&pendingEnableRequest, &pendingEnable) == S_OK &&
+                  modeStatusForUser() == ModeStatus::ConfirmedOn,
+              "pending re-enable regression begins with an accepted On session");
+        const auto starts = g_frameSessionStarts;
+        const auto stops = g_frameSessionStops;
+        config.set("fix.nvidia_reflex", "off");
+        updateOnGamePresent(device.Get());
+        const auto calls = g_latencyCalls.size();
+        const auto reads = g_latencyObservations;
+        const auto reports = g_frameReports.size();
+        check(g_frameSessionStops == stops + 1 && !g_frameTransport &&
+                  g_latencyCalls.back().mode == Mode::Off && g_latencyCalls.back().alreadyOwned &&
+                  modeStatusForUser() == ModeStatus::ConfirmedOff,
+              "live Off retires callbacks with owned cleanup observations still pending");
+
+        // Save On before even the first scheduled Off readback. The driver
+        // must finish its existing withdrawal rather than receive another On.
+        config.set("fix.nvidia_reflex", "on");
+        updateOnGamePresent(device.Get());
+        check(g_latencyCalls.size() == calls && g_latencyObservations == reads &&
+                  g_frameSessionStarts == starts && modeStatusForUser() == ModeStatus::ConfirmedOff,
+              "saving On during unresolved Off cleanup neither enables nor restarts Reflex");
+        for (unsigned i = 0; i < 80; ++i) updateOnGamePresent(device.Get());
+        check(modeStatusForUser() == ModeStatus::RestartRequired && g_latencyCalls.size() == calls &&
+                  g_frameSessionStarts == starts && g_frameSessionStops == stops + 1 &&
+                  g_frameReports.size() == reports && g_latencyObservations == reads + 3,
+              "finished Off cleanup publishes the saved On restart requirement without new driver or session work");
+        const auto settledReads = g_latencyObservations;
+        for (unsigned i = 0; i < 8; ++i) updateOnGamePresent(device.Get());
+        check(modeStatusForUser() == ModeStatus::RestartRequired && g_latencyCalls.size() == calls &&
+                  g_latencyObservations == settledReads && g_frameSessionStarts == starts,
+              "the deferred saved On settles without repeated refresh or driver polling");
+        check(pendingEnable.close(pendingEnable.context) == S_OK && g_latencyCalls.size() == calls,
+              "closing after pending re-enable cleanup owns no further driver withdrawal");
     }
     check(table.beginFrame(table.context, &next, &lostOutput) == E_INVALIDARG,
           "closed context rejects callbacks");

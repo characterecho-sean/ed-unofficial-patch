@@ -38,8 +38,8 @@ bool desktopWindowPresent(IDXGISwapChain* swapChain, ID3D11Device* device, unsig
 // Current Present thread's exact successfully drawn eye source. Reset on
 // every desktopWindowPresent call; absent, mixed, reused and repeated sources
 // return zero. Read immediately after drawing, before the actual DXGI call.
-EdvrNativeReflexSource desktopWindowPresentSource() noexcept;
+EdupNativeReflexSource desktopWindowPresentSource() noexcept;
 // Consume this exact retained source after its real DXGI Present returns S_OK.
-void desktopWindowCommitPresentSource(const EdvrNativeReflexSource&) noexcept;
+void desktopWindowCommitPresentSource(const EdupNativeReflexSource&) noexcept;
 
 }  // namespace edvr

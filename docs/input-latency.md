@@ -14,8 +14,13 @@ median and p95 against both bracketing Off passes. A lighter workload and an
 earlier head-pose comparison showed no useful, repeatable improvement. Boost
 did not establish an additional benefit over On.
 
-These are software VR measurements, not physical headset latency. There is no
-new runtime benchmark or physical-headset flight for the narrowed change. A
+These are software VR measurements, not physical headset latency. The contributor
+also reports earlier physical testing with Bigscreen Beyond and Steam Frame
+headsets. Those sessions do not establish validation of the final review-fix
+DLL. See [PR 271](https://github.com/characterecho-sean/ed-unofficial-patch/pull/271)
+for final-DLL hardware validation. The compatibility checks cover Bigscreen
+Beyond followed by Steam Frame with matching source and binary hashes. There
+is no new runtime benchmark for the review fixes. A
 successful mode readback and ordinary frame timings are not input-latency
 measurements. Engine hooks support game build 334925 using its exact PE
 identity and entry, callsite and scheduler-protocol pins. Other builds leave
@@ -24,7 +29,10 @@ Reflex unavailable; this does not extend the existing address resolver.
 ## Reflex frame timing
 
 The native VR session calls NVIDIA's Sleep once at the guarded application
-iteration boundary, before input. Off still makes that call. The normal
+iteration boundary, before input, when Reflex is enabled. A native VR session
+started Off does not install Reflex engine or passive message hooks, initialize
+PCL, or open NVAPI. Saving On in that session takes effect after restarting
+the game. The normal
 update's return ends the simulation region. The retained render-job ticket
 identifies the HMD pose returned to that job and its submitted eye textures.
 The first tracked immediate-context command entry after pose receipt begins the
@@ -43,11 +51,12 @@ publish CPU completion without repeating those markers; its driver timing is
 not paired to the retry. The game's original mirror route has no qualified
 source yet.
 
-PCL statistics remain active in every mode and on other GPU vendors. Removed
-PCL ping messages wait for the next actual InputManager boundary. Normal game
-shutdown stops the SDK worker outside loader teardown. Passive message
-observation remains available when `advanced.input_gate = 0`; it does not
-enable keyboard suppression. The pinned NVIDIA SDK license ships with binaries
+PCL statistics are optional and start with an enabled Reflex session. Removed
+PCL ping messages wait for the next actual InputManager boundary. Session
+shutdown stops the SDK worker outside loader teardown, with a bounded wait;
+resources remain owned if a worker has not exited. Passive message observation
+does not enable keyboard suppression when `advanced.input_gate = 0`.
+The pinned NVIDIA SDK license ships with binaries
 using its statistics header. Removed game-window left-button presses, including
 double-clicks, also queue the SDK flash marker for the next actual InputManager
 boundary, independently of a flash-indicator setting.
@@ -58,7 +67,7 @@ Present return. This is a CPU interval. `native_reflex_latency` rows retain
 NVIDIA's separate microsecond clock for simulation-to-GPU completion. Neither
 is physical head-motion-to-photon latency. Detailed frame rows and driver
 timing reads are off otherwise; baseline SDK markers, availability and
-aggregate health remain active. The integration follows the [native Reflex SDK
+aggregate health remain active while Reflex is enabled. The integration follows the [native Reflex SDK
 guide](https://github.com/NVIDIA-RTX/REFLEX/blob/main/NVIDIA%20Reflex%20SDK%20Integration%20Guide.pdf)
 and [NVAPI interfaces](https://docs.nvidia.com/nvapi/group__dx.html).
 
@@ -86,7 +95,8 @@ eye-pair fix used for these measurements. The tested `d3d11.dll` SHA-256 was
 was build 334925, stationary in Pilot Assessment at Mawson Dock, awaiting Auto
 Launch. The hardware was an Intel Core i9-14900KS, RTX 3080 Ti, driver 560.94
 and Windows 11 build 26200. A stationary software VR session used SteamVR
-2.18.4/OpenXR, with a fixed reference pose across passes.
+2.18.4/OpenXR with a virtual HMD, automated inputs, and a fixed reference pose
+across passes. This instrumentation is not part of the shipped PR binary.
 
 For this comparison, Up and Down inputs alternated to change an existing game
 UI selection. Successful buffered keyboard reads inside InputManager supplied
@@ -147,8 +157,9 @@ docked throughout. Temporary test graphics and INI changes were restored.
 
 The source used for this historical comparison passed all 207 native Windows
 validation jobs before collection. Optional FSR SDKs and archived executables
-for builds 332841 and 334473 were unavailable. The tested build's 338 address
-resolutions passed.
+for builds 332841 and 334473 were unavailable. A general source audit covered
+338 game addresses; it did not exercise executable admission for the five
+Reflex hooks.
 
 ## Native head-pose comparison
 
@@ -196,7 +207,8 @@ The full native Windows build passed all 207 jobs before the exact source was
 committed and promoted through its matching full-build receipt. The engine
 relay rig passed 55 checks. Optional FSR SDKs and the archived executables for
 builds 332841 and 334473 were unavailable; their optional checks were skipped.
-The tested build's 338 address resolutions passed.
+A general source audit covered 338 game addresses; it did not exercise
+executable admission for the five Reflex hooks.
 
 ## Earlier synthetic software comparison
 

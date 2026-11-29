@@ -13,6 +13,15 @@ namespace {
 
 constexpr vr::EVRCompositorError kInvalid = vr::VRCompositorError_InvalidTexture;
 
+// A published cache may advance while a game worker renders its eye pair.
+// Carry the pose actually returned to this caller into its Submit receipts;
+// neither another worker nor a later cached read can replace that identity.
+struct ReflexPoseReceipt {
+  const OpenVRCompositor* owner = nullptr;
+  uint64_t generation = 0, sequence = 0;
+};
+thread_local ReflexPoseReceipt reflexPoseReceipt;
+
 void identity(vr::TrackedDevicePose_t& pose) noexcept {
   std::memset(&pose, 0, sizeof(pose));
   pose.mDeviceToAbsoluteTracking.m[0][0] = 1.0f;
@@ -83,6 +92,7 @@ vr::EVRCompositorError OpenVRCompositor::WaitGetPoses(
     vr::TrackedDevicePose_t* render, uint32_t renderCount,
     vr::TrackedDevicePose_t* game, uint32_t gameCount) {
   NativeCpuTraceSpan trace(EdvrCpuWaitGetPoses);
+  reflexPoseReceipt = {};
   // Validate and initialize caller buffers before asking the source to wait.
   initialize(render, renderCount);
   initialize(game, gameCount);
@@ -100,8 +110,10 @@ vr::EVRCompositorError OpenVRCompositor::WaitGetPoses(
   copyPose(game, gameCount, published.gamePose, published.connected, true);
   // Aliased gameplay output can replace the render slot with a different
   // prediction. It cannot certify receipt of this frame's render pose.
-  if (render && renderCount && render[0].bPoseIsValid && (render!=game || !gameCount))
+  if (render && renderCount && render[0].bPoseIsValid && (render!=game || !gameCount)) {
+    reflexPoseReceipt = {this, published.generation, published.sequence};
     source_->reflexPoseConsumed(published.sequence);
+  }
   return trace.finish(vr::VRCompositorError_None);
 }
 
@@ -146,13 +158,16 @@ vr::EVRCompositorError OpenVRCompositor::Submit(vr::EVREye eye, const vr::Textur
   if (!source_) return trace.finish(kInvalid);
   const CompositorRead read = source_->compositorRead();
   if (!read.connected || read.generation == 0) return trace.finish(kInvalid);
-  source_->reflexEyeSource(eye, texture, read.sequence);
+  const uint64_t sequence = reflexPoseReceipt.owner == this && reflexPoseReceipt.generation == read.generation
+      ? reflexPoseReceipt.sequence : 0;
+  source_->reflexEyeSource(eye, texture, sequence);
   const auto result=source_->submitEye(read.generation, eye, texture, bounds, flags);
-  source_->reflexEyeSubmitted(eye,read.sequence,result==vr::VRCompositorError_None);
+  source_->reflexEyeSubmitted(eye,sequence,result==vr::VRCompositorError_None);
   return trace.finish(result);
 }
 
 void OpenVRCompositor::ClearLastSubmittedFrame() {
+  if (reflexPoseReceipt.owner == this) reflexPoseReceipt = {};
   if (!source_) { unsupported(6); return; }
   const CompositorRead read = source_->compositorRead();
   if (read.generation == 0 || !source_->clearSubmitted(read.generation)) unsupported(6);

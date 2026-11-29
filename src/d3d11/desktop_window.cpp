@@ -32,6 +32,7 @@
 #include "../common/timing.h"
 #include "graphics_runtime.h"
 #include "native_on_foot.h"   // g_nativeLastEffective: the render mode the game was last given (a cinema mode keeps the game's window shape)
+#include "native_reflex_session.h"
 #include "shader_swap.h"
 #include "vr_world_route.h"
 
@@ -60,10 +61,10 @@ struct Held {
     float bounds[4] = {0, 0, 1, 1};
     bool meshServed = false;    // the runtime has served the game a hidden-area mesh (version 3 of the export; version 1 never says: false)
     uint64_t serial = 0;
-    EdvrNativeReflexSource source{};
+    EdupNativeReflexSource source{};
 };
-thread_local EdvrNativeReflexSource g_presentSource{};
-EdvrNativeReflexSource g_lastPresentedSource{}; // owned Present thread only
+thread_local EdupNativeReflexSource g_presentSource{};
+EdupNativeReflexSource g_lastPresentedSource{}; // owned Present thread only
 std::mutex g_mutex;
 Held g_held[2];
 constexpr unsigned kRetireMax = 8;
@@ -86,8 +87,8 @@ HRESULT noteEyeWith(void* context, uint32_t eye, ID3D11Texture2D* texture, const
         if (!std::isfinite(bounds[i])) return E_INVALIDARG;
     }
     if (!(g_wantMask.load(std::memory_order_relaxed) & (1u << eye))) return S_FALSE;
-    EdvrNativeReflexSource source{};
-    native_reflex::readSource(texture, source);
+    EdupNativeReflexSource source{};
+    if (native_reflex::frameSourceTrackingActive()) native_reflex::readFinalSource(texture, source);
     texture->AddRef();
     ID3D11Texture2D* spill = nullptr;
     {
@@ -325,7 +326,7 @@ struct Snap {
     float bounds[2][4] = {};
     bool meshServed[2] = {};
     uint64_t serial[2] = {};
-    EdvrNativeReflexSource source[2]{};
+    EdupNativeReflexSource source[2]{};
 };
 void snapshot(Snap& s, unsigned need) {
     std::lock_guard<std::mutex> lock(g_mutex);
@@ -1140,10 +1141,11 @@ Outcome presentActive(IDXGISwapChain* swap, ID3D11Device* device, uint64_t now, 
     if (stale) ++S.stale;
 
     EyeDraw draws[2];
-    EdvrNativeReflexSource sources[2]{};
-    for (unsigned eye = 0; eye < 2; ++eye) if (need & (1u << eye)) {
-        EdvrNativeReflexSource live{};
-        if (native_reflex::readSource(snap.texture[eye].Get(),live) && native_reflex::sameSource(live,snap.source[eye]))
+    EdupNativeReflexSource sources[2]{};
+    const bool trackReflex = native_reflex::frameSourceTrackingActive();
+    for (unsigned eye = 0; eye < 2; ++eye) if (trackReflex && (need & (1u << eye)) && native_reflex::validSource(snap.source[eye])) {
+        EdupNativeReflexSource live{};
+        if (native_reflex::readFinalSource(snap.texture[eye].Get(),live) && native_reflex::sameSource(live,snap.source[eye]))
             sources[eye]=snap.source[eye];
     }
     for (unsigned i = 0; i < count; ++i) {
@@ -1156,9 +1158,10 @@ Outcome presentActive(IDXGISwapChain* swap, ID3D11Device* device, uint64_t now, 
     auto source = native_reflex::selectMirrorSource(sources, need, drawnEyes, g_lastPresentedSource);
     // The held COM reference preserves the object, not its contents. A
     // changed source stamp during selection/draw makes ownership unknown.
-    for (unsigned eye = 0; eye < 2; ++eye) if (need & (1u << eye)) {
-        EdvrNativeReflexSource live{};
-        if (!native_reflex::readSource(snap.texture[eye].Get(),live) || !native_reflex::sameSource(live,source)) source={};
+    if (!native_reflex::frameSourceTrackingActive()) source={};
+    for (unsigned eye = 0; eye < 2; ++eye) if (trackReflex && (need & (1u << eye)) && native_reflex::validSource(source)) {
+        EdupNativeReflexSource live{};
+        if (!native_reflex::readFinalSource(snap.texture[eye].Get(),live) || !native_reflex::sameSource(live,source)) source={};
     }
     if (native_reflex::validSource(source)) g_presentSource=source;
     ++S.drawn;
@@ -1263,8 +1266,8 @@ bool desktopWindowPresent(IDXGISwapChain* swap, ID3D11Device* device, unsigned p
     return wasActive || need != 0;
 }
 
-EdvrNativeReflexSource desktopWindowPresentSource() noexcept { return g_presentSource; }
-void desktopWindowCommitPresentSource(const EdvrNativeReflexSource& source) noexcept {
+EdupNativeReflexSource desktopWindowPresentSource() noexcept { return g_presentSource; }
+void desktopWindowCommitPresentSource(const EdupNativeReflexSource& source) noexcept {
     // A draw can precede the second eye's acceptance. Only the frame owner
     // can consume this source after validating the complete stereo pair.
     if (native_reflex::sameSource(source, g_presentSource)) g_lastPresentedSource = source;

@@ -219,14 +219,27 @@ void reflexReceipts() {
   f.state.renderPose=pose(1);f.waitResult=vr::VRCompositorError_DoNotHaveFocus;c.WaitGetPoses(&render,1,&game,1);
   f.waitResult=vr::VRCompositorError_None;f.wrongGeneration=true;c.WaitGetPoses(&render,1,&game,1);f.wrongGeneration=false;
   check(f.poseReceipts==1,"invalid pose, rejected wait and stale generation publish no receipt");
+  f.state.sequence=17;
+  check(c.WaitGetPoses(&render,1,&game,1)==vr::VRCompositorError_None&&f.poseSequence==17,
+    "a valid wait captures the exact sequence returned to this render caller");
+  // The owner can publish a newer cache while this caller renders its eyes.
+  ++f.state.sequence;
   vr::Texture_t texture{reinterpret_cast<void*>(123),vr::API_DirectX,vr::ColorSpace_Linear};
   for (bool success:{true,false}) {
     f.order.clear();f.submitResult=success?vr::VRCompositorError_None:vr::VRCompositorError_TextureIsOnWrongDevice;
     const auto result=c.Submit(vr::Eye_Right,&texture,nullptr,vr::Submit_Default);
     check(result==f.submitResult&&f.order==std::vector<unsigned>{1,2,3}&&f.accepted==success&&
-      f.receiptEye==vr::Eye_Right&&f.receiptTexture==&texture&&f.eyeSequence==f.state.sequence&&f.callbackThread==caller,
-      "source attempt brackets actual Submit and reports its unchanged acceptance on caller thread");
+      f.receiptEye==vr::Eye_Right&&f.receiptTexture==&texture&&f.eyeSequence==17&&f.callbackThread==caller,
+      "source attempt preserves the caller's received pose even after a newer cache publication");
   }
+  std::thread foreign([&] {c.Submit(vr::Eye_Left,&texture,nullptr,vr::Submit_Default);});foreign.join();
+  check(f.eyeSequence==0,"a foreign caller cannot borrow another worker's received pose identity");
+  c.Submit(vr::Eye_Left,&texture,nullptr,vr::Submit_Default);
+  check(f.eyeSequence==17,"a foreign Submit does not consume the original caller's pose identity");
+  ++f.state.generation;c.Submit(vr::Eye_Left,&texture,nullptr,vr::Submit_Default);
+  check(f.eyeSequence==0,"a replacement runtime generation cannot reuse a retired pose identity");
+  --f.state.generation;c.ClearLastSubmittedFrame();c.Submit(vr::Eye_Left,&texture,nullptr,vr::Submit_Default);
+  check(f.eyeSequence==0,"clearing submitted eyes retires the caller's pose receipt");
   f.order.clear();c.Submit(vr::EVREye(2),&texture,nullptr,vr::Submit_Default);f.state.connected=false;
   c.Submit(vr::Eye_Left,&texture,nullptr,vr::Submit_Default);
   check(f.order.empty(),"invalid eye and disconnected source never emit source or acceptance receipts");

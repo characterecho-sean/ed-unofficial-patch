@@ -258,6 +258,8 @@ void forwardLate(WorkerFunction original, uintptr_t app, bool qualified) {
 }
 void hookedLate(uintptr_t app) {
     const auto original = reinterpret_cast<WorkerFunction>(lateOriginal.load(std::memory_order_acquire));
+    if (!engine_detail::admitFrameObservation(callbacks.load(std::memory_order_acquire),
+            [&] { forwardLate(original, app, false); })) return;
     engine_detail::JobKey key{};
     engine_detail::JobTicket ticket{};
     bool qualified = installed.load(std::memory_order_acquire) && !lateEntered && !lateSuppression &&
@@ -487,9 +489,9 @@ bool installFrameBoundaryHooks() noexcept {
     AcquireSRWLockExclusive(&installLock);
     if (!attempted) {
         attempted = true;
-        const bool ok = installOnce();
+        installOnce();
         Log::get().note("Reflex engine boundary: %s; build 334925 only; app tick and retained LateRender job identities.",
-            ok ? "installed" : status.load(std::memory_order_acquire));
+            status.load(std::memory_order_acquire));
     }
     const bool ok = installed.load(std::memory_order_acquire);
     ReleaseSRWLockExclusive(&installLock);

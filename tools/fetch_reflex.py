@@ -5,10 +5,10 @@
     python tools/fetch_reflex.py --verify DIR
     python tools/fetch_reflex.py --self-test
 
-Default destination is EDUP_REFLEX_SDK when set, otherwise this checkout's
-ignored third_party/reflex directory. --dest (or --into) selects another SDK
-directory. The subset preserves upstream Reflex_Stats/pclstats.h and license.txt
-paths, with exact byte lengths and SHA-256 pins from one official commit.
+Default destination is %LOCALAPPDATA%\\EDUP\\reflex-sdk, shared by checkouts.
+--dest (or --into) selects another SDK directory. The subset preserves upstream
+Reflex_Stats/pclstats.h and license.txt paths, with exact byte lengths and SHA-256
+pins from one official commit.
 
 The SDK source retains NVIDIA's license; it is not covered by this project's
 MIT license. Builds incorporating PCL stage its unchanged license separately
@@ -32,6 +32,12 @@ from unittest import mock
 import urllib.error
 import urllib.request
 
+sys.dont_write_bytecode = True  # --dry-run must not write the helper's import cache.
+try:
+    from tools import sdk_paths  # noqa: E402
+except ImportError:
+    import sdk_paths  # noqa: E402
+
 
 COMMIT = "c2522cee75be7a952ab29281c4cf6d978c5e2e0e"
 URL = "https://raw.githubusercontent.com/NVIDIA-RTX/REFLEX"
@@ -47,7 +53,8 @@ MAX_DOWNLOAD = 1024 * 1024
 
 
 def default_dest():
-    return Path(os.environ.get("EDUP_REFLEX_SDK") or Path(__file__).resolve().parents[1] / "third_party" / "reflex")
+    """Return the shared SDK cache; explicit --dest selects another location."""
+    return sdk_paths.default_dest("reflex-sdk")
 
 
 def payload_problem(name, data):
@@ -171,7 +178,7 @@ def fetch(dest, dry_run=False, downloader=None):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--dest", "--into", type=Path, help="destination (default: EDUP_REFLEX_SDK or third_party/reflex)")
+    parser.add_argument("--dest", "--into", type=Path, help="destination (default: %%LOCALAPPDATA%%/EDUP/reflex-sdk)")
     parser.add_argument("--verify", type=Path, metavar="DIR", help="verify an existing pinned SDK without writes")
     parser.add_argument("--dry-run", action="store_true", help="show the fetch plan without network access or writes")
     parser.add_argument("--self-test", action="store_true", help="run offline portable fixtures")
@@ -257,10 +264,17 @@ def self_test():
             self.assertEqual(list(self.root.iterdir()), [])
 
         def test_default_and_error_routes(self):
-            with mock.patch.dict(os.environ, {"EDUP_REFLEX_SDK": str(self.root / "custom")}):
-                self.assertEqual(default_dest(), self.root / "custom")
-            with mock.patch.dict(os.environ, {"EDUP_REFLEX_SDK": ""}):
-                self.assertEqual(default_dest(), Path(__file__).resolve().parents[1] / "third_party" / "reflex")
+            local = self.root / "local data"
+            with mock.patch.dict(os.environ, {"LOCALAPPDATA": str(local),
+                                              "EDUP_REFLEX_SDK": str(self.root / "build override")}):
+                self.assertEqual(Path(default_dest()), local / "EDUP" / "reflex-sdk")
+                with mock.patch(__name__ + ".fetch", return_value=0) as selected:
+                    explicit = self.root / "explicit SDK"
+                    self.assertEqual(main(["--dest", str(explicit)]), 0)
+                    selected.assert_called_once_with(explicit, dry_run=False)
+            self.assertFalse(local.exists(), "resolving the default created the SDK cache")
+            sdk_paths.check_fetch_default(default_dest, "reflex-sdk",
+                                          lambda name, good, detail: self.assertTrue(good, name + ": " + detail), main)
             with mock.patch("sys.stderr", io.StringIO()):
                 self.assertEqual(main(["--verify", str(self.root / "absent")]), 1)
 
@@ -277,6 +291,52 @@ def self_test():
                 build_license(graphics, self.root)
             notice.write_bytes(self.payload[LICENSE])
             self.assertEqual(build_license(graphics, self.root), notice)
+
+        def test_repository_namespace_import(self):
+            """Build/package consumers can import this tool from the root."""
+            import subprocess
+            run = subprocess.run([sys.executable, "-B", "-c", "import tools.fetch_reflex"],
+                                 cwd=Path(__file__).resolve().parents[1], capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+
+        @unittest.skipUnless(os.name == "nt", "build.bat snippets require cmd.exe")
+        def test_build_flags_and_notice_follow_sdk_selection(self):
+            """Execute the build's lookup and staging branches with isolated SDKs."""
+            import subprocess
+            build_text = (Path(__file__).resolve().parents[1] / "build.bat").read_text(encoding="utf-8")
+            selection = build_text.split("set REFLEX=\n", 1)[1].split("REM A compile-only build", 1)[0]
+            staging = build_text.split("REM Change the notice only after both new graphics files are in place.\n", 1)[1]
+            staging = staging.split("REM The offline-only bench proxy", 1)[0]
+            checkout, local, build = (self.root / name for name in ("checkout", "local data", "build"))
+            build.mkdir()
+            sdk = checkout / "third_party" / "reflex"
+            notice = build / LICENSE_NAME
+            batch = self.root / "reflex-build.cmd"
+            batch.write_text("@echo off\nset REFLEX=\n" + selection + staging +
+                             "echo flags=[%REFLEXFLAGS%]\n", encoding="utf-8")
+            env = os.environ.copy()
+            env.update(ROOT=str(checkout), LOCALAPPDATA=str(local), BUILD=str(build))
+            for present, forced_off in ((False, False), (True, False), (True, True), (False, False)):
+                with self.subTest(present=present, forced_off=forced_off):
+                    if present:
+                        (sdk / HEADER).parent.mkdir(parents=True, exist_ok=True)
+                        (sdk / HEADER).write_bytes(self.payload[HEADER])
+                        (sdk / LICENSE).write_bytes(self.payload[LICENSE])
+                    elif sdk.exists():
+                        (sdk / HEADER).unlink()
+                        (sdk / LICENSE).unlink()
+                    env["EDUP_REFLEX_SDK"] = "none" if forced_off else ""
+                    notice.write_bytes(b"stale notice")
+                    run = subprocess.run(["cmd.exe", "/d", "/c", str(batch)], env=env,
+                                         capture_output=True, text=True)
+                    self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+                    enabled = present and not forced_off
+                    self.assertIn("flags=[/DEDUP_HAVE_REFLEX_PCL=%d" % enabled, run.stdout)
+                    if enabled:
+                        self.assertEqual(notice.read_bytes(), self.payload[LICENSE])
+                        self.assertIn(str(sdk / "Reflex_Stats"), run.stdout)
+                    else:
+                        self.assertFalse(notice.exists(), "a no-PCL build retained a stale notice")
 
     result = unittest.TextTestRunner(stream=sys.stdout, verbosity=1).run(unittest.defaultTestLoader.loadTestsFromTestCase(Tests))
     return 0 if result.wasSuccessful() else 1

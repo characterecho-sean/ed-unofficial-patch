@@ -73,6 +73,14 @@ unsigned readFrameBoundaryRecords(uint64_t& cursor, FrameBoundaryRecord* output,
                                   unsigned capacity, uint64_t& dropped) noexcept;
 
 namespace engine_detail {
+// Return false after forwarding an unobserved original. Callers must put all
+// receiver/TLS discovery after this admission check.
+template<class Original>
+bool admitFrameObservation(const FrameBoundaryCallbacks* observer, Original original) {
+    if (!observer) { original(); return false; }
+    return true;
+}
+
 enum class EntryInstallResult { Installed, RelayAllocationFailed, RelayOutOfRange, RelayProtectionFailed, HookRefused };
 constexpr bool relativeEntryReachable(uintptr_t site, uintptr_t destination) noexcept {
     if (site > UINTPTR_MAX - 5) return false;
