@@ -17,6 +17,7 @@
 #pragma once
 
 #include <cstdint>
+#include "classifier_memo.h"
 #include "holo_motion.h"
 
 struct ID3D11DeviceContext;
@@ -82,6 +83,15 @@ extern bool g_holoDepthOn;
 // The hologram pass's classified eye for this draw (-1: none), read by the two reissues that follow the game's draw. Out here so a draw whose
 // vertex shader the may-want byte rejects stores the decline's one write inline (uiDepthHologramSkippedDraw).
 extern int g_holoEye;
+// Inline exclude list and eye-draw memo state (bound to ui_depth.cpp's storage)
+// so steady-state draws avoid cross-TU calls for uiDepthIsExcluded and plain-decline
+// memo hits. Direct calls to uiDepthOnEyeDraw keep their full unconditional reset.
+constexpr uint32_t kUiDepthMaxExclude = 16;
+extern uint64_t g_uiDepthExclude[kUiDepthMaxExclude];
+extern uint32_t g_uiDepthExcludeCount;
+extern classifiermemo::Memo g_uiDepthEyeMemo;
+extern uint32_t g_uiDepthClassifierEpoch;
+extern bool g_uiDepthDrawClean;
 }  // namespace detail
 inline bool uiDepthWantsDraws() {
     return detail::g_uiDepthOn && !detail::g_uiDepthStoodDown;
@@ -145,7 +155,23 @@ int uiDepthEyeOfTargetReadOnly(const void* res);
 // (the null-output mesh B018D143700AB803 that samples a stale surface
 // binding)? A draw this pass will never treat
 // as interface is not the layer's either.
-bool uiDepthIsExcluded(uint64_t vsHash);
+inline bool uiDepthIsExcluded(uint64_t vsHash) {
+    if (!vsHash || detail::g_uiDepthExcludeCount == 0) return false;
+    if (detail::g_uiDepthExcludeCount == 1) return vsHash == detail::g_uiDepthExclude[0];
+    for (uint32_t i = 0; i < detail::g_uiDepthExcludeCount; ++i) {
+        if (detail::g_uiDepthExclude[i] == vsHash) return true;
+    }
+    return false;
+}
+// True when g_uiDepthDraw is already at its clean default values AND the eye-draw
+// classifier memo holds a plain decline for (eyeKeyGen, g_uiDepthClassifierEpoch).
+// In that case uiDepthOnEyeDraw would only overwrite defaults with defaults and
+// return false; callers with fresh DrawCallFlags can skip the cross-TU call.
+inline bool uiDepthEyeDrawMemoHitClean(uint32_t eyeKeyGen) {
+    return detail::g_uiDepthOn && !detail::g_uiDepthStoodDown && detail::g_uiDepthDrawClean &&
+           classifiermemo::hit(detail::g_uiDepthEyeMemo,
+                               classifiermemo::Key{eyeKeyGen, detail::g_uiDepthClassifierEpoch});
+}
 
 // Every eye draw: a UI composite (samples a learned surface in a
 // pixel-stage slot 0..3) or a named direct family, with a depth target

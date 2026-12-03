@@ -99,6 +99,18 @@ extern uint64_t g_uiLayerGateFrame;
 extern uint64_t g_uiLayerNamedAt;
 extern uint32_t g_uiLayerTargetGen;
 extern int g_uiLayerTargetKindCache;
+// Inline fast-path state for uiLayerNoteOther (Opt1/Opt2a):
+// - g_uiLayerAnyTakenOrSeeded is true only when at least one eye holds redirected
+//   draws or a fresh seeded depth target at g_lastRedirectSeq, or seed census is on.
+// - g_uiLayerOtherCleanValid + (RtvGen, DsvGen) remember that uiLayerNoteOther just
+//   checked a count > 6 draw with those exact RTV0/DSV0 generations and found neither
+//   a taken eye target write nor a fresh seeded DSV match (e.g. Eye 1's world draws
+//   after Eye 0 redirected UI). Invalidated whenever any redirect/seed/target changes.
+extern bool g_uiLayerAnyTakenOrSeeded;
+extern bool g_uiLayerSeedCensusOn;
+extern bool g_uiLayerOtherCleanValid;
+extern uint32_t g_uiLayerOtherCleanRtvGen;
+extern uint32_t g_uiLayerOtherCleanDsvGen;
 }  // namespace detail
 
 // The draw path's one gate: fix.ui_quality is on, a temporal mode is on, and
@@ -412,6 +424,19 @@ inline bool uiLayerRedirecting() { return detail::g_uiLayerRedirecting; }
 // hand). Every case is counted and each shader pair named once.
 inline bool uiLayerWatching() { return detail::g_uiLayerWatching; }
 inline bool uiLayerSeedDiagnostics() { return detail::g_uiSeedDiagnostics; }
+inline bool uiLayerAnyTakenOrSeeded() { return detail::g_uiLayerAnyTakenOrSeeded; }
+// True only when uiLayerNoteOther could have an effect for a draw of `count` with
+// the given RTV0 and DSV0 binding generations. False skips the cross-TU call (and
+// its excluded/worldScreenHeld argument queries) when no eye has taken or seeded UI,
+// or when a count > 6 draw reuses the exact RTV0/DSV0 generations just proven clean.
+inline bool uiLayerNoteOtherMayAct(uint32_t count, uint32_t rtvGen, uint32_t dsvGen) {
+    if (!detail::g_uiLayerAnyTakenOrSeeded) return false;
+    if (count > 6 && !detail::g_uiLayerSeedCensusOn && detail::g_uiLayerOtherCleanValid &&
+        rtvGen == detail::g_uiLayerOtherCleanRtvGen && dsvGen == detail::g_uiLayerOtherCleanDsvGen) {
+        return false;
+    }
+    return true;
+}
 bool uiLayerNoteOther(ID3D11DeviceContext* ctx, uint32_t count, bool verdictForwards, bool substituted,
                       bool excluded, bool panelSized, uint32_t instances, uint32_t verdict, char drawKind);
 // Completes CPU-only observation after the forwarding/substitution decision.

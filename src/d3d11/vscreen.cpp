@@ -2124,7 +2124,7 @@ DrawVerdict beginPanelOverride(ID3D11DeviceContext* self, char kind, UINT count,
         }
     }
 
-    s->glareClamp = 0;
+    if (s->glareClamp) s->glareClamp = 0;
     if (foreignContext(self)) {
         noteForeignDraw(self);
         // Round seventeen: recorded before the decline, every token read
@@ -2308,8 +2308,8 @@ DrawVerdict beginPanelOverride(ID3D11DeviceContext* self, char kind, UINT count,
     // and, while nothing arms the probe, not even the call (depthProbeWanted
     // is the note's own first test, inline).
     if (depthProbeWanted()) {
-        depthProbeNoteDraw(self, bindingGet(BindSlot::Dsv0), s->rtv0Eye,
-                           bindingGet(BindSlot::Rtv0) == nullptr);
+        depthProbeNoteDrawFast(self, bindingGet(BindSlot::Dsv0), s->rtv0Eye,
+                               bindingGet(BindSlot::Rtv0) == nullptr);
     }
     if (!s->rtv0Eye) {
         if (screenMotionLive()) screenMotionSource(self,s->panelW?s->panelW:1920,s->panelH?s->panelH:1080);
@@ -2440,7 +2440,7 @@ DrawVerdict beginPanelOverride(ID3D11DeviceContext* self, char kind, UINT count,
             const ResourceInfo* wp = rtv0Resolved(s);
             if (wp && wp->isTexture2D &&
                 wakePulseSkips(self, kind, count, wp->a, wp->b,
-                               s->qsStartIndex, s->qsBaseVertex)) {
+                               args.start, args.base)) {
                 return DrawVerdict::kSkip;
             }
         }
@@ -2556,13 +2556,16 @@ DrawVerdict beginPanelOverride(ID3D11DeviceContext* self, char kind, UINT count,
     // or a named family drawn straight into the eye, writes its depth. A
     // flag and not a verdict, so it composes with whatever claims the draw
     // below; forwardWithVerdict's scope consumes it.
-    if (uiDepthWantsDraws()) {
-        flags.uiDepth = uiDepthOnEyeDraw(self,
-            {kind,count,instances,args.start,args.base,args.startInstance});
-        flags.composite = uiDepthDrawSampledSurface();
-        // The pending coverage flags this classification may have set, this draw's own (build 6, #184): forwardWithVerdict tests these, not the module's copy.
-        flags.planetPending = uiDepthPlanetPending();
-        flags.worldScreenPending = uiDepthWorldScreenPending();
+    if (!((!uiDepthHologramWantsDraws() || vsMaySkip(bindingVsMayWant(), kVsMayHoloDepth)) &&
+          uiDepthEyeDrawMemoHitClean(bindingEyeKeyGeneration()))) {
+        if (uiDepthWantsDraws()) {
+            flags.uiDepth = uiDepthOnEyeDraw(self,
+                {kind,count,instances,args.start,args.base,args.startInstance});
+            flags.composite = uiDepthDrawSampledSurface();
+            // The pending coverage flags this classification may have set, this draw's own (build 6, #184): forwardWithVerdict tests these, not the module's copy.
+            flags.planetPending = uiDepthPlanetPending();
+            flags.worldScreenPending = uiDepthWorldScreenPending();
+        }
     }
     // The generic hologram/icon depth pass (ui_depth.h): its own family
     // list, checked independently of the classification above.
@@ -2655,7 +2658,7 @@ DrawVerdict beginPanelOverride(ID3D11DeviceContext* self, char kind, UINT count,
     // and with the probe off the call per eye draw only returned (63
     // innermost samples of the 1355-frame parked-5 window, all prologue,
     // test and epilogue).
-    if (objectProbeWantsDraws())
+    if (objectProbeWantsDraws() && objectProbeEyeDrawNeedsCall(kind, instances))
         objectProbeOnEyeDraw(self, kind, count, instances, args.startInstance,args.start,args.base);
 
     // The suppression probe, after the census so a census taken while probing
@@ -4763,7 +4766,8 @@ void forwardWithVerdict(ID3D11DeviceContext* self, DrawVerdict v, const DrawCall
     // shown to it: the tonemap READS the HDR target the HUD families were
     // taken from, which is exactly what the re-issue re-points -- not a post
     // pass to name.
-    if (!uiLayer && owner && uiLayerWatching() && !uiLayerCrispPending()) {
+    if (!uiLayer && owner && uiLayerWatching() && !uiLayerCrispPending() &&
+        uiLayerNoteOtherMayAct(count, bindingGeneration(BindSlot::Rtv0), bindingGeneration(BindSlot::Dsv0))) {
         // rc-since-rc2 review F4: the retry preserves the original decision's
         // exclusions -- the shader exclusion (ui_depth's list, as
         // uiLayerFamilyOf reads it) and the held world-screen identity (the
@@ -6054,7 +6058,7 @@ void STDMETHODCALLTYPE hookedDrawIndexedInstanced(ID3D11DeviceContext* self,
     DrawClock clock;
     // The sub-draw probe re-issues this draw from the verdict path, which
     // never sees these arguments. Stashed only while armed.
-    if (g_state->quadSkipArmed || quadProbeWants() || loaderPanelWants()) {
+    if (g_state->quadSkipArmed || quadProbeWants() || (loaderPanelWants() && g_state->eyeDrawsLastFrame < kSceneEyeDraws)) {
         g_state->qsIndexCount = perInstance;
         g_state->qsInstances = instances;
         g_state->qsStartIndex = startIndex;
