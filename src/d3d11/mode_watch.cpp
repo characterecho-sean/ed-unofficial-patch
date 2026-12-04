@@ -459,6 +459,8 @@ void commitPosted(const PostedMode& posted) {
             flatRuntimeResize();
             engineVelocityFlatAbandon();
         } else if (cur == RuntimeProfile::Vr) {
+            // Leaving VR (cur is the outgoing profile; target != cur): flush Both-scope replay-query stats.
+            if (runtimeScopeIncludesFlat()) flatRuntimeLogReplayQueryStats("profile-switch", 0, false);
             uiLayerProfileSwitch();
         }
         dlaaReleaseForSwitch();

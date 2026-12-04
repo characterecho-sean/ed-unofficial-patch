@@ -408,7 +408,8 @@ inline bool nativeOnFootTeeFast(uint64_t vs) {
 // 'D' Draw and 'I' DrawIndexed with one instance from 0, 'Y' and 'Z' the indirect ones, whose instance range is not readable here).
 // F67d: and the draw's own range (the vertex or index count per instance, the first vertex or index, the base vertex), for the icon mesh; 0 count for
 // the indirect ones.
-void nativeOnFootMarkerProbeMap(ID3D11Resource* resource, void* data, int mapType);
+void nativeOnFootMarkerProbeMap(ID3D11Resource* resource, void* data, int mapType,
+                                bool bufferDescKnown = false, uint32_t bufferBytes = 0, uint32_t bufferStride = 0);
 void nativeOnFootMarkerProbeUnmap(const ID3D11Resource* resource);
 void nativeOnFootMarkerProbeDraw(ID3D11DeviceContext* ctx, uint32_t instances, uint32_t startInstance, char kind, uint32_t count = 0, uint32_t start = 0,
                                  int32_t base = 0);

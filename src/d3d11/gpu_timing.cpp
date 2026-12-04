@@ -154,6 +154,7 @@ bool gpuTimingCensusScopeEnsure(ID3D11DeviceContext* ctx, uint64_t now) noexcept
 }
 void gpuTimingCensusScopeEnd(ID3D11DeviceContext* ctx, uint64_t now) noexcept {
     if (!g_censusLease) return;
+    GpuQueryOwnerScope censusScope(GpuQueryOwner::GpuCensus);
     auto d = current();
     if (d && d->owns(ctx) && !d->unavailable.load(std::memory_order_acquire)) {
         d->clock.finishFrame(g_censusLease, now);   // closes the scope; spans that began inside it keep their own leases on the record

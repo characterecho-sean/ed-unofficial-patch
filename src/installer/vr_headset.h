@@ -22,6 +22,7 @@
 
 #include <windows.h>
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -34,6 +35,8 @@ enum class VrStatusKind {
     Checking,
     Ready,
     Standby,
+    HeadsetUnverified,
+    RuntimeUnverified,
     RuntimeInactive,
     NotConfigured,
     Error,
@@ -86,6 +89,7 @@ struct OpenXrManifestInfo {
     std::wstring libraryPath;
     bool jsonExists = false;
     bool libraryExists = false;
+    std::string contentSha256;
 };
 
 struct UsbHeadsetMatch {
@@ -108,9 +112,7 @@ struct VrProbeInputs {
     bool underWine = false;
     EffectiveRuntimeSource runtimeSource = EffectiveRuntimeSource::None;
     std::wstring activeRuntimePath;
-    std::wstring linuxHostRuntimePath;        // host Linux active_runtime.json path (informational / wineopenxr hint)
-    std::wstring linuxHostRuntimeName;        // parsed runtime.name from host Linux active_runtime.json, if any
-    std::wstring linuxHostRuntimeHint;        // host Linux active_runtime.json text hint behind Proton wineopenxr
+    OpenXrManifestInfo linuxHostManifest;     // native runtime metadata visible from Wine/Proton
     bool activeRuntimeFromEnv = false;
     bool localConfigInvalid = false;
     bool envDisagreesWithLocal = false;
@@ -139,17 +141,20 @@ struct VrHeadsetReport {
     bool liveProbeTimedOut = false;
     bool underWine = false;
     bool activeRuntimeFromEnv = false;
+    bool usesWineBridge = false;
     int openXrResult = 0;
 
     std::wstring headsetName;          // e.g. "Meta Quest 3", "Valve Index", empty when none
     std::wstring runtimeDisplayName;   // e.g. "Virtual Desktop (VDXR)", "SteamVR", empty when none
     std::wstring runtimeVersion;       // e.g. "2.8.4" when live OpenXR reported one
     std::wstring transportName;        // e.g. "Virtual Desktop", "ALVR", "Steam Link"
-    std::wstring mismatchRuntimeName;  // other running runtime when runtimeMismatch is true
+    std::wstring mismatchRuntimeName;  // other running runtime that can inform guidance
     std::wstring activeRuntimePath;
     std::wstring activeLibraryPath;
-    std::wstring linuxHostRuntimeName;  // host Linux OpenXR runtime detected via XDG when Wine has no active runtime
+    std::wstring linuxHostRuntimeName;
     std::wstring linuxHostRuntimePath;  // redacted when written to vr-environment.txt
+    std::string activeManifestSha256;
+    std::string linuxHostManifestSha256;
     std::vector<std::wstring> availableRuntimes;
     std::vector<std::string> runningVrServices;  // matched VR services only (never arbitrary user processes)
 };
@@ -191,7 +196,15 @@ struct VrProbeOptions {
     HANDLE cancelEvent = nullptr;
 };
 
+struct WineOpenXrEnvironment {
+    std::wstring configHome;
+    std::wstring configDirs;
+    std::wstring home;
+    std::wstring runtimeDir;
+};
+
 // Pure helpers (unit-tested directly in launcher_test).
+WineOpenXrEnvironment readWineOpenXrEnvironment(const std::function<std::wstring(const wchar_t*)>& read);
 VrPlatform classifyVrPlatform(const std::wstring& pathOrName, const std::wstring& libraryPath = L"");
 std::wstring vrPlatformDisplayName(VrPlatform platform, const std::wstring& customName = L"");
 bool isWineOpenXrBridgePath(const std::wstring& pathOrName, const std::wstring& libraryPath = L"");
@@ -214,10 +227,12 @@ bool isPlatformServiceRunning(VrPlatform platform, const std::vector<std::string
 bool shouldRunLiveOpenXrProbe(VrPlatform activePlatform, const std::vector<std::string>& lowerProcesses,
                               bool underWine, bool activeFromEnv);
 VrHeadsetReport resolveVrHeadsetStatus(const VrProbeInputs& in);
-VrHeadsetReport mergeStaticRefreshWithLive(const VrHeadsetReport& freshStatic, const VrHeadsetReport& previous);
+VrHeadsetReport mergeStaticRefreshWithLive(const VrHeadsetReport& freshStatic, const VrHeadsetReport& previous,
+                                            ULONGLONG liveAgeMs);
 VrPreflightWarning evaluateVrLaunchPreflight(const VrHeadsetReport& report);
 std::wstring redactUserPath(const std::wstring& path);
 std::string formatVrEnvironmentSnapshot(const VrHeadsetReport& report);
+OpenXrManifestInfo readFirstLinuxOpenXrManifest(const std::vector<std::wstring>& candidates, bool exactPath = false);
 
 // Signed loader lookup and out-of-process probe runner / child entrypoint.
 // Resolves openxr_loader.dll from the signed manifest under `roots` (checking `<gameDir>\Openvr\win64`

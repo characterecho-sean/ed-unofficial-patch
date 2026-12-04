@@ -86,6 +86,8 @@ LaunchRoute routeFor(const std::wstring& source, const std::wstring& gameDir, bo
     if (sourceIs(source, L"Steam")) {
         route.kind = RouteKind::Steam;
         route.uri = std::wstring(L"steam://rungameid/") + kSteamAppId;
+        // Elite's Steam app configuration maps VR to /VR and option1 to /novr.
+        route.steamLaunchOption = vr ? L"VR" : L"option1";
         return route;
     }
     if (sourceIs(source, L"Epic")) {
@@ -155,12 +157,13 @@ bool startRoute(const LaunchRoute& route, const RouteOps& ops, bool elevated, st
     switch (route.kind) {
         case RouteKind::Steam:
         case RouteKind::Epic: {
-            // Proton consumes rungameid for its own SteamGameId as a restart request, even
-            // without a restart supervisor (runinprefix). The documented run URI is forwarded.
+            // Proton consumes rungameid and bare launch for its own SteamGameId as a restart
+            // request. The launch address with an explicit option goes to the native client.
             // ValveSoftware/Proton, steam_helper/steam.c: steam_command_handler;
-            // https://partner.steamgames.com/doc/sdk/api#initialization_and_shutdown
+            // https://github.com/ValveSoftware/Proton/blob/proton_11.0/steam_helper/steam.c#L608-L652
             const std::wstring uri = route.kind == RouteKind::Steam && ops.underWine
-                ? std::wstring(L"steam://run/") + kSteamAppId : route.uri;
+                ? std::wstring(L"steam://launch/") + kSteamAppId + L"/" + route.steamLaunchOption
+                : route.uri;
             if (!ops.openUri || !ops.openUri(uri)) return fail("Windows would not open the store's launch address.");
             return true;
         }

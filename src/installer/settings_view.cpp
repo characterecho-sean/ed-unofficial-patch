@@ -214,9 +214,15 @@ void updateScrollbar(List* list) {
 void commitEdit(List* list);
 void closeChoice(List* list, bool apply);
 
+void notifySettingsEdited(const List* list) {
+    if (list->model && list->model->editsInDraft())
+        PostMessageW(GetParent(list->hwnd), kMsgSettingsEdited, 0, 0);
+}
+
 void hideEdit(List* list) {
-    if (list->edit) ShowWindow(list->edit, SW_HIDE);
     list->editingRow = SIZE_MAX;
+    if (list->edit) ShowWindow(list->edit, SW_HIDE);
+    notifySettingsEdited(list);
 }
 
 void scrollTo(List* list, int position) {
@@ -742,8 +748,7 @@ void paint(List* list) {
 void applyValue(List* list, size_t rowIndex, const std::string& value) {
     if (!list->model) return;
     // Child rows appear or leave with Anti-aliasing, and the frames row with Frame generation.
-    // The click returns as soon as this write finishes, so rebuilding the
-    // list here is the paint the next frame sees.
+    // Rebuild the list before it paints the changed setting.
     const bool reshapes = rowIndex < list->model->rows().size() && list->model->rows()[rowIndex].def &&
                           (isVscreenKey(*list->model->rows()[rowIndex].def, "temporal_aa") ||
                            isVscreenKey(*list->model->rows()[rowIndex].def, "xess_frame_generation"));
@@ -756,27 +761,32 @@ void applyValue(List* list, size_t rowIndex, const std::string& value) {
         // Echoed outside the game folder on every successful write, not just
         // on install: the mirror exists so a game update between now and the
         // next install cannot take today's change with it.
-        updateMirrorIni(list->model->gameDir(), list->mirrorDir);
+        if (list->model->writesLive()) updateMirrorIni(list->model->gameDir(), list->mirrorDir);
         if (reshapes) {
             rebuildItems(list);
             updateScrollbar(list);
         }
+        notifySettingsEdited(list);
     }
     InvalidateRect(list->hwnd, nullptr, TRUE);
 }
 
-void commitEdit(List* list) {
-    if (list->editingRow == SIZE_MAX || !list->edit) return;
+bool pendingEditValue(const List* list, std::string* wanted) {
+    if (!list->model || !list->edit || list->editingRow >= list->model->rows().size()) return false;
     wchar_t buffer[512]{};
     GetWindowTextW(list->edit, buffer, 512);
-    const size_t row = list->editingRow;
-    list->editingRow = SIZE_MAX;  // before applying: the write repaints
-    if (!list->model) return;
-    std::string wanted;
     // "30", "30%" and "0.3" all mean the same on a percentage setting, and
     // anything that is not a number at all is dropped rather than written.
-    if (!list->model->rows()[row].parseTyped(buffer, &wanted)) return;
-    if (wanted != list->model->rows()[row].value) applyValue(list, row, wanted);
+    const SettingRow& row = list->model->rows()[list->editingRow];
+    return row.parseTyped(buffer, wanted) && *wanted != row.value;
+}
+
+void commitEdit(List* list) {
+    std::string wanted;
+    if (!pendingEditValue(list, &wanted)) return;
+    const size_t row = list->editingRow;
+    list->editingRow = SIZE_MAX;  // before applying: the edit repaints
+    applyValue(list, row, wanted);
 }
 
 LRESULT CALLBACK editProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam, UINT_PTR,
@@ -791,7 +801,6 @@ LRESULT CALLBACK editProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam,
                 return 0;
             }
             if (wparam == VK_ESCAPE) {
-                list->editingRow = SIZE_MAX;
                 hideEdit(list);
                 SetFocus(list->hwnd);
                 return 0;
@@ -864,19 +873,15 @@ LRESULT CALLBACK choiceProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
 
 void ensureChoice(List* list) {
     if (list->choice) return;
-    list->choice = CreateWindowExW(
-        0, L"COMBOBOX", L"",
-        WS_CHILD | WS_VSCROLL | WS_TABSTOP | CBS_DROPDOWNLIST | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS,
-        0, 0, 10, 10, list->hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kChoiceId)),
-        nullptr, nullptr);
+    list->choice = ui::makeCombo(list->hwnd, kChoiceId, list->dpi, true);
     if (!list->choice) return;
     SetWindowSubclass(list->choice, choiceProc, 1, reinterpret_cast<DWORD_PTR>(list));
-    if (ui::theme().dark) SetWindowTheme(list->choice, L"DarkMode_CFD", nullptr);
 }
 
 // The closed field is the row's control. The window height of a comctl v6
 // combo is that field; the list itself is a popup.
 void fitChoiceField(List* list, const RECT& box) {
+    ui::styleCombo(list->choice, list->dpi, true);
     const int field = box.bottom - box.top;
     const int width = box.right - box.left;
     MoveWindow(list->choice, box.left, box.top, width, field, FALSE);
@@ -1243,7 +1248,12 @@ LRESULT CALLBACK listProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam)
             }
             return 0;
         case WM_COMMAND:
-            if (!list || LOWORD(wparam) != kChoiceId) break;
+            if (!list) break;
+            if (LOWORD(wparam) == kEditId && HIWORD(wparam) == EN_CHANGE) {
+                notifySettingsEdited(list);
+                return 0;
+            }
+            if (LOWORD(wparam) != kChoiceId) break;
             if (list->choiceFilling || list->choiceClosing) return 0;
             if (HIWORD(wparam) == CBN_SELENDCANCEL) list->choiceCancel = true;
             if (HIWORD(wparam) == CBN_CLOSEUP) closeChoice(list, true);
@@ -1285,18 +1295,26 @@ LRESULT CALLBACK listProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam)
                 }
             }
             return DefWindowProcW(hwnd, message, wparam, lparam);
-        case WM_CTLCOLOREDIT: {
+        case WM_CTLCOLOREDIT:
+        case WM_CTLCOLORSTATIC:
+        case WM_CTLCOLORLISTBOX: {
+            if (ui::hasStyledComboField(reinterpret_cast<HWND>(lparam)))
+                return reinterpret_cast<LRESULT>(GetStockObject(NULL_BRUSH));
+            if (message == WM_CTLCOLORSTATIC) break;
+            if (message == WM_CTLCOLORLISTBOX && (!list || !ui::hasStyledComboField(list->choice))) break;
             const ui::Theme& t = ui::theme();
+            const int slot = message == WM_CTLCOLORLISTBOX ? 1 : 0;
+            const COLORREF fill = slot ? t.cardBg : t.control;
             SetTextColor(reinterpret_cast<HDC>(wparam), t.text);
-            SetBkColor(reinterpret_cast<HDC>(wparam), t.control);
-            static HBRUSH brush = nullptr;
-            static COLORREF colour = 0;
-            if (!brush || colour != t.control) {
-                if (brush) DeleteObject(brush);
-                brush = CreateSolidBrush(t.control);
-                colour = t.control;
+            SetBkColor(reinterpret_cast<HDC>(wparam), fill);
+            static HBRUSH brushes[2]{};
+            static COLORREF colours[2]{};
+            if (!brushes[slot] || colours[slot] != fill) {
+                if (brushes[slot]) DeleteObject(brushes[slot]);
+                brushes[slot] = CreateSolidBrush(fill);
+                colours[slot] = fill;
             }
-            return reinterpret_cast<LRESULT>(brush);
+            return reinterpret_cast<LRESULT>(brushes[slot]);
         }
         case WM_DESTROY:
             if (list) {
@@ -1335,11 +1353,27 @@ HWND createSettingsList(HWND parent, int id, UINT dpi) {
     return hwnd;
 }
 
-void settingsListSetModel(HWND hwnd, SettingsModel* model, const std::wstring& mirrorDir) {
+bool settingsListHasPendingEdit(HWND hwnd) {
+    const List* list = listOf(hwnd);
+    std::string wanted;
+    return list && pendingEditValue(list, &wanted);
+}
+
+void settingsListFinishEdit(HWND hwnd) {
     List* list = listOf(hwnd);
     if (!list) return;
     closeChoice(list, true);
     list->choicePress = false;
+    if (list->editingRow != SIZE_MAX) {
+        commitEdit(list);
+        hideEdit(list);
+    }
+}
+
+void settingsListSetModel(HWND hwnd, SettingsModel* model, const std::wstring& mirrorDir) {
+    List* list = listOf(hwnd);
+    if (!list) return;
+    settingsListFinishEdit(hwnd);
     list->model = model;
     list->mirrorDir = mirrorDir;
     list->scroll = 0;
@@ -1406,10 +1440,7 @@ void settingsListRefreshTheme(HWND hwnd) {
     List* list = listOf(hwnd);
     if (!list) return;
     const wchar_t* cfd = ui::theme().dark ? L"DarkMode_CFD" : nullptr;
-    if (list->choice) {
-        SetWindowTheme(list->choice, cfd, nullptr);
-        InvalidateRect(list->choice, nullptr, TRUE);
-    }
+    ui::refreshComboTheme(list->choice);
     if (list->edit) {
         SetWindowTheme(list->edit, cfd, nullptr);
         InvalidateRect(list->edit, nullptr, TRUE);

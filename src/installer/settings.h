@@ -14,6 +14,7 @@
 // shipped-on has to be reachable by somebody who does not edit ini files.
 #pragma once
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -90,39 +91,71 @@ const std::vector<SettingDef>& settingDefs();
 // written back to it.
 class SettingsModel {
 public:
+    enum class LiveChangesAction { KeepInPreset, Discard, Cancel };
+    using ResolveLiveChanges = std::function<LiveChangesAction(
+        const std::wstring& activePreset, const std::wstring& nextPreset)>;
+
     // Reads the edition's settings file in `settingsDir` (or `gameDir` when empty): edup.ini for
     // "vr", edup-flat.ini for "flat" (state.h, settingsLeafFor), falling back on read to legacy
     // edvr.ini / edvr-flat.ini in `gameDir` or %LOCALAPPDATA%\EDVR until migrated. Writes always
-    // target `settingsDir` (per-user %LOCALAPPDATA%\EDUP\<install>\).
+    // target `settingsDir` (per-user %LOCALAPPDATA%\EDUP\<install>\). Named presets always
+    // stage edits, while Default writes immediately unless `draft` is set.
     bool load(const std::wstring& gameDir, const std::string& profile = "vr",
-              const std::wstring& settingsDir = std::wstring());
+              const std::wstring& settingsDir = std::wstring(), const std::wstring& preset = {},
+              bool draft = false);
+
+    // A blank preset selects Default. Saved presets are separate for VR and flat.
+    static std::vector<std::wstring> listPresets(const std::wstring& settingsDir, const std::string& profile);
+    // Returns the name of the currently active named preset for `profile`, or empty if Default is active.
+    static std::wstring activePreset(const std::wstring& settingsDir, const std::string& profile);
+    // True when a named preset is active for `profile` and the live INI has changed since it was applied
+    // (ignoring installer-managed advanced.real_dll changes).
+    static bool liveChangesSinceApplied(const std::wstring& gameDir, const std::string& profile,
+                                        const std::wstring& settingsDir = std::wstring(),
+                                        std::wstring* activePresetOut = nullptr);
+    bool savePreset(const std::wstring& name);
+    bool removePreset(const std::wstring& name);
+    bool editsInDraft() const { return m_draft; }
+    bool writesLive() const;
+    bool hasUnsavedChanges() const { return m_draft && m_text != m_savedText; }
+    bool saveChanges();
+    void discardChanges();
+    // Publish the selected settings to the file the installed runtime reads.
+    // A launcher can defer finalizing the change until it knows whether Play started.
+    // When live settings changed while a named preset was active, `resolveLiveChanges` decides
+    // whether to keep them in the active preset, discard them, or cancel (default when empty).
+    bool activatePreset(std::function<void(bool)>* finish = nullptr,
+                        const ResolveLiveChanges& resolveLiveChanges = {});
 
     bool loaded() const { return m_loaded; }
     const std::wstring& gameDir() const { return m_gameDir; }
     const std::wstring& iniPath() const { return m_iniPath; }
     const std::vector<SettingRow>& rows() const { return m_rows; }
 
-    // Writes the value into the settings file, keeping the file's layout,
-    // comments and every other value exactly as they were. The game re-reads the
-    // file within about a second, so this IS the apply step.
+    // Changes one value, preserving layout, comments and other values.
+    // Drafts stay in memory until saved explicitly.
     bool set(size_t index, const std::string& value);
 
     const std::string& lastError() const { return m_error; }
 
 private:
     void refreshRows();
-    // The text the runtime reads now: the edition's own file, or, for flat with
-    // none yet, the shared edvr.ini. `*fromShared` says which.
+    bool writeSettings(std::string& text, bool fromShared);
+    // Read the saved selection, which may fall back to shared VR settings.
     std::string currentText(bool* fromShared) const;
+    std::string liveText(bool* fromShared) const;
 
     bool                   m_loaded = false;
     bool                   m_backedUp = false;  // one copy per session, before the first change
+    bool                   m_draft = false;
     std::string            m_profile;           // "vr" or "flat": which file, and which rows (flat shows the keys flat reads)
+    std::wstring           m_preset;
     std::wstring           m_gameDir;
     std::wstring           m_settingsDir; // where live edup*.ini files live (%LOCALAPPDATA%\EDUP\<install> or gameDir)
     std::wstring           m_iniPath;     // the edition's own file: where every write goes
     std::wstring           m_sharedPath;  // flat only: the edup.ini it falls back to; else empty
-    std::string            m_text;   // the file as it stands
+    std::string            m_text;
+    std::string            m_savedText;  // baseline for an in-memory draft
     std::vector<SettingRow> m_rows;
     std::string            m_error;
 };

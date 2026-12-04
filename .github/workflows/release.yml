@@ -1,17 +1,29 @@
 # The one native Windows build: the full build.bat, every gate and rig, and
-# package.bat, for releases and as validation of pull requests and main (#93).
+# package.bat, for releases and as validation of pull requests (#93).
+# The Linux installers then package the validated Windows launcher on Ubuntu.
 # Untagged runs package the runner-only 0.0.0-ci proof version.
+#
+# Runs only where it proves something. A pull request builds once it is out of draft: its
+# run builds the merge with its base, so neither development nor main builds again on push.
+# The maintainer's own pushes are validated by the full local build. A v* tag builds and
+# packages the release; dispatch it for any other branch.
 name: Native Windows build
 
 on:
   push:
     branches:
-      - main
       - 'codex/release-*'
     tags:
       - 'v*'
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
+    inputs:
+      signing:
+        description: 'Sign the binaries through SignPath with its test certificate (proves the pipeline; never a release)'
+        type: choice
+        options: [none, test]
+        default: none
 
 permissions:
   contents: read
@@ -24,20 +36,56 @@ concurrency:
 jobs:
   # What a pull request needs, from the files it changes. Every other event builds.
   #   build           anything the build or one of its rigs can read
-  #   light gates     only notes: root *.md, docs\*.md, wiki\*.md, .agents\, issue templates. Their
+  #   light gates     only notes: root *.md, docs\*.md, wiki\*.md, .agents\, issue templates, CODEOWNERS. Their
   #                   gates are check_status_blocks.py (docs\ Status blocks) and
   #                   check_agent_material.py (agent files export-ignore; no zero-width,
   #                   bidi or tag character in any tracked text), seconds instead of the build.
   # A job skipped by its `if` counts as passing, so `light-gates` and `build` can both be
   # required checks: each pull request runs exactly one of them. A release
-  # branch's push builds its head, while its pull request tests the merge with main.
+  # branch's push builds its head, while its pull request tests the merge with its base.
+  # A draft runs nothing (and so blocks nothing: a draft cannot merge); marking it ready
+  # starts the run.
   changes:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       build: ${{ steps.decide.outputs.build }}
       light: ${{ steps.decide.outputs.light }}
+      signing_policy: ${{ steps.signing.outputs.policy }}
+      signing_test: ${{ steps.signing.outputs.test }}
+      signing_wait: ${{ steps.signing.outputs.wait }}
+      signing_subject: ${{ steps.signing.outputs.subject }}
     steps:
+      # Authenticode through SignPath (SignPath Foundation, project edvr-unofficial-patch). Decided
+      # here, before the build starts, because a signing build runs in the "signpath" environment:
+      # the API token is an environment secret, and the environment admits only main, development
+      # and v* tags, so a workflow on any other branch cannot read it. A release tag signs with
+      # release-signing once SIGNPATH_RELEASE_SIGNING is 'true' (it waits for the maintainer's
+      # approval in SignPath); a dispatch with signing=test uses the test certificate.
+      - name: Choose signing
+        id: signing
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          DISPATCH_SIGNING: ${{ github.event.inputs.signing }}
+          RELEASE_SIGNING: ${{ vars.SIGNPATH_RELEASE_SIGNING }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = push ] && [ "$REF_TYPE" = tag ] && [ "$RELEASE_SIGNING" = true ]; then
+            { echo "policy=release-signing"; echo "test=false"; echo "wait=3600"
+              echo "subject=SignPath Foundation"; } >> "$GITHUB_OUTPUT"
+            echo "Signing with release-signing"
+          elif [ "$EVENT" = workflow_dispatch ] && [ "$DISPATCH_SIGNING" = test ]; then
+            { echo "policy=test-signing"; echo "test=true"; echo "wait=900"
+              echo "subject=CN=Test certificate for 'EDVR Unofficial Patch [OSS]'"; } >> "$GITHUB_OUTPUT"
+            echo "Signing with test-signing"
+          else
+            echo "Not signing this run"
+          fi
+
+
       - name: Check out with history
         if: github.event_name == 'pull_request'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -65,7 +113,7 @@ jobs:
           while IFS= read -r f; do
             [ -z "$f" ] && continue
             case "$f" in
-              docs/*.md|wiki/*.md|.agents/*|.github/ISSUE_TEMPLATE/*|.github/FUNDING.yml) ;;
+              docs/*.md|wiki/*.md|.agents/*|.github/ISSUE_TEMPLATE/*|.github/FUNDING.yml|.github/CODEOWNERS) ;;
               */*) build=true ;;
               *.md) ;;
               *) build=true ;;
@@ -94,14 +142,44 @@ jobs:
           python3 tools/check_agent_material.py --self-test
           python3 tools/check_agent_material.py
 
-  build:
+  linux-launcher:
     needs: changes
     if: needs.changes.outputs.build == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Build and test the Linux launcher entry point
+        run: |
+          mkdir -p build
+          cc -std=c17 -O2 -Wall -Wextra -Werror -no-pie -fno-pie src/installer/linux_launcher.c -o build/ed-up-launcher-linux
+          python3 tools/package_native.py --self-test
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: edup-linux-launcher
+          path: build/ed-up-launcher-linux
+          if-no-files-found: error
+          overwrite: true
+
+  build:
+    needs: [changes, linux-launcher]
+    if: ${{ !cancelled() && needs.changes.outputs.build == 'true' }}
     runs-on: windows-2022
     timeout-minutes: 180
+    # Only a signing run enters the environment that holds the SignPath token; an empty name is none.
+    environment: ${{ needs.changes.outputs.signing_policy != '' && 'signpath' || '' }}
+    # actions: read lets SignPath fetch the unsigned artifact this run uploads.
+    permissions:
+      contents: read
+      actions: read
     defaults:
       run:
         shell: powershell
+    outputs:
+      package-version: ${{ steps.package-version.outputs.version }}
+      release-artifact-id: ${{ steps.release-packages.outputs.artifact-id }}
     steps:
       - name: Initialize diagnostics
         run: |
@@ -115,8 +193,16 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Download the Linux launcher entry point
+        if: needs.linux-launcher.result == 'success'
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: edup-linux-launcher
+          path: ${{ runner.temp }}/edup-linux-launcher
+
       - name: Set up Python
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: '3.12'
           cache: pip
@@ -138,6 +224,7 @@ jobs:
           Write-Output "Runner image: $image"
 
       - name: Select package version
+        id: package-version
         run: |
           $headCommit = git rev-parse HEAD
           if ($LASTEXITCODE -ne 0) { throw 'Cannot resolve checkout HEAD' }
@@ -183,6 +270,7 @@ jobs:
           }
           [IO.File]::AppendAllText($env:GITHUB_ENV, "PACKAGE_VERSION=$version`n", (New-Object Text.UTF8Encoding($false)))
           [IO.File]::AppendAllText($env:GITHUB_ENV, "PACKAGE_KIND=$kind`n", (New-Object Text.UTF8Encoding($false)))
+          [IO.File]::AppendAllText($env:GITHUB_OUTPUT, "version=$version`n", (New-Object Text.UTF8Encoding($false)))
           Write-Output "Packaging $tag ($kind) at $headCommit"
 
       - name: Restore pinned dependency cache
@@ -314,8 +402,70 @@ jobs:
           path: ${{ runner.temp }}/edvr-compile-store
           key: ${{ steps.compile_cache.outputs.cache-primary-key }}
 
+      # Signing, as the changes job chose: between the validated build and package.bat, so the packages
+      # zip and hash the signed bytes. What it signs is .signpath/artifact-configuration.xml (SignPath's
+      # "github-release"): our three binaries, never a third party's. A run asked to sign that cannot,
+      # fails.
+      - name: Check the signing token
+        if: needs.changes.outputs.signing_policy != ''
+        env:
+          HAVE_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN != '' }}
+        run: |
+          if ($env:HAVE_TOKEN -ne 'true') { throw 'Signing needs the SIGNPATH_API_TOKEN secret in the signpath environment' }
+
+      - name: Upload the binaries for signing
+        id: unsigned
+        if: needs.changes.outputs.signing_policy != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: edvr-unsigned-${{ github.run_id }}-${{ github.run_attempt }}
+          if-no-files-found: error
+          retention-days: 1
+          path: |
+            build/d3d11.dll
+            build/edvr_openxr_runtime.dll
+            build/ed-up-launcher.exe
+
+      - name: Sign through SignPath
+        if: needs.changes.outputs.signing_policy != ''
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: 80de11ff-6f75-4485-88b8-46b4214a1b33
+          project-slug: edvr-unofficial-patch
+          signing-policy-slug: ${{ needs.changes.outputs.signing_policy }}
+          artifact-configuration-slug: github-release
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: ${{ needs.changes.outputs.signing_wait }}
+          output-artifact-directory: ${{ runner.temp }}/edvr-signed
+
+      - name: Put the signed binaries into the build
+        if: needs.changes.outputs.signing_policy != ''
+        env:
+          TEST_CERTIFICATE: ${{ needs.changes.outputs.signing_test }}
+          EDVR_SIGNPATH_SUBJECT: ${{ needs.changes.outputs.signing_subject }}
+        run: |
+          # Verifies each signature and its signer, then replaces the outputs and the copies build.bat
+          # made of them (edvr_openxr_graphics.dll, openvr_api.dll).
+          $signed = Join-Path $env:RUNNER_TEMP 'edvr-signed'
+          $extra = @(); if ($env:TEST_CERTIFICATE -eq 'true') { $extra = @('--test-certificate') }
+          python tools\artifact_signing.py adopt $signed --subject $env:EDVR_SIGNPATH_SUBJECT @extra
+          if ($LASTEXITCODE -ne 0) { throw 'The signed binaries were refused' }
+          # The checks build.bat ran on the unsigned bytes, again on the signed ones.
+          & 'build\ed-up-launcher.exe' --help | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw 'The signed launcher does not start' }
+          python tools\openxr_pe.py --native build\openvr_api.dll --forbid-import d3dcompiler_47.dll
+          if ($LASTEXITCODE -ne 0) { throw 'The signed runtime failed its PE check' }
+          python tools\openxr_pe.py --graphics build\d3d11.dll --forbid-import d3dcompiler_47.dll
+          if ($LASTEXITCODE -ne 0) { throw 'The signed graphics DLL failed its PE check' }
+
       - name: Package the validated build
         run: |
+          $linuxLauncher = Join-Path $env:RUNNER_TEMP 'edup-linux-launcher\ed-up-launcher-linux'
+          if (Test-Path -LiteralPath $linuxLauncher -PathType Leaf) {
+            Copy-Item -LiteralPath $linuxLauncher -Destination build\ed-up-launcher-linux -ErrorAction Stop
+          }
           $batch = Join-Path $env:GITHUB_WORKSPACE 'package.bat'
           $stdout = Join-Path $env:RUNNER_TEMP 'edvr-package.stdout.log'
           $stderr = Join-Path $env:RUNNER_TEMP 'edvr-package.stderr.log'
@@ -331,8 +481,8 @@ jobs:
           )
           # The split assets: whatever the unsigned schema-3 manifest names. A release carries
           # three manifests: schema 3, schema 2 for v0.22.x launchers, and the schema-1 bridge
-          # for launcher 0.1.0. The workflow never signs; the maintainer signs locally and
-          # uploads the .sig files.
+          # for launcher 0.1.0. The workflow never signs the manifests; the maintainer signs them locally
+          # and uploads the .sig files.
           $manifestPath = Join-Path 'dist' 'ed-up-manifest-v3.json'
           if (-not (Test-Path -LiteralPath $manifestPath)) { throw "Missing $manifestPath" }
           $manifest = [IO.File]::ReadAllText((Resolve-Path -LiteralPath $manifestPath).Path) | ConvertFrom-Json
@@ -389,6 +539,7 @@ jobs:
             build/sharp_weapons_test_run/**
 
       - name: Upload validated build outputs
+        id: validated-build
         if: success()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -405,6 +556,7 @@ jobs:
             build/ed-up-launcher.exe
 
       - name: Upload release packages
+        id: release-packages
         if: success()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -418,3 +570,43 @@ jobs:
             dist/ed-up-manifest.json
             dist/ed-up-launcher.exe
             dist/SHA256SUMS
+
+  linux-installers:
+    needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Download the Windows release packages and manifest
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.release-artifact-id }}
+          path: ${{ runner.temp }}/release-packages
+
+      - name: Install packaging tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends flatpak appstream-compose
+
+      - name: Build and checksum the Linux installers
+        env:
+          PACKAGE_VERSION: ${{ needs.build.outputs.package-version }}
+        run: |
+          python3 tools/package_linux_launcher.py "$PACKAGE_VERSION" \
+            --release-dir "$RUNNER_TEMP/release-packages" \
+            --output dist/linux-installers
+          cd dist/linux-installers
+          sha256sum -- "ed-up-launcher-linux-$PACKAGE_VERSION.deb" \
+            "ed-up-launcher-linux-$PACKAGE_VERSION.flatpak" > SHA256SUMS-linux
+          sha256sum -c SHA256SUMS-linux
+
+      - name: Upload Linux installers
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: edvr-linux-installers-${{ github.run_id }}-${{ github.run_attempt }}
+          if-no-files-found: error
+          path: dist/linux-installers/

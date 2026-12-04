@@ -600,6 +600,42 @@ inline bool uiLayerSeedKeepsDepth(bool stale, bool seededDepth, bool specifiedSt
     return !stale && seededDepth && !specifiedStencilRef && !privateDepthWriteThisFrame && sameJitter;
 }
 
+// Per-bit refinement of uiLayerSeedWriterDropsStencilOnly: a stencil-only game
+// draw with StencilWriteMask W can only modify bits in W, so seeded bits outside
+// W remain byte-exact copies of the game's stencil plane.
+inline uint8_t uiLayerSeedWriterDroppedStencilMask(const UiDsEffect& writer, uint8_t stencilWriteMask,
+                                                   uint8_t seededMask, bool seededDepth,
+                                                   bool privateDepthWriteThisFrame) {
+    return uiLayerSeedWriterDropsStencilOnly(writer, seededMask, seededDepth, privateDepthWriteThisFrame)
+               ? static_cast<uint8_t>(seededMask & stencilWriteMask)
+               : uint8_t(0);
+}
+
+// ClearDepthStencilView on the game's depth-stencil buffer: D3D11_CLEAR_DEPTH=1,
+// D3D11_CLEAR_STENCIL=2. Keyed on clearFlags alone: clearing a read-only plane is
+// invalid in D3D11 with unspecified driver behavior, so CLEAR_DEPTH always touches
+// depth and CLEAR_STENCIL always touches stencil regardless of DSV flags.
+inline bool uiLayerSeedClearPreservesDepth(uint32_t clearFlags,
+                                           bool seededDepth, bool privateDepthWriteThisFrame) {
+    const bool clearsDepth = (clearFlags & 1u) != 0u;
+    return !clearsDepth && seededDepth && !privateDepthWriteThisFrame;
+}
+
+inline bool uiLayerSeedClearTouchesStencil(uint32_t clearFlags) {
+    return (clearFlags & 2u) != 0u;
+}
+
+// Incremental per-bit fallback stencil seeding: when a fresh layer keeps its depth
+// and every newly requested bit is still guaranteed zero in the layer's own stencil
+// plane (from the frame's initial stencil clear, untouched by prior seeds or layer
+// stencil writes), we can draw only the newly requested bits without clearing and
+// re-drawing already-seeded bits.
+inline bool uiLayerSeedCanSkipStencilClear(bool stale, bool specifiedStencilRef, bool copyDepth,
+                                           uint8_t newBits, uint8_t stencilZeroedMask) {
+    return !stale && !specifiedStencilRef && !copyDepth && newBits != 0u &&
+           static_cast<uint8_t>(newBits & stencilZeroedMask) == newBits;
+}
+
 struct UiLayerPrivateDepthGuard {
     uint64_t sequence = 0;
     void note(uint64_t current, bool rawDepthWritePotential) {
@@ -1156,7 +1192,9 @@ inline const char* uiFamilyWhyName(UiFamilyWhy w) {
 // panel-sized draw is the screen for any vertex shader. The sharp_weapons_test rig proves the implication and scans this list against the rule.
 inline bool uiLayerFamilyHdrVsMayWant(uint64_t vs) {
     return vs == kUiVsPanel || vs == kUiVsLoader || uiVsIsMapOverlay(vs) || vs == kUiVsMapPlane || vs == kUiVsMapLinesA || vs == kUiVsMapLinesB || uiVsIsHoloPanel(vs) || vs == kUiVsFlightHud || vs == kUiVsSprite ||
-           vs == kUiVsOrbitLines || vs == kUiVsSupercruiseBars || vs == kUiVsSpaceDust || vs == kVsNormalSpaceDust || weaponsFireVs(vs) || shieldRefractVs(vs) ||
+           vs == kUiVsOrbitLines || vs == kUiVsSupercruiseBars || vs == kUiVsSpaceDust ||
+           vs == kVsNormalSpaceDust || vs == kVsNormalSpaceDustEdhm ||
+           weaponsFireVs(vs) || shieldRefractVs(vs) ||
            uiHoloGenericHash(vs) || vs == kHoloTargetSphere || uiOnFootHudVs(vs) || vs == kUiVsScopeMark ||
            vs == kUiVsLegacyGlass;   // runtime-gated like the scope mark (UiFamilyFacts.legacyGlass): the byte holds hashes only, the facts decide per draw
 }
@@ -1204,8 +1242,10 @@ inline UiLayerFamily uiLayerFamilyFor(const UiFamilyFacts& f, UiFamilyWhy* why =
               : f.vs == kUiVsSprite    ? UiLayerFamily::kSprite
               : (f.vs == kUiVsOrbitLines && f.ps == kUiPsOrbitLines) ? UiLayerFamily::kOrbitLines
               : (f.vs == kUiVsSupercruiseBars && f.ps == kUiPsSupercruiseBars) ? UiLayerFamily::kSupercruiseBars
-              : (f.vs == kUiVsSpaceDust && f.ps == kUiPsSpaceDust) ? UiLayerFamily::kSpaceDust
-              : (f.vs == kVsNormalSpaceDust && f.ps == kPsNormalSpaceDust) ? UiLayerFamily::kNormalSpaceDust
+              : (f.vs == kUiVsSpaceDust &&
+                 (f.ps == kUiPsSpaceDust || f.ps == kPsSpaceDustEdhm)) ? UiLayerFamily::kSpaceDust
+              : ((f.vs == kVsNormalSpaceDust || f.vs == kVsNormalSpaceDustEdhm) &&
+                 f.ps == kPsNormalSpaceDust) ? UiLayerFamily::kNormalSpaceDust
               : weaponPairIndex(f.vs, f.ps) >= 0 ? UiLayerFamily::kWeaponsFire
               : shieldRefractPair(f.vs, f.ps) ? UiLayerFamily::kShieldRipple
               : (uiHoloGenericHash(f.vs) ||

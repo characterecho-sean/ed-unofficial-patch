@@ -635,23 +635,23 @@ void Config::auditFlush() const {
 }
 
 bool Config::reloadIfChanged() {
-    // An override set or cleared since the last call: report a change so the caller's sweep re-reads every setting, as it does for a hand
-    // edit. The file is checked on the next call as usual.
-    if (m_overrideDirty.exchange(false, std::memory_order_acq_rel)) return true;
+    // The configure sweep handles overrides and file edits together. A completed menu save in this poll must already be
+    // visible to the sweep before it reconciles the row and consumes its toast suppression mark.
+    const bool overrideChanged = m_overrideDirty.exchange(false, std::memory_order_acq_rel);
     std::wstring settingsPath;
     {
         ReadGuard g(m_lock);
         settingsPath = m_path;
     }
     WIN32_FILE_ATTRIBUTE_DATA data{};
-    if (!GetFileAttributesExW(settingsPath.c_str(), GetFileExInfoStandard, &data)) return false;
+    if (!GetFileAttributesExW(settingsPath.c_str(), GetFileExInfoStandard, &data)) return overrideChanged;
     // m_lastWrite is stamped by parse() under the lock, so it is read under it.
     FILETIME last;
     {
         ReadGuard g(m_lock);
         last = m_lastWrite;
     }
-    if (CompareFileTime(&data.ftLastWriteTime, &last) == 0) return false;
+    if (CompareFileTime(&data.ftLastWriteTime, &last) == 0) return overrideChanged;
     parse();
     return true;
 }

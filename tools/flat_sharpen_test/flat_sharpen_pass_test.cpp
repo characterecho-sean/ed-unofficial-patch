@@ -652,6 +652,18 @@ void logAssertions(const std::string& log) {
           "log: the cost line says per frame");
     check(countLines(log, "at 64x48 -- one dispatch of AMD's RCAS at strength 0.30") == 1,
           "log: the cost line names the size and the strength after 120 timed passes");
+    // Post-startup 1-in-16 sampling: timing keeps advancing past 120 so F8 / totals stay live,
+    // while striding down far below the 611 sharpened frames.
+    unsigned timedPasses = 0;
+    const size_t tpPos = log.find(" timed passes.");
+    if (tpPos != std::string::npos) {
+        const size_t overPos = log.rfind(" over ", tpPos);
+        if (overPos != std::string::npos) {
+            std::sscanf(log.c_str() + overPos, " over %u timed passes.", &timedPasses);
+        }
+    }
+    check(timedPasses > 125u && timedPasses < 300u,
+          "log: post-120 1-in-16 stride keeps timing live (>125) without timing every frame (<300)");
     for (const char* needle : {"render sharpening:", "render sharpening totals:", "flat sharpen:"}) {
         for (const std::string& line : linesWith(log, needle)) std::printf("  log: %s\n", line.c_str());
     }

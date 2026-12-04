@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SignPath artifact configuration "github-release" for project edvr-unofficial-patch.
+  SignPath keeps its own copy; this file is the reviewed source. Paste it into the
+  configuration's editor whenever it changes.
+
+  The release workflow (.github/workflows/release.yml) uploads these three build outputs
+  as one GitHub artifact, which GitHub zips; SignPath signs each and returns the zip.
+  tools\artifact_signing.py adopt then copies d3d11.dll over edvr_openxr_graphics.dll and
+  edvr_openxr_runtime.dll over openvr_api.dll, so the packages carry only signed copies.
+  Third-party binaries in the release (openxr_loader.dll, nvngx_dlss.dll, libxess.dll,
+  the AMD and EDHM files) are never sent here.
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file path="d3d11.dll" product-name="ED Unofficial Patch">
+      <authenticode-sign/>
+    </pe-file>
+    <pe-file path="edvr_openxr_runtime.dll" product-name="ED Unofficial Patch">
+      <authenticode-sign/>
+    </pe-file>
+    <pe-file path="ed-up-launcher.exe" product-name="ED Unofficial Patch">
+      <authenticode-sign/>
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

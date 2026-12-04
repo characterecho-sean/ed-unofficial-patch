@@ -126,7 +126,8 @@ public:
     static bool sourceEffect(uint64_t vs) {
         return vs==0x9AEC596A2B036EA6ull || vs==0x3D05E7CF11AC9BEEull ||
                vs==0x0357BBB2DEE43C1Full || vs==0x963B52C73B4143ACull ||
-               vs==0xE904D334BC8B11EAull || vs==0x359BF8FF5CFAA4C3ull;
+               vs==0xE904D334BC8B11EAull || vs==0x7F894EB5B6BA82A1ull ||
+               vs==0x359BF8FF5CFAA4C3ull;
     }
     static bool effectImage(uint64_t vs) {
         // 04:54:29: point/spot lighting, streaks, beams and local particles

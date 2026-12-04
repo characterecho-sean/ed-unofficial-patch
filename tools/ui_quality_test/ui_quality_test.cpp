@@ -1505,8 +1505,12 @@ void testFlatLayerRules() {
                   flatUiFamilyOf(kVsNormalSpaceDust, kPsNormalSpaceDust) == UiLayerFamily::kNormalSpaceDust &&
                   flatUiFamilyOf(kUiVsOrbitLines, kUiPsOrbitLines) == UiLayerFamily::kOrbitLines,
               "flat layer: the bars', the space dust's, the normal-space dust's and the orbit lines' shader pairs name their families");
-        // ... and the pair is the key: the vertex shaders' other flat pairs (flat_projection_recipes.h) name nothing.
-        check(flatUiFamilyOf(kUiVsSpaceDust, 0xCB7AF179DF4E6A60ull) == UiLayerFamily::kNone &&
+        check(flatUiFamilyOf(kUiVsSpaceDust, kPsSpaceDustEdhm) == UiLayerFamily::kSpaceDust &&
+                  flatUiFamilyOf(kVsNormalSpaceDustEdhm, kPsNormalSpaceDust) == UiLayerFamily::kNormalSpaceDust,
+              "flat layer: EDHM pairs name supercruise and normal-space dust");
+        // The pair is the key. A vertex shader with an unrelated pixel shader names nothing.
+        check(flatUiFamilyOf(kUiVsSpaceDust, kUiPsOrbitLines) == UiLayerFamily::kNone &&
+                  flatUiFamilyOf(kVsNormalSpaceDustEdhm, kPsSpaceDustEdhm) == UiLayerFamily::kNone &&
                   flatUiFamilyOf(kUiVsSupercruiseBars, 0xC67370DE72E4422Cull) == UiLayerFamily::kNone &&
                   flatUiFamilyOf(kVsNormalSpaceDust, kUiPsSpaceDust) == UiLayerFamily::kNone &&
                   flatUiFamilyOf(kUiVsOrbitLines, 0) == UiLayerFamily::kNone && flatUiFamilyOf(kUiVsOrbitLines, kUiPsSupercruiseBars) == UiLayerFamily::kNone &&
@@ -2765,11 +2769,17 @@ void testSupercruiseLines() {
     check(kUiVsSpaceDust == 0x9BFC7FD232328391ull && kUiPsSpaceDust == 0xDBF1725726018F52ull, "SD1a: the pair is the disassembled one (vs 9BFC7FD232328391 / ps DBF1725726018F52)");
     check(uiLayerFamilyFor(d, &dwhy) == UiLayerFamily::kSpaceDust && dwhy == UiFamilyWhy::kDirect,
           "SD1b: the census tuple on the HDR target names the space-dust family, a direct shader");
-    // The PAIR is the key: the flat route's other pixel shader for the same vertex shader (CB7AF179, flat_projection_recipes.h ~305), none, a bit away,
-    // and the other two families' pixel shaders name nothing; neither does the pair on any other target.
-    const uint64_t kFlatDustPs = 0xCB7AF179DF4E6A60ull;  // flat_projection_recipes.h: this vertex shader's flat-route pair
+    d.ps = kPsSpaceDustEdhm;
+    check(uiLayerFamilyFor(d, &dwhy) == UiLayerFamily::kSpaceDust && dwhy == UiFamilyWhy::kDirect,
+          "SD1g: the EDHM SuperCruise Snow pair names space dust on the HDR target");
+    d.vs = kVsNormalSpaceDustEdhm;
+    d.ps = kPsNormalSpaceDust;
+    check(uiLayerFamilyFor(d, &dwhy) == UiLayerFamily::kNormalSpaceDust && dwhy == UiFamilyWhy::kDirect,
+          "SD1h: the EDHM normal-space pair names normal-space dust on the HDR target");
+    d.vs = kUiVsSpaceDust;
+    // The pair is the key. A missing or unrelated PS, a bit away, and any other target are refused.
     bool dustNothing = true;
-    for (uint64_t ps : {kFlatDustPs, 0ull, kUiPsSpaceDust ^ 1ull, kUiPsSpaceDust >> 4, kUiPsOrbitLines, kUiPsSupercruiseBars}) {
+    for (uint64_t ps : {0ull, kUiPsSpaceDust ^ 1ull, kUiPsSpaceDust >> 4, kUiPsOrbitLines, kUiPsSupercruiseBars}) {
         d.ps = ps;
         dwhy = UiFamilyWhy::kOther;
         dustNothing = dustNothing && uiLayerFamilyFor(d, &dwhy) == UiLayerFamily::kNone && dwhy == UiFamilyWhy::kNotPostTonemap;
@@ -2786,6 +2796,9 @@ void testSupercruiseLines() {
         d.panelSized = true;
         dustNothing = dustNothing && uiLayerFamilyFor(d) != UiLayerFamily::kSpaceDust;
         d.panelSized = false;
+        d.ps = kPsSpaceDustEdhm;
+        dustNothing = dustNothing && uiLayerFamilyFor(d) != UiLayerFamily::kSpaceDust;
+        d.ps = kUiPsSpaceDust;
     }
     check(dustNothing, "SD1c: (9BFC7FD2, another pixel shader), a vertex shader a bit away, the other families' shaders and any target but the lit HDR one name no space dust");
     // And the other two families keep their own names with the dust's shaders around.

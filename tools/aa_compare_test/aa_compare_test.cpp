@@ -237,6 +237,15 @@ static void configCells(const std::wstring& dir) {
     cfg.clearRuntimeOverride("fix.temporal_aa");
     check(cfg.generation() == gen1 && !cfg.reloadIfChanged(), "clearing what is not set changes nothing");
 
+    // F7 and a completed menu save can be waiting at the same frame boundary.
+    cfg.setRuntimeOverride("fix.temporal_aa", "off");
+    check(writeFile(ini, "[fix]\ntemporal_aa = fsr\nui_quality = 150\n"), "the menu save lands before the poll");
+    touchForward(ini, 10);
+    check(cfg.reloadIfChanged() && cfg.requestedTemporalMode() == "off" &&
+              cfg.getString("fix.ui_quality", "x") == "150",
+          "one poll sees the runtime override and the completed menu save");
+    check(!cfg.reloadIfChanged(), "neither update is deferred to a second poll");
+
     // The flat gate reads the mode around the allow-list; the override must follow it there.
     const RuntimeProfile saved = g_runtimeProfile;
     g_runtimeProfile = RuntimeProfile::Flat;

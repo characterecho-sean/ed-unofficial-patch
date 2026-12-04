@@ -376,10 +376,38 @@ follows the same split for every operation:
 
 The second tab is every ED-UP setting, with what it does, the value it ships
 with, and the range it will accept — edited there instead of in Notepad.
-Changes are written straight into `edvr.ini` (or `edvr-flat.ini` when the Flat
-selector is set), keeping its layout and comments, and the game re-reads that
-file about once a second, so there is no Apply button: the change is live by
-the time the mouse is up.
+Changes to **Default** are written straight into `edup.ini` (or `edup-flat.ini`
+when **FLAT** is selected), keeping its layout and comments, and the game
+re-reads that file about once a second, so when **Default** is active there is
+no Apply button: the change is live by the time the mouse is up.
+
+### Saved settings presets
+
+The launcher adds per-mode saved presets (`presets\vr\preset-<name>.ini` and
+`presets\flat\preset-<name>.ini` under the install's settings folder):
+
+- **Default stays live.** Editing **Default** writes immediately — directly to
+  the live `edup.ini` / `edup-flat.ini` while **Default** is active, or to the
+  preserved `presets\<mode>\default.ini` snapshot while a named preset is
+  active (applied the next time you press **Play** with **Default**).
+- **Named presets edit in a draft.** Edits to a named preset stay in memory
+  until you click **Save changes**, **Save as new**, or **Discard changes**.
+- **In-game edits are protected.** When a named preset is activated on **Play**,
+  the launcher records its name (`presets\<mode>\active.txt`) and the applied
+  INI (`presets\<mode>\active.ini`). Before the next **Play** replaces the live
+  INI (whether replaying the same preset, switching presets, or returning to
+  **Default**), it compares the live file against `active.ini` (ignoring
+  installer-managed `advanced.real_dll` updates). If you made edits in the
+  in-game F8 menu, **Play** prompts you to save them back to the active preset,
+  discard them, or cancel launch.
+- **Headless flat isolation.** A flat install with no `edup-flat.ini` normally
+  follows `edup.ini`. Both **Play** in **FLAT** (on **Default**) and headless
+  `--novr` launches leave `edup-flat.ini` absent unless a named VR preset is
+  currently active (`presets\vr\active.txt` + `presets\vr\default.ini`). Only
+  in that case does ED-UP create `edup-flat.ini` seeded from VR's preserved
+  `default.ini` (keeping `advanced.real_dll` inherited) so flat does not pick
+  up the active VR preset; once `edup-flat.ini` exists, flat reads it directly
+  instead of following `edup.ini`.
 
 **Under each control, one line: the word it is set to, and one link.** A switch
 shows a position, not a word, and nothing else on the row says that on writes
@@ -710,17 +738,30 @@ only when its Steam app identity identifies Elite; a different shortcut's prefix
 is ignored. The launcher receives `--store steam` even when a DOS drive alias
 prevents Windows-side discovery from recognizing the folder again.
 
-Under Wine/Proton, the launcher's Play action opens `steam://run/359320`.
+Under Wine and Proton, **Play** requests `steam://launch/359320/VR` with **VR**
+selected and `steam://launch/359320/option1` with **FLAT** selected. Elite's Steam launch
+configuration maps those options to `/VR` and `/novr` respectively.
 [Proton's Steam helper](https://github.com/ValveSoftware/Proton/blob/proton_11.0/steam_helper/steam.c)
-intercepts the older `rungameid` address for its own app as a restart request,
-which has no supervisor under `runinprefix`. Valve documents the forwarded
-`run` address in its [Steamworks API overview](https://partner.steamgames.com/doc/sdk/api#initialization_and_shutdown).
-Native Windows keeps its existing launch address. Steam chooses the game's
-launch mode; the wrapper does not change its launch options.
+forwards those addresses to Steam and treats bare `launch` and `rungameid`
+addresses for its own app as restart requests. Steam applies the game's launch
+options, including any user-configured wrapper. ED-UP continues to write the
+selected stereo setting to Elite's `Settings.xml`.
 
-The wrapper only launches the launcher. Keep any existing required Elite
-launch options; headset/OpenXR setup and Proton gameplay remain unverified
-here, and so does the launcher itself on Linux: it has not been flown there.
+The shell accepting the Steam address only means the request was submitted.
+ED-UP keeps its window open until it sees Elite start. If Steam is waiting on
+the shared Proton prefix, close ED-UP to release it. If Elite still does not
+start, open it from Steam. When Frontier Launcher appears first, press **Play**
+on the desktop running Steam.
+
+The Steam wrapper sets `PRESSURE_VESSEL_IMPORT_OPENXR_1_RUNTIMES=1` when it
+finds a Pressure Vessel runtime and the variable is unset. This includes
+existing users of the portable wrapper. Set it to `0` before starting the
+wrapper to opt out.
+
+The launcher uses a resizable window with a compact title bar under Wine and
+Proton. The desktop wrapper prompts for the store when Steam and Epic copies
+are both installed, then prompts for the folder if the chosen store has
+multiple copies. Command-line launches can use `--store` and `--game-dir`.
 
 ### Linux Epic: the launcher under the Epic copy's runner
 
@@ -751,10 +792,9 @@ With only an Epic copy found, or with `--store epic`, `install_proton.py` runs
 the launcher under that copy's runner, in its prefix, with `--store epic --dir
 <Windows path of the verified product folder>` and then the words after `--`
 (`./ed-up-launcher.sh --store epic -- --install --scope flat`). With no words
-after `--` the launcher opens its window. With a Steam copy and an Epic copy
-both found, it stops and asks for `--store steam` or `--store epic` and
-`--game-dir`. `--store steam` with `--wine` is refused: `--wine` is Epic's
-option.
+after `--` the launcher opens its window. A graphical launch offers a store
+choice when both Steam and Epic copies are found. From the command line, pass
+`--store steam` or `--store epic`. The `--wine` option is available with Epic.
 
 Choose `--store epic` when Steam is also present. `--game-dir` selects one
 confirmed product when several Epic copies exist. The wrapper requires an

@@ -9,9 +9,8 @@
 // one shared text box. A choice with more than three options, or one whose
 // labels would be cut off as buttons, uses one shared dropdown the same way.
 //
-// Editing writes straight into edvr.ini. There is no Apply button because there
-// is nothing to apply to: EDVR re-reads that file about once a second, so the
-// change is live by the time you have let go of the mouse.
+// Named presets stage edits in memory until saved. Default writes immediately,
+// reaching the live game INI whenever Default is active.
 #pragma once
 
 #include <windows.h>
@@ -49,6 +48,9 @@ struct LauncherToggleRow {
 };
 
 HWND createSettingsList(HWND parent, int id, UINT dpi);
+inline constexpr UINT kMsgSettingsEdited = WM_APP + 3;
+bool settingsListHasPendingEdit(HWND list);
+void settingsListFinishEdit(HWND list);
 
 // mirrorDir is where a change gets echoed outside the game folder (see
 // mirror.h); empty is a valid value meaning "no mirror for this install",

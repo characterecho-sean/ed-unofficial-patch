@@ -16,6 +16,7 @@
 // THE MATCH. A draw's instance stream entry (stride 8; x is the record index counted from the t33 view's FirstElement) names the record the
 // draw reads: record = FirstElement + x. The view-space position the vertex shader forms is rows . (X - o, 1): the view rows (b0 rows 9-11)
 // applied to the record position less the scene origin (b1 row 275).
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -81,24 +82,77 @@ inline uint32_t decode(const float v[3]) noexcept {
     return decodeWords(w);
 }
 
-// The 16 bytes at p (16-byte aligned), read with a streaming load where the CPU has one (write-combined memory), else copied.
-inline bool cpuHasSse41() noexcept {
-    static const bool has = [] {
-        int r[4] = {};
-        __cpuid(r, 1);
-        return (r[2] & (1 << 19)) != 0;
-    }();
+// SSE4.1 capability check without a C++11 magic-static (_Init_thread_header): MSVC refuses to inline a function with C++ EH/magic-static
+// initialization inside an SEH __try block, which turned every 16-byte streamLoad16 call in streamCopyGuarded into an out-of-line call.
+namespace detail {
+inline std::atomic<uint8_t> g_sse41State{0};   // 0 = unknown, 1 = absent, 2 = present
+inline bool probeSse41Slow() noexcept {
+    int r[4] = {};
+    __cpuid(r, 1);
+    const bool has = (r[2] & (1 << 19)) != 0;
+    g_sse41State.store(has ? 2u : 1u, std::memory_order_relaxed);
     return has;
 }
+}  // namespace detail
+
+inline bool cpuHasSse41() noexcept {
+    const uint8_t s = detail::g_sse41State.load(std::memory_order_relaxed);
+    return s != 0u ? (s == 2u) : detail::probeSse41Slow();
+}
+
+// Fast aligned 16-byte streaming load for callers that already hoisted cpuHasSse41() and 16-byte alignment checks outside __try.
+inline void streamLoad16Aligned(const uint8_t* p, uint32_t out[4]) noexcept {
+    const __m128i v = _mm_stream_load_si128(reinterpret_cast<__m128i*>(const_cast<uint8_t*>(p)));
+    _mm_storeu_si128(reinterpret_cast<__m128i*>(out), v);
+}
+
+// The 16 bytes at p (16-byte aligned), read with a streaming load where the CPU has one (write-combined memory), else copied.
 inline void streamLoad16(const uint8_t* p, uint32_t out[4]) noexcept {
     if (cpuHasSse41() && (reinterpret_cast<uintptr_t>(p) & 15u) == 0) {
-        const __m128i v = _mm_stream_load_si128(reinterpret_cast<__m128i*>(const_cast<uint8_t*>(p)));
-        _mm_storeu_si128(reinterpret_cast<__m128i*>(out), v);
+        streamLoad16Aligned(p, out);
     } else {
         std::memcpy(out, p, 16);
     }
 }
 inline void plainLoad16(const uint8_t* p, uint32_t out[4]) noexcept { std::memcpy(out, p, 16); }
+
+// Bulk write-combined copy: caller hoists `sse41 = cpuHasSse41()` outside SEH __try. Peels any unaligned prefix so even +8B offsets hit
+// 16-byte aligned 4x64B movntdqa bursts (filling a full 64B WC line-fill buffer before storing to RAM), then handles 16B and tail bytes.
+inline void streamCopy(uint8_t* dst, const uint8_t* src, uint32_t bytes, bool sse41) noexcept {
+    if (!bytes) return;
+    if (sse41 && bytes >= 16u) {
+        const uint32_t mis = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(src) & 15u);
+        if (mis != 0u) {
+            const uint32_t lead = 16u - mis;
+            const uint32_t take = lead < bytes ? lead : bytes;
+            std::memcpy(dst, src, take);
+            src += take;
+            dst += take;
+            bytes -= take;
+        }
+        while (bytes >= 64u) {
+            const __m128i v0 = _mm_stream_load_si128(reinterpret_cast<__m128i*>(const_cast<uint8_t*>(src)));
+            const __m128i v1 = _mm_stream_load_si128(reinterpret_cast<__m128i*>(const_cast<uint8_t*>(src + 16)));
+            const __m128i v2 = _mm_stream_load_si128(reinterpret_cast<__m128i*>(const_cast<uint8_t*>(src + 32)));
+            const __m128i v3 = _mm_stream_load_si128(reinterpret_cast<__m128i*>(const_cast<uint8_t*>(src + 48)));
+            _mm_storeu_si128(reinterpret_cast<__m128i*>(dst), v0);
+            _mm_storeu_si128(reinterpret_cast<__m128i*>(dst + 16), v1);
+            _mm_storeu_si128(reinterpret_cast<__m128i*>(dst + 32), v2);
+            _mm_storeu_si128(reinterpret_cast<__m128i*>(dst + 48), v3);
+            src += 64;
+            dst += 64;
+            bytes -= 64;
+        }
+        while (bytes >= 16u) {
+            const __m128i v = _mm_stream_load_si128(reinterpret_cast<__m128i*>(const_cast<uint8_t*>(src)));
+            _mm_storeu_si128(reinterpret_cast<__m128i*>(dst), v);
+            src += 16;
+            dst += 16;
+            bytes -= 16;
+        }
+    }
+    if (bytes) std::memcpy(dst, src, bytes);
+}
 
 struct Hit {
     uint32_t index = 0;      // record index in the buffer (byte offset / stride)

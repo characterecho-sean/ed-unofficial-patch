@@ -1,8 +1,13 @@
 #include "ui.h"
 
+#include "logbundle.h"
+
 #include <commctrl.h>
 #include <dwmapi.h>
+#include <uxtheme.h>
+#include <oleacc.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <vector>
@@ -295,12 +300,16 @@ LRESULT CALLBACK ownedProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam
                            UINT_PTR /*id*/, DWORD_PTR /*ref*/) {
     Owned* owned = find(hwnd);
     switch (message) {
+        case WM_ERASEBKGND:
+            // The owner draws the entire button. Wine's default erase would
+            // expose the system's light button color before that paint.
+            return 1;
         case WM_MOUSEMOVE: {
             if (owned && !owned->hot) {
                 owned->hot = true;
                 TRACKMOUSEEVENT track{sizeof(track), TME_LEAVE, hwnd, 0};
                 TrackMouseEvent(&track);
-                InvalidateRect(hwnd, nullptr, TRUE);
+                InvalidateRect(hwnd, nullptr, FALSE);
             }
             break;
         }
@@ -308,7 +317,7 @@ LRESULT CALLBACK ownedProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam
             if (owned) {
                 owned->hot = false;
                 owned->pressed = false;
-                InvalidateRect(hwnd, nullptr, TRUE);
+                InvalidateRect(hwnd, nullptr, FALSE);
             }
             break;
         }
@@ -317,7 +326,7 @@ LRESULT CALLBACK ownedProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam
             g_mousePressing = true;
             if (owned) {
                 owned->pressed = true;
-                InvalidateRect(hwnd, nullptr, TRUE);
+                InvalidateRect(hwnd, nullptr, FALSE);
             }
             {
                 const LRESULT res = DefSubclassProc(hwnd, message, wparam, lparam);
@@ -330,14 +339,14 @@ LRESULT CALLBACK ownedProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam
         case WM_LBUTTONUP:
             if (owned) {
                 owned->pressed = false;
-                InvalidateRect(hwnd, nullptr, TRUE);
+                InvalidateRect(hwnd, nullptr, FALSE);
             }
             break;
         case WM_KEYDOWN:
         case WM_SYSKEYDOWN:
             if (!g_keyboardFocus) {
                 g_keyboardFocus = true;
-                InvalidateRect(hwnd, nullptr, TRUE);
+                InvalidateRect(hwnd, nullptr, FALSE);
             }
             break;
         case WM_SETFOCUS:
@@ -349,10 +358,10 @@ LRESULT CALLBACK ownedProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam
                                      0x8000) != 0;
                 if (navKey) g_keyboardFocus = true;
             }
-            InvalidateRect(hwnd, nullptr, TRUE);
+            InvalidateRect(hwnd, nullptr, FALSE);
             break;
         case WM_KILLFOCUS:
-            InvalidateRect(hwnd, nullptr, TRUE);
+            InvalidateRect(hwnd, nullptr, FALSE);
             break;
         case WM_NCDESTROY:
             RemoveWindowSubclass(hwnd, ownedProc, 1);
@@ -638,8 +647,9 @@ HWND makeButton(HWND parent, const wchar_t* text, int id, ButtonStyle style, HFO
 
 void setButtonStyle(HWND button, ButtonStyle style) {
     if (Owned* owned = find(button)) {
+        if (owned->style == style) return;
         owned->style = style;
-        InvalidateRect(button, nullptr, TRUE);
+        InvalidateRect(button, nullptr, FALSE);
     }
 }
 
@@ -667,8 +677,47 @@ bool checkboxChecked(HWND box) {
 void toggleCheckbox(HWND box) {
     if (Owned* owned = find(box)) {
         owned->checked = !owned->checked;
-        InvalidateRect(box, nullptr, TRUE);
+        InvalidateRect(box, nullptr, FALSE);
     }
+}
+
+static void drawWindowButton(const DRAWITEMSTRUCT* item, const Owned& button, UINT dpi, bool showFocus) {
+    const Theme& t = theme();
+    const RECT rect = item->rcItem;
+    const HDC dc = item->hDC;
+    const bool hot = button.hot || button.pressed;
+    const COLORREF face = button.pressed ? t.control : hot ? t.controlHover : t.cardBg;
+    fillRect(dc, rect, t.cardBg);
+    if (hot) fillRounded(dc, rect, dp(4, dpi), face);
+    if (showFocus) strokeRounded(dc, rect, dp(4, dpi), t.accent, dp(1, dpi));
+
+    const int size = dp(10, dpi);
+    const int x = (rect.left + rect.right - size) / 2;
+    const int y = (rect.top + rect.bottom - size) / 2;
+    const bool closing = button.style == ButtonStyle::WindowClose;
+    HPEN pen = CreatePen(PS_SOLID, dp(1, dpi), closing && hot ? t.bad : t.text);
+    const HGDIOBJ oldPen = SelectObject(dc, pen);
+    const HGDIOBJ oldBrush = SelectObject(dc, GetStockObject(NULL_BRUSH));
+    if (closing) {
+        MoveToEx(dc, x, y, nullptr);
+        LineTo(dc, x + size, y + size);
+        MoveToEx(dc, x + size - 1, y, nullptr);
+        LineTo(dc, x - 1, y + size);
+    } else if (button.style == ButtonStyle::WindowMinimize) {
+        MoveToEx(dc, x, y + size / 2, nullptr);
+        LineTo(dc, x + size, y + size / 2);
+    } else if (IsZoomed(GetParent(item->hwndItem))) {
+        const int step = dp(3, dpi);
+        Rectangle(dc, x + step, y, x + size, y + size - step);
+        const RECT front{x, y + step, x + size - step, y + size};
+        fillRect(dc, front, face);
+        Rectangle(dc, front.left, front.top, front.right, front.bottom);
+    } else {
+        Rectangle(dc, x, y, x + size, y + size);
+    }
+    SelectObject(dc, oldBrush);
+    SelectObject(dc, oldPen);
+    DeleteObject(pen);
 }
 
 void drawButton(const DRAWITEMSTRUCT* item, UINT dpi) {
@@ -832,6 +881,11 @@ void drawButton(const DRAWITEMSTRUCT* item, UINT dpi) {
             border = face;
             ink = owned->hot ? t.text : t.accent;
             break;
+        case ButtonStyle::WindowMinimize:
+        case ButtonStyle::WindowMaximize:
+        case ButtonStyle::WindowClose:
+            drawWindowButton(item, *owned, dpi, showFocus);
+            return;
         case ButtonStyle::ThemeToggle:
             break;
     }
@@ -1024,20 +1078,226 @@ void drawSlimScrollbar(HDC dc, const RECT& pane, int contentPx, int pagePx, int 
     fillRounded(dc, thumb, dp(2, dpi), active ? t.subtext : t.controlBorder);
 }
 
+namespace {
+
+std::wstring comboItemText(HWND combo, WPARAM index) {
+    const LRESULT length = SendMessageW(combo, CB_GETLBTEXTLEN, index, 0);
+    if (length == CB_ERR) return {};
+    std::wstring text(static_cast<size_t>(length) + 1, L'\0');
+    const LRESULT copied = SendMessageW(combo, CB_GETLBTEXT, index, reinterpret_cast<LPARAM>(text.data()));
+    if (copied == CB_ERR) return {};
+    text.resize(static_cast<size_t>(copied));
+    return text;
+}
+
+void paintComboChevron(HDC dc, int x, int y, int size, int line, COLORREF color, bool up) {
+    const int offset = up ? -size / 2 : size / 2;
+    POINT points[] = {{x - size, y - offset}, {x, y + offset}, {x + size, y - offset}};
+    HPEN pen = CreatePen(PS_SOLID, line, color);
+    HGDIOBJ previous = SelectObject(dc, pen);
+    Polyline(dc, points, _countof(points));
+    SelectObject(dc, previous);
+    DeleteObject(pen);
+}
+
+void drawComboField(HWND combo, HDC dc, RECT box, UINT dpi, bool inCard) {
+    const Theme& t = theme();
+    const COLORREF surface = inCard ? t.cardBg : t.windowBg;
+    const bool disabled = !IsWindowEnabled(combo);
+    const bool open = SendMessageW(combo, CB_GETDROPPEDSTATE, 0, 0) != FALSE;
+    const bool focused = GetFocus() == combo;
+    fillRect(dc, box, surface);
+    const COLORREF fill = disabled ? mix(t.control, surface, 50) : open ? t.controlHover : t.control;
+    const COLORREF border = disabled ? t.cardBorder : open || focused ? t.accent : t.controlBorder;
+    fillAndStrokeRounded(dc, box, dp(5, dpi), fill, border, true, true);
+
+    const int arrowWidth = dp(26, dpi);
+    paintComboChevron(dc, box.right - arrowWidth / 2, box.bottom / 2, dp(4, dpi),
+                      (std::max)(1, dp(1, dpi)), disabled ? t.muted : t.subtext, open);
+    box.left += dp(10, dpi);
+    box.right -= arrowWidth;
+    const LRESULT selected = SendMessageW(combo, CB_GETCURSEL, 0, 0);
+    if (selected != CB_ERR) {
+        drawText(dc, comboItemText(combo, static_cast<WPARAM>(selected)), box, fonts().body,
+                 disabled ? t.subtext : t.text,
+                 DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+    }
+}
+
+void paintComboField(HWND combo, HDC dc, UINT dpi, bool inCard) {
+    RECT box{};
+    GetClientRect(combo, &box);
+    if (!dc || IsRectEmpty(&box)) return;
+    HDC buffer = CreateCompatibleDC(dc);
+    HBITMAP bitmap = buffer ? CreateCompatibleBitmap(dc, box.right, box.bottom) : nullptr;
+    if (bitmap) {
+        const HGDIOBJ previous = SelectObject(buffer, bitmap);
+        drawComboField(combo, buffer, box, dpi, inCard);
+        BitBlt(dc, 0, 0, box.right, box.bottom, buffer, 0, 0, SRCCOPY);
+        SelectObject(buffer, previous);
+        DeleteObject(bitmap);
+    } else {
+        drawComboField(combo, dc, box, dpi, inCard);
+    }
+    if (buffer) DeleteDC(buffer);
+}
+
+void paintComboPopupFrame(HWND popup, UINT dpi) {
+    RECT outer{}, client{};
+    GetWindowRect(popup, &outer);
+    GetClientRect(popup, &client);
+    MapWindowPoints(popup, nullptr, reinterpret_cast<POINT*>(&client), 2);
+    OffsetRect(&client, -outer.left, -outer.top);
+    HDC dc = GetWindowDC(popup);
+    if (!dc) return;
+    ExcludeClipRect(dc, client.left, client.top, client.right, client.bottom);
+
+    const Theme& t = theme();
+    const RECT border{0, 0, outer.right - outer.left, outer.bottom - outer.top};
+    fillRect(dc, border, t.controlBorder);
+    fillRect(dc, {1, 1, border.right - 1, border.bottom - 1}, t.cardBg);
+
+    SCROLLBARINFO info{};
+    info.cbSize = sizeof(info);
+    if (GetScrollBarInfo(popup, OBJID_VSCROLL, &info) &&
+        (info.rgstate[0] & (STATE_SYSTEM_INVISIBLE | STATE_SYSTEM_OFFSCREEN)) == 0) {
+        RECT track = info.rcScrollBar;
+        OffsetRect(&track, -outer.left, -outer.top);
+        fillRect(dc, track, t.control);
+        const int center = (track.left + track.right) / 2;
+        const int halfButton = info.dxyLineButton / 2;
+        const int size = (std::min)(dp(3, dpi), halfButton - 1);
+        if (size > 0) {
+            paintComboChevron(dc, center, track.top + halfButton, size, 1, t.subtext, true);
+            paintComboChevron(dc, center, track.bottom - halfButton, size, 1, t.subtext, false);
+        }
+        const int inset = (std::max)(1, dp(3, dpi));
+        RECT thumb{track.left + inset, track.top + info.xyThumbTop,
+                   track.right - inset, track.top + info.xyThumbBottom};
+        if (!IsRectEmpty(&thumb)) fillRounded(dc, thumb, inset, t.controlBorder);
+    }
+    ReleaseDC(popup, dc);
+}
+
+LRESULT CALLBACK comboPopupProc(HWND window, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR id, DWORD_PTR ref) {
+    const UINT dpi = static_cast<UINT>(ref);
+    switch (msg) {
+        case WM_NCPAINT:
+            paintComboPopupFrame(window, dpi);
+            return 0;
+        case WM_ERASEBKGND: {
+            RECT box{};
+            GetClientRect(window, &box);
+            fillRect(reinterpret_cast<HDC>(wp), box, theme().cardBg);
+            return 1;
+        }
+        case WM_NCDESTROY:
+            RemoveWindowSubclass(window, comboPopupProc, id);
+            break;
+    }
+    const LRESULT result = DefSubclassProc(window, msg, wp, lp);
+    if (msg == WM_SHOWWINDOW) {
+        HWND owner = reinterpret_cast<HWND>(id);
+        if (owner && IsWindow(owner)) InvalidateRect(owner, nullptr, FALSE);
+    }
+    if ((msg == WM_VSCROLL || msg == WM_MOUSEWHEEL || msg == WM_NCLBUTTONDOWN || msg == WM_NCLBUTTONUP ||
+         msg == WM_NCMOUSEMOVE || msg == WM_NCMOUSELEAVE || msg == WM_CANCELMODE || msg == WM_PAINT) &&
+        IsWindowVisible(window))
+        paintComboPopupFrame(window, dpi);
+    return result;
+}
+
+LRESULT CALLBACK comboFieldProc(HWND window, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR id, DWORD_PTR ref) {
+    const UINT dpi = static_cast<UINT>(ref >> 1);
+    const bool inCard = (ref & 1) != 0;
+    switch (msg) {
+        case WM_PAINT: {
+            PAINTSTRUCT paint{};
+            HDC dc = BeginPaint(window, &paint);
+            paintComboField(window, dc, dpi, inCard);
+            EndPaint(window, &paint);
+            return 0;
+        }
+        case WM_PRINTCLIENT:
+            paintComboField(window, reinterpret_cast<HDC>(wp), dpi, inCard);
+            return 0;
+        case WM_ERASEBKGND:
+            return 1;
+        case WM_NCDESTROY:
+            RemoveWindowSubclass(window, comboFieldProc, id);
+            break;
+    }
+    const LRESULT result = DefSubclassProc(window, msg, wp, lp);
+    switch (msg) {
+        case CB_RESETCONTENT: case CB_SETCURSEL: case CB_SELECTSTRING: case CB_SHOWDROPDOWN:
+        case WM_SETFOCUS: case WM_KILLFOCUS: case WM_ENABLE: case WM_SETFONT: case WM_COMMAND:
+        case WM_KEYDOWN: case WM_SYSKEYDOWN: case WM_CHAR: case WM_LBUTTONDOWN: case WM_LBUTTONUP:
+        case WM_LBUTTONDBLCLK: case WM_CAPTURECHANGED: case WM_CANCELMODE: case WM_MOUSEWHEEL:
+            InvalidateRect(window, nullptr, FALSE);
+            break;
+        case WM_MOUSEMOVE:
+            if (GetCapture() == window) InvalidateRect(window, nullptr, FALSE);
+            break;
+    }
+    return result;
+}
+
+}  // namespace
+
+void styleCombo(HWND combo, UINT dpi, bool inCard) {
+    if (!combo || !runningUnderWine()) return;
+    const bool styled = hasStyledComboField(combo);
+    if (!SetWindowSubclass(combo, comboFieldProc, 0, (static_cast<DWORD_PTR>(dpi) << 1) | (inCard ? 1 : 0)))
+        return;
+    if (!styled) SetWindowTheme(combo, L"", L"");
+    COMBOBOXINFO info{};
+    info.cbSize = sizeof(info);
+    if (GetComboBoxInfo(combo, &info) && info.hwndList) {
+        const auto popupOwner = reinterpret_cast<UINT_PTR>(combo);
+        DWORD_PTR previousDpi = 0;
+        if (!GetWindowSubclass(info.hwndList, comboPopupProc, popupOwner, &previousDpi))
+            SetWindowTheme(info.hwndList, L"", L"");
+        SetWindowSubclass(info.hwndList, comboPopupProc, popupOwner, dpi);
+    }
+}
+
+HWND makeCombo(HWND parent, int id, UINT dpi, bool inCard) {
+    HWND combo = CreateWindowExW(0, L"COMBOBOX", nullptr,
+        WS_CHILD | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS,
+        0, 0, 10, 10, parent, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), nullptr, nullptr);
+    if (combo) {
+        SendMessageW(combo, WM_SETFONT, reinterpret_cast<WPARAM>(fonts().body), TRUE);
+        styleCombo(combo, dpi, inCard);
+        refreshComboTheme(combo);
+    }
+    return combo;
+}
+
+bool hasStyledComboField(HWND combo) {
+    DWORD_PTR style = 0;
+    return combo && GetWindowSubclass(combo, comboFieldProc, 0, &style);
+}
+
+void refreshComboTheme(HWND combo) {
+    if (!combo) return;
+    const bool styled = hasStyledComboField(combo);
+    if (!styled) SetWindowTheme(combo, theme().dark ? L"DarkMode_CFD" : nullptr, nullptr);
+    InvalidateRect(combo, nullptr, styled ? FALSE : TRUE);
+}
+
 void drawComboItem(const DRAWITEMSTRUCT* item, UINT dpi) {
     const Theme& t = theme();
     const bool inField = (item->itemState & ODS_COMBOBOXEDIT) != 0;
+    if (inField && hasStyledComboField(item->hwndItem)) return;
     const bool selected = (item->itemState & ODS_SELECTED) != 0;
-    const COLORREF bg = inField ? t.control : (selected ? t.controlHover : t.cardBg);
+    const COLORREF bg = selected ? t.controlHover : t.cardBg;
     fillRect(item->hDC, item->rcItem, bg);
     if (item->itemID == static_cast<UINT>(-1)) return;
-    wchar_t text[512]{};
-    SendMessageW(item->hwndItem, CB_GETLBTEXT, item->itemID, reinterpret_cast<LPARAM>(text));
     RECT rc = item->rcItem;
     rc.left += dp(10, dpi);
     rc.right -= dp(6, dpi);
-    drawText(item->hDC, text, rc, fonts().body, t.text,
-             DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    drawText(item->hDC, comboItemText(item->hwndItem, item->itemID), rc, fonts().body, t.text,
+             DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
 }
 
 int textHeightPx(HFONT font) {

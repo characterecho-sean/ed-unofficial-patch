@@ -11,6 +11,8 @@
 #include <type_traits>
 #include <memory>
 #include "../../src/d3d11/gpu_timing.h"
+#include "../../src/d3d11/flat_replay_query_cache.h"
+#include "../../src/d3d11/gpu_query_count.h"
 #include "../../src/d3d11/gpu_frame_timing.h"
 #include "../../src/common/gpu_frame_protocol.h"
 extern "C" uint64_t WINAPI edvrGpuFrameEvent(unsigned, unsigned, uint64_t, unsigned, unsigned, void*);
@@ -1050,7 +1052,87 @@ void hdrSeedProbeCases(Device& d) {
         frame.consume(); frame.finish(); probe.reset(f.ctx()); f.finish();
     }
 }
-void run(){Runtime runtime;Device device(runtime);policyCases(device,runtime);frameDriverCases(device);controllerCases(device,runtime);nativeWork(device);nativeFrameWork(device);hdrDrawRouteCases(device);hdrSeedProbeCases(device);std::printf("PASS: %u shared GPU timer lifecycle checks\n",checks);}
+void censusScopeOwnerCases(Device& d) {
+    // Verify gpuTimingCensusScopeEnd attributes its disjoint End to GpuCensus, not Other.
+    check(gpuTimingBind(d.dev.Get(), d.ctx.Get()), "census owner tag: bind WARP timing owner");
+    const GpuQueryCounts before = gpuQueryCountsNow();
+    const uint64_t now = GetTickCount64();
+    check(gpuTimingCensusScopeEnsure(d.ctx.Get(), now), "census owner tag: ensure scope");
+    gpuTimingCensusScopeEnd(d.ctx.Get(), now);
+    const GpuQueryCounts after = gpuQueryCountsNow();
+    check(after.ends[static_cast<size_t>(GpuQueryOwner::GpuCensus)] == before.ends[static_cast<size_t>(GpuQueryOwner::GpuCensus)] + 1u &&
+              after.ends[static_cast<size_t>(GpuQueryOwner::Other)] == before.ends[static_cast<size_t>(GpuQueryOwner::Other)],
+          "gpuTimingCensusScopeEnd counts under GpuCensus, not Other");
+    gpuTimingShutdown(d.ctx.Get());
+}
+void replayQueryCacheCases(Device& d) {
+    FlatReplayQueryKindCache cache;
+    D3D11_QUERY_DESC tsDesc{D3D11_QUERY_TIMESTAMP, 0};
+    D3D11_QUERY_DESC djDesc{D3D11_QUERY_TIMESTAMP_DISJOINT, 0};
+    D3D11_QUERY_DESC ocDesc{D3D11_QUERY_OCCLUSION, 0};
+    ComPtr<ID3D11Query> qTs, qDj, qOc;
+    hr(d.dev->CreateQuery(&tsDesc, &qTs));
+    hr(d.dev->CreateQuery(&djDesc, &qDj));
+    hr(d.dev->CreateQuery(&ocDesc, &qOc));
+    FlatReplayQueryTracker::Kind k = FlatReplayQueryTracker::Kind::Unknown;
+    check(!cache.lookup(qTs.Get(), k), "replayQueryCache misses on cold query");
+    check(cache.store(qTs.Get(), FlatReplayQueryTracker::Kind::EndOnly), "replayQueryCache stores TIMESTAMP with watcher");
+    check(cache.store(qDj.Get(), FlatReplayQueryTracker::Kind::Timing), "replayQueryCache stores DISJOINT with watcher");
+    check(cache.store(qOc.Get(), FlatReplayQueryTracker::Kind::Count), "replayQueryCache stores OCCLUSION with watcher");
+    check(cache.lookup(qTs.Get(), k) && k == FlatReplayQueryTracker::Kind::EndOnly, "replayQueryCache hits EndOnly");
+    check(cache.lookup(qDj.Get(), k) && k == FlatReplayQueryTracker::Kind::Timing, "replayQueryCache hits Timing");
+    check(cache.lookup(qOc.Get(), k) && k == FlatReplayQueryTracker::Kind::Count, "replayQueryCache hits Count");
+    ID3D11Asynchronous* rawTs = qTs.Get();
+    qTs.Reset();
+    check(!cache.lookup(rawTs, k), "replayQueryCache clears way synchronously on COM Release (ABA-safe)");
+
+    // 4-way collision + eviction + zero-reallocation watcher reuse test.
+    cache.resetForTest();
+    std::vector<ComPtr<ID3D11Query>> pool;
+    std::vector<ComPtr<ID3D11Query>> sameSet;
+    size_t targetSet = FlatReplayQueryKindCache::kSets;
+    std::vector<std::vector<size_t>> buckets(FlatReplayQueryKindCache::kSets);
+    for (size_t i = 0; i < 4096 && targetSet == FlatReplayQueryKindCache::kSets; ++i) {
+        ComPtr<ID3D11Query> q;
+        hr(d.dev->CreateQuery(&ocDesc, &q));
+        const size_t s = FlatReplayQueryKindCache::setIndex(q.Get());
+        pool.push_back(q);
+        buckets[s].push_back(pool.size() - 1);
+        if (buckets[s].size() == 5) {
+            targetSet = s;
+            for (size_t idx : buckets[s]) sameSet.push_back(pool[idx]);
+        }
+    }
+    pool.clear();
+    check(sameSet.size() == 5, "collected 5 live WARP queries hashing to the same 4-way set");
+    for (size_t i = 0; i < 4; ++i) {
+        check(cache.store(sameSet[i].Get(), FlatReplayQueryTracker::Kind::Count), "4-way set stores way without eviction");
+    }
+    auto st = cache.stats();
+    check(st.evictions == 0 && st.watcherCreates == 4, "4 colliding queries fit in 4 ways with 0 evictions and 4 watchers");
+    for (size_t i = 0; i < 4; ++i) {
+        check(cache.lookup(sameSet[i].Get(), k) && k == FlatReplayQueryTracker::Kind::Count, "all 4 ways hit in same set");
+    }
+    // 5th query in the same set evicts way 0 (sameSet[0]) and attaches its own watcher.
+    check(cache.store(sameSet[4].Get(), FlatReplayQueryTracker::Kind::Count), "5th query evicts one way");
+    st = cache.stats();
+    check(st.evictions == 1 && st.watcherCreates == 5, "5th query records 1 eviction and 5th watcher");
+    check(!cache.lookup(sameSet[0].Get(), k), "evicted way 0 misses");
+    check(cache.lookup(sameSet[4].Get(), k) && k == FlatReplayQueryTracker::Kind::Count, "5th query hits after eviction");
+    // Re-inserting sameSet[0] must reuse its existing watcher via GetPrivateData (watcherCreates stays 5!).
+    check(cache.store(sameSet[0].Get(), FlatReplayQueryTracker::Kind::Count), "re-inserting evicted query succeeds");
+    st = cache.stats();
+    check(st.evictions == 2 && st.watcherCreates == 5, "re-insert reuses existing watcher with 0 new allocations");
+    check(cache.lookup(sameSet[0].Get(), k) && k == FlatReplayQueryTracker::Kind::Count, "re-inserted query hits");
+    // Destroy all 5 queries and verify every surviving way is invalidated synchronously on COM Release.
+    ID3D11Asynchronous* raws[5]{};
+    for (size_t i = 0; i < 5; ++i) raws[i] = sameSet[i].Get();
+    sameSet.clear();
+    for (size_t i = 0; i < 5; ++i) {
+        check(!cache.lookup(raws[i], k), "COM teardown invalidates way even after eviction/re-insert");
+    }
+}
+void run(){Runtime runtime;Device device(runtime);policyCases(device,runtime);frameDriverCases(device);controllerCases(device,runtime);nativeWork(device);nativeFrameWork(device);hdrDrawRouteCases(device);hdrSeedProbeCases(device);censusScopeOwnerCases(device);replayQueryCacheCases(device);std::printf("PASS: %u shared GPU timer lifecycle checks\n",checks);}
 } // namespace
 
 int wmain(int argc, wchar_t** argv) {

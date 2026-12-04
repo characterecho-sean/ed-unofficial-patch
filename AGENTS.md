@@ -24,7 +24,7 @@ Read the matching guide before acting on its branch:
 | Building from source, SDK fetchers, CI artifacts | [docs/building.md](docs/building.md) — prerequisites, `fetch_*.py`, local build, Actions downloads |
 | `tools\`, builds, installs, logs, worktrees, Linux/CI | [.agents/build-and-tools.md](.agents/build-and-tools.md) — sanctioned `tools\` table, `--compile-only` Proton flights, `build.bat --wait-lock`, compile cache, `--dll-only`, Actions validation |
 | Bugs, rendering, `src\`, `.ini` configs, `docs\` | [.agents/diagnosis-and-config.md](.agents/diagnosis-and-config.md) — flight diagnosis, `## Status` docs, `edup.ini`/`edup-flat.ini`, C++ gotchas (`near`/`far`, instruments), issue tracking |
-| Any session on Sean's Windows machine (shell, Git, releases, `analysis\`) | [.agents/maintainer.md](.agents/maintainer.md) — Windows PowerShell 5.1 shell, solo `--no-ff` Git, release signing & `## Thanks` credits, private `analysis\` handover |
+| Any session on Sean's Windows machine (shell, Git, releases, `analysis\`) | [.agents/maintainer.md](.agents/maintainer.md) — Windows PowerShell 5.1 shell, `development`/`main` Git flow, release signing & `## Thanks` credits, private `analysis\` handover |
 
 ## Universal rules
 
@@ -55,6 +55,15 @@ Read the matching guide before acting on its branch:
 - **Hold scope.** Quote the exact feature or config key and its current
   behaviour and ask before removing or renaming it. Do only the asked work;
   report adjacent findings or file a GitHub issue rather than folding them in.
+- **One feature or fix per pull request.** A reviewer should be able to
+  approve it by understanding one change. An adjacent fix, a refactor the
+  change needs, a tooling change, or a docs sweep goes on its own branch and
+  pull request (a needed refactor first, so the feature builds on it merged).
+  Do not batch unrelated commits into one pull request because they were
+  ready together. If a change outgrows one reviewable topic, split it before
+  opening the pull request, or stack them and say so in each description.
+  Pull requests target `development`; open them as drafts until they are
+  ready for review, since a draft runs no CI.
 
 ## Agent material
 

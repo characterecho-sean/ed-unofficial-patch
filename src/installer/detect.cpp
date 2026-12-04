@@ -368,6 +368,33 @@ std::wstring canonicalPath(const std::wstring& path) {
     return out;
 }
 
+// Whether a resolved target stays inside its root: the normalised full path is under the root, and no component between the root and
+// the file that exists now is a reparse point (a junction or a symbolic link), which would carry the write somewhere else. The root
+// itself may be a junction, as a game folder under a library link always could be.
+bool targetStaysInside(const std::wstring& root, const std::wstring& path) {
+    auto full = [](const std::wstring& in) {
+        wchar_t buffer[32768];
+        const DWORD n = GetFullPathNameW(in.c_str(), static_cast<DWORD>(sizeof(buffer) / sizeof(buffer[0])), buffer, nullptr);
+        return (n == 0 || n >= sizeof(buffer) / sizeof(buffer[0])) ? std::wstring() : std::wstring(buffer, n);
+    };
+    std::wstring r = full(root);
+    const std::wstring f = full(path);
+    if (r.empty() || f.empty()) return false;
+    while (r.size() > 1 && (r.back() == L'\\' || r.back() == L'/')) r.pop_back();
+    if (f.size() <= r.size() + 1 || _wcsnicmp(f.c_str(), r.c_str(), r.size()) != 0 || f[r.size()] != L'\\') return false;
+    // Every directory strictly between the root and the file.
+    size_t at = r.size();
+    for (;;) {
+        const size_t slash = f.find(L'\\', at + 1);
+        if (slash == std::wstring::npos) break;
+        const DWORD attributes = GetFileAttributesW(f.substr(0, slash).c_str());
+        if (attributes == INVALID_FILE_ATTRIBUTES) break;   // nothing below here exists yet
+        if (attributes & FILE_ATTRIBUTE_REPARSE_POINT) return false;
+        at = slash;
+    }
+    return true;
+}
+
 bool gameDirLooksRight(const std::wstring& dir) {
     return !dir.empty() && fileExists(joinPath(dir, kGameExe));
 }

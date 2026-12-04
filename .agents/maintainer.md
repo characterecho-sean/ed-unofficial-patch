@@ -1,7 +1,7 @@
 # Maintainer workflow (Sean's workstation, releases, and `analysis\`)
 
 Applies **only** when acting as the maintainer on Sean's machine, merging to
-`main`, cutting/signing releases, or working with the private `analysis\`
+`development` or `main`, cutting/signing releases, or working with the private `analysis\`
 repository. External contributors in a fork use
 [CONTRIBUTING.md](../CONTRIBUTING.md) and their own shell and Git workflow.
 
@@ -23,42 +23,83 @@ repository. External contributors in a fork use
   `Get-Content` on a BOM-less UTF-8 file uses the ANSI codepage and turns
   em-dashes into mojibake (once reached a public GitHub comment).
 
-## Git (solo maintainer workflow)
+## Git (`development` and `main`)
 
-- **Branch, commit, merge to `main`, push** — no pull requests for solo
-  maintainer work.
+- **Branches.** `development` is the default branch: every pull request targets
+  it, and it holds work that is not released yet. `main` is the released state.
+  Pages and the wiki deploy from it, and release tags are cut on it. Repository
+  rulesets enforce this:
+  - A pull request into `development` needs one approval from someone other
+    than its author, the maintainer's as well for paths in
+    `.github/CODEOWNERS`, and green `build`, `light-gates` and `self-tests`
+    checks. It merges only by merge commit.
+  - Only the maintainer can update `main` or create, move or delete `v*` tags.
+  - Nobody can force-push or delete either branch.
+- **Maintainer work: branch, commit, merge into `development`, push.** The
+  maintainer's admin bypass skips the pull request. The full local build is
+  the validation, and no CI runs on the push.
 - **Merge with `git merge --no-ff -F <file> <branch>`** (never fast-forward or
-  squash). This keeps one commit per branch on `git log --first-parent`,
-  enables `git bisect start --first-parent` (each step can cost a flight),
-  allows `git revert -m 1 <merge>`, and keeps branch commit hashes reachable
-  for flight logs and `docs\` citations. Write a descriptive merge subject
-  naming what the branch did and any issue number — never an auto-generated
-  branch-name merge subject.
-- **If a push is rejected because `main` moved**, redo the merge cleanly: `git
-  fetch origin`, `git reset --keep origin/main`, merge again, push (avoid `git
-  pull`, which hides the other merge from `--first-parent`, and `git pull
-  --rebase=merges`, which rewrites branch commit hashes).
-- **Checking a branch flight log from `main`:** the log records the branch
-  commit, not the merge commit, so pass `--expect-build <branch commit>`
-  instead of `HEAD`.
-- **Confirm the push landed:** run `git push`, then `git log origin/main -1`
-  and verify the expected commit is on `origin/main` before calling the task
-  done.
+  squash a work branch). This keeps one commit per branch on `git log
+  --first-parent`, enables `git bisect start --first-parent` (each step can
+  cost a flight), allows `git revert -m 1 <merge>`, and keeps branch commit
+  hashes reachable for flight logs and `docs\` citations. Write a descriptive
+  merge subject naming what the branch did and any issue number, never an
+  auto-generated branch-name subject. A contributor's pull request merges with
+  GitHub's merge commit, whose subject is the pull request title, so make the
+  title say what the branch did before merging.
+- **If a push is rejected because `development` moved**, redo the merge
+  cleanly: `git fetch origin`, `git reset --keep origin/development`, merge
+  again, push. Avoid `git pull`, which hides the other merge from
+  `--first-parent`, and `git pull --rebase=merges`, which rewrites branch
+  commit hashes.
+- **Releasing: tag a `development` commit, and move `main` only after the
+  release is published** (steps under "Releases" below). `main` then
+  fast-forwards to the tag: `git push origin vX.Y.Z^{commit}:refs/heads/main`,
+  which GitHub refuses unless it is a fast-forward. `main` stays a past commit
+  of `development`, with the same `--first-parent` history, and always equals
+  the latest published release, which is what the site and wiki deploy from.
+- **Hotfix while `development` holds unreleased work:** branch
+  `codex/release-X.Y.Z` from the last release tag; release.yml builds every
+  push to it. Fix there, release from it as below (tag on that branch, promote
+  `main` to the tag), then merge the branch into `development` with `--no-ff`.
+- **Checking a branch flight log from `development`:** the log records the
+  branch commit, not the merge commit, so pass `--expect-build <branch
+  commit>` instead of `HEAD`.
+- **Confirm the push landed:** run `git push`, then `git log
+  origin/development -1` and verify the expected commit is there before
+  calling the task done.
 
 ## Releases, signing, and credits
 
 ### Release validation and packaging
 
-- **Native Windows release:** a green full `build.bat --wait-lock` followed by
-  `package.bat <version>` at the clean `vX.Y.Z` tag is sufficient; GitHub
-  Actions is optional.
-- **Non-native host release:** merge the validated source, push the exact clean
-  `vX.Y.Z` tag, and require that tag's full Windows `release.yml` build and
-  package run to pass. Download and verify every asset against `SHA256SUMS`,
-  have the maintainer sign the manifest, prepare and review release notes
-  (including `## Thanks`), and create a **draft** release; publishing stays an
-  explicit step. See [docs/building.md](../docs/building.md) for download and
-  release commands.
+Every release is built, signed and packaged by the `release.yml` run of its
+`v*` tag, from any host. Only that route signs the binaries through SignPath,
+and a local `package.bat` build differs from a CI build (a different launcher
+digest), so a release never mixes the two. The commands are in
+[docs/building.md](../docs/building.md), "For a real release".
+
+1. **Choose the `development` commit** and validate it locally (native Windows:
+   the full `build.bat --wait-lock`). Pushes to `development` run no CI, so
+   this is where two merged pull requests that only conflict together show up.
+2. **Tag the commit `vX.Y.Z` from a clean checkout and push the tag.** Only the
+   maintainer can. The tag run builds from scratch and sends `d3d11.dll`,
+   `edvr_openxr_runtime.dll` and `ed-up-launcher.exe` to SignPath's
+   `release-signing` policy. It then waits up to an hour for the maintainer's
+   approval in SignPath, checks each signature, and packages the signed bytes.
+   It needs the repository variable `SIGNPATH_RELEASE_SIGNING` set to `true`.
+3. **While it builds, write the release notes**, with the `## Thanks` section
+   from `release_credits.py --from <previous-tag> --to vX.Y.Z` (policy below).
+4. **Download the `edvr-packages-` artifact and check it against `SHA256SUMS`.**
+   The maintainer signs the three manifests in their own terminal
+   (`sign_manifest.py`), then `verify` checks the folder.
+5. **Create a draft release** with the assets, the `.sig` files and the notes,
+   and review it. Publishing is a separate, explicit step.
+6. **After publishing, fast-forward `main` to the tag** (Git section above).
+   That push deploys the site and the wiki.
+
+If the tag run fails, nothing has been published: fix the problem on
+`development`, then delete and push the tag again, or use the next version.
 
 ### Signing and credits tools
 
@@ -66,7 +107,8 @@ repository. External contributors in a fork use
 |---|---|---|
 | Credit contributors in release notes | `python tools\release_credits.py --from <previous-tag> --thanks` | writing credits from memory or ad-hoc `gh` queries |
 | Sign a release manifest (maintainer's own terminal only: `generate` and `sign` refuse without one; private keys never enter an agent session) | `python tools\sign_manifest.py sign <manifest>`, then `python tools\sign_manifest.py verify <folder>` | signing in CI or letting any other tool see the private key |
-| Sign shipped binaries (Authenticode via Azure Artifact Signing; maintainer's own terminal after `az login`: set `EDUP_SIGN=1`, then run full `build.bat`) | `python tools\artifact_signing.py check`, `fetch`, `sign`, `verify` | `signtool` by hand, or storing any certificate or key file in the repo |
+| Sign shipped binaries (Authenticode): the `v*` tag's `release.yml` run, through SignPath's `release-signing` policy, approved by the maintainer in SignPath | `.signpath/artifact-configuration.xml` (keep it the same as SignPath's `github-release` configuration); `python tools\artifact_signing.py adopt` takes in the signed files | `signtool` by hand, or storing any certificate or key file in the repo |
+| Fallback only, when SignPath cannot sign (Azure Artifact Signing, signer CharacterEcho LLC; maintainer's own terminal after `az login`: set `EDUP_SIGN=1`, then run the full `build.bat`, and release that build's `package.bat` output) | `python tools\artifact_signing.py check`, `fetch`, `sign`, `verify` | mixing it with SignPath-signed files in one release |
 
 ### `## Thanks` policy
 

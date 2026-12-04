@@ -128,8 +128,8 @@ std::string hostPathFor(const std::wstring& windowsPath);
 // Puts `utf8` on the clipboard as text.
 bool copyTextToClipboard(HWND owner, const std::string& utf8, std::string* error);
 
-// Wine only: opens `folder` in the host's file manager with winebrowser.exe, without waiting for it.
-// False if it would not start.
+// Wine only: opens `folder` in the host's file manager through the Linux package
+// supervisor, or winebrowser.exe for a standalone EXE. False on a failed handoff.
 bool showFolderOnHost(const std::wstring& folder);
 
 // A zip of `files`, stored (not deflated): logs are small, every tool opens a

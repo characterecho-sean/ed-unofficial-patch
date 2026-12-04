@@ -67,6 +67,10 @@ inline bool flatProfileReadsKey(const char* key) {
         // profiles, the Visual tab's Billboards row. Unlisted, getString answers "off" here, which the reader takes for "not stock or steady;
         // running stock", so the row could never turn the fix on.
         std::strcmp(key, "fix.particle_billboard") == 0 ||
+        // Normal-space dust appearance (vscreen.cpp): gain adds additive copies, offset copy adds one small viewport-offset copy. Live, Visual tab rows.
+        // Unlisted, getFloat returns 0.0f here and the game never sees the setting.
+        std::strcmp(key, "fix.normal_space_dust_gain") == 0 ||
+        std::strcmp(key, "fix.normal_space_dust_offset_copy") == 0 ||
         // The AA comparison key (aa_compare.cpp): turns EDVR's temporal AA off for a side-by-side look and back, runtime only. Unlisted, a hotkey
         // key reads empty in flat, which is unbound.
         std::strcmp(key, "hotkey.compare_aa") == 0 ||

@@ -29760,13 +29760,19 @@ const F44Tag* tagOf(uint32_t s) {
 // The hint records, then (full) every record; under SEH: a mapping that is not what the pool's size says faults here, not in the game.
 __declspec(noinline) uint32_t scanGuarded(const uint8_t* base, uint32_t bytes, const uint32_t* wants, uint32_t nWants, const uint32_t* hints,
                                           uint32_t nHints, bool full, drawtag::Hit* hits, uint32_t maxHits, bool* fault) noexcept {
+    // kRecordStride (336) and kPositionOffset (16) are multiples of 16, so 16-byte aligned base keeps every record position 16-byte aligned.
+    const bool alignedSse41 = drawtag::cpuHasSse41() && ((reinterpret_cast<uintptr_t>(base) & 15u) == 0);
     uint32_t n = 0;
     __try {
         if (full) {
-            n = drawtag::scanRecords(base, bytes, wants, nWants, hits, maxHits, drawtag::streamLoad16);
+            n = alignedSse41 ? drawtag::scanRecords(base, bytes, wants, nWants, hits, maxHits, drawtag::streamLoad16Aligned)
+                             : drawtag::scanRecords(base, bytes, wants, nWants, hits, maxHits, drawtag::plainLoad16);
+        } else if (alignedSse41) {
+            for (uint32_t i = 0; i < nHints && n < maxHits; ++i)
+                if (drawtag::checkRecord(base, bytes, hints[i], wants, nWants, hits[n], drawtag::streamLoad16Aligned)) ++n;
         } else {
             for (uint32_t i = 0; i < nHints && n < maxHits; ++i)
-                if (drawtag::checkRecord(base, bytes, hints[i], wants, nWants, hits[n], drawtag::streamLoad16)) ++n;
+                if (drawtag::checkRecord(base, bytes, hints[i], wants, nWants, hits[n], drawtag::plainLoad16)) ++n;
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         *fault = true;
@@ -29803,8 +29809,9 @@ __declspec(noinline) bool readRecordHeadGuarded(const uint8_t* base, uint32_t by
 __declspec(noinline) bool readRecordWordsGuarded(const uint8_t* base, uint32_t bytes, uint32_t index, uint32_t out[84]) noexcept {
     const uint64_t at = static_cast<uint64_t>(index) * drawtag::kRecordStride;
     if (!base || at + 336u > bytes) return false;
+    const bool sse41 = drawtag::cpuHasSse41();
     __try {
-        for (uint32_t i = 0; i < 21; ++i) drawtag::streamLoad16(base + at + 16u * i, out + 4u * i);
+        drawtag::streamCopy(reinterpret_cast<uint8_t*>(out), base + at, 336u, sse41);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
     }
@@ -31194,10 +31201,9 @@ bool heldRecord(int e, uint32_t rec, uint32_t frame) {
 
 // F63: the instance stream's CPU shadow. The window copy, before the real Unmap: streaming loads (write-combined memory), under SEH.
 __declspec(noinline) bool streamCopyGuarded(uint32_t* dst, const uint8_t* src, uint32_t bytes) noexcept {
+    const bool sse41 = drawtag::cpuHasSse41();
     __try {
-        uint32_t at = 0;
-        for (; at + 16 <= bytes; at += 16) drawtag::streamLoad16(src + at, dst + at / 4);
-        if (at < bytes) std::memcpy(reinterpret_cast<uint8_t*>(dst) + at, src + at, bytes - at);
+        drawtag::streamCopy(reinterpret_cast<uint8_t*>(dst), src, bytes, sse41);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
     }
@@ -34853,13 +34859,18 @@ void f85Report(uint64_t nowMs, bool fold, uint32_t windowSecs, bool detailLog, b
 // the sentinel scan; a hit is added as a find like a tagged one, with the published tag's sentinel.
 __declspec(noinline) uint32_t scanValuesGuarded(const uint8_t* base, uint32_t bytes, const nofoot::f85::ValueTarget* t, uint32_t n, const uint32_t* hints, uint32_t nHints,
                                                 bool full, nofoot::f85::ValueHit* hits, uint32_t maxHits, bool* fault) noexcept {
+    const bool alignedSse41 = drawtag::cpuHasSse41() && ((reinterpret_cast<uintptr_t>(base) & 15u) == 0);
     uint32_t c = 0;
     __try {
         if (full) {
-            c = nofoot::f85::scanRecordsValue(base, bytes, t, n, hits, maxHits, drawtag::streamLoad16);
+            c = alignedSse41 ? nofoot::f85::scanRecordsValue(base, bytes, t, n, hits, maxHits, drawtag::streamLoad16Aligned)
+                             : nofoot::f85::scanRecordsValue(base, bytes, t, n, hits, maxHits, drawtag::plainLoad16);
+        } else if (alignedSse41) {
+            for (uint32_t i = 0; i < nHints && c < maxHits; ++i)
+                if (nofoot::f85::checkRecordValue(base, bytes, hints[i], t, n, hits[c], drawtag::streamLoad16Aligned)) ++c;
         } else {
             for (uint32_t i = 0; i < nHints && c < maxHits; ++i)
-                if (nofoot::f85::checkRecordValue(base, bytes, hints[i], t, n, hits[c], drawtag::streamLoad16)) ++c;
+                if (nofoot::f85::checkRecordValue(base, bytes, hints[i], t, n, hits[c], drawtag::plainLoad16)) ++c;
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         *fault = true;
@@ -37094,20 +37105,38 @@ std::string nativeOnFootMenuInputEnd(){
     return nofoot::menu_input::attachSurface(nofoot::menu_input::attachBridge(input,bridge),g_menuSurface.close());
 }
 
-void nativeOnFootMarkerProbeMap(ID3D11Resource* res, void* data, int mapType) {
+void nativeOnFootMarkerProbeMap(ID3D11Resource* res, void* data, int mapType,
+                                bool bufferDescKnown, uint32_t bufferBytes, uint32_t bufferStride) {
     if (!res || !data) return;
     if (nativeOnFootMarkerMeasure()) f44::v2Map(res, data, g_f44Frame.load(std::memory_order_relaxed));   // F57 part 2: a tracked b1's Map version (F100: the probe key alone)
+    // Reuse hookedMap's MapMemo description when provided (bufferDescKnown == true:
+    // bufferBytes > 0 iff res is an ID3D11Buffer, with its ByteWidth and StructureByteStride)
+    // instead of repeating GetType() + GetDesc() on every watched buffer Map.
+    bool descQueried = bufferDescKnown;
+    bool isBuf = bufferDescKnown && bufferBytes > 0;
+    uint32_t byteWidth = bufferBytes;
+    uint32_t stride = bufferStride;
+    auto ensureDesc = [&] {
+        if (descQueried) return;
+        descQueried = true;
+        D3D11_RESOURCE_DIMENSION dim = D3D11_RESOURCE_DIMENSION_UNKNOWN;
+        res->GetType(&dim);
+        if (dim == D3D11_RESOURCE_DIMENSION_BUFFER) {
+            D3D11_BUFFER_DESC d{};
+            static_cast<ID3D11Buffer*>(res)->GetDesc(&d);
+            isBuf = true;
+            byteWidth = d.ByteWidth;
+            stride = d.StructureByteStride;
+        }
+    };
     // F63: the marker composite draws' instance stream (learned with the fix key on): the mapped pointer and type; the window copy is taken
     // before the real Unmap. Still a buffer? (The address may have been re-used since it was learned.)
     if (static_cast<const void*>(res) == f44::g_stream.res) {
-        D3D11_RESOURCE_DIMENSION dim = D3D11_RESOURCE_DIMENSION_UNKNOWN;
-        res->GetType(&dim);
-        D3D11_BUFFER_DESC d{};
-        if (dim == D3D11_RESOURCE_DIMENSION_BUFFER) static_cast<ID3D11Buffer*>(res)->GetDesc(&d);
-        if (dim != D3D11_RESOURCE_DIMENSION_BUFFER || d.ByteWidth < drawtag::kStreamStride) {
+        ensureDesc();
+        if (!isBuf || byteWidth < drawtag::kStreamStride) {
             f44::g_stream = f44::StreamShadow{};
         } else {
-            f44::g_stream.bytes = d.ByteWidth;
+            f44::g_stream.bytes = byteWidth;
             f44::g_stream.mapped = data;
             f44::g_stream.mapType = mapType;
         }
@@ -37115,27 +37144,21 @@ void nativeOnFootMarkerProbeMap(ID3D11Resource* res, void* data, int mapType) {
     // F152: a shadowed scene constants buffer (b1): the mapped pointer; the rows are copied at the Unmap. Still a buffer big enough to hold rows 270..275?
     for (f44::Cb1Shadow& s : f44::g_cb1Shadow) {
         if (s.res != res) continue;
-        D3D11_RESOURCE_DIMENSION dim = D3D11_RESOURCE_DIMENSION_UNKNOWN;
-        res->GetType(&dim);
-        D3D11_BUFFER_DESC d{};
-        if (dim == D3D11_RESOURCE_DIMENSION_BUFFER) static_cast<ID3D11Buffer*>(res)->GetDesc(&d);
-        s.bytes = d.ByteWidth;
+        ensureDesc();
+        s.bytes = byteWidth;
         s.valid = false;
-        s.mapped = dim == D3D11_RESOURCE_DIMENSION_BUFFER && d.ByteWidth >= nofoot::f152::kRowsOffset + nofoot::f152::kRowsBytes ? data : nullptr;
+        s.mapped = isBuf && byteWidth >= nofoot::f152::kRowsOffset + nofoot::f152::kRowsBytes ? data : nullptr;
         break;
     }
     // F47: a shadowed marker composite b0: the mapped pointer (the copy is taken before the real Unmap). Still a buffer of its size?
     for (f44::CbShadow& s : f44::g_cbShadow) {
         if (s.res != res) continue;
-        D3D11_RESOURCE_DIMENSION dim = D3D11_RESOURCE_DIMENSION_UNKNOWN;
-        res->GetType(&dim);
-        D3D11_BUFFER_DESC d{};
-        if (dim == D3D11_RESOURCE_DIMENSION_BUFFER) static_cast<ID3D11Buffer*>(res)->GetDesc(&d);
-        if (dim != D3D11_RESOURCE_DIMENSION_BUFFER || d.ByteWidth < f44::kCb0ShadowBytes) {
+        ensureDesc();
+        if (!isBuf || byteWidth < f44::kCb0ShadowBytes) {
             s = f44::CbShadow{};
             break;
         }
-        s.bytes = d.ByteWidth;
+        s.bytes = byteWidth;
         s.mapped = data;
         s.valid = false;
         break;
@@ -37143,16 +37166,13 @@ void nativeOnFootMarkerProbeMap(ID3D11Resource* res, void* data, int mapType) {
     for (f44::Pool& p : f44::g_pools) {
         if (p.res != res) continue;
         // The game's live resource here: still a structured buffer of stride 336? (The address may have been re-used since it was learned.)
-        D3D11_RESOURCE_DIMENSION dim = D3D11_RESOURCE_DIMENSION_UNKNOWN;
-        res->GetType(&dim);
-        D3D11_BUFFER_DESC d{};
-        if (dim == D3D11_RESOURCE_DIMENSION_BUFFER) static_cast<ID3D11Buffer*>(res)->GetDesc(&d);
-        if (dim != D3D11_RESOURCE_DIMENSION_BUFFER || d.StructureByteStride != drawtag::kRecordStride || !d.ByteWidth) {
+        ensureDesc();
+        if (!isBuf || stride != drawtag::kRecordStride || !byteWidth) {
             p = f44::Pool{};
             f44::refuse(f44::kPoolChanged);
             return;
         }
-        p.bytes = d.ByteWidth;
+        p.bytes = byteWidth;
         p.mapped = data;
         p.mapType = mapType;
         if (mapType == D3D11_MAP_WRITE_DISCARD) ++f44::g_win.mapDiscard;

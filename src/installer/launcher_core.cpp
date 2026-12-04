@@ -3,6 +3,7 @@
 #include <windows.h>
 #include <shellapi.h>
 
+#include <algorithm>
 #include <vector>
 
 #include "install_manifest.h"
@@ -134,12 +135,15 @@ PayloadLoad loadLauncherPayload(const LauncherRoots& roots, const std::wstring& 
     Updater updater(offline, settings);
     Manifest manifest;
     std::vector<PayloadFile> files;
-    if (!updater.loadCurrentManifest(&manifest, &files, &error)) {
+    const std::wstring manifestPath =
+        joinPath(joinPath(settings.launcherDir, L"manifests"), widenUtf8(state.currentManifest()) + L".json");
+    const bool includeEdhm = state.edhm2dMigoto();
+    if (!updater.loadManifestFile(manifestPath, &manifest, &files, &error, &includeEdhm)) {
         load.note = error;
         return load;
     }
     load.kind = PayloadKind::Manifest;
-    load.manifestPath = joinPath(joinPath(roots.launcherDir(), L"manifests"), widenUtf8(state.currentManifest())) + L".json";
+    load.manifestPath = manifestPath;
     load.version = manifest.build;
     for (const ManifestFile& f : manifest.files) {
         if (f.id == "edhm_2dmigoto") { load.hasOptInEdhmAsset = true; break; }
@@ -202,17 +206,39 @@ namespace {
 HANDLE g_instanceMutex = nullptr;
 }  // namespace
 
-bool takeInstanceMutex(unsigned waitMs) {
-    for (unsigned waited = 0;; waited += 100) {
-        HANDLE h = CreateMutexW(nullptr, FALSE, kInstanceMutexName);
+bool takeInstanceMutex(unsigned waitMs, bool replacing) {
+    HANDLE handoff = replacing ? OpenEventW(EVENT_MODIFY_STATE, FALSE, kInstanceHandoffEvent) : nullptr;
+    HANDLE approved = handoff ? OpenEventW(SYNCHRONIZE, FALSE, kInstanceHandoffApprovedEvent) : nullptr;
+    if (handoff && !approved) {
+        CloseHandle(handoff);
+        return false;
+    }
+    if (handoff) SetEvent(handoff);
+    bool acquired = false;
+    const ULONGLONG deadline = GetTickCount64() + waitMs;
+    for (;;) {
+        const bool canReplace = !approved || WaitForSingleObject(approved, 0) == WAIT_OBJECT_0;
+        HANDLE h = canReplace ? CreateMutexW(nullptr, FALSE, kInstanceMutexName) : nullptr;
         if (h && GetLastError() != ERROR_ALREADY_EXISTS) {
-            g_instanceMutex = h;
-            return true;
+            // Check after creating the mutex. The old launcher can close between
+            // an ordinary start's attempt and its check for a waiting replacement.
+            HANDLE reservation = replacing ? nullptr : OpenEventW(SYNCHRONIZE, FALSE, kInstanceHandoffEvent);
+            if (reservation) {
+                CloseHandle(reservation);
+            } else {
+                g_instanceMutex = h;
+                acquired = true;
+                break;
+            }
         }
         if (h) CloseHandle(h);
-        if (waited >= waitMs) return false;
-        Sleep(100);
+        const ULONGLONG now = GetTickCount64();
+        if (now >= deadline) break;
+        Sleep(static_cast<DWORD>(std::min<ULONGLONG>(100, deadline - now)));
     }
+    if (handoff) CloseHandle(handoff);
+    if (approved) CloseHandle(approved);
+    return acquired;
 }
 
 void releaseInstanceMutex() {
@@ -240,18 +266,55 @@ std::wstring restartArguments(bool addUpdated) {
     return out;
 }
 
-bool startLauncherProcess(const std::wstring& exe, const std::wstring& arguments) {
+bool startLauncherProcess(const std::wstring& exe, const std::wstring& arguments, bool replacing,
+                          const std::atomic<bool>* cancel) {
     std::wstring line = quoteArg(exe) + L" " + arguments;
     const size_t slash = exe.find_last_of(L"\\/");
     const std::wstring dir = slash == std::wstring::npos ? std::wstring() : exe.substr(0, slash);
     STARTUPINFOW si{};
     si.cb = sizeof(si);
     PROCESS_INFORMATION pi{};
-    if (!CreateProcessW(exe.c_str(), &line[0], nullptr, nullptr, FALSE, 0, nullptr, dir.empty() ? nullptr : dir.c_str(), &si, &pi))
-        return false;
-    CloseHandle(pi.hThread);
-    CloseHandle(pi.hProcess);
-    return true;
+    HANDLE handoff = nullptr, approved = nullptr;
+    if (replacing) {
+        handoff = CreateEventW(nullptr, TRUE, FALSE, kInstanceHandoffEvent);
+        if (!handoff) return false;
+        if (GetLastError() != ERROR_ALREADY_EXISTS) {
+            approved = CreateEventW(nullptr, TRUE, FALSE, kInstanceHandoffApprovedEvent);
+        }
+        if (!approved || GetLastError() == ERROR_ALREADY_EXISTS) {
+            if (approved) CloseHandle(approved);
+            CloseHandle(handoff);
+            return false;
+        }
+    }
+    bool started = CreateProcessW(exe.c_str(), &line[0], nullptr, nullptr, FALSE, 0, nullptr,
+                                  dir.empty() ? nullptr : dir.c_str(), &si, &pi) != FALSE;
+    if (started) {
+        if (handoff) {
+            // Keep our mutex while the replacement opens the reservation. The
+            // replacement then waits for this process to close its window.
+            const HANDLE waits[] = {handoff, pi.hProcess};
+            DWORD ready = WAIT_TIMEOUT;
+            const ULONGLONG deadline = GetTickCount64() + kInstanceHandoffWaitMs;
+            for (ULONGLONG now = GetTickCount64();
+                 ready == WAIT_TIMEOUT && now < deadline && (!cancel || !*cancel); now = GetTickCount64()) {
+                const DWORD waitMs = static_cast<DWORD>(std::min<ULONGLONG>(100, deadline - now));
+                ready = WaitForMultipleObjects(2, waits, FALSE, waitMs);
+            }
+            started = ready == WAIT_OBJECT_0 && (!cancel || !*cancel) &&
+                      WaitForSingleObject(pi.hProcess, 0) == WAIT_TIMEOUT && SetEvent(approved);
+            if (!started && WaitForSingleObject(pi.hProcess, 0) == WAIT_TIMEOUT) {
+                // The unapproved child can hold the reservation after this process closes its handles.
+                // Stop only the process we started, before releasing the reservation to ordinary starts.
+                if (TerminateProcess(pi.hProcess, ERROR_CANCELLED)) WaitForSingleObject(pi.hProcess, 1000);
+            }
+        }
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+    }
+    if (handoff) CloseHandle(handoff);
+    if (approved) CloseHandle(approved);
+    return started;
 }
 
 std::wstring quoteArg(const std::wstring& arg) {

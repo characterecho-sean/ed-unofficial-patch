@@ -544,6 +544,60 @@ int main(int argc, char** argv) {
         CASE("C13.window_mode.flight_input_stands", dlssFloorOutput(fcut, 8192, 3910, 4134, 1974, &wow, &woh, &wmode) && wow == 8192 && woh == 3910 && wmode == -1);
     }
 
+    // DLAA timing sampler: 1-in-16 per frame for stereo eyes, flat eye 0, and
+    // slot-2-only VR world-route calls (where eye 0 never runs).
+    {
+        DlaaTimingSampler s;
+        unsigned sampled0 = 0, sampled1 = 0, mismatched = 0;
+        for (int f = 0; f < 64; ++f) {
+            const bool a = s.shouldSample(0);
+            const bool b = s.shouldSample(1);
+            if (a) ++sampled0;
+            if (b) ++sampled1;
+            if (a != b) ++mismatched;
+        }
+        CHECK(sampled0 == 4 && sampled1 == 4 && mismatched == 0);
+
+        s.reset();
+        unsigned flatSampled = 0;
+        for (int f = 0; f < 64; ++f) {
+            if (s.shouldSample(0)) ++flatSampled;
+        }
+        CHECK(flatSampled == 4);
+
+        // Slot-2-only cold start (VR world route without eye 0).
+        s.reset();
+        unsigned worldCold = 0;
+        for (int f = 0; f < 64; ++f) {
+            if (s.shouldSample(2)) ++worldCold;
+        }
+        CHECK(worldCold == 4);
+
+        // Slot-2-only after stereo stopped on a sampled frame (frame 1): must still be 1-in-16, not 64/64.
+        s.reset();
+        CHECK(s.shouldSample(0) && s.shouldSample(1));
+        unsigned worldAfterSampled = 0;
+        for (int f = 0; f < 64; ++f) {
+            if (s.shouldSample(2)) ++worldAfterSampled;
+        }
+        CHECK(worldAfterSampled == 4);
+
+        // Slot-2-only after stereo stopped on an unsampled frame (frame 2): must still be 1-in-16, not 0/64.
+        s.reset();
+        CHECK(s.shouldSample(0) && s.shouldSample(1));
+        CHECK(!s.shouldSample(0) && !s.shouldSample(1));
+        unsigned worldAfterUnsampled = 0;
+        for (int f = 0; f < 64; ++f) {
+            if (s.shouldSample(2)) ++worldAfterUnsampled;
+        }
+        CHECK(worldAfterUnsampled == 4);
+
+        // Source pin: dlaa.cpp delegates acquireQuerySlot sampling to DlaaTimingSampler.
+        std::ifstream dlaaSrc("src/d3d11/dlaa.cpp");
+        const std::string src((std::istreambuf_iterator<char>(dlaaSrc)), std::istreambuf_iterator<char>());
+        CHECK(!src.empty() && src.find("g_timingSampler.shouldSample(eye)") != std::string::npos);
+    }
+
     std::printf("dlaa_mode_test: %u checks, %u failures\n", checks, failures);
     return failures ? 1 : 0;
 }

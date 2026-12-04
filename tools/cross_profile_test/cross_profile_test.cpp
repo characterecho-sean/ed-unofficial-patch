@@ -92,26 +92,19 @@ int main(int argc, char** argv) {
     check(g_sites[static_cast<size_t>(Site::FlatPsConstantBuffers)].calls.load() == 130, "every one of 130 calls is counted");
     check(timed == 3, "three of 130 calls are timed: the first and every 64th after it");
 
-    // Build 5, item 7: the plain-count begin, which the PS constant-buffer site uses. On one thread the count equals the calls and the sampling is begin()'s.
-    resetCounters();
-    int timedPlain = 0;
-    for (int i = 0; i < 130; ++i) {
-        Probe p = enterSitePlainCount(Site::FlatPsConstantBuffers, true);
-        if (p.timed()) ++timedPlain;
-        p.stop();
-    }
-    check(g_sites[static_cast<size_t>(Site::FlatPsConstantBuffers)].calls.load() == 130, "the plain-count begin counts every one of 130 calls on one thread");
-    check(timedPlain == 3, "the plain-count begin samples the first and every 64th call, as begin does");
-    resetCounters();
-    for (int i = 0; i < 5; ++i) enterSitePlainCount(Site::FlatPsConstantBuffers, false).stop();
-    check(g_sites[static_cast<size_t>(Site::FlatPsConstantBuffers)].calls.load() == 0, "an active call counts nothing through the plain-count begin either");
     {
-        // The source pin: the one hot site counts plainly, and no other site does.
+        // The source pin: the one hot site is counted (no QPC timing) via countSitePlain, and no other site uses it.
         const std::string vs = readSource("src/d3d11/vscreen.cpp");
         check(!vs.empty(), "src/d3d11/vscreen.cpp is readable from the repo root");
-        check(countOf(vs, "cross_profile::enterSitePlainCount(cross_profile::Site::FlatPsConstantBuffers, true).stop();") == 1 &&
-                  countOf(vs, "enterSitePlainCount(") == 1 && countOf(vs, "cross_profile::enterSite(cross_profile::Site::FlatPsConstantBuffers") == 0,
-              "hookedPSSetConstantBuffers' site counts with the plain begin, and it is the only one");
+        check(countOf(vs, "cross_profile::countSitePlain(cross_profile::Site::FlatPsConstantBuffers, true);") == 1 &&
+                  countOf(vs, "countSitePlain(") == 1 && countOf(vs, "cross_profile::enterSite(cross_profile::Site::FlatPsConstantBuffers") == 0,
+              "hookedPSSetConstantBuffers' site counts with countSitePlain (no idle QPC), and it is the only one");
+        resetCounters();
+        for (int i = 0; i < 130; ++i) countSitePlain(Site::FlatPsConstantBuffers, true);
+        countSitePlain(Site::FlatPsConstantBuffers, false);
+        check(g_sites[static_cast<size_t>(Site::FlatPsConstantBuffers)].calls.load() == 130 &&
+                  g_sites[static_cast<size_t>(Site::FlatPsConstantBuffers)].ticks.load() == 0,
+              "countSitePlain counts inactive calls without issuing QPC ticks");
         const std::string hook = readSource("src/d3d11/cross_profile_cost.h");
         check(countOf(hook, "c.calls.fetch_add(1, std::memory_order_relaxed)") == 1, "every other site keeps the locked add: begin() still has the one fetch_add");
     }

@@ -3,7 +3,7 @@
 // This is the route every store can use (docs\design-launcher-2026-11-07.md, "The EDLaunch
 // route"):
 //
-//   Steam      steam://rungameid/359320 (steam://run/359320 under Wine)
+//   Steam      steam://rungameid/359320 (steam://launch/359320/VR or /option1 under Wine)
 //   Epic       com.epicgames.launcher://apps/<sandbox>%3A<catalog>%3A<artifact>?action=launch&silent=true
 //   Frontier   EDLaunch.exe /autorun /autoquit /edo /vr   (or /novr)
 //
@@ -34,8 +34,9 @@ struct LaunchRoute {
     std::wstring exe;      // Frontier: the EDLaunch.exe
     std::wstring args;     // EDLaunch's flags, which carry VR or flat
     std::wstring workDir;  // where EDLaunch.exe is
-    // Frontier's route carries VR or flat. Steam's address does not. Epic's address does not
-    // either, unless the skip-the-launcher checkbox starts that install's own EDLaunch.
+    std::wstring steamLaunchOption;  // explicit Steam launch option requested under Wine
+    // Routes with their own mode handling skip the Settings.xml step. The Steam URI chooses
+    // VR or flat under Wine, and Settings.xml still supplies the selected stereo variant.
     bool carriesMode = false;
     std::string why;       // when kind is None: why there is no Play button
 };

@@ -1,15 +1,23 @@
-r"""Sign and verify the release binaries with Azure Artifact Signing.
+r"""Sign and verify the release binaries with Azure Artifact Signing, and take in SignPath's.
 
     python tools\artifact_signing.py check
     python tools\artifact_signing.py fetch [--archive package.nupkg] [--dry-run]
     python tools\artifact_signing.py sign FILE... [--dry-run]
-    python tools\artifact_signing.py verify FILE...
+    python tools\artifact_signing.py verify FILE... [--subject SIGNER] [--test-certificate]
+    python tools\artifact_signing.py adopt SIGNED_DIR [--build DIR] [--subject SIGNER] [--test-certificate] [--dry-run]
     python tools\artifact_signing.py --self-test
 
 build.bat calls `sign` on every shipped binary when EDUP_SIGN is set (d3d11.dll before it
 is copied to edvr_openxr_graphics.dll, edvr_openxr_runtime.dll before it becomes
 openvr_api.dll, then ed-up-launcher.exe), so package.bat zips and hashes the signed bytes.
 Unset, nothing here runs and a build is what it always was.
+
+The release workflow signs through SignPath instead (.signpath\artifact-configuration.xml):
+it uploads the same three files from build\ after the full build, SignPath returns them
+signed, and `adopt` verifies them and puts them back, with the two copies, before
+package.bat runs. `--test-certificate` accepts SignPath's self-signed test certificate,
+whose root no machine trusts, so it checks the signer and the timestamp but not
+`signtool verify /pa`; it is for proving the pipeline, never for a release.
 
 What it needs: signtool.exe from a Windows SDK 10.0.22621 or newer, the .NET runtime the client's
 runtimeconfig names (10 for the pinned 1.0.151; `check` reads it), the
@@ -315,26 +323,71 @@ def signature_facts(file, runner, env=None):
         raise SigningError('unreadable signature report for %s: %r' % (file, done.stdout))
 
 
-def verify(files, signtool=None, runner=default_runner, env=None):
+def verify(files, signtool=None, runner=default_runner, env=None, subject=None, test_certificate=False):
     files = [Path(f) for f in files]
     if not files:
         raise SigningError('nothing to verify')
-    signtool = Path(signtool) if signtool else find_signtool(env=env)
-    subject = setting('SUBJECT', SUBJECT, env)
+    if not test_certificate:
+        signtool = Path(signtool) if signtool else find_signtool(env=env)
+    subject = subject or setting('SUBJECT', SUBJECT, env)
     for file in files:
         if not file.is_file():
             raise SigningError('cannot verify ' + str(file) + ': no such file')
-        done = runner([str(signtool), 'verify', '/pa', '/q', str(file)])
-        if done.returncode != 0:
-            raise SigningError('%s does not satisfy the Authenticode policy Windows applies to a downloaded '
-                               'program (signtool verify /pa):\n%s' % (file, tail((done.stdout or '') + (done.stderr or ''))))
+        if not test_certificate:
+            done = runner([str(signtool), 'verify', '/pa', '/q', str(file)])
+            if done.returncode != 0:
+                raise SigningError('%s does not satisfy the Authenticode policy Windows applies to a downloaded '
+                                   'program (signtool verify /pa):\n%s' % (file, tail((done.stdout or '') + (done.stderr or ''))))
         facts = signature_facts(file, runner, env)
-        if facts.get('Status') != 'Valid':
-            raise SigningError('%s: signature status is %s, not Valid' % (file, facts.get('Status')))
+        # A test certificate's root is trusted nowhere, which Windows reports as UnknownError (or
+        # NotTrusted); the signature over the file is still checked. NotSigned and HashMismatch never pass.
+        accepted = ('Valid', 'UnknownError', 'NotTrusted') if test_certificate else ('Valid',)
+        if facts.get('Status') not in accepted:
+            raise SigningError('%s: signature status is %s, not %s' % (file, facts.get('Status'), ' or '.join(accepted)))
         if not facts.get('Timestamped'):
             raise SigningError('%s is signed but not timestamped: it would stop verifying when the certificate expires' % file)
-        if ('O=' + subject) not in (facts.get('Subject') or ''):
+        # A bare name is the organisation (O=); a name with '=' is a whole field, as SignPath's test
+        # certificate, which has a CN and no O=.
+        if (subject if '=' in subject else 'O=' + subject) not in (facts.get('Subject') or ''):
             raise SigningError('%s is signed by %r, not by %s' % (file, facts.get('Subject'), subject))
+    return 0
+
+
+# What SignPath signs (the artifact configuration lists the same names), and the copies build.bat
+# makes of each: the release packs edvr_openxr_graphics.dll and the runtime, so a copy left
+# unsigned would ship unsigned.
+SIGNPATH_FILES = (('d3d11.dll', ('d3d11.dll', 'edvr_openxr_graphics.dll')),
+                  ('edvr_openxr_runtime.dll', ('edvr_openxr_runtime.dll', 'openvr_api.dll')),
+                  ('ed-up-launcher.exe', ('ed-up-launcher.exe',)))
+
+
+def adopt(signed_dir, build, subject, test_certificate=False, dry_run=False, signtool=None, runner=default_runner,
+          env=None):
+    """Verify SignPath's signed files and copy each over its unsigned build output and copies."""
+    signed_dir, build = Path(signed_dir), Path(build)
+    if not signed_dir.is_dir():
+        raise SigningError('no signed artifact at ' + str(signed_dir))
+    expected = {name for name, _ in SIGNPATH_FILES}
+    present = {p.name for p in signed_dir.iterdir()}
+    if present != expected:
+        raise SigningError('the signed artifact holds [%s], expected exactly [%s]'
+                           % (', '.join(sorted(present)), ', '.join(sorted(expected))))
+    for name, copies in SIGNPATH_FILES:
+        for copy in copies:
+            if not (build / copy).is_file():
+                raise SigningError('no build output %s to replace' % (build / copy))
+        if (signed_dir / name).read_bytes() == (build / name).read_bytes():
+            raise SigningError('%s came back unchanged: SignPath did not sign it' % name)
+    verify([signed_dir / name for name, _ in SIGNPATH_FILES], signtool=signtool, runner=runner, env=env,
+           subject=subject, test_certificate=test_certificate)
+    for name, copies in SIGNPATH_FILES:
+        data = (signed_dir / name).read_bytes()
+        for copy in copies:
+            if dry_run:
+                print('artifact_signing: would replace %s with the signed %s' % (build / copy, name))
+            else:
+                write_atomic(build / copy, data)
+                print('artifact_signing: %s is now the signed %s' % (build / copy, name))
     return 0
 
 
@@ -552,6 +605,89 @@ def self_test():
             assert 'fetch' in str(error)
             checks += 1
 
+    # adopt: SignPath's signed files replace the build outputs and their copies, only once verified.
+    with tempfile.TemporaryDirectory(prefix='edvr-artifact-signing-adopt-') as scratch:
+        scratch = Path(scratch)
+        build, signed = scratch / 'build', scratch / 'signed'
+        build.mkdir()
+        signed.mkdir()
+
+        def lay_out():
+            for name, copies in SIGNPATH_FILES:
+                for copy in copies:
+                    (build / copy).write_bytes(b'unsigned ' + name.encode())
+                (signed / name).write_bytes(b'signed ' + name.encode())
+
+        def snapshot():
+            return {p.name: p.read_bytes() for d in (build, signed) for p in sorted(d.iterdir())}
+
+        foundation = {'Status': 'Valid', 'Subject': 'CN=SignPath Foundation, O=SignPath Foundation', 'Timestamped': True}
+
+        def facts_runner(facts):
+            def runner(command, env=None):
+                calls.append(command)
+                return Done(0, json.dumps(facts)) if command[0] == 'powershell' else Done(0)
+            return runner
+
+        def adopt_fails(expect, facts=foundation, **extra):
+            before = snapshot()
+            try:
+                adopt(signed, build, 'SignPath Foundation', signtool='signtool.exe', runner=facts_runner(facts), env={},
+                      **extra)
+                raise AssertionError('adopt accepted: expected ' + expect)
+            except SigningError as error:
+                assert expect in str(error), str(error)
+            assert snapshot() == before, 'a refused adopt changed a file'
+
+        lay_out()
+        del calls[:]
+        before = snapshot()
+        assert adopt(signed, build, 'SignPath Foundation', dry_run=True, signtool='signtool.exe',
+                     runner=facts_runner(foundation), env={}) == 0
+        assert snapshot() == before, '--dry-run wrote a file'
+        checks += 1
+        adopt_fails('not by SignPath Foundation', facts=dict(foundation, Subject='CN=Someone, O=Someone'))
+        adopt_fails('UnknownError', facts=dict(foundation, Status='UnknownError'))
+        adopt_fails('not timestamped', facts=dict(foundation, Timestamped=False))
+        adopt_fails('NotSigned', facts=dict(foundation, Status='NotSigned'), test_certificate=True)
+        checks += 4
+        (signed / 'ed-up-launcher.exe').write_bytes(b'unsigned ed-up-launcher.exe')
+        adopt_fails('came back unchanged')
+        (signed / 'ed-up-launcher.exe').unlink()
+        adopt_fails('expected exactly')
+        lay_out()
+        (signed / 'extra.dll').write_bytes(b'x')
+        adopt_fails('expected exactly')
+        (signed / 'extra.dll').unlink()
+        (build / 'openvr_api.dll').unlink()
+        adopt_fails('no build output')
+        checks += 4
+
+        # The test certificate: no signtool /pa, UnknownError accepted; the real one runs /pa per file.
+        lay_out()
+        del calls[:]
+        assert adopt(signed, build, 'SignPath Foundation', test_certificate=True, env={},
+                     runner=facts_runner(dict(foundation, Status='UnknownError'))) == 0
+        assert all(c[0] == 'powershell' for c in calls), calls
+        test_cert = "CN=Test certificate for 'EDVR Unofficial Patch [OSS]'"
+        verify([signed / 'd3d11.dll'], env={}, subject=test_cert, test_certificate=True,
+               runner=facts_runner({'Status': 'UnknownError', 'Subject': test_cert, 'Timestamped': True}))
+        try:
+            verify([signed / 'd3d11.dll'], env={}, subject=test_cert, test_certificate=True,
+                   runner=facts_runner({'Status': 'UnknownError', 'Subject': 'CN=Other', 'Timestamped': True}))
+            raise AssertionError('a CN= subject that differs was accepted')
+        except SigningError:
+            pass
+        for name, copies in SIGNPATH_FILES:
+            for copy in copies:
+                assert (build / copy).read_bytes() == b'signed ' + name.encode(), copy
+        checks += 1
+        del calls[:]
+        verify([signed / 'd3d11.dll'], signtool='signtool.exe', runner=facts_runner(foundation), env={},
+               subject='SignPath Foundation')
+        assert [c[:3] for c in calls if c[0] == 'signtool.exe'] == [['signtool.exe', 'verify', '/pa']], calls
+        checks += 1
+
     with tempfile.TemporaryDirectory(prefix='edvr-artifact-signing-rc-') as scratch:
         config = Path(scratch) / (Path(DLIB).stem + '.runtimeconfig.json')
         assert required_dotnet(scratch) is None
@@ -590,6 +726,18 @@ def main(argv=None):
     sign_parser.add_argument('--dry-run', action='store_true')
     verify_parser = commands.add_parser('verify', help='verify files are signed by this project')
     verify_parser.add_argument('files', nargs='+', type=Path)
+    verify_parser.add_argument('--subject', help='the signer to require: a bare name is the organisation (O=), or give a whole field '
+                               "such as CN=...; default " + SUBJECT)
+    verify_parser.add_argument('--test-certificate', action='store_true',
+                               help="accept a signature whose root no machine trusts (SignPath's test certificate)")
+    adopt_parser = commands.add_parser('adopt', help="verify SignPath's signed files and put them into the build")
+    adopt_parser.add_argument('signed_dir', type=Path)
+    adopt_parser.add_argument('--build', type=Path, default=ROOT / 'build')
+    adopt_parser.add_argument('--subject', required=True,
+                              help='the signer to require: a bare name is the organisation (O=), or a whole field such as CN=...')
+    adopt_parser.add_argument('--test-certificate', action='store_true',
+                              help="accept SignPath's test certificate, whose root no machine trusts")
+    adopt_parser.add_argument('--dry-run', action='store_true')
     args = parser.parse_args(argv)
     if args.self_test:
         return self_test()
@@ -600,10 +748,13 @@ def main(argv=None):
     if args.command == 'sign':
         return sign(args.files, dry_run=args.dry_run)
     if args.command == 'verify':
-        verify(args.files)
+        verify(args.files, subject=args.subject, test_certificate=args.test_certificate)
         for file in args.files:
             print('artifact_signing: verified ' + str(file))
         return 0
+    if args.command == 'adopt':
+        return adopt(args.signed_dir, args.build, args.subject, test_certificate=args.test_certificate,
+                     dry_run=args.dry_run)
     parser.print_usage()
     return 2
 

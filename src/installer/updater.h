@@ -79,6 +79,7 @@ struct UpdaterSettings {
     const char* const* keys = nullptr;  // null means kUpdatePublicKeys
     std::string launcherVersion = EDUP_LAUNCHER_VERSION;
     std::string launcherSha256;  // of the running exe; empty when unknown
+    bool managedLinuxLauncher = false;
 };
 
 using DownloadProgress = std::function<void(const std::string& assetName, unsigned long long received,

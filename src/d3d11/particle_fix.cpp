@@ -465,9 +465,10 @@ bool spaceDustSkip(ID3D11DeviceContext* ctx, char kind, uint32_t count,
     const uint64_t vs = boundVsHashFast(ctx);
     if (vs == kUiVsSpaceDust) {
         if (!g_supercruiseDustHidden) return false;
-        if (boundPsHashFast(ctx) != kUiPsSpaceDust) return false;
+        const uint64_t ps = boundPsHashFast(ctx);
+        if (ps != kUiPsSpaceDust && ps != kPsSpaceDustEdhm) return false;
         ++g_dustSkipped;
-    } else if (vs == kVsNormalSpaceDust) {
+    } else if (vs == kVsNormalSpaceDust || vs == kVsNormalSpaceDustEdhm) {
         if (!g_normalSpaceDustHidden) return false;
         if (boundPsHashFast(ctx) != kPsNormalSpaceDust) return false;
         ++g_dustNormalSkipped;

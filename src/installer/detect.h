@@ -122,6 +122,7 @@ std::wstring leafOf(const std::wstring& path);
 bool         fileExists(const std::wstring& path);
 bool         dirExists(const std::wstring& path);
 std::wstring canonicalPath(const std::wstring& path);
+bool targetStaysInside(const std::wstring& root, const std::wstring& path);
 std::string  toUtf8(const std::wstring& s);
 std::wstring fromUtf8(const std::string& s);
 

@@ -5,8 +5,10 @@
 #include <wchar.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstring>
+#include <map>
 #include <vector>
 
 #include "detect.h"
@@ -424,6 +426,43 @@ const wchar_t* settingsLeafFor(const std::string& profile) {
 }
 std::wstring settingsPathFor(const std::wstring& dir, const std::string& profile) {
     return joinPath(dir, settingsLeafFor(profile));
+}
+
+std::wstring settingsPresetDir(const std::wstring& dir, const std::string& profile) {
+    if (dir.empty() || (profile != "vr" && profile != "flat")) return {};
+    return joinPath(joinPath(dir, L"presets"), fromUtf8(profile));
+}
+
+std::wstring savedDefaultPath(const std::wstring& dir, const std::string& profile) {
+    const std::wstring presets = settingsPresetDir(dir, profile);
+    return presets.empty() ? std::wstring() : joinPath(presets, L"default.ini");
+}
+
+std::wstring activePresetNamePath(const std::wstring& dir, const std::string& profile) {
+    const std::wstring presets = settingsPresetDir(dir, profile);
+    return presets.empty() ? std::wstring() : joinPath(presets, L"active.txt");
+}
+
+std::wstring activePresetAppliedPath(const std::wstring& dir, const std::string& profile) {
+    const std::wstring presets = settingsPresetDir(dir, profile);
+    return presets.empty() ? std::wstring() : joinPath(presets, L"active.ini");
+}
+
+bool sameSettingsIgnoringChain(const std::string& a, const std::string& b) {
+    if (a == b) return true;
+    auto activeKeys = [](const std::string& text) {
+        std::map<std::string, std::string> keys;
+        const IniDoc doc = iniParse(text);
+        for (const IniLine& line : doc.lines) {
+            if (line.kind != LineKind::Key) continue;
+            std::string dotted = dottedName(line.section, line.key);
+            for (char& ch : dotted) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+            if (dotted == "advanced.real_dll") continue;
+            keys[std::move(dotted)] = line.value;
+        }
+        return keys;
+    };
+    return activeKeys(a) == activeKeys(b);
 }
 const wchar_t* legacySettingsLeafFor(const std::string& profile) {
     return profile == "flat" ? L"edvr-flat.ini" : L"edvr.ini";

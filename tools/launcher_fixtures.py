@@ -678,6 +678,8 @@ def write_releases(out, openxr_loader_path=None):
     release(out, "relD", "1.3.0", 1794000300, b"graphics four", launcher_version="0.5.0")
     release(out, "relEdhm", "1.5.0", 1794000500, _synthetic_graphics_dll(), include_edhm=True)
     release(out, "relEdhmNext", "1.6.0", 1794000600, _synthetic_graphics_dll(), include_edhm=True)
+    release(out, "relEdhmLauncher", "1.6.1", 1794000650, _synthetic_graphics_dll(),
+            launcher_version="0.5.0", include_edhm=True)
     loader_bytes = Path(openxr_loader_path).read_bytes() if openxr_loader_path else _synthetic_openxr_loader_dll()
     release(out, "relOpenXr", "1.7.0", 1794000700, _synthetic_graphics_dll(), openxr_loader=loader_bytes)
     # A release of a schema newer than the launcher reads: signed, with every asset present, so a
@@ -798,7 +800,8 @@ def self_test():
         # Releases: every manifest validates and verifies, every asset and member matches,
         # relA and relB share the DLSS zip, the others differ as the rig expects.
         folders = {p.name: p for p in (out / "releases").iterdir()}
-        assert set(folders) == {"relA", "relB", "relOld", "relC", "relD", "relEdhm", "relEdhmNext", "relOpenXr", "relSchema4"}
+        assert set(folders) == {"relA", "relB", "relOld", "relC", "relD", "relEdhm", "relEdhmNext",
+                                "relEdhmLauncher", "relOpenXr", "relSchema4"}
         for name, folder in folders.items():
             if name == "relSchema4":
                 continue  # a schema the launcher cannot read: the Python verdict is a refusal, as it should be

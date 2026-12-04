@@ -4267,7 +4267,14 @@ void uiDepthHoloMotion(int eye, ID3D11Texture2D* scene, ID3D11ShaderResourceView
 }
 
 void uiDepthMotionResourceWrittenImpl(ID3D11Resource* resource,uint64_t first,uint64_t end) {
-    if(!resource && !detail::g_uiDepthOn) return;
+    if(!resource) {
+        if(!detail::g_uiDepthOn) return;
+        for(auto& motion:g_holoMotion) motion.resourceWritten(nullptr,first,end);
+        return;
+    }
+    // Fast guard before touching g_holoMotion[0..1]'s unordered_map::find:
+    // false whenever neither eye tracks corona geometry (even for direct callers).
+    if(!detail::g_holoGeometryTracked.load(std::memory_order_relaxed)) return;
     for(auto& motion:g_holoMotion) motion.resourceWritten(resource,first,end);
 }
 

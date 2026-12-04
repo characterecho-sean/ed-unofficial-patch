@@ -1,7 +1,16 @@
 # Contributing to ED Unofficial Patch
 
-Contributions come in as pull requests from a fork. The maintainer handles
-merging, tagging, and releases.
+Contributions come in as pull requests, from a fork or, for collaborators,
+from a branch in this repository. Pull requests target `development`, the
+default branch; `main` holds the released state, and only the maintainer
+updates it, tags, and releases.
+
+A pull request merges once someone other than its author approves it and its
+checks pass. Changes to the paths in `.github/CODEOWNERS` (workflows, signing,
+packaging, release credits) also need the maintainer's approval. Pull
+requests merge with a merge commit, whose subject is the pull request title,
+so the title should say what the change does and name its issue. Open a pull
+request as a draft while it is in progress: CI runs once it is marked ready.
 
 ## Before you open a PR
 
@@ -19,8 +28,10 @@ Read the project references that apply to your change:
 
 ## Scope and config rules
 
-- **Keep changes focused.** Address one issue or topic per PR; open a GitHub
-  issue for adjacent bugs rather than folding them in. Reference tracked issues
+- **One feature or fix per PR.** A reviewer should be able to approve it by
+  understanding one change. Put an adjacent fix, a refactor the change needs,
+  or a tooling change in its own PR rather than folding it in, and open a
+  GitHub issue for adjacent bugs you are not fixing. Reference tracked issues
   in commits and PRs (`(#N)` or `Closes #N`).
 - **Ask before removing or renaming features or config keys.** Quote the exact
   key and its current behaviour in an issue or PR discussion first.

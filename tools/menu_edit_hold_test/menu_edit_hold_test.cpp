@@ -24,9 +24,10 @@
 //   H11 the glue (menu.cpp) is wired: held steps, flushes, the reload that must not put a held value back, the worker that writes what was queued before a quit (read as text)
 //   H12 the refresh budget: a five-second hold is 12 to 22 writes at any frame rate, a third of the old cost or less
 //   H13 the config refresh window line: counts as counted, the closing sentence only for a window with nothing in it; the glue prints it through the formatter (read as text)
-//   H15 the production writer/completion path: addon save success/failure, no builtin access, invalid builtin indices and retained rollback/logging
 //   H14 a write that fails while a NEWER edit of the row exists (the 0.19.0 release review, "existing limitation"): the row keeps showing the newer value, the next repeat steps from
 //       it (the review's case ends at 6, not 1), the newer edit's own failure still rolls the row back, an older job never does, and the edit counters are per row
+//   H15 the production writer/completion path: addon save success/failure, no builtin access, invalid builtin indices and retained rollback/logging
+//   H16 overlapping optimistic writes keep each row protected until its own latest completion, after which the row can follow Config again
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -469,8 +470,8 @@ struct CompletionRig {
             return ok;
         });
     }
-    void complete(const WriteDone& done) {
-        completeMenuWrite(done, state, defs, rows, 2,
+    bool complete(const WriteDone& done) {
+        return completeMenuWrite(done, state, defs, rows, 2,
             [&](const CompletionDef&) { return file; },
             [](const CompletionDef&, const std::string& value, const std::string& snapshot) { return value != snapshot; },
             [&](const char* format, auto... args) {
@@ -591,6 +592,46 @@ void caseWriterCompletion() {
     }
 }
 
+void caseOptimisticWrites() {
+    CompletionRig r;
+    CompletionRow& first = r.rows.items[0];
+    CompletionRow& second = r.rows.items[1];
+    WriteJob old;
+    old.def = 0;
+    old.dotted = "visual.dust_gain";
+    old.value = "110";
+    old.gen = first.edits.next();
+    const WriteDone oldDone = r.persist(old, true);
+    WriteJob latest = old;
+    latest.value = "115";
+    latest.gen = first.edits.next();
+    first.value = latest.value;
+    WriteJob other;
+    other.def = 1;
+    other.dotted = "visual.dust_offset";
+    other.value = "1.5";
+    other.gen = second.edits.next();
+    second.value = other.value;
+
+    r.complete(oldDone);
+    check(first.edits.writePending() && second.edits.writePending() &&
+          first.value == "115" && second.value == "1.5",
+          "H16.a an older success leaves both newer optimistic rows protected");
+    check(r.complete(r.persist(latest, false)) && first.value == "110" &&
+          !first.edits.writePending() && second.edits.writePending(),
+          "H16.b the latest failure rolls its row back and makes it eligible for an external reload");
+    r.complete(r.persist(other, true));
+    check(!second.edits.writePending(),
+          "H16.c the other row accepts the parsed config after its successful write");
+
+    latest.gen = first.edits.next();
+    const WriteDone fromPreviousProfile = r.persist(latest, false);
+    first.edits.discard();
+    first.value = "100";
+    check(!r.complete(fromPreviousProfile) && first.value == "100" && !first.edits.writePending(),
+          "H16.d a failure from the previous profile leaves the new profile's value available for reload");
+}
+
 // ---- H11 and H13.p: the glue, read as text ------------------------------------------------------------------------------------------
 void caseGlue(const std::string& root) {
     if (root.empty()) return;
@@ -610,12 +651,16 @@ void caseGlue(const std::string& root) {
     check(occurrences(menu, "g_held.flush(EditFlush::Shutdown);   // before the writer stops, which writes what was queued before it quit\n    stopWriter();") == 1,
           "H11.p8 a shutdown writes what is held, before the writer stops");
     check(occurrences(menu, "if (g_writer.queue.empty()) return;") == 1 && !has(menu, "if (g_writer.quit) return;"), "H11.p9 the writer, told to quit, still writes what was queued before");
-    check(occurrences(menu, "if (g_held.pending() && g_held.def() == i) continue;") == 1, "H11.p10 a reload of an earlier write does not put a held row back to the file's value");
+    check(occurrences(menu, "if (r.edits.writePending()) continue;") == 2,
+          "H11.p10 reloads and menu reopens preserve held or queued values");
     check(occurrences(writer, "g_rows[w.job.def].value = rowValue(d);") == 1, "H11.p11 a failed write still puts the row back to what the file holds");
     check(occurrences(menu, "job.gen = g_rows[job.def].edits.next();") == 1 && occurrences(menu, "EditGeneration edits;") == 1 && occurrences(writer, "uint32_t    gen = 0;") == 1,
           "H11.p13 every edit takes the row's next edit number, and the job carries it");
-    check(occurrences(writer, "if (g_rows[w.job.def].edits.rollbackDue(w.job.gen)) {\n            g_rows[w.job.def].value = rowValue(d);") == 1,
+    check(occurrences(writer, "const bool latestEdit = g_rows[w.job.def].edits.finish(w.job.gen);") == 1 &&
+          occurrences(writer, "if (latestEdit) {") == 1,
           "H11.p14 ...and a failed write puts the row back only if no newer edit of the row has been made since");
+    check(occurrences(menu, "if (s.reconcileAfterPoll && !s.pollRequest) menuNoteConfigReloaded();") == 1,
+          "H11.p15 a successful write can refresh rows even after a no-op config poll");
     check(occurrences(menu, "    pending.before = before;\n    pending.fromValue = fromValue;\n    pending.dropped = dropped;") == 1, "H11.p12 a burst keeps the first step's old value for the log");
     check(occurrences(menu, "WriteDone d = runMenuWrite(job,") == 1 &&
           occurrences(menu, "completeMenuWrite(w, s, kMenuRows, g_rows, kRowDefCount,") == 1,
@@ -658,6 +703,7 @@ int main(int argc, char** argv) {
     caseBudget();
     caseLine();
     caseWriterCompletion();
+    caseOptimisticWrites();
     caseGlue(root);
     if (g_failures) {
         std::printf("FAIL: menu edit hold: %u of %u checks failed\n", g_failures, g_checks);

@@ -174,6 +174,11 @@ bool scopeHasFlatIni(const std::string& scope);
 // record from before the profiles existed says nothing and means VR.
 const wchar_t* settingsLeafFor(const std::string& profile);
 std::wstring   settingsPathFor(const std::wstring& dir, const std::string& profile);
+std::wstring   settingsPresetDir(const std::wstring& dir, const std::string& profile);
+std::wstring   savedDefaultPath(const std::wstring& dir, const std::string& profile);
+std::wstring   activePresetNamePath(const std::wstring& dir, const std::string& profile);
+std::wstring   activePresetAppliedPath(const std::wstring& dir, const std::string& profile);
+bool           sameSettingsIgnoringChain(const std::string& a, const std::string& b);
 const wchar_t* legacySettingsLeafFor(const std::string& profile);
 std::wstring   legacySettingsPathFor(const std::wstring& dir, const std::string& profile);
 

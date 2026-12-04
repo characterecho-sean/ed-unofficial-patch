@@ -198,6 +198,7 @@ uint32_t g_timeCount = 0;
 double   g_timeSum = 0.0;
 double   g_timeMax = 0.0;
 bool     g_timeLogged = false;
+uint32_t g_timingFrameSeq = 0;
 uint32_t g_lastW = 0, g_lastH = 0;
 float    g_lastStrength = 0.0f;
 
@@ -229,7 +230,13 @@ void pollTimingRing(ID3D11DeviceContext* ctx) {
     maybeLogTiming();
 }
 
-int acquireQuerySlot(ID3D11Device* dev, ID3D11DeviceContext* ctx) {
+// Sample every pass until the initial 120-sample startup log completes, then sample
+// 1-in-16 frames (keyed on eye == 0 so stereo eyes stay paired and flat stays 1-in-16).
+// Keeping 1-in-16 live after startup keeps F8 Sharpening ms/eye and periodic totals
+// responsive to strength or resolution changes while cutting query Ends/frame by 16x.
+int acquireQuerySlot(ID3D11Device* dev, ID3D11DeviceContext* ctx, int eye) {
+    if (eye == 0) ++g_timingFrameSeq;
+    if (g_timeLogged && (((g_timingFrameSeq - 1u) & 15u) != 0u)) return -1;
     if (!dev || !ctx) return -1;
     if (!gpuTimingAccepts(ctx) && !gpuTimingBind(dev, ctx)) return -1;
     for (int i = 0; i < kQueryRing; ++i) {
@@ -628,7 +635,7 @@ void* sharpenInner(void* srcTex, int eye, const float* bounds, float strength) {
         ctx->CSGetUnorderedAccessViews(0, 1, &savedUav);
         ctx->CSGetConstantBuffers(0, 1, &savedCb);
 
-        const int qs = acquireQuerySlot(dev, ctx);
+        const int qs = acquireQuerySlot(dev, ctx, eye);
 
         if (viaCopy) {
             D3D11_BOX box{};
@@ -836,6 +843,11 @@ void sharpenPassShutdown() {
     }
     releaseDeviceState();
     if (g_owner) { g_owner->Release(); g_owner = nullptr; }
+    g_timeCount = 0;
+    g_timeSum = 0.0;
+    g_timeMax = 0.0;
+    g_timeLogged = false;
+    g_timingFrameSeq = 0;
 }
 
 void sharpenPassDeviceResetOffForTest(bool off) {
@@ -843,6 +855,11 @@ void sharpenPassDeviceResetOffForTest(bool off) {
     releaseDeviceState();
     if (g_owner) { g_owner->Release(); g_owner = nullptr; }
     g_deviceChanges = 0;
+    g_timeCount = 0;
+    g_timeSum = 0.0;
+    g_timeMax = 0.0;
+    g_timeLogged = false;
+    g_timingFrameSeq = 0;
 }
 
 namespace {

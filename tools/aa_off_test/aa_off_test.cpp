@@ -530,6 +530,27 @@ void testDrawCallFlags() {
     check(wrong == 0, "reissues: over all 128 flag, owner and layered combinations a second issue is made exactly when its own flag and its conditions hold");
 }
 
+void testMapMemo() {
+    using namespace edvr;
+    // 1024-slot Fibonacci MapMemo hash: range check and low collision on stride-64 heap pointers.
+    check(kMapMemoSlots == 1024u, "mapMemo: sized to 1024 slots");
+    bool seen[kMapMemoSlots] = {};
+    unsigned distinct64 = 0, distinct256 = 0;
+    bool inRange = true;
+    for (uintptr_t i = 0; i < 256; ++i) {
+        const void* ptr = reinterpret_cast<const void*>(uintptr_t(0x10000000u) + i * 64u);
+        const size_t idx = mapMemoIndex(ptr);
+        if (idx >= kMapMemoSlots) { inRange = false; continue; }
+        if (!seen[idx]) {
+            seen[idx] = true;
+            ++distinct256;
+            if (i < 64) ++distinct64;
+        }
+    }
+    check(inRange, "mapMemo: mapMemoIndex always lands within [0, 1024)");
+    check(distinct64 == 64u && distinct256 >= 200u, "mapMemo: Fibonacci hash spreads stride-64 addresses without 64-slot wrap thrash");
+}
+
 int main(int argc, char** argv) {
     if (argc == 2 && std::strcmp(argv[1], "--dry-run") == 0) {
         std::puts("aa_off_test: dry run, nothing written");
@@ -555,6 +576,7 @@ int main(int argc, char** argv) {
     testMemoRun();
     testVsMayWant();
     testDrawCallFlags();
+    testMapMemo();
     std::printf("aa_off_test: %d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }

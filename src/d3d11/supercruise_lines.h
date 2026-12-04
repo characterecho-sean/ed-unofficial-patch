@@ -17,8 +17,8 @@
 //   draw of the frame, drawn beside the supercruise HUD. The identity is proved by the next eye dump's vertex capture
 //   (object_probe.cpp's aux capture now records this draw's 70 segments).
 //
-//   SPACE DUST: vs 9BFC7FD232328391 / ps DBF1725726018F52 ONLY (the vertex shader is paired with ps CB7AF179 for the flat route,
-//   flat_projection_recipes.h: that pair stays out). DrawInstanced of 1800 vertices, one instance, a triangle list of 300 ribbon quads
+//   SPACE DUST: vs 9BFC7FD232328391 / ps DBF1725726018F52 (stock) or CB7AF179DF4E6A60 (EDHM SuperCruise Snow).
+//   DrawInstanced of 1800 vertices, one instance, a triangle list of 300 ribbon quads
 //   (the white particles that stream toward the ship in supercruise), into the same lit HDR scene target. Additive (ONE, ONE), depth
 //   GEQUAL with no write, stencil ALWAYS with REPLACE on all three outcomes under mask 0x40 (reference 8 or 4): a write that clears a
 //   bit no SceneZ stencil value has ever carried, which the layer keeps all the same (it re-issues a taken draw's stencil write
@@ -47,5 +47,12 @@ constexpr uint64_t kUiPsSpaceDust = 0xDBF1725726018F52ull;
 // flat, so the upscaler's history cannot smear them.
 constexpr uint64_t kVsNormalSpaceDust = 0xE904D334BC8B11EAull;
 constexpr uint64_t kPsNormalSpaceDust = 0x095030F27D2C362Aull;
+
+// EDHM 2DMigoto patches the dust shaders. The normal-space VS is replaced
+// (colours and speck length come from its t120 constants) while its PS and the
+// supercruise VS are unchanged. EDHM's 2e754bfb531333cf-ps patch changes the supercruise dust colour through t120
+// and still writes colour alone to SV_Target0.
+constexpr uint64_t kVsNormalSpaceDustEdhm = 0x7F894EB5B6BA82A1ull;
+constexpr uint64_t kPsSpaceDustEdhm = 0xCB7AF179DF4E6A60ull;
 
 }  // namespace edvr

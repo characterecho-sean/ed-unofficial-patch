@@ -6,6 +6,7 @@
 // --data-root names; tools\launcher_test passes a scratch folder.
 #pragma once
 
+#include <atomic>
 #include <string>
 #include <vector>
 
@@ -94,11 +95,14 @@ std::wstring quoteArg(const std::wstring& arg);
 
 // One launcher window per user. The mutex is held by the process that owns the window.
 inline constexpr const wchar_t* kInstanceMutexName = L"Local\\ED-UP-Launcher";
+inline constexpr const wchar_t* kInstanceHandoffEvent = L"Local\\ED-UP-Launcher-Handoff";
+inline constexpr const wchar_t* kInstanceHandoffApprovedEvent = L"Local\\ED-UP-Launcher-Handoff-Approved";
+inline constexpr unsigned kInstanceHandoffWaitMs = 8000;
 inline constexpr const wchar_t* kLauncherWindowClass = L"EdupLauncherWindow";
 
 // True when this process now holds the mutex. With `waitMs` it keeps trying that long, for a
 // launcher that has just started its replacement and is about to exit.
-bool takeInstanceMutex(unsigned waitMs);
+bool takeInstanceMutex(unsigned waitMs, bool replacing = false);
 // Lets go of it, before another copy is started.
 void releaseInstanceMutex();
 // Restores and raises the window of the launcher that holds the mutex.
@@ -107,7 +111,8 @@ void bringRunningLauncherForward();
 // This process's own arguments, quoted and ready to hand to another copy; --updated is added when
 // the copy is the replacement a self-update started.
 std::wstring restartArguments(bool addUpdated);
-// Starts `exe` with `arguments`, unelevated, and does not wait.
-bool startLauncherProcess(const std::wstring& exe, const std::wstring& arguments);
+// A self-update reserves the instance for the replacement while the current window closes.
+bool startLauncherProcess(const std::wstring& exe, const std::wstring& arguments, bool replacing = false,
+                          const std::atomic<bool>* cancel = nullptr);
 
 }  // namespace edvr::installer

@@ -2953,7 +2953,7 @@ void testFlatCpuWiring() {
           count(runtimeCpp,"flatcpu::Scope verifyCost(flatcpu::kCopyVerify);")==5,
           "same completed window emits the partition and capture/filter scopes respect their work gates");
     const auto beginAt=runtimeCpp.find("void FlatRuntimeDrawScope::beginActualDraw(");
-    const auto endAt=runtimeCpp.find("void FlatRuntimeDrawScope::endActualDraw()",beginAt);
+    const auto endAt=runtimeCpp.find("void FlatRuntimeDrawScope::endActualDraw(",beginAt);
     const auto dtorAt=runtimeCpp.find("FlatRuntimeDrawScope::~FlatRuntimeDrawScope()",endAt);
     const auto beginBody=beginAt!=std::string::npos&&endAt!=std::string::npos?runtimeCpp.substr(beginAt,endAt-beginAt):std::string{};
     const auto endBody=endAt!=std::string::npos&&dtorAt!=std::string::npos?runtimeCpp.substr(endAt,dtorAt-endAt):std::string{};
@@ -2968,9 +2968,12 @@ void testFlatCpuWiring() {
             after!=std::string::npos&&before<draw&&draw<after&&after-before<850;
         hookAt=after==std::string::npos?vscreenCpp.size():after+1;
     }
-    check(beginBody.find("if(!ctx)return;")<beginBody.find("flatcpu::Scope callbacks(flatcpu::kIssueCallbacks);")&&
-          beginBody.find("flatcpu::Scope callbacks(flatcpu::kIssueCallbacks);")<beginBody.find("if(drawPacketOnly)")&&
-          endBody.find("flatcpu::Scope callbacks(flatcpu::kIssueCallbacks,ctx!=nullptr);")<endBody.find("forwardReturn(state(),forwardIssue)")&&
+    const auto drawPacketGate=beginBody.find("if(drawPacketOnly)");
+    const auto forwardReturn=endBody.find("forwardReturn(state(),forwardIssue)");
+    check(drawPacketGate!=std::string::npos&&forwardReturn!=std::string::npos&&
+          beginBody.find("if(!ctx)return;")<beginBody.find("flatcpu::Scope callbacks(flatcpu::kIssueCallbacks);")&&
+          beginBody.find("flatcpu::Scope callbacks(flatcpu::kIssueCallbacks);")<drawPacketGate&&
+          endBody.find("flatcpu::Scope callbacks(flatcpu::kIssueCallbacks,ctx!=nullptr);")<forwardReturn&&
           drawOutsideCallbacks&&count(vscreenCpp,"if (flatDraw.needsActualDraw()) flatDraw.beginActualDraw") == 7&&
           count(vscreenCpp,"if (flatDraw.needsActualDraw()) flatDraw.endActualDraw") == 7,
           "both callback scopes wrap optional pre/post issue work, while all seven hooks call the game draw between them");
@@ -3437,9 +3440,13 @@ void testFlatOverlayDrawThunkWiring() {
         {"hookedDrawIndexedInstancedIndirect",'Z',"args,off","g_state->realDrawIndexedInstancedIndirect(self,args,off);"},
     };
     const std::string guard="if(flatDraw.needsActualDraw())";
-    const std::string end=guard+"flatDraw.endActualDraw();";
+    auto endCall=[&](const Thunk& t) {
+        return guard+(t.kind=='N' ? "flatDraw.endActualDraw(drew&&!stationSkip&&!hideSkip);"
+                                 : "flatDraw.endActualDraw();");
+    };
     auto valid=[&](const std::string& flat,const Thunk& t) {
         const std::string begin=guard+"flatDraw.beginActualDraw("+t.beginArgs+");";
+        const std::string end=endCall(t);
         const size_t scope=flat.find("FlatRuntimeDrawScopeflatDraw(self,");
         const size_t before=flat.find(begin),real=flat.find(t.real),after=flat.find(end);
         return flat.find("if(runtimeFlatProfile()){")!=std::string::npos &&
@@ -3447,7 +3454,7 @@ void testFlatOverlayDrawThunkWiring() {
             after!=std::string::npos && scope<before && before<real && real<after &&
             flat.find(std::string("'")+t.kind+"'",scope)<before &&
             count(flat,guard)==2 && count(flat,"flatDraw.beginActualDraw(")==1 &&
-            count(flat,"flatDraw.endActualDraw();")==1 &&
+            count(flat,"flatDraw.endActualDraw(")==1 &&
             flat.find("weaponFootprintStarted")==std::string::npos;
     };
     for(const auto& t:thunks) {
@@ -3463,11 +3470,16 @@ void testFlatOverlayDrawThunkWiring() {
         missingGuard.erase(missingGuard.find(guard),guard.size());
         check(!valid(missingGuard,t),"draw-bracket control: removing either guard fails");
         std::string badOrder=flat;
-        const std::string begin=guard+"flatDraw.beginActualDraw("+t.beginArgs+");";
+        const std::string end=endCall(t);
         const size_t call=badOrder.find(t.real),endAt=badOrder.find(end);
         badOrder.replace(endAt,end.size(),t.real);
         badOrder.replace(call,t.real[0]?std::strlen(t.real):0,end);
         check(!valid(badOrder,t),"draw-bracket control: moving end before the real draw fails");
+        if(t.kind=='N') {
+            std::string masked=flat;
+            masked.replace(masked.find(end),end.size(),guard+"flatDraw.endActualDraw(drew);");
+            check(!valid(masked,t),"draw-bracket control: masked flat draws cannot qualify for dust replay");
+        }
         if(t.beginArgs[0]) {
             std::string badOffset=flat;
             const size_t at=badOffset.find("flatDraw.beginActualDraw(args,off)");

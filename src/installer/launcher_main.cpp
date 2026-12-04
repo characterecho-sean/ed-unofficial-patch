@@ -26,6 +26,7 @@
 #include "probe.h"
 #include "product_title.h"
 #include "selfupdate.h"
+#include "settings.h"
 #include "update_http.h"
 #include "update_keys.h"
 #include "update_manifest.h"
@@ -466,7 +467,8 @@ int headlessPlay(const AppArgs& args, Output& out) {
         shown = session.playLine();
         if (!shown.empty()) out.line(shown);
     };
-    beginHeadlessPlay(session, game, useVr, headlessRouteOps(args.wrappedArgs, useVr), WatchNames(), WatchTiming());
+    beginHeadlessPlay(session, game, useVr, headlessRouteOps(args.wrappedArgs, useVr), WatchNames(), WatchTiming(),
+                      launcherMirrorRoot(args));
     show();
     bool finished = closeRequested || !session.playing();
     while (!finished) {
@@ -488,8 +490,21 @@ int runHeadless(const AppArgs& args, bool haveConsole) {
 }
 
 void beginHeadlessPlay(LauncherSession& session, const GameInstall& game, bool vr, const RouteOps& ops,
-                       const WatchNames& names, const WatchTiming& timing) {
-    session.beginPlay(commandSource(game), game.dir, vr, false, ops, names, timing);
+                       const WatchNames& names, const WatchTiming& timing, const std::wstring& settingsRoot) {
+    PreparePlaySettings prepare;
+    if (!vr) {
+        const std::wstring mirror = mirrorDirFor(game, settingsRoot);
+        prepare = [gameDir = game.dir, mirror](std::string* error, std::function<void(bool)>* finish) {
+            // Keep the last applied Flat settings. Only isolate a Flat launch
+            // that still inherits a VR INI with a named preset in use.
+            if (fileExists(settingsPathFor(mirror.empty() ? gameDir : mirror, "flat"))) return true;
+            SettingsModel settings;
+            if (settings.load(gameDir, "flat", mirror) && settings.activatePreset(finish)) return true;
+            *error = settings.lastError();
+            return false;
+        };
+    }
+    session.beginPlay(commandSource(game), game.dir, vr, false, ops, names, timing, {}, prepare);
 }
 
 int directDryRunLines(const AppArgs& args, DirectEnv env, std::vector<std::string>* lines,
@@ -593,7 +608,7 @@ bool launcherStartup(const AppArgs& args, int* exitCode) {
     const std::wstring self = selfPath();
 
     // One window. A launcher started by a self-update waits a moment for the old one to leave.
-    if (!takeInstanceMutex(args.updated ? 8000 : 0)) {
+    if (!takeInstanceMutex(args.updated ? kInstanceHandoffWaitMs : 0, args.updated)) {
         bringRunningLauncherForward();
         return false;
     }

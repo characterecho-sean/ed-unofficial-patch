@@ -12,6 +12,18 @@ With direct launch turned on, described below, it also signs in to Frontier at `
 
 Play starts Elite through Steam, Epic, or Frontier's launcher, and waits until the game exits. It closes the Frontier launcher window left behind. While you play, the launcher sits minimised on the taskbar and returns when Elite exits. **Close after start** closes the launcher once Elite is running.
 
+In **Launch Mode**, select **VR** or **FLAT**, choose a settings preset, then press **Play**. If your install includes only one mode, the launcher selects it. **VR 3D mode** appears when **VR** is selected on a route that writes `Settings.xml`, and the **Settings** tab follows the selected mode.
+
+**Default** uses that mode's usual settings and writes edits immediately — reaching Elite within a second while **Default** is active (or saving straight to your preserved **Default** while a named preset is active, ready for your next **Play** with **Default**). Named presets edit in a draft until you save them:
+
+- **Save changes** updates the selected named preset.
+- **Save as new** saves a copy under **New name** (from **Default** or from a named preset draft), preserves the original, and selects the new preset.
+- **Discard changes** reverts unsaved edits on a named preset.
+
+VR and FLAT each keep their own preset list. Press **Play** to apply the selected preset and start Elite. Removing a preset leaves the live game configuration alone; choose **Default** and press **Play** to restore your usual settings. If you edit settings in the in-game F8 menu while a named preset is active, the next **Play** detects those changes and asks whether to save them back to that preset, discard them, or cancel launch. Starting Elite outside the launcher uses the last settings applied for that mode.
+
+If your flat install has no `edup-flat.ini` of its own, it keeps following `edup.ini` unless a named VR preset is currently active. Launching flat (through **Play** or `--headless --novr`) while a named VR preset is active creates `edup-flat.ini` seeded from VR's **Default** so flat does not inherit the VR preset; once created, flat uses `edup-flat.ini` instead of following `edup.ini`.
+
 It reopens on the install you last pressed Play for.
 
 From a script, Steam Launch Options, or another launcher such as `min-ed-launcher`, `--headless` starts Elite the way Play does with no launcher window, and waits until Elite exits.
@@ -23,7 +35,7 @@ From a script, Steam Launch Options, or another launcher such as `min-ed-launche
 - In Steam's **Launch Options**, wrap `%command%` using the full path to `ed-up-launcher.exe` (Steam does not expand `%LOCALAPPDATA%` in Launch Options; replace `<your-name>` with your Windows user name) so ED-UP runs its pre-launch steps and then starts Steam's wrapped `EDLaunch.exe` directly with `/vr` or `/novr` instead of re-entering `steam://rungameid`:
 
 ```text
-"C:\Users\<your-name>\AppData\Local\EDVR\launcher\ed-up-launcher.exe" --headless %command%
+"C:\Users\<your-name>\AppData\Local\EDUP\launcher\ed-up-launcher.exe" --headless %command%
 ```
 
 - As a pre-launch update hook in `min-ed-launcher` (without launching the game through ED-UP):
@@ -32,10 +44,10 @@ From a script, Steam Launch Options, or another launcher such as `min-ed-launche
 "%LOCALAPPDATA%\EDUP\launcher\ed-up-launcher.exe" --update --install --dir "C:\Path\To\Products\elite-dangerous-odyssey-64"
 ```
 
-Every store offers **Play VR** and **Play flat** (filtered to the modes installed in that folder). Frontier's launcher takes `/vr` or `/novr` on its command line. For Steam and Epic without direct launch, the launcher updates `<StereoscopicMode>` in Elite's `Settings.xml` before opening Steam or Epic, keeping a one-time original backup at `backups\Settings.xml.ed-up-original` and a rolling backup of the previous state at `backups\Settings.xml.bak` (rolling `Settings.xml` back if opening the store client fails):
+Frontier's launcher takes `/vr` or `/novr` on its command line. For Steam and Epic without direct launch, the launcher updates `<StereoscopicMode>` in Elite's `Settings.xml` before opening Steam or Epic, keeping a one-time original backup at `backups\Settings.xml.ed-up-original` and a rolling backup of the previous state at `backups\Settings.xml.bak` (rolling `Settings.xml` back if opening the store client fails):
 
-- **Play flat** leaves `0` (Off) and `1` (Anaglyph) untouched, rewrites `2`..`6` to `0` (or inserts `0` if absent), and never changes your saved VR preference.
-- **Play VR** writes your chosen **VR 3D mode** from the Launch panel (saved as `vr_3d_mode` in `launcher.ini`):
+- **FLAT** leaves `0` (Off) and `1` (Anaglyph) untouched, rewrites `2`..`6` to `0` (or inserts `0` if absent), and never changes your saved VR preference.
+- **VR** writes your chosen **VR 3D mode** from the **Launch Mode** panel (saved as `vr_3d_mode` in `launcher.ini`):
   - **Not Set** (`not_set`, default): if `Settings.xml` already holds a VR mode (`3`..`6`), the launcher seeds and saves that mode automatically; otherwise it stops before launching in VR and prompts you to choose your preferred 3D mode first.
   - **HMD (Headphones)** (`hmd_headphones`)
   - **HMD (Speakers)** (`hmd_speakers`)
@@ -98,9 +110,11 @@ Download `ed-up-launcher-linux-<version>.zip` from the [release](https://github.
 
 `--dry-run` prints what would run and writes nothing. Options for the launcher itself go after a lone `--`, for example `./ed-up-launcher.sh -- --channel rc`.
 
-It runs inside Elite's Proton prefix. Downloads and settings stay there, under `drive_c/users/steamuser/AppData/Local/EDVR` in `steamapps/compatdata/359320/pfx`.
+It runs inside Elite's Proton prefix. Downloads and settings stay there, under `drive_c/users/steamuser/AppData/Local/EDUP` in `steamapps/compatdata/359320/pfx`.
 
-Play starts Elite through Steam. Starting the game directly, without Steam, is a Windows checkbox. On Linux, Play is for a Steam install. An Epic copy can be installed with the launcher, which is run under the copy's own Wine or Proton ([Epic on Linux](Install-on-Linux.md#epic-on-linux)), and it starts from Heroic, Legendary, Lutris or Epic.
+On Linux, **Play** requests the Steam launch option that matches your selected mode.
+If Steam is waiting for the Proton prefix, close ED-UP to let it start Elite. If Elite still has
+not started, check Steam on the host. Starting the game directly, without Steam, is a Windows checkbox. On Linux, Play is for a Steam install. An Epic copy can be installed with the launcher, which is run under the copy's own Wine or Proton ([Epic on Linux](Install-on-Linux.md#epic-on-linux)), and it starts from Heroic, Legendary, Lutris or Epic.
 
 The window, the updater, and Play are new on Linux. If one of them fails, send the log. [Ask for help](Ask-for-help.md).
 

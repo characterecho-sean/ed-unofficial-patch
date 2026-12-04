@@ -47,8 +47,9 @@ WriteDone runMenuWrite(const WriteJob& job, Persist persist) {
 // Array references are used only after the explicit destination and bounds checks.
 // Dynamic effects have already been applied by their caller; failed persistence
 // leaves them active for this session without assuming persistence succeeded.
+// Returns whether a failed built-in write changed the row it rolled back.
 template<class State, class Definitions, class Rows, class ValueOf, class PendingOf, class Note>
-void completeMenuWrite(const WriteDone& w, State& s, const Definitions& kMenuRows,
+bool completeMenuWrite(const WriteDone& w, State& s, const Definitions& kMenuRows,
                        Rows& g_rows, int rowCount, ValueOf rowValue, PendingOf rowPending,
                        Note note, const char* iniName) {
     if (w.job.destination != WriteDestination::BuiltinRow) {
@@ -72,15 +73,17 @@ void completeMenuWrite(const WriteDone& w, State& s, const Definitions& kMenuRow
                           : "active this session; save not confirmed");
         }
         s.contentDirty = true;
-        return;
+        return false;
     }
     if (w.job.def < 0 || w.job.def >= rowCount) {
         s.lastWrite = "FAILED: invalid built-in setting row for " + w.job.dotted;
         note("menu: invalid built-in setting row %d for %s.", w.job.def, w.job.dotted.c_str());
         s.contentDirty = true;
-        return;
+        return false;
     }
     const auto& d = kMenuRows[w.job.def];
+    const bool latestEdit = g_rows[w.job.def].edits.finish(w.job.gen);
+    bool rowChanged = false;
     if (w.ok) {
         s.pollRequest = true;
         const char* when = d.applies == 2 ? "takes effect at the next launch"
@@ -108,8 +111,10 @@ void completeMenuWrite(const WriteDone& w, State& s, const Definitions& kMenuRow
                         w.job.value.c_str(), w.err.c_str());
         // The row goes back to what the file holds only if this was its latest edit. A newer one (held, queued, or written already) is what the row shows now, and
         // its own result decides: putting the file's value back here would drop the steps made since (menu_edit_hold.h, EditGeneration).
-        if (g_rows[w.job.def].edits.rollbackDue(w.job.gen)) {
+        if (latestEdit) {
+            const std::string before = g_rows[w.job.def].value;
             g_rows[w.job.def].value = rowValue(d);
+            rowChanged = before != g_rows[w.job.def].value;
             if (d.applies == 2) {
                 g_rows[w.job.def].pending = rowPending(d, g_rows[w.job.def].value,
                                                        g_rows[w.job.def].snapshot);
@@ -117,6 +122,7 @@ void completeMenuWrite(const WriteDone& w, State& s, const Definitions& kMenuRow
         }
     }
     s.contentDirty = true;
+    return rowChanged;
 }
 
 }  // namespace edvr

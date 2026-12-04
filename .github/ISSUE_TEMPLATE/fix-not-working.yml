@@ -3,20 +3,43 @@ description: The game runs, but one of the fixes does nothing, or does the wrong
 title: "[fix] "
 labels: ["bug"]
 body:
+  - type: checkboxes
+    id: duplicate-check
+    attributes:
+      label: Check for duplicates
+      description: Search [open and closed issues](https://github.com/characterecho-sean/ed-unofficial-patch/issues?q=is%3Aissue). If you find a match, add any new details to that issue.
+      options:
+        - label: I searched for an existing issue and found no match.
+          required: true
+
+  - type: input
+    id: edup-version
+    attributes:
+      label: ED-UP version or build
+      description: |
+        Enter your [GitHub release tag](https://github.com/characterecho-sean/ed-unofficial-patch/releases) or the full build string for a development or custom copy.
+
+        In game, press **F8**, open **Status**, and look for **ED-UP**. You can also copy the `version` line near the top of `edvr_gfx_*.log` from the affected session. Enter `Unknown` if you can't find the version.
+      placeholder: v0.23.0 or v0.23.0-12-g1a2b3c4
+    validations:
+      required: true
+
   - type: markdown
     attributes:
       value: |
-        The logs answer most of these on their own — every fix says in the log whether it armed, what it matched, and why it declined. So the files are worth more here than a description of what you saw.
+        ### Capture the failing session
 
-        **Run `ed-up-launcher.exe` and press Save logs.** It writes one zip to your Desktop with both logs from the last session, your `edup.ini`, the install record and the rest — the right files, from the right session, in one attachment. (`ed-up-launcher.exe --collect-logs` does the same from a command line.)
+        1. Play until the problem happens.
+        2. Quit Elite.
+        3. Open `ed-up-launcher.exe` and select **Save logs**, or run `ed-up-launcher.exe --collect-logs`. Do this before launching Elite again so the ZIP captures the session with the problem.
 
-        Play until the problem happens, quit, *then* press Save logs. It takes the most recent session, so a launch after the fact replaces the one I need.
+        The logs show whether the fix armed, what it matched, and why it declined. The ZIP also includes your `edup.ini`, the install record, and your Elite graphics settings.
 
   - type: dropdown
     id: which-fix
     attributes:
       label: Which fix
-      description: The groups here are the ones in the launcher's Settings tab and the in-headset menu's Fixes page, so pick whichever you were changing.
+      description: Pick the group you were changing in the launcher's Settings tab or the in-headset Fixes page.
       options:
         - When the eyes disagree (eye brightness, FSS scanner)
         - Night vision (the pulse's distance; the experimental look and its brightness)
@@ -31,30 +54,46 @@ body:
     validations:
       required: true
 
-  - type: textarea
+  - type: markdown
+    attributes:
+      value: |
+        ### Find the log files
+
+        **With the launcher.** Look for `edvr-logs-*.zip` from **Save logs** on your Desktop on Windows or in Downloads under Wine or Proton.
+
+        **If you need to attach individual files.** Open `edup_logs` beside `EliteDangerous64.exe`. Attach the full files from the same run, including any matching `*.tail-*.log` files. This also works if the ZIP is too large to upload.
+
+        - **DirectX 11 graphics.** Attach `edvr_gfx_*.log`. If you set a custom `dir` under `[log]`, look there.
+        - **OpenXR runtime.** If you played in VR, attach `edvr_openxr_*.log`. If it is missing, say so under **Anything else**.
+        - **Older builds.** Check `edvr_logs` for the files and look for `edvr_vr_*.log` as the VR log.
+
+        For Explorer Cam, the graphics log records the fix's decision and the OpenXR log shows what the runtime applied.
+
+        **Optional Windows DirectX report.** Run `dxdiag`, select **Save All Information**, and save `DxDiag.txt` to a location you choose. Attach it if relevant.
+
+        **Before posting.** The logs include your game folder path. If ED-UP read your Elite key bindings, the logs also include your `.binds` filename, which may contain your commander name.
+
+  - type: upload
     id: logs
     attributes:
-      label: The zip from Save logs
-      description: |
-        Drag it in.
-
-        **If you installed by hand and have no launcher**, attach `edvr_gfx_*.log` and `edvr_vr_*.log` with matching timestamps from `edup_logs\`, from one run where the problem happened. Both, please — this is the thing I most often have to ask for a second time. The two halves of ED-UP are separate DLLs in different folders and neither can see what the other does; Explorer Cam in particular is decided in the gfx half and applied in the vr half, so with one of them I can see that it did not happen but not why. **If the vr log is missing entirely, say so** — that is itself an answer.
-
-        Send whole files rather than the lines that look relevant. What explains a fix declining is usually somewhere you would not think to look.
-
-        **What is in it:** ED-UP's own logs and settings, and your Elite graphics settings. The logs contain your game folder path, and if ED-UP read your Elite key bindings they name your `.binds` file, which may include your commander name. Worth a glance if that matters to you.
-      placeholder: Drag the zip here.
+      label: ED-UP logs
+      description: Attach the log ZIP or the individual files listed above. If you can't collect the logs, attach a short TXT file explaining why.
     validations:
       required: true
+      accept: ".zip,.log,.txt"
 
   - type: textarea
     id: expected
     attributes:
       label: What you expected, and what happened instead
       description: |
-        If it is Explorer Cam, say which camera preset you were on and how you got into the camera — the preset the offset is for is a setting, and the wrong one is the most common reason nothing happens.
+        List the shortest steps that reproduce the problem and say how often it happens. If it worked before, give the last working ED-UP version if known.
 
-        If it is the transition flash and you saw one get through: press **Pause** right after it and then quit. That writes the temporal pass's recent camera history into the log, and says whether the jump-flash hold was armed. A "transition flash: frame N held" line near the moment is what separates "ED-UP held a frame and the flash got through" from "ED-UP held nothing". Those are different problems with different fixes.
+        **Explorer Cam.** Name the camera preset you used and how you entered the camera. The offset applies to the configured preset. A mismatched preset is a common reason the fix has no effect.
+
+        **Transition flash.** If a flash gets through, press **Pause** immediately, then quit. This records the temporal pass's recent camera history and whether the jump-flash hold was armed.
+
+        A `transition flash: frame N held` line near that moment distinguishes a flash that got through a held frame from one where ED-UP held nothing.
     validations:
       required: true
 
@@ -63,7 +102,7 @@ body:
     attributes:
       label: Other mods
       description: |
-        Name the DLL each one is installed as — EDHM, ReShade and 3Dmigoto all install as a `d3d11.dll` or a `dxgi.dll`. Write "none" if there are none.
+        List each mod's installed DLL filename. EDHM, ReShade, and 3Dmigoto can use `d3d11.dll` or `dxgi.dll`. Write "none" if you use no other mods.
       placeholder: |
         EDHM v22.01, renamed to d3d11_edhm.dll
         ReShade 6.8.0, installed as dxgi.dll
@@ -74,7 +113,10 @@ body:
     id: headset
     attributes:
       label: Headset and runtime
-      description: Which headset, and the OpenXR runtime selected in Windows — SteamVR, Meta/Oculus, Virtual Desktop's VDXR, PiOpenXR/Pimax, Varjo, Oasis, WMR. A Quest over Link is a different path from a Quest over Steam Link, so say which.
+      description: |
+        Name your headset and the OpenXR runtime selected in Windows. Examples include SteamVR, Meta/Oculus, Virtual Desktop's VDXR, PiOpenXR/Pimax, Varjo, Oasis, and WMR.
+
+        For Quest, say whether you connected through Link or Steam Link.
       placeholder: HP Reverb G2 via the Oasis driver
     validations:
       required: true
@@ -84,4 +126,13 @@ body:
     attributes:
       label: Anything else (optional)
       description: |
-        A screenshot or a video if the problem is something you can see — for anything about how a thing looks, that is usually worth more than a paragraph. Graphics card and driver version if you have them handy.
+        Graphics card and driver version if you have them handy.
+
+  - type: upload
+    id: screenshots-and-videos
+    attributes:
+      label: Screenshots and videos (optional)
+      description: Drag and drop screenshots or short videos here, or click to browse.
+    validations:
+      required: false
+      accept: ".png,.jpg,.jpeg,.gif,.svg,.webp,.mp4,.mov,.webm"

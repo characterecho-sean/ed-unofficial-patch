@@ -54,7 +54,10 @@ LINUX_EPIC_LIBRARY = "epic_library.py"
 LAUNCHER_LINUX_WRAPPER = "ed-up-launcher-linux.py"
 LAUNCHER_LINUX_SH = "ed-up-launcher.sh"
 LAUNCHER_LINUX_README = "README-launcher-linux.txt"
-UNIX_EXECUTABLE = (LAUNCHER_LINUX_WRAPPER, LAUNCHER_LINUX_SH)
+LAUNCHER_LINUX_PROTONTRICKS = "ed-up-protontricks.sh"
+LAUNCHER_LINUX_BINARY = "ed-up-launcher-linux"
+LAUNCHER_LINUX_DESKTOP = "ED-UP Launcher"
+UNIX_EXECUTABLE = (LAUNCHER_LINUX_WRAPPER, LAUNCHER_LINUX_SH, LAUNCHER_LINUX_PROTONTRICKS, LAUNCHER_LINUX_DESKTOP)
 STAMP_KEYS = ("FileVersion", "ProductVersion")
 
 # The split assets published beside the two archives (docs\design-launcher,
@@ -591,16 +594,30 @@ def sha256sums_bytes(entries):
     return "".join("%s  %s\n" % (_sha256_file(path), name) for name, path in entries).encode("ascii")
 
 
+def linux_wrapper_members(root):
+    return [(root / "tools" / "install_proton.py", LAUNCHER_LINUX_WRAPPER),
+            (root / "tools" / LINUX_EPIC_LIBRARY, LINUX_EPIC_LIBRARY)]
+
+
 def _launcher_linux_members(root):
     """(source, archive name) of the launcher's Linux ZIP."""
-    return [(root / "build" / LAUNCHER_ASSET, LAUNCHER_ASSET),
-            (root / "tools" / "install_proton.py", LAUNCHER_LINUX_WRAPPER),
-            (root / "tools" / LINUX_EPIC_LIBRARY, LINUX_EPIC_LIBRARY),
+    binary = root / "build" / LAUNCHER_LINUX_BINARY
+    native = [(binary, LAUNCHER_LINUX_DESKTOP)] if binary.is_file() else []
+    return native + [(root / "build" / LAUNCHER_ASSET, LAUNCHER_ASSET), *linux_wrapper_members(root),
             (root / LAUNCHER_LINUX_SH, LAUNCHER_LINUX_SH),
+            (root / "release" / LAUNCHER_LINUX_PROTONTRICKS, LAUNCHER_LINUX_PROTONTRICKS),
             (root / "release" / LAUNCHER_LINUX_README, LAUNCHER_LINUX_README)]
 
 
-def _wrapper_missing_helpers(root, members):
+def _validate_linux_launcher(path):
+    with path.open("rb") as handle:
+        header = handle.read(64)
+    if (len(header) != 64 or header[:7] != b"\x7fELF\x02\x01\x01" or
+            struct.unpack_from("<HH", header, 16) != (2, 62)):
+        raise ValueError("%s must be a Linux x86-64 ELF executable" % path)
+
+
+def wrapper_missing_helpers(root, members):
     """The modules of tools/ that tools/install_proton.py imports and the launcher's Linux ZIP does not
     carry, sorted. The wrapper runs from that ZIP with nothing else beside it, so a helper left out
     (epic_library, which it reads Epic's records through, is the one it has) would stop it on a
@@ -635,16 +652,25 @@ def package(root, version, no_dlss=False, dry_run=False):
     missing = [str(src) for src, name in launcher_linux if name != LAUNCHER_ASSET and not src.is_file()]
     if missing:
         raise ValueError("missing release payload:\n  " + "\n  ".join(missing))
+    linux_binary = root / "build" / LAUNCHER_LINUX_BINARY
+    if linux_binary.exists() or linux_binary.is_symlink():
+        _validate_linux_launcher(linux_binary)
+        print("[edup] optional Linux desktop entry point: %s (sha256 %s; not covered by full_build_receipt.json)" % (
+            linux_binary, _sha256_file(linux_binary)[:16]))
+    else:
+        print("[edup] optional Linux desktop entry point absent; the portable ZIP includes its shell launcher")
     wrapper = (root / "tools" / "install_proton.py").read_bytes()
     if not wrapper.startswith(b"#!/usr/bin/env python3\n") or b"\r" in wrapper:
         raise ValueError("Linux launcher wrapper needs a Python 3 shebang and LF line endings")
-    helpers = _wrapper_missing_helpers(root, launcher_linux)
+    helpers = wrapper_missing_helpers(root, launcher_linux)
     if helpers:
         raise ValueError("tools/install_proton.py imports %s, which the launcher's Linux ZIP does not carry: "
                          "add it to _launcher_linux_members" % ", ".join(helpers))
-    launcher_sh = (root / LAUNCHER_LINUX_SH).read_bytes()
-    if not launcher_sh.startswith(b"#!/bin/sh\n") or b"\r" in launcher_sh:
-        raise ValueError("launcher Linux shell script needs a /bin/sh shebang and LF line endings")
+    for source, name in launcher_linux:
+        if name.endswith(".sh"):
+            script = source.read_bytes()
+            if not script.startswith(b"#!/bin/sh\n") or b"\r" in script:
+                raise ValueError("launcher Linux shell script %s needs a /bin/sh shebang and LF line endings" % name)
     _check_version_stamps(version, files)
     try:
         import openxr_pe
@@ -805,13 +831,21 @@ def self_test():
             source.parent.mkdir(parents=True, exist_ok=True); source.write_bytes(b"payload")
         (root / "tools").mkdir(exist_ok=True)
         wrapper_source = root / "tools" / "install_proton.py"
-        wrapper_source.write_bytes(b"#!/usr/bin/env python3\nprint('fixture')\n")
+        wrapper_fixture = b"#!/usr/bin/env python3\nprint('fixture')\n"
+        wrapper_source.write_bytes(wrapper_fixture)
         epic_library_source = root / "tools" / LINUX_EPIC_LIBRARY
         epic_library_source.write_bytes(b"# Epic discovery fixture\n")
         launcher_sh_source = root / LAUNCHER_LINUX_SH
         launcher_sh_source.write_bytes((ROOT / LAUNCHER_LINUX_SH).read_bytes())
+        launcher_protontricks_source = root / "release" / LAUNCHER_LINUX_PROTONTRICKS
+        launcher_protontricks_source.write_bytes((ROOT / "release" / LAUNCHER_LINUX_PROTONTRICKS).read_bytes())
         launcher_readme_source = root / "release" / LAUNCHER_LINUX_README
         launcher_readme_source.write_bytes(b"launcher readme")
+        linux_binary = root / "build" / LAUNCHER_LINUX_BINARY
+        linux_fixture = bytearray(64)
+        linux_fixture[:7] = b"\x7fELF\x02\x01\x01"
+        struct.pack_into("<HH", linux_fixture, 16, 2, 62)
+        linux_binary.write_bytes(linux_fixture)
         vr_descriptor = b"[install]\r\nschema = 2\r\nscope = both\r\n"
         (root / "build" / "edup_profile_vr.ini").write_bytes(vr_descriptor)
         # The launcher: an exe, its version header and the keys header. The release's own
@@ -899,18 +933,22 @@ def self_test():
             # executable in dist.
             assert not list((root / "dist").glob("ed-up-installer*")), "an installer archive was published"
             assert sorted(p.name for p in (root / "dist").glob("*.exe")) == [LAUNCHER_ASSET]
-            # The launcher's Linux ZIP: the launcher exe (the Windows asset's bytes), the wrapper's bytes, the
-            # shell script and the README, with Unix modes on the script and the wrapper only.
+            # The Linux ZIP carries the same exe as Windows and the assets for both Linux launch paths.
             with zipfile.ZipFile(root / "dist" / "ed-up-launcher-linux-1.2.3.zip") as launcher_archive:
                 assert set(launcher_archive.namelist()) == {LAUNCHER_ASSET, LAUNCHER_LINUX_WRAPPER,
-                                                           LINUX_EPIC_LIBRARY, LAUNCHER_LINUX_SH, LAUNCHER_LINUX_README}
+                                                           LINUX_EPIC_LIBRARY, LAUNCHER_LINUX_SH,
+                                                           LAUNCHER_LINUX_PROTONTRICKS, LAUNCHER_LINUX_README,
+                                                           LAUNCHER_LINUX_DESKTOP}
                 assert launcher_archive.read(LAUNCHER_ASSET) == b"launcher exe"
                 assert launcher_archive.read(LAUNCHER_ASSET) == (root / "dist" / LAUNCHER_ASSET).read_bytes()
                 assert launcher_archive.read(LAUNCHER_LINUX_WRAPPER) == wrapper_source.read_bytes()
                 assert launcher_archive.read(LINUX_EPIC_LIBRARY) == epic_library_source.read_bytes()
                 assert launcher_archive.read(LAUNCHER_LINUX_SH) == launcher_sh_source.read_bytes()
+                assert launcher_archive.read(LAUNCHER_LINUX_PROTONTRICKS) == launcher_protontricks_source.read_bytes()
                 assert launcher_archive.read(LAUNCHER_LINUX_README) == b"launcher readme"
-                for name in (LAUNCHER_LINUX_WRAPPER, LAUNCHER_LINUX_SH):
+                assert launcher_archive.read(LAUNCHER_LINUX_DESKTOP) == linux_fixture
+                for name in (LAUNCHER_LINUX_WRAPPER, LAUNCHER_LINUX_SH, LAUNCHER_LINUX_PROTONTRICKS,
+                             LAUNCHER_LINUX_DESKTOP):
                     assert launcher_archive.getinfo(name).create_system == 3
                     assert launcher_archive.getinfo(name).external_attr >> 16 == 0o100755
                 assert launcher_archive.getinfo(LAUNCHER_ASSET).external_attr >> 16 != 0o100755
@@ -918,6 +956,7 @@ def self_test():
                     launcher_extracted = root / "launcher release with spaces"
                     launcher_archive.extractall(launcher_extracted)
                     (launcher_extracted / LAUNCHER_LINUX_SH).chmod(0o755)
+                    (launcher_extracted / LAUNCHER_LINUX_PROTONTRICKS).chmod(0o755)
             if os.name != "nt":
                 fake_bin = root / "fake bin"
                 fake_bin.mkdir()
@@ -937,6 +976,34 @@ def self_test():
                     assert result.returncode == 37, result.stderr
                     assert args_file.read_bytes().splitlines() == [
                         str(launcher_wrapper).encode(), b"--launcher", *(arg.encode() for arg in args)]
+                built_linux_launcher = ROOT / "build" / LAUNCHER_LINUX_BINARY
+                if sys.platform == "linux" and built_linux_launcher.is_file():
+                    native_launcher = launcher_extracted / LAUNCHER_LINUX_DESKTOP
+                    shutil.copyfile(built_linux_launcher, native_launcher)
+                    native_launcher.chmod(0o755)
+                    result = subprocess.run([str(native_launcher)], cwd=elsewhere, env=env,
+                                            capture_output=True, check=False, timeout=10)
+                    assert result.returncode == 37, result.stderr
+                    assert args_file.read_bytes().splitlines() == [str(launcher_wrapper).encode(), b"--desktop"]
+                fake_protontricks = fake_bin / "protontricks-launch"
+                fake_protontricks.write_bytes(
+                    b"#!/bin/sh\nprintf '%s\\n' \"${XDG_CONFIG_DIRS-unset}\" \"$PRESSURE_VESSEL_IMPORT_OPENXR_1_RUNTIMES\" "
+                    b"\"$@\" > \"$EDUP_ARGS_FILE\"\nexit 37\n")
+                fake_protontricks.chmod(0o755)
+                protontricks_script = launcher_extracted / LAUNCHER_LINUX_PROTONTRICKS
+                protontricks_env = dict(env, PATH=str(fake_bin) + os.pathsep + os.defpath,
+                                      XDG_CONFIG_DIRS="/host/xdg", PRESSURE_VESSEL_IMPORT_OPENXR_1_RUNTIMES="0")
+                result = subprocess.run([str(protontricks_script), LAUNCHER_ASSET], cwd=launcher_extracted,
+                                        env=protontricks_env, capture_output=True, check=False)
+                assert result.returncode == 37, result.stderr
+                assert args_file.read_bytes().splitlines() == [
+                    b"unset", b"0", b"--no-term", b"--appid", b"359320",
+                    str(launcher_extracted / LAUNCHER_ASSET).encode()]
+                del protontricks_env["PRESSURE_VESSEL_IMPORT_OPENXR_1_RUNTIMES"]
+                result = subprocess.run([str(protontricks_script), LAUNCHER_ASSET], cwd=launcher_extracted,
+                                        env=protontricks_env, capture_output=True, check=False)
+                assert result.returncode == 37
+                assert args_file.read_bytes().splitlines()[:2] == [b"unset", b"1"]
                 launcher_source_dir = root / "launcher source with spaces"
                 (launcher_source_dir / "tools").mkdir(parents=True)
                 source_sh = launcher_source_dir / LAUNCHER_LINUX_SH
@@ -954,10 +1021,35 @@ def self_test():
                 result = subprocess.run([str(launcher_script)], cwd=elsewhere,
                                         env=dict(env, PATH=""), capture_output=True, check=False)
                 assert result.returncode != 0 and b"python3 is required" in result.stderr
-            artifacts = [root / "dist" / (name + "-1.2.3.zip") for name in ("ed-up", "ed-up-launcher-linux")]
-            artifacts.append(root / "dist" / SUMS_NAME)
+            archives = [root / "dist" / (name + "-1.2.3.zip") for name in ("ed-up", "ed-up-launcher-linux")]
+            checksums = root / "dist" / SUMS_NAME
+            artifacts = [*archives, checksums]
             old_archives = {path: path.read_bytes() for path in artifacts}
-            for missing_file in (wrapper_source, epic_library_source, launcher_sh_source, launcher_readme_source):
+            linux_binary.unlink()
+            import contextlib, io
+            without_elf_out = io.StringIO()
+            with contextlib.redirect_stdout(without_elf_out):
+                assert package(root, "1.2.3", no_dlss=True, dry_run=True) == 0
+            assert "optional Linux desktop entry point absent" in without_elf_out.getvalue(), without_elf_out.getvalue()
+            assert "full_build_receipt.json" not in without_elf_out.getvalue(), without_elf_out.getvalue()
+            assert all(path.read_bytes() == old_archives[path] for path in artifacts)
+            assert package(root, "1.2.3", no_dlss=True) == 0
+            with zipfile.ZipFile(archives[1]) as archive_without_elf:
+                assert LAUNCHER_LINUX_DESKTOP not in archive_without_elf.namelist()
+                assert {LAUNCHER_LINUX_SH, LAUNCHER_LINUX_WRAPPER, LAUNCHER_ASSET} <= set(archive_without_elf.namelist())
+            assert archives[0].read_bytes() == old_archives[archives[0]]
+            linux_binary.write_bytes(linux_fixture)
+            with_elf_out = io.StringIO()
+            with contextlib.redirect_stdout(with_elf_out):
+                assert package(root, "1.2.3", no_dlss=True) == 0
+            assert _sha256_file(linux_binary)[:16] in with_elf_out.getvalue(), with_elf_out.getvalue()
+            assert "not covered by full_build_receipt.json" in with_elf_out.getvalue(), with_elf_out.getvalue()
+            assert all(path.read_bytes() == old_archives[path] for path in archives)
+            # Each successful package can get a new manifest issuance time and checksum.
+            old_archives[checksums] = checksums.read_bytes()
+
+            for missing_file in (wrapper_source, epic_library_source, launcher_sh_source,
+                                 launcher_protontricks_source, launcher_readme_source):
                 saved = missing_file.read_bytes()
                 missing_file.unlink()
                 for dry_run in (True, False):
@@ -969,6 +1061,13 @@ def self_test():
                 assert all(path.read_bytes() == old_archives[path] for path in artifacts)
                 assert not (root / "dist" / ".edvr-stage-1.2.3").exists()
                 missing_file.write_bytes(saved)
+            linux_binary.write_bytes(b"MZ")
+            try:
+                package(root, "1.2.3", no_dlss=True, dry_run=True)
+                raise AssertionError("an invalid native Linux launcher was accepted")
+            except ValueError as error:
+                assert "Linux x86-64 ELF executable" in str(error), str(error)
+            linux_binary.write_bytes(linux_fixture)
             wrapper_source.write_bytes(b"#!/usr/bin/env python3\r\nprint('fixture')\r\n")
             for dry_run in (True, False):
                 try:
@@ -976,7 +1075,7 @@ def self_test():
                     raise AssertionError("CRLF Python wrapper accepted")
                 except ValueError as error:
                     assert "Linux launcher wrapper" in str(error), str(error)
-            wrapper_source.write_bytes(b"#!/usr/bin/env python3\nprint('fixture')\n")
+            wrapper_source.write_bytes(wrapper_fixture)
             # The wrapper runs from the ZIP with nothing else beside it: a module of tools/ that it imports and
             # the ZIP does not carry fails the packaging, naming the module.
             ghost = root / "tools" / "ghost_helper.py"
@@ -989,9 +1088,9 @@ def self_test():
                 except ValueError as error:
                     assert "ghost_helper" in str(error) and "epic_library" not in str(error), str(error)
             ghost.unlink()
-            wrapper_source.write_bytes(b"#!/usr/bin/env python3\nprint('fixture')\n")
+            wrapper_source.write_bytes(wrapper_fixture)
             # And the real wrapper, against the real list, imports only what the ZIP carries.
-            assert _wrapper_missing_helpers(ROOT, _launcher_linux_members(ROOT)) == []
+            assert wrapper_missing_helpers(ROOT, _launcher_linux_members(ROOT)) == []
             assert "epic_library" in {Path(name).stem for _, name in _launcher_linux_members(ROOT)}
             launcher_sh_source.write_bytes(b"#!/bin/sh\r\nexit 0\r\n")
             for dry_run in (True, False):
@@ -1130,7 +1229,6 @@ def self_test():
             # The manual-install archive carries both settings files.
             with zipfile.ZipFile(root / "dist" / "ed-up-1.2.7.zip") as archive:
                 assert "edup-flat.ini" in set(archive.namelist()) and "edup.ini" in set(archive.namelist())
-            import contextlib, io
             refusal = io.StringIO()  # argparse's usage text: expected, so not echoed raw
             try:
                 with contextlib.redirect_stderr(refusal):
@@ -1194,7 +1292,8 @@ def self_test():
                 assert set(archive.namelist()) == core_names | dlss_names | xess_names | fsr4_names | {
                     "README.txt", "openvr/READ-ME-FIRST.txt"}
             assert members(dist / "ed-up-launcher-linux-4.0.0.zip") == {
-                LAUNCHER_ASSET, LAUNCHER_LINUX_WRAPPER, LINUX_EPIC_LIBRARY, LAUNCHER_LINUX_SH, LAUNCHER_LINUX_README}
+                LAUNCHER_ASSET, LAUNCHER_LINUX_WRAPPER, LINUX_EPIC_LIBRARY, LAUNCHER_LINUX_SH,
+                LAUNCHER_LINUX_PROTONTRICKS, LAUNCHER_LINUX_README, LAUNCHER_LINUX_DESKTOP}
             # The manifest: valid, ASCII, LF, the real hashes, and the launcher the release carries.
             manifest_bytes = (dist / MANIFEST).read_bytes()
             assert manifest_bytes.decode("ascii") and b"\r" not in manifest_bytes and manifest_bytes.endswith(b"\n")

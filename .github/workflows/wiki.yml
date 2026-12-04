@@ -3,9 +3,11 @@
 # replaces the wiki's, and a page that exists only on the wiki is removed, so
 # edit the guide by pull request, not on the Wiki tab.
 #
-# GITHUB_TOKEN cannot push to a wiki, so this needs the repository secret
-# WIKI_TOKEN: a personal access token, from an account that can edit the wiki,
-# that can push to this repository (a classic token with the public_repo scope).
+# GITHUB_TOKEN cannot push to a wiki, so this needs the secret WIKI_TOKEN in the
+# "wiki" environment, which only main may use: a personal access token, from an
+# account that can edit the wiki, that can push to this repository (a classic
+# token with the public_repo scope). Set it with
+# `gh secret set WIKI_TOKEN --env wiki`.
 name: Wiki
 
 on:
@@ -26,6 +28,8 @@ concurrency:
 
 jobs:
   sync:
+    # WIKI_TOKEN lives in this environment, which only main may use, so a branch's workflow cannot read it.
+    environment: wiki
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

@@ -1,0 +1,26 @@
+# A pull request into development needs one approval from anyone with write access, except
+# when it changes one of these paths. Those need the maintainer's approval as well: they decide
+# what CI runs with its secrets, what is signed, what ships to players, and who is credited.
+# Keep this list short; every path here is a review only one person can give.
+
+# Workflows, Dependabot, and this file.
+/.github/                               @characterecho-sean
+# What SignPath signs.
+/.signpath/                             @characterecho-sean
+# Signing, packaging, and the launcher's update keys.
+/tools/sign_manifest.py                 @characterecho-sean
+/tools/artifact_signing.py              @characterecho-sean
+/tools/package_native.py                @characterecho-sean
+/package.bat                            @characterecho-sean
+/src/installer/update_keys.h            @characterecho-sean
+# Packages the release build installs.
+/tools/requirements.in                  @characterecho-sean
+/tools/requirements.txt                 @characterecho-sean
+# Release credits.
+/tools/release_credits.py               @characterecho-sean
+/tools/release_credits_approved.json    @characterecho-sean
+# Agent instructions, and what a source archive leaves out.
+/AGENTS.md                              @characterecho-sean
+/CLAUDE.md                              @characterecho-sean
+/.agents/                               @characterecho-sean
+/.gitattributes                         @characterecho-sean

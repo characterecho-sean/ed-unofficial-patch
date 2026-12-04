@@ -251,6 +251,80 @@ int runControl(const std::wstring& root) {
     return g_bad > 0 ? 1 : 2;
 }
 
+int runReplayQueryIntegration(const std::wstring& root, bool withGameQueries) {
+    SetEnvironmentVariableW(L"LOCALAPPDATA", root.c_str());
+    SetEnvironmentVariableW(L"EDUP_LOG_DIR", (root + L"\\logs").c_str());
+    SetEnvironmentVariableW(L"EDUP_LOG_DIR_FOR", nullptr);
+    const std::wstring logs = root + L"\\logs";
+    {
+        Proxy p;
+        edvr::openxr::PresentDevice d;
+        if (!p.load(root + L"\\d3d11.dll") || FAILED(d.initialize(p.module, D3D_DRIVER_TYPE_WARP, 64, 64))) {
+            report(false, "replay-query integration fixture creates a WARP device through d3d11.dll");
+            return 1;
+        }
+        report(p.read()[kProfile] == kVr, "replay-query integration fixture starts in VR profile (scope=both)");
+        // Exercise ED-UP's own GpuTimer spans via edvrSharpen on a real texture.
+        typedef void* (*SharpenFn)(void*, int, const float*, float);
+        auto sharpen = reinterpret_cast<SharpenFn>(GetProcAddress(p.module, "edvrSharpen"));
+        report(sharpen != nullptr, "d3d11.dll exports edvrSharpen");
+        D3D11_TEXTURE2D_DESC td{};
+        td.Width = 64; td.Height = 48; td.MipLevels = 1; td.ArraySize = 1;
+        td.Format = DXGI_FORMAT_R8G8B8A8_TYPELESS; td.SampleDesc.Count = 1;
+        td.Usage = D3D11_USAGE_DEFAULT; td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        Microsoft::WRL::ComPtr<ID3D11Texture2D> tex;
+        if (sharpen && SUCCEEDED(d.device()->CreateTexture2D(&td, nullptr, tex.GetAddressOf())) && tex) {
+            for (int i = 0; i < 4; ++i) sharpen(tex.Get(), 0, nullptr, 0.3f);
+            d.context()->Flush();
+        }
+        if (withGameQueries) {
+            // Issue 10 Begin/End pairs on each of 4 real WARP queries (40 begins, 40 ends -> 80 lookups: 4 misses, 76 hits).
+            D3D11_QUERY_DESC dj{D3D11_QUERY_TIMESTAMP_DISJOINT, 0};
+            D3D11_QUERY_DESC oc{D3D11_QUERY_OCCLUSION, 0};
+            Microsoft::WRL::ComPtr<ID3D11Query> q[4];
+            bool ok = true;
+            ok = ok && SUCCEEDED(d.device()->CreateQuery(&dj, q[0].GetAddressOf()));
+            ok = ok && SUCCEEDED(d.device()->CreateQuery(&dj, q[1].GetAddressOf()));
+            ok = ok && SUCCEEDED(d.device()->CreateQuery(&oc, q[2].GetAddressOf()));
+            ok = ok && SUCCEEDED(d.device()->CreateQuery(&oc, q[3].GetAddressOf()));
+            report(ok, "created 4 WARP queries for replayQueryKind cache integration");
+            if (ok) {
+                for (int r = 0; r < 10; ++r) {
+                    for (int i = 0; i < 4; ++i) {
+                        d.context()->Begin(q[i].Get());
+                        d.context()->End(q[i].Get());
+                    }
+                }
+                d.context()->Flush();
+            }
+        }
+        // Trigger a real VR -> flat profile switch so mode_watch logs the replay-query cache summary.
+        p.post(0);
+        const std::string needle = "flat replay query cache (profile-switch):";
+        std::string line;
+        const bool logged = SUCCEEDED(d.present(0)) && waitFor([&] {
+            const std::string text = readLogs(logs);
+            const size_t pos = text.find(needle);
+            if (pos == std::string::npos) return false;
+            const size_t end = text.find('\n', pos);
+            if (end == std::string::npos) return false;
+            line = text.substr(pos, end - pos);
+            return true;
+        }, 2000);
+        report(logged && !line.empty(), "profile switch logged flat replay query cache summary");
+        if (!withGameQueries) {
+            report(line.find("observed 0 begin, 0 end") != std::string::npos,
+                   "ED-UP own GpuTimer spans bypass hookedBegin/End (observed 0 begin, 0 end) -- " + line);
+        } else {
+            report(line.find("observed 40 begin, 40 end") != std::string::npos &&
+                       line.find("cache hits 76 (95.0%), misses 4, evictions 0, watchers 4") != std::string::npos,
+                   "game queries hit replayQueryKind 4-way cache (40b/40e, 76 hits, 4 misses, 0 evict, 4 watchers) -- " + line);
+        }
+        tex.Reset();
+    }
+    return g_bad ? 1 : 0;
+}
+
 int runBias(const std::wstring& root, bool vrOnly) {
     SetEnvironmentVariableW(L"LOCALAPPDATA", root.c_str());
     SetEnvironmentVariableW(L"EDUP_LOG_DIR", (root + L"\\logs").c_str());
@@ -405,17 +479,17 @@ int runMain(const std::wstring& dllArg) {
         expected.push_back("vr -> flat");
     }
 
-    // The log: the switch lines in order, the menu's flat configure once per flip to flat, and no freeze line. The lines may trail the
-    // frames by the flusher's interval, so the wait is for the last expected line.
+    // The last switch can reach disk before its menu configure line. Wait for both before checking the exact counts and order.
     const std::wstring logs = mainRoot + L"\\logs";
+    constexpr char kFlatConfigureLine[] = "menu: flat graphics panel configured";
+    size_t flips = 0;
+    for (const std::string& t : expected) flips += t == "vr -> flat";
     std::string text;
     waitFor([&] {
         text = readLogs(logs);
-        return switchTokens(text).size() >= expected.size();
+        return switchTokens(text).size() >= expected.size() && countOf(text, kFlatConfigureLine) >= flips;
     }, 20000);
     const std::vector<std::string> got = switchTokens(text);
-    size_t flips = 0;
-    for (const std::string& t : expected) flips += t == "vr -> flat";
     std::string diff;
     if (got != expected) {
         size_t at = 0;
@@ -425,7 +499,7 @@ int runMain(const std::wstring& dllArg) {
     }
     report(got == expected, "the log's switch lines are the expected sequence, in order (" + std::to_string(got.size()) + " lines, want " +
                                 std::to_string(expected.size()) + diff + ")");
-    const size_t configured = countOf(text, "menu: flat graphics panel configured");
+    const size_t configured = countOf(text, kFlatConfigureLine);
     report(configured == flips, "the menu's flat configure line once per flip to flat (" + std::to_string(configured) + ", want " +
                                     std::to_string(flips) + ")");
     report(countOf(text, "monitor: FREEZE") == 0, "no monitor: FREEZE line in the log");
@@ -474,6 +548,25 @@ int runMain(const std::wstring& dllArg) {
                               std::to_string(static_cast<long long>(vrOnlyRc)) + ")");
     }
 
+    // Issue #285 integration checks against real build\d3d11.dll on WARP in Both-scope VR mode:
+    // (1) ED-UP's own GpuTimer spans bypass flatRuntimeReplayQueryBegin/End (0 observed);
+    // (2) game Begin/End calls exercise replayQueryKind's 4-way cache (4 misses, 76 hits, 0 evictions, 4 watchers).
+    for (int mode = 0; mode < 2; ++mode) {
+        const std::wstring rqRoot = base + (mode == 0 ? L"\\rq-bypass" : L"\\rq-cache");
+        const std::wstring rqGfx = edvr::eliteGraphicsFolderUnder(rqRoot);
+        const bool rqReady = prepare(rqRoot, dll, "both") &&
+            std::filesystem::create_directories(rqGfx, ec) &&
+            writeFile(rqRoot + L"\\edup.ini", "[fix]\r\nrender_sharpness = 0.30\r\n") &&
+            writeFile(rqGfx + L"\\Settings.xml", "<StereoscopicMode>3</StereoscopicMode>");
+        report(rqReady, mode == 0 ? "replay-query bypass fixture staged (scope=both, VR)" : "replay-query cache fixture staged (scope=both, VR)");
+        if (rqReady) {
+            const wchar_t* flag = mode == 0 ? L"--replay-query-bypass" : L"--replay-query-cache";
+            const intptr_t rqRc = _wspawnl(_P_WAIT, self, self, flag, rqRoot.c_str(), nullptr);
+            report(rqRc == 0, std::string(mode == 0 ? "ED-UP own-timer bypass integration passes" : "replayQueryKind cache integration passes") +
+                                  " (exit " + std::to_string(static_cast<long long>(rqRc)) + ")");
+        }
+    }
+
     return finish();
 }
 
@@ -485,6 +578,8 @@ int wmain(int argc, wchar_t** argv) {
     if (argc == 3 && std::wcscmp(argv[1], L"--control") == 0) return runControl(argv[2]);
     if (argc == 3 && std::wcscmp(argv[1], L"--texture-bias") == 0) return runBias(argv[2], false);
     if (argc == 3 && std::wcscmp(argv[1], L"--texture-bias-vr-only") == 0) return runBias(argv[2], true);
+    if (argc == 3 && std::wcscmp(argv[1], L"--replay-query-bypass") == 0) return runReplayQueryIntegration(argv[2], false);
+    if (argc == 3 && std::wcscmp(argv[1], L"--replay-query-cache") == 0) return runReplayQueryIntegration(argv[2], true);
     if (argc < 2 || !argv[1] || !*argv[1]) {
         std::printf("usage: profile_switch_test.exe <path to d3d11.dll>\n");
         return 2;

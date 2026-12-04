@@ -36,4 +36,27 @@ On Linux, run `./ed-up-launcher.sh` and press **Uninstall**. For an Epic copy, a
 
 By hand, delete `d3d11.dll` from the game folder. In the `Openvr` folder you used, delete ED-UP's `openvr_api.dll` and rename `openvr_api_orig.dll` back to `openvr_api.dll`. Delete `edup.ini` only when you want the settings gone. The launcher is the one that also restores a chained mod. The hand steps miss that.
 
-Removing the [launcher](The-launcher.md) leaves the patch installed.
+## Removing the Linux launcher package
+
+In your software center, open the installed apps view and uninstall **ED-UP Launcher**.
+If Ubuntu App Center does not list the locally installed Debian package, open the
+same version of the `.deb` in GDebi Package Installer and choose **Remove Package**.
+You can also run `sudo apt remove ed-up-launcher`.
+
+Removing either package removes its app menu entry and icon. Both package formats
+keep their writable launcher copies for a later reinstall. Copies from previous
+package versions can also remain. To remove the Flatpak's copies and other data
+under `~/.var/app/io.github.characterecho_sean.EDUP`, use your software center's
+option to remove app data or run the following command.
+
+```sh
+flatpak uninstall --delete-data io.github.characterecho_sean.EDUP
+```
+
+Elite Dangerous, the ED-UP patch, and the game settings stay in place. The
+launcher also keeps its preferences, downloaded patch files, and update state in
+the Wine or Proton prefix it used. These survive package removal, including the
+Flatpak app-data option. Use **Uninstall** inside the launcher to remove the patch.
+
+GNOME may show the old shortcut for a few seconds after removal. Close **Show Apps**
+and reopen it after the app list refreshes.

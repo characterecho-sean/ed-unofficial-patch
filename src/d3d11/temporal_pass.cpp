@@ -4531,14 +4531,17 @@ void* temporalInner(void* srcTex, int eye, const float* bounds,
         // array -- no barrier or counter is added to the lean variant.
         bool engineCounted = false;   // the instrumented mv ran with the engine inputs bound
         const bool timingOwner = gpuTimingBind(dev, ctx) && gpuTimingAccepts(ctx);
-        // Stage 0 price report: sample every call the timing owner accepts,
-        // not just the stats-written 1-in-32 (full-frame DLAA did not write
-        // stats every call, so its price sample was 32x sparser). The STAGING READBACK gate just below is unchanged --
-        // this only widens which calls get a GPU-timer lease. The pooled F8
-        // "temporal AA ms" average (temporalPassDlaaTotals) is fed by the
-        // same widened set, so it now samples every frame instead of 1-in-32;
-        // its meaning (an average ms per eye-call) is unchanged.
-        const bool timingWanted = gpuTimingOwns(ctx);
+        // Stage 0 price report and pooled F8 "temporal AA ms" average
+        // (temporalPassDlaaTotals): sample 1-in-16 frames, keyed on eye == 0
+        // so both eyes of a sampled stereo frame are timed together (keeping
+        // eye-pair matching intact with zero lone eyes dropped) and flat stays
+        // 1-in-16. That is 2x denser than the older 1-in-32 stats gate while
+        // cutting temporal_pass GpuTimer Ends/frame from ~20-24 down to ~1.5.
+        // The STAGING READBACK gate just below is unchanged, and the meaning
+        // of the F8 average (ms per eye-call) is unchanged.
+        static uint32_t g_priceFrameSeq = 0;
+        if (eye == 0) ++g_priceFrameSeq;
+        const bool timingWanted = gpuTimingOwns(ctx) && (((g_priceFrameSeq - 1u) & 15u) == 0u);
         const int qs = timingWanted ? acquireSlot(dev) : -1;
         if (timingWanted && qs < 0) ++g_droppedNoSlot;
         if (qs >= 0) {

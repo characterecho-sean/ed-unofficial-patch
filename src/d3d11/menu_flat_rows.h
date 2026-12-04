@@ -84,6 +84,10 @@ inline constexpr FlatPageRow kFlatVisualRows[] = {
     // Legacy glass lights (2026-11-06): which lights reach that dirt. Dimmed unless cockpit_glass is legacy, as the row above.
     {"visual", "cockpit_glass_lights", FlatRowRead::Allowlist},
     {"fix", "particle_billboard", FlatRowRead::Allowlist},
+    // Normal-space dust appearance (2026-12-02): gain adds additive copies, offset copy adds one small viewport-offset copy.
+    // Both live, menu visual, and affect flat/vscreen dust draws.
+    {"fix", "normal_space_dust_gain", FlatRowRead::Allowlist},
+    {"fix", "normal_space_dust_offset_copy", FlatRowRead::Allowlist},
 };
 inline constexpr size_t kFlatVisualRowCount = sizeof(kFlatVisualRows) / sizeof(kFlatVisualRows[0]);
 
@@ -137,6 +141,14 @@ inline bool flatSharpenRowDim(bool flatProfile, bool antiAliasingOn) {
 // there is nothing for it to act on. Flat only (VR's menu has no such row). One function so a rig can read the whole truth table; menu.cpp asks it and nothing else.
 inline bool hudAntiAliasingRowDim(bool uiQualityOn, bool antiAliasingOn) {
     return !uiQualityOn || !antiAliasingOn;
+}
+
+// The dust controls only affect normal-space dust taken into the HDR UI layer.
+inline const char* normalSpaceDustDisabledHint(bool dustOn, bool uiQualityOn, bool antiAliasingOn) {
+    if (!dustOn) return "Turn on Normal-space dust to use this.";
+    if (!uiQualityOn) return "Turn on UI quality to use this.";
+    if (!antiAliasingOn) return "Turn on anti-aliasing to use this.";
+    return nullptr;
 }
 
 // The XeSS Frame Generation rows (2026-11-12). Frames are generated only under XeSS-SR, so under any other mode neither row means anything. The performance

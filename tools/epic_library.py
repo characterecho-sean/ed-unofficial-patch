@@ -33,6 +33,12 @@ class InventoryLimitError(ValueError):
                          "reduce the directory entries and retry." % (limit, path))
 
 
+class EpicAmbiguousInstalls(ValueError):
+    def __init__(self, installs):
+        super().__init__("Several Epic installs or launch configurations match; select a game path and resolve conflicting manager metadata.")
+        self.game_paths = sorted({install.game_dir for install in installs}, key=str)
+
+
 @dataclass
 class EpicInstall:
     game_dir: Path
@@ -602,7 +608,7 @@ def select_install(game_path=None, home=None, environ=None):
     if not installs:
         raise ValueError("No confirmed Linux Epic Elite install found; specify a known Epic game path and prefix.")
     if len(installs) != 1:
-        raise ValueError("Several Epic installs or launch configurations match; select a game path and resolve conflicting manager metadata.")
+        raise EpicAmbiguousInstalls(installs)
     return installs[0]
 
 

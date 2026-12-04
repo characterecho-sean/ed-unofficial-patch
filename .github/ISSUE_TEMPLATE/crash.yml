@@ -3,39 +3,76 @@ description: The game closes by itself, freezes, or never reaches the menu.
 title: "[crash] "
 labels: ["bug"]
 body:
+  - type: checkboxes
+    id: duplicate-check
+    attributes:
+      label: Check for duplicates
+      description: Search [open and closed issues](https://github.com/characterecho-sean/ed-unofficial-patch/issues?q=is%3Aissue). If you find a match, add any new details to that issue.
+      options:
+        - label: I searched for an existing issue and found no match.
+          required: true
+
+  - type: input
+    id: edup-version
+    attributes:
+      label: ED-UP version or build
+      description: |
+        Enter your [GitHub release tag](https://github.com/characterecho-sean/ed-unofficial-patch/releases) or the full build string for a development or custom copy.
+
+        In game, press **F8**, open **Status**, and look for **ED-UP**. You can also copy the `version` line near the top of `edvr_gfx_*.log` from the affected session. Enter `Unknown` if you can't find the version.
+      placeholder: v0.23.0 or v0.23.0-12-g1a2b3c4
+    validations:
+      required: true
+
   - type: markdown
     attributes:
       value: |
-        Sorry this is happening. First, so you can play in the meantime.
+        ### Get back into the game
 
-        **Try launching once more.** ED-UP notices when a run died in its first seconds and switches every fix in `d3d11.dll` off for the next launch by itself, so the second attempt usually gets you in. The log says `SENTINEL TRIPPED` when that has happened. If you would rather it stayed off, **delete `d3d11.dll`** from the game folder and the game is immediately back to stock; if you also installed `openvr_api.dll`, delete that and rename `openvr_api_orig.dll` back.
+        **Save the crash logs before relaunching.** If logs are available, follow **Gather the logs** below while the crash is still the most recent session.
 
-        **Then get me the zip.** Run `ed-up-launcher.exe` and press **Save logs**. It writes one zip to your Desktop with the breadcrumb file, the last session's logs, your `edup.ini`, the install record and your graphics settings — the right files, from the right session, in one attachment. (`ed-up-launcher.exe --collect-logs` does the same from a command line.)
+        **Try launching once more.** If Elite crashes in its first few seconds, ED-UP can disable every fix in `d3d11.dll` for one launch. The second attempt often gets you back in. Look for `SENTINEL TRIPPED` in the log.
 
-        Everything else below is a question the zip cannot answer for me.
+        **To restore the stock game**, remove the ED-UP DLLs from your installation.
 
-  - type: textarea
+        1. Delete ED-UP's `d3d11.dll` from the game folder.
+        2. If you installed ED-UP's `openvr_api.dll`, open the folder where you installed it, usually `Openvr\win64`. Delete ED-UP's DLL and rename `openvr_api_orig.dll` back to `openvr_api.dll`.
+
+        ### Gather the logs
+
+        **With the launcher.** Open `ed-up-launcher.exe` and select **Save logs**, or run `ed-up-launcher.exe --collect-logs`. Look for `edvr-logs-*.zip` on your Desktop on Windows or in Downloads under Wine or Proton.
+
+        The ZIP includes the breadcrumb file, the last session's logs, your `edup.ini`, the install record, and your Elite graphics settings.
+
+        **Keep any `edvr-crash-dump-*.zip` private.** It contains a copy of the game's memory. Share it privately only if a maintainer asks for it.
+
+        **If you need to attach individual files.** Open the Elite Dangerous folder containing `EliteDangerous64.exe`. Attach the files from the run that crashed. This also works if the ZIP is too large to upload.
+
+        - **Beside the game executable.** Attach `edup_breadcrumbs.txt` and `edup_FATAL.txt` if present. ED-UP writes breadcrumbs one line at a time so they can survive a crash that cuts off the logs.
+        - **In `edup_logs`.** Attach `edvr_gfx_*.log` for DirectX 11 graphics and, if you played in VR, `edvr_openxr_*.log` for the OpenXR runtime. Include any matching `*.tail-*.log` files.
+        - **Other log locations.** Older builds may use `edvr_logs` and name the VR log `edvr_vr_*.log`. If you set a custom `dir` under `[log]`, look there for the graphics log.
+
+        **Optional Windows DirectX report.** Run `dxdiag`, select **Save All Information**, and save `DxDiag.txt` to a location you choose. Attach it if relevant.
+
+        **Before posting.** The logs include your game folder path. If ED-UP read your Elite key bindings, the logs also include your `.binds` filename, which may contain your commander name.
+
+  - type: upload
     id: logs
     attributes:
-      label: The zip from Save logs
-      description: |
-        Drag it in. It is the whole report — the fields under it are the parts no file knows.
-
-        **If you installed by hand and have no launcher**, attach these instead: `edup_breadcrumbs.txt` and `edup_FATAL.txt` (if there is one) from next to `EliteDangerous64.exe`, and everything in `edup_logs\` — or at least `edvr_gfx_*.log` and `edvr_vr_*.log` with matching timestamps from the run that crashed. The two halves of ED-UP are separate DLLs and each logs things the other cannot see. `edup_breadcrumbs.txt` matters most: the logs are buffered and a crash eats their last lines, and the breadcrumb file is written one line at a time so it survives.
-
-        **What is in it:** ED-UP's own logs and settings, and your Elite graphics settings. The logs contain your game folder path, and if ED-UP read your Elite key bindings they name your `.binds` file, which may include your commander name. Worth a glance if that matters to you.
-      placeholder: Drag the zip here.
+      label: ED-UP logs
+      description: Attach the log ZIP or the individual files listed above. If you can't collect the logs, attach a short TXT file explaining why.
     validations:
       required: true
+      accept: ".zip,.log,.txt"
 
   - type: textarea
     id: what-happens
     attributes:
       label: What happens, and when
       description: |
-        How far does it get — no window at all, the launcher, the main menu, in flight, on foot? Every time, or now and then? If now and then, roughly how long into a session?
+        How far did the game get? For example, did it stop before a window opened, at the launcher or main menu, in flight, or on foot?
 
-        If launching again gets you in, say so. That tells me the crash is in the first few seconds, which is a different problem from one that waits.
+        Say how often it happens and roughly how long into a session. If another launch gets you in, mention it. That helps distinguish an early failure from a crash later in the session.
     validations:
       required: true
 
@@ -44,9 +81,9 @@ body:
     attributes:
       label: Other mods
       description: |
-        **Name the DLL each one is installed as.** EDHM, ReShade and 3Dmigoto all install as a `d3d11.dll` or a `dxgi.dll`, and two of them reaching for the same thing is a recurring cause of exactly this. Version numbers help.
+        List each mod's installed DLL filename and version if available. EDHM, ReShade, and 3Dmigoto can use `d3d11.dll` or `dxgi.dll`. Two mods trying to use the same filename can cause a crash.
 
-        Write "none" if there are none — that is a useful answer too.
+        Write "none" if you use no other mods.
       placeholder: |
         EDHM v22.01, renamed to d3d11_edhm.dll
         ReShade 6.8.0, installed as dxgi.dll
@@ -57,7 +94,7 @@ body:
     id: headset
     attributes:
       label: Headset and runtime
-      description: Which headset, and what it runs through — SteamVR, Oculus, Oasis, WMR, Virtual Desktop.
+      description: Name your headset and what it runs through, such as SteamVR, Oculus, Oasis, WMR, or Virtual Desktop.
       placeholder: HP Reverb G2 via the Oasis driver
     validations:
       required: true
@@ -66,7 +103,7 @@ body:
     id: system
     attributes:
       label: System (optional)
-      description: Graphics card and driver version especially. A crash that turns out to be the display driver looks exactly like a crash in ED-UP from the outside.
+      description: Include your graphics card and driver version. Display driver crashes can look like ED-UP crashes.
       placeholder: |
         Windows 11, latest update
         RTX 5080, driver 581.15
@@ -77,6 +114,15 @@ body:
     attributes:
       label: Anything else (optional)
       description: |
-        Whatever did not fit above. Some things that have mattered before: an Elite update landing the same day, a crash report or dialog from the game itself, a Windows *Application Error* entry in Event Viewer.
+        Mention any same-day Elite update, crash report or dialog from the game, or Windows Application Error entry in Event Viewer.
 
-        On that last one — the faulting address it names is worth including but does not decide anything on its own. Elite routes every fatal error it has through one address, so unrelated bugs report the identical module and offset. The breadcrumb file's `gfx: stack:` line is what tells them apart, and that is in the zip.
+        Include the faulting address if Event Viewer lists one. Unrelated Elite crashes can report the same module and offset. The `gfx: stack:` line in the breadcrumb file helps tell them apart.
+
+  - type: upload
+    id: screenshots-and-videos
+    attributes:
+      label: Screenshots and videos (optional)
+      description: Drag and drop screenshots or short videos here, or click to browse.
+    validations:
+      required: false
+      accept: ".png,.jpg,.jpeg,.gif,.svg,.webp,.mp4,.mov,.webm"

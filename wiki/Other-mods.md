@@ -12,6 +12,8 @@ The same rename by hand is one step in the [manual install](https://github.com/c
 
 Install ReShade the way its own instructions say, usually as `dxgi.dll`. ED-UP runs alongside it. Both sets of effects apply. ReShade needs no line in `edup.ini`.
 
+Some players on flat have seen ReShade block the F8 menu or cause startup crashes and freezes, especially alongside EDHM or on Linux. If Elite crashes at launch or F8 does not open, remove or rename `dxgi.dll` first to test.
+
 ## Another mod that wants `d3d11.dll`
 
 Mods built the way EDHM is built use that same filename. Copying ED-UP's file on top of theirs removes them, and the game reports no error. Run the launcher and let it do the rename. If you place the files yourself, keep the other mod's file and point ED-UP at it, using the EDHM steps above.

@@ -404,9 +404,9 @@ static void mayWantTests() {
     const size_t w0 = math.find("inline bool uiLayerFamilyHdrVsMayWant"), w1 = math.find("inline UiLayerFamily uiLayerFamilyFor");
     check(b0 != std::string::npos && b1 > b0 && w0 != std::string::npos && w1 > w0, "the rule and its may-want function are found in ui_layer_math.h");
     const std::string rule = math.substr(b0, b1 - b0), want = math.substr(w0, w1 - w0);
-    const char* tokens[] = {"kUiVsFlightHud", "kUiVsSprite", "kUiVsOrbitLines", "kUiVsSupercruiseBars", "kUiVsSpaceDust", "kHoloTargetSphere", "kUiVsScopeMark", "kUiVsLegacyGlass", "uiVsIsHoloPanel",
+    const char* tokens[] = {"kUiVsFlightHud", "kUiVsSprite", "kUiVsOrbitLines", "kUiVsSupercruiseBars", "kUiVsSpaceDust", "kVsNormalSpaceDust", "kVsNormalSpaceDustEdhm", "kHoloTargetSphere", "kUiVsScopeMark", "kUiVsLegacyGlass", "uiVsIsHoloPanel",
                             "uiHoloGenericHash", "weaponPairIndex", "shieldRefractPair", "uiOnFootHudMatch", "uiLayerMapFamilyOf"};
-    const char* mapped[] = {"kUiVsFlightHud", "kUiVsSprite", "kUiVsOrbitLines", "kUiVsSupercruiseBars", "kUiVsSpaceDust", "kHoloTargetSphere", "kUiVsScopeMark", "kUiVsLegacyGlass", "uiVsIsHoloPanel",
+    const char* mapped[] = {"kUiVsFlightHud", "kUiVsSprite", "kUiVsOrbitLines", "kUiVsSupercruiseBars", "kUiVsSpaceDust", "kVsNormalSpaceDust", "kVsNormalSpaceDustEdhm", "kHoloTargetSphere", "kUiVsScopeMark", "kUiVsLegacyGlass", "uiVsIsHoloPanel",
                             "uiHoloGenericHash", "weaponsFireVs", "shieldRefractVs", "uiOnFootHudVs", "uiVsIsMapOverlay"};
     for (size_t i = 0; i < sizeof(tokens) / sizeof(tokens[0]); ++i)
         if (rule.find(tokens[i]) != std::string::npos)
@@ -420,6 +420,24 @@ static void mayWantTests() {
         check(want.find(name) != std::string::npos, (std::string("the rule's ") + name + " is in the may-want function").c_str());
         pos = end;
     }
+
+    // EDHM dust pairs (#229): EDHM replaces the normal-space VS and the supercruise PS;
+    // the stock partner shader is unchanged, so the pair is named by the new hash with
+    // the stock partner. Each EDHM shader paired with the wrong partner is not named.
+    check(uiLayerFamilyHdrVsMayWant(kVsNormalSpaceDustEdhm),
+          "the EDHM normal-space dust VS is on the HDR may-want list");
+    check(uiLayerFamilyFor(hdrFacts(0x7F894EB5B6BA82A1ull, 0x095030F27D2C362Aull)) == UiLayerFamily::kNormalSpaceDust,
+          "EDHM normal-space dust VS + stock PS classifies as normal-space dust");
+    check(uiLayerFamilyFor(hdrFacts(0x9BFC7FD232328391ull, 0xCB7AF179DF4E6A60ull)) == UiLayerFamily::kSpaceDust,
+          "stock supercruise dust VS + EDHM PS classifies as supercruise dust");
+    check(uiLayerFamilyFor(hdrFacts(0x7F894EB5B6BA82A1ull, kUiPsSpaceDust)) != UiLayerFamily::kNormalSpaceDust,
+          "EDHM normal-space dust VS paired with the wrong PS is not normal-space dust");
+    check(uiLayerFamilyFor(hdrFacts(kUiVsSpaceDust, 0x095030F27D2C362Aull)) != UiLayerFamily::kNormalSpaceDust,
+          "stock supercruise dust VS paired with the normal-space PS is not normal-space dust");
+    check(uiLayerFamilyFor(hdrFacts(kVsNormalSpaceDust, 0xCB7AF179DF4E6A60ull)) != UiLayerFamily::kSpaceDust,
+          "normal-space dust VS paired with the EDHM supercruise PS is not supercruise dust");
+    check(uiLayerFamilyFor(hdrFacts(0x9BFC7FD232328391ull, kPsNormalSpaceDust)) != UiLayerFamily::kSpaceDust,
+          "supercruise dust VS paired with the normal-space PS is not supercruise dust");
 }
 
 // The text of a function from its signature to the matching close brace (braces in strings and comments are balanced in this tree's sources).

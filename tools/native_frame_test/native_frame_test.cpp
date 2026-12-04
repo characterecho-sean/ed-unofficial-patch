@@ -788,6 +788,37 @@ int wmain(int argc, wchar_t** argv) {
         check(dt::checkRecord(pool, sizeof(pool), 2, wants, 2, one, dt::streamLoad16) && one.index == 2 &&
                   !dt::checkRecord(pool, sizeof(pool), 3, wants, 2, one, dt::streamLoad16),
               "F44: the hint check (streaming load) reads the same record, and an empty record never matches");
+        {
+            // PR #1: byte-exact streamCopy across sizes (0..317 KB), alignments (+0/+4/+8/+12), SSE4.1 & fallback paths, plus aligned scanRecords parity.
+            const uint32_t kMaxBytes = 316976u;
+            std::vector<uint8_t> srcBuf(kMaxBytes + 64u);
+            for (size_t i = 0; i < srcBuf.size(); ++i) srcBuf[i] = static_cast<uint8_t>((i * 131u + 17u) ^ (i >> 7));
+            std::vector<uint8_t> dstBuf(kMaxBytes + 64u);
+            const uint32_t sizes[] = {0u, 1u, 7u, 8u, 15u, 16u, 24u, 48u, 63u, 64u, 72u, 127u, 128u, 336u, 4096u, kMaxBytes};
+            const uint32_t aligns[] = {0u, 4u, 8u, 12u};
+            bool copyExact = true;
+            for (uint32_t off : aligns) {
+                for (uint32_t sz : sizes) {
+                    for (int mode = 0; mode < 2; ++mode) {
+                        const bool useSse = (mode == 1) && dt::cpuHasSse41();
+                        const uint8_t canary = 0xA5u;
+                        std::memset(dstBuf.data(), canary, sz + 32u);
+                        dt::streamCopy(dstBuf.data() + 16u, srcBuf.data() + off, sz, useSse);
+                        for (uint32_t k = 0; k < 16u; ++k)
+                            if (dstBuf[k] != canary || dstBuf[16u + sz + k] != canary) copyExact = false;
+                        if (sz && std::memcmp(dstBuf.data() + 16u, srcBuf.data() + off, sz) != 0) copyExact = false;
+                    }
+                }
+            }
+            check(copyExact, "F63: streamCopy is byte-exact across sizes (0..317 KB), +0/+4/+8/+12 alignments, and SSE4.1/scalar paths");
+            dt::Hit hitsSse[4];
+            const uint32_t nSse = dt::cpuHasSse41()
+                                      ? dt::scanRecords(pool, sizeof(pool), wants, 2, hitsSse, 4, dt::streamLoad16Aligned)
+                                      : dt::scanRecords(pool, sizeof(pool), wants, 2, hitsSse, 4, dt::plainLoad16);
+            check(nSse == n && hitsSse[0].index == hits[0].index && hitsSse[0].sentinel == hits[0].sentinel &&
+                      hitsSse[0].pos[0] == hits[0].pos[0] && hitsSse[0].pos[1] == hits[0].pos[1] && hitsSse[0].pos[2] == hits[0].pos[2],
+                  "F44: streamLoad16Aligned scanRecords matches plainLoad16 bit-for-bit");
+        }
         const float rows[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
         const double p[3] = {11.0, 2.0, 3.0}, o[3] = {10.0, 2.0, 2.0};
         double vp[3] = {}, vq[3] = {};

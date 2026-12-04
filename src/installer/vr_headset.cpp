@@ -656,54 +656,100 @@ bool isPosixSharedLibraryPath(const std::wstring& path) {
 }
 
 bool isAbsolutePosixPath(const std::wstring& path) {
-    return !path.empty() && path[0] == L'/';
+    return !path.empty() && path[0] == L'/' && path.compare(0, 2, L"//") != 0 &&
+           path.find(L'\\') == std::wstring::npos;
+}
+
+namespace {
+
+std::wstring wineHomeConfigDir(const std::wstring& homeDir) {
+    if (isAbsolutePosixPath(homeDir)) return joinPath(normalizeWinePosixPath(homeDir, true), L".config");
+    if (homeDir.empty() || homeDir.back() == L':') return {};
+    std::wstring dosHome = homeDir;
+    std::replace(dosHome.begin(), dosHome.end(), L'/', L'\\');
+    dosHome = hostHomeFromWineHomeDir(dosHome);
+    return dosHome.empty() ? std::wstring() : joinPath(dosHome, L".config");
+}
+
+}  // namespace
+
+WineOpenXrEnvironment readWineOpenXrEnvironment(const std::function<std::wstring(const wchar_t*)>& read) {
+    const auto hostValue = [&](const wchar_t* name) {
+        // Proton can expose the container values under WINE_HOST_* with no plain Win32 counterpart.
+        const std::wstring host = read((L"WINE_HOST_" + std::wstring(name)).c_str());
+        return host.empty() ? read(name) : host;
+    };
+    WineOpenXrEnvironment env{hostValue(L"XDG_CONFIG_HOME"), hostValue(L"XDG_CONFIG_DIRS"),
+                              hostValue(L"HOME"), hostValue(L"XDG_RUNTIME_DIR")};
+    if (!isAbsolutePosixPath(env.home)) env.home = read(L"WINEHOMEDIR");
+    return env;
+}
+
+OpenXrManifestInfo readFirstLinuxOpenXrManifest(const std::vector<std::wstring>& candidates, bool exactPath) {
+    for (const std::wstring& candidate : candidates) {
+        const DWORD attrs = GetFileAttributesW(candidate.c_str());
+        if (attrs == INVALID_FILE_ATTRIBUTES) {
+            const DWORD error = GetLastError();
+            if (!exactPath && (error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND)) continue;
+        }
+        // The loader selects a candidate before parsing. Preserve that selection when reading fails.
+        OpenXrManifestInfo info;
+        info.jsonPath = candidate;
+        if (attrs == INVALID_FILE_ATTRIBUTES) return info;
+        std::string text;
+        if (!(attrs & FILE_ATTRIBUTE_DIRECTORY) && readUtf8TextFile(candidate, &text)) {
+            info = parseOpenXrRuntimeJson(text, candidate);
+        }
+        info.jsonExists = true;
+        return info;
+    }
+    return {};
 }
 
 std::vector<std::wstring> linuxOpenXrManifestCandidates(const std::wstring& xdgConfigHome,
                                                         const std::wstring& homeDir,
                                                         const std::wstring& xdgConfigDirs) {
     std::vector<std::wstring> out;
-    auto pushUnique = [&](const std::wstring& dir, const wchar_t* suffix) {
-        const std::wstring clean = trimW(dir);
-        // Per the XDG Base Directory Specification, relative paths in XDG_* variables are invalid
-        // and must be ignored rather than resolved against the current working directory.
-        if (!isAbsolutePosixPath(clean)) return;
-        const std::wstring mapped = joinPath(normalizeWinePosixPath(clean, true), suffix);
-        if (std::find(out.begin(), out.end(), mapped) == out.end()) out.push_back(mapped);
+    auto addDirectory = [&](const std::wstring& mappedDir) {
+        if (mappedDir.empty()) return;
+        // The native loader behind the x64 Proton bridge checks the ABI-specific name in
+        // each directory before its generic name, then proceeds to the next directory.
+        for (const wchar_t* suffix : {L"openxr\\1\\active_runtime.x86_64.json", L"openxr\\1\\active_runtime.json"}) {
+            std::wstring path = joinPath(mappedDir, suffix);
+            if (std::find(out.begin(), out.end(), path) == out.end()) out.push_back(std::move(path));
+        }
     };
 
-    const std::wstring cfgHome = trimW(xdgConfigHome);
-    const std::wstring home = trimW(homeDir);
-    if (isAbsolutePosixPath(cfgHome)) {
-        pushUnique(cfgHome, L"openxr\\1\\active_runtime.json");
-    } else if (isAbsolutePosixPath(home)) {
-        pushUnique(home, L".config\\openxr\\1\\active_runtime.json");
-    }
+    // The XDG Base Directory Specification ignores relative paths in XDG_* variables.
+    addDirectory(isAbsolutePosixPath(xdgConfigHome) ? normalizeWinePosixPath(xdgConfigHome, true)
+                                                  : wineHomeConfigDir(homeDir));
 
     bool yieldedAny = false;
     size_t pos = 0;
     while (pos < xdgConfigDirs.size()) {
         size_t sep = xdgConfigDirs.find(L':', pos);
         if (sep == std::wstring::npos) sep = xdgConfigDirs.size();
-        const std::wstring part = trimW(xdgConfigDirs.substr(pos, sep - pos));
+        const std::wstring part = xdgConfigDirs.substr(pos, sep - pos);
         pos = sep < xdgConfigDirs.size() ? sep + 1 : xdgConfigDirs.size();
         if (isAbsolutePosixPath(part)) {
             yieldedAny = true;
-            pushUnique(part, L"openxr\\1\\active_runtime.json");
+            addDirectory(normalizeWinePosixPath(part, true));
         }
     }
     if (!yieldedAny) {
-        pushUnique(L"/etc/xdg", L"openxr\\1\\active_runtime.json");
+        // Pressure Vessel puts the imported runtime in this XDG directory.
+        // Proton can expose the file to Win32 while omitting XDG_CONFIG_DIRS.
+        addDirectory(L"Z:\\usr\\lib\\pressure-vessel\\overrides\\etc\\xdg");
+        addDirectory(L"Z:\\etc\\xdg");
     }
     return out;
 }
 
 std::vector<std::wstring> linuxCompositorSocketPaths(const std::wstring& xdgRuntimeDir, VrPlatform platform) {
     std::vector<std::wstring> out;
-    const std::wstring base = trimW(xdgRuntimeDir);
     // Per the XDG Base Directory Specification, ignore a relative XDG_RUNTIME_DIR.
-    if (!isAbsolutePosixPath(base)) return out;
-    const std::wstring mappedBase = normalizeWinePosixPath(base, true);
+    if (!isAbsolutePosixPath(xdgRuntimeDir)) return out;
+    const std::wstring mappedBase = normalizeWinePosixPath(xdgRuntimeDir, true);
     if (platform == VrPlatform::Wivrn) {
         out.push_back(joinPath(mappedBase, L"wivrn\\comp_ipc"));
         out.push_back(joinPath(mappedBase, L"wivrn_comp_ipc"));
@@ -814,6 +860,7 @@ OpenXrManifestInfo parseOpenXrRuntimeJson(const std::string& jsonUtf8, const std
         info.libraryPath = std::move(libPath);
     }
     info.valid = !info.libraryPath.empty() || !info.runtimeName.empty();
+    if (info.valid) info.contentSha256 = sha256Bytes(cleanJson.data(), cleanJson.size());
     return info;
 }
 
@@ -1399,6 +1446,24 @@ int runOpenXrProbeHelper(const LauncherRoots& roots, const std::wstring& gameDir
     return 0;
 }
 
+namespace {
+
+bool usesWineOpenXrBridge(const VrProbeInputs& in) {
+    return in.underWine && isWineOpenXrBridgePath(in.activeRuntimePath + L" " + in.activeManifest.runtimeName,
+                                               in.activeManifest.libraryPath);
+}
+
+VrPlatform classifyActiveRuntime(const VrProbeInputs& in, bool wineBridge) {
+    if (in.activeRuntimePath.empty()) return VrPlatform::Unknown;
+    if (wineBridge && in.linuxHostManifest.valid && !in.linuxHostManifest.libraryPath.empty()) {
+        const VrPlatform host = classifyVrPlatform(in.linuxHostManifest.runtimeName, in.linuxHostManifest.libraryPath);
+        if (host != VrPlatform::Unknown && host != VrPlatform::Custom) return host;
+    }
+    return classifyVrPlatform(in.activeRuntimePath + L" " + in.activeManifest.runtimeName, in.activeManifest.libraryPath);
+}
+
+}  // namespace
+
 VrHeadsetReport resolveVrHeadsetStatus(const VrProbeInputs& in) {
     VrHeadsetReport report;
     report.underWine = in.underWine;
@@ -1408,6 +1473,15 @@ VrHeadsetReport resolveVrHeadsetStatus(const VrProbeInputs& in) {
     report.localConfigInvalid = in.localConfigInvalid;
     report.activeRuntimePath = in.activeRuntimePath;
     report.activeLibraryPath = in.activeManifest.libraryPath;
+    report.activeManifestSha256 = in.activeManifest.contentSha256;
+    report.usesWineBridge = usesWineOpenXrBridge(in);
+    report.linuxHostRuntimePath = in.linuxHostManifest.jsonPath;
+    if (in.linuxHostManifest.valid && !in.linuxHostManifest.libraryPath.empty()) {
+        report.linuxHostManifestSha256 = in.linuxHostManifest.contentSha256;
+        report.linuxHostRuntimeName = vrPlatformDisplayName(
+            classifyVrPlatform(in.linuxHostManifest.runtimeName, in.linuxHostManifest.libraryPath),
+            in.linuxHostManifest.runtimeName);
+    }
     report.availableRuntimes = in.availableRuntimePaths;
     report.openCompositeInstalled = in.openVrShimIsOpenComposite;
     for (const std::string& proc : in.runningProcesses) {
@@ -1432,21 +1506,6 @@ VrHeadsetReport resolveVrHeadsetStatus(const VrProbeInputs& in) {
     if (!hasActivePath) {
         report.status = VrStatusKind::NotConfigured;
         report.activePlatform = VrPlatform::Unknown;
-        if (!in.linuxHostRuntimeHint.empty() || !in.linuxHostRuntimePath.empty() ||
-            !in.linuxHostRuntimeName.empty()) {
-            // Host Linux XDG runtime is informational only when Windows has no registered runtime
-            // (Elite's Windows openxr_loader.dll requires Proton's wineopenxr registry entry to
-            // reach it), so status stays NotConfigured and preflight stays NoRuntime.
-            report.linuxHostRuntimePath = in.linuxHostRuntimePath;
-            const std::wstring hint = !in.linuxHostRuntimeHint.empty()
-                                          ? in.linuxHostRuntimeHint
-                                          : (!in.linuxHostRuntimeName.empty() ? in.linuxHostRuntimeName
-                                                                              : in.linuxHostRuntimePath);
-            const VrPlatform hostPlat = classifyVrPlatform(hint);
-            const std::wstring fallbackHost =
-                !in.linuxHostRuntimeName.empty() ? in.linuxHostRuntimeName : L"OpenXR";
-            report.linuxHostRuntimeName = vrPlatformDisplayName(hostPlat, fallbackHost);
-        }
         if (!in.usbHeadset.name.empty()) {
             report.headsetName = in.usbHeadset.name;
             report.headsetFromUsb = true;
@@ -1463,17 +1522,7 @@ VrHeadsetReport resolveVrHeadsetStatus(const VrProbeInputs& in) {
             ? in.activeManifest.runtimeName
             : ((in.liveProbe.instanceCreated && !in.liveProbe.runtimeName.empty()) ? in.liveProbe.runtimeName
                                                                                    : stemOfPath(in.activeRuntimePath));
-    report.activePlatform = classifyVrPlatform(
-        in.activeRuntimePath + L" " + in.activeManifest.runtimeName, in.activeManifest.libraryPath);
-    if (in.underWine &&
-        isWineOpenXrBridgePath(in.activeRuntimePath + L" " + in.activeManifest.runtimeName,
-                               in.activeManifest.libraryPath) &&
-        !in.linuxHostRuntimeHint.empty()) {
-        const VrPlatform hostPlat = classifyVrPlatform(in.linuxHostRuntimeHint);
-        if (hostPlat != VrPlatform::Unknown && hostPlat != VrPlatform::Custom) {
-            report.activePlatform = hostPlat;
-        }
-    }
+    report.activePlatform = classifyActiveRuntime(in, report.usesWineBridge);
     if (in.liveProbe.instanceCreated && !in.liveProbe.runtimeName.empty()) {
         const VrPlatform livePlat = classifyVrPlatform(in.liveProbe.runtimeName);
         if (livePlat != VrPlatform::Unknown && livePlat != VrPlatform::Custom) {
@@ -1516,6 +1565,10 @@ VrHeadsetReport resolveVrHeadsetStatus(const VrProbeInputs& in) {
 
     // 2. Detect companion streaming bridges and runtime mismatches.
     const bool activeServiceUp = isPlatformServiceRunning(report.activePlatform, in.runningProcesses);
+    // Seeing a host service does not establish which runtime wineopenxr can reach from this prefix.
+    const bool wineBridgeUnverified = report.usesWineBridge && report.activePlatform == VrPlatform::Custom;
+    const VrStatusKind noHeadsetStatus = activeServiceUp ? VrStatusKind::Standby
+        : wineBridgeUnverified ? VrStatusKind::RuntimeUnverified : VrStatusKind::RuntimeInactive;
     report.runningBridge =
         detectStreamingBridge(report.activePlatform, in.runningProcesses, in.openVrDrivers, in.liveProbe.systemName);
     if (report.runningBridge != VrPlatform::Unknown && report.runningBridge != report.activePlatform) {
@@ -1524,7 +1577,7 @@ VrHeadsetReport resolveVrHeadsetStatus(const VrProbeInputs& in) {
 
     const VrPlatform otherRunning = findMismatchedRunningRuntime(report.activePlatform, in.runningProcesses);
     if (otherRunning != VrPlatform::Unknown && !activeServiceUp) {
-        report.runtimeMismatch = true;
+        report.runtimeMismatch = !wineBridgeUnverified;
         report.mismatchRuntimeName = vrPlatformDisplayName(otherRunning);
     }
 
@@ -1557,7 +1610,7 @@ VrHeadsetReport resolveVrHeadsetStatus(const VrProbeInputs& in) {
                        (in.underWine && in.liveProbe.resultCode == kXrErrorInstanceLost)) {
                 // Under Wine/Proton, WiVRn and Monado IPC return XR_ERROR_INSTANCE_LOST (-13) while
                 // waiting for a headset; on native Windows, -13 indicates a runtime fault (Error).
-                report.status = activeServiceUp ? VrStatusKind::Standby : VrStatusKind::RuntimeInactive;
+                report.status = noHeadsetStatus;
             } else {
                 report.status = VrStatusKind::Error;
             }
@@ -1567,10 +1620,13 @@ VrHeadsetReport resolveVrHeadsetStatus(const VrProbeInputs& in) {
             }
             return report;
         }
-        if (in.liveProbe.resultCode == kXrErrorRuntimeUnavailable ||
-            in.liveProbe.resultCode == kXrErrorFormFactorUnavailable ||
-            (in.underWine && in.liveProbe.resultCode == kXrErrorInstanceLost)) {
-            report.status = activeServiceUp ? VrStatusKind::Standby : VrStatusKind::RuntimeInactive;
+        if (report.usesWineBridge && in.liveProbe.resultCode == kXrErrorRuntimeUnavailable) {
+            report.status = VrStatusKind::RuntimeUnverified;
+            if (activeServiceUp) report.mismatchRuntimeName = vrPlatformDisplayName(report.activePlatform);
+        } else if (in.liveProbe.resultCode == kXrErrorRuntimeUnavailable ||
+                   in.liveProbe.resultCode == kXrErrorFormFactorUnavailable ||
+                   (in.underWine && in.liveProbe.resultCode == kXrErrorInstanceLost)) {
+            report.status = noHeadsetStatus;
         } else {
             report.status = VrStatusKind::Error;
         }
@@ -1585,24 +1641,41 @@ VrHeadsetReport resolveVrHeadsetStatus(const VrProbeInputs& in) {
         report.headsetName = in.usbHeadset.name;
         report.headsetFromUsb = true;
     }
-    report.status = activeServiceUp ? VrStatusKind::Standby : VrStatusKind::RuntimeInactive;
+    // Under Wine, a running service only establishes runtime activity. A live probe is needed to check the headset.
+    report.status = in.underWine && activeServiceUp ? VrStatusKind::HeadsetUnverified : noHeadsetStatus;
     return report;
 }
 
-VrHeadsetReport mergeStaticRefreshWithLive(const VrHeadsetReport& freshStatic, const VrHeadsetReport& previous) {
+VrHeadsetReport mergeStaticRefreshWithLive(const VrHeadsetReport& freshStatic, const VrHeadsetReport& previous,
+                                            ULONGLONG liveAgeMs) {
     if (freshStatic.hasLiveResult || !previous.hasLiveResult) return freshStatic;
     if (freshStatic.status == VrStatusKind::NotConfigured || freshStatic.status == VrStatusKind::Error ||
         freshStatic.localConfigInvalid || freshStatic.activeRuntimeMissingFile ||
         freshStatic.activeLibraryMissingFile) {
         return freshStatic;
     }
-    if (!pathsMatchCaseInsensitive(freshStatic.activeRuntimePath, previous.activeRuntimePath)) {
+    const bool sameRuntimePath = freshStatic.underWine && isAbsolutePosixPath(freshStatic.activeRuntimePath)
+                                     ? freshStatic.activeRuntimePath == previous.activeRuntimePath
+                                     : pathsMatchCaseInsensitive(freshStatic.activeRuntimePath, previous.activeRuntimePath);
+    if (!sameRuntimePath || (freshStatic.underWine &&
+        (freshStatic.activeManifestSha256 != previous.activeManifestSha256 ||
+         freshStatic.usesWineBridge != previous.usesWineBridge))) {
+        return freshStatic;
+    }
+    // Both the Windows bridge and the Linux active_runtime.json link can keep the same path
+    // when the native loader changes runtimes. Without readable metadata there is no cache key.
+    if (freshStatic.usesWineBridge && (freshStatic.linuxHostManifestSha256.empty() ||
+        freshStatic.linuxHostManifestSha256 != previous.linuxHostManifestSha256 ||
+        freshStatic.linuxHostRuntimePath != previous.linuxHostRuntimePath)) {
         return freshStatic;
     }
 
+    const bool serviceIsActive = freshStatic.status == (freshStatic.underWine
+        ? VrStatusKind::HeadsetUnverified : VrStatusKind::Standby);
     const bool stillActive =
-        freshStatic.status == VrStatusKind::Standby ||
-        (freshStatic.underWine && freshStatic.activeRuntimeFromEnv && freshStatic.activePlatform != VrPlatform::SteamVr);
+        serviceIsActive ||
+        (freshStatic.underWine && !freshStatic.usesWineBridge && freshStatic.activeRuntimeFromEnv &&
+         freshStatic.activePlatform != VrPlatform::SteamVr);
     // Once the runtime's service stops, neither a live Ready nor a live timeout describes it any more.
     if (!stillActive) return freshStatic;
 
@@ -1619,8 +1692,13 @@ VrHeadsetReport mergeStaticRefreshWithLive(const VrHeadsetReport& freshStatic, c
         return out;
     }
 
-    // Do not let an earlier inactive live probe overwrite a fresh Standby once the runtime starts.
-    if (previous.status == VrStatusKind::RuntimeInactive && freshStatic.status == VrStatusKind::Standby) {
+    // A Wine/Proton runtime process can outlast the headset connection. Static polls do not renew live evidence.
+    constexpr ULONGLONG kLiveResultLifetimeMs = 30000;
+    const bool bridgeUnavailable = previous.status == VrStatusKind::RuntimeUnverified &&
+                                   previous.openXrResult == kXrErrorRuntimeUnavailable;
+    if ((freshStatic.underWine && liveAgeMs >= kLiveResultLifetimeMs) ||
+        (serviceIsActive && (previous.status == VrStatusKind::RuntimeInactive ||
+                             (previous.status == VrStatusKind::RuntimeUnverified && !bridgeUnavailable)))) {
         return freshStatic;
     }
     VrHeadsetReport out = freshStatic;
@@ -1628,6 +1706,7 @@ VrHeadsetReport mergeStaticRefreshWithLive(const VrHeadsetReport& freshStatic, c
     out.status = previous.status;
     out.openXrResult = previous.openXrResult;
     out.activePlatform = previous.activePlatform;
+    if (bridgeUnavailable) out.mismatchRuntimeName = previous.mismatchRuntimeName;
     if (!previous.runtimeDisplayName.empty()) out.runtimeDisplayName = previous.runtimeDisplayName;
     if (!previous.runtimeVersion.empty()) out.runtimeVersion = previous.runtimeVersion;
     if (!previous.headsetName.empty() && !previous.headsetFromUsb) {
@@ -1762,6 +1841,8 @@ std::string formatVrEnvironmentSnapshot(const VrHeadsetReport& report) {
         switch (kind) {
             case VrStatusKind::Ready: return "ready";
             case VrStatusKind::Standby: return "standby";
+            case VrStatusKind::HeadsetUnverified: return "headset_unverified";
+            case VrStatusKind::RuntimeUnverified: return "runtime_unverified";
             case VrStatusKind::RuntimeInactive: return "runtime_inactive";
             case VrStatusKind::NotConfigured: return "not_configured";
             case VrStatusKind::Error: return "error";
@@ -1865,14 +1946,14 @@ VrHeadsetReport probeVrHeadset(const VrProbeOptions& options) {
     auto readEnvW = [](const wchar_t* name) -> std::wstring {
         wchar_t buf[2048]{};
         const DWORD n = GetEnvironmentVariableW(name, buf, static_cast<DWORD>(sizeof(buf) / sizeof(buf[0])));
-        return (n > 0 && n < sizeof(buf) / sizeof(buf[0])) ? trimW(std::wstring(buf, n)) : std::wstring();
+        return (n > 0 && n < sizeof(buf) / sizeof(buf[0])) ? std::wstring(buf, n) : std::wstring();
     };
 
     // Layer 1: Effective OpenXR runtime via EDVR's own native_local_config.h parser.
     edvr::openxr::LocalConfig localCfg;
     const edvr::openxr::LocalConfigResult localRes = readInstallLocalOpenXrConfig(options.gameDir, &localCfg);
 
-    const std::wstring envRuntime = readEnvW(L"XR_RUNTIME_JSON");
+    const std::wstring envRuntime = trimW(readEnvW(L"XR_RUNTIME_JSON"));
     std::wstring regRuntime = readRegString(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Khronos\\OpenXR\\1", L"ActiveRuntime");
     if (regRuntime.empty()) {
         regRuntime = readRegString(HKEY_CURRENT_USER, L"SOFTWARE\\Khronos\\OpenXR\\1", L"ActiveRuntime");
@@ -1893,28 +1974,7 @@ VrHeadsetReport probeVrHeadset(const VrProbeOptions& options) {
     //    can only reach a host runtime through Proton's wineopenxr registry entry or XR_RUNTIME_JSON);
     //  - when Windows points at Proton's wineopenxr bridge, read the host manifest as a
     //    platform hint so WiVRn / Monado / SteamVR behind wineopenxr is identified accurately.
-    const std::wstring xdgConfigHome = in.underWine ? readEnvW(L"XDG_CONFIG_HOME") : std::wstring();
-    const std::wstring unixHome = in.underWine ? readEnvW(L"HOME") : std::wstring();
-    const std::wstring xdgConfigDirs = in.underWine ? readEnvW(L"XDG_CONFIG_DIRS") : std::wstring();
-
-    auto findLinuxHostManifest = [&](std::wstring* pathOut, std::string* jsonOut) -> bool {
-        std::vector<std::wstring> candidates;
-        if (!envRuntime.empty() && envRuntime[0] == L'/') {
-            candidates.push_back(normalizeWinePosixPath(envRuntime, true));
-        }
-        const std::vector<std::wstring> xdgList =
-            linuxOpenXrManifestCandidates(xdgConfigHome, unixHome, xdgConfigDirs);
-        candidates.insert(candidates.end(), xdgList.begin(), xdgList.end());
-        for (const std::wstring& cand : candidates) {
-            if (!fileExists(cand)) continue;
-            std::string text;
-            readUtf8TextFile(cand, &text);
-            if (pathOut) *pathOut = cand;
-            if (jsonOut) *jsonOut = std::move(text);
-            return true;
-        }
-        return false;
-    };
+    const WineOpenXrEnvironment host = in.underWine ? readWineOpenXrEnvironment(readEnvW) : WineOpenXrEnvironment{};
 
     auto libraryPresentForManifest = [&](const std::wstring& libPath) -> bool {
         if (libPath.empty()) return true;
@@ -1928,24 +1988,7 @@ VrHeadsetReport probeVrHeadset(const VrProbeOptions& options) {
         return fileExists(libFs) || (in.underWine && isPosixSharedLibraryPath(libPath));
     };
 
-    auto recordLinuxHostHint = [&]() {
-        std::wstring hostPath;
-        std::string hostJson;
-        if (findLinuxHostManifest(&hostPath, &hostJson)) {
-            const OpenXrManifestInfo hostInfo = parseOpenXrRuntimeJson(hostJson, hostPath);
-            in.linuxHostRuntimePath = hostPath;
-            in.linuxHostRuntimeName = hostInfo.runtimeName;
-            in.linuxHostRuntimeHint = hostPath + L" " + hostInfo.runtimeName + L" " + hostInfo.libraryPath;
-            if (!hostInfo.valid && !hostJson.empty()) {
-                const size_t cap = hostJson.size() < 1024 ? hostJson.size() : 1024;
-                in.linuxHostRuntimeHint += L" " + widenUtf8(hostJson.substr(0, cap));
-            }
-        }
-    };
-
-    if (!in.localConfigInvalid && in.activeRuntimePath.empty() && in.underWine) {
-        recordLinuxHostHint();
-    } else if (!in.localConfigInvalid && !in.activeRuntimePath.empty()) {
+    if (!in.localConfigInvalid && !in.activeRuntimePath.empty()) {
         const std::wstring fsPath = normalizeWinePosixPath(in.activeRuntimePath, in.underWine);
         in.activeManifest.jsonPath = in.activeRuntimePath;
         in.activeManifest.jsonExists = fileExists(fsPath);
@@ -1957,10 +2000,15 @@ VrHeadsetReport probeVrHeadset(const VrProbeOptions& options) {
                 in.activeManifest.libraryExists = libraryPresentForManifest(in.activeManifest.libraryPath);
             }
         }
-        if (in.underWine &&
-            isWineOpenXrBridgePath(in.activeRuntimePath + L" " + in.activeManifest.runtimeName,
-                                   in.activeManifest.libraryPath)) {
-            recordLinuxHostHint();
+    }
+    const bool wineBridge = usesWineOpenXrBridge(in);
+    if (!in.localConfigInvalid && in.underWine && (in.activeRuntimePath.empty() || wineBridge)) {
+        const bool posixOverride = !envRuntime.empty() && envRuntime[0] == L'/';
+        if (!posixOverride) {
+            in.linuxHostManifest = readFirstLinuxOpenXrManifest(
+                linuxOpenXrManifestCandidates(host.configHome, host.home, host.configDirs));
+        } else if (isAbsolutePosixPath(envRuntime)) {
+            in.linuxHostManifest = readFirstLinuxOpenXrManifest({normalizeWinePosixPath(envRuntime, true)}, true);
         }
     }
 
@@ -1968,7 +2016,7 @@ VrHeadsetReport probeVrHeadset(const VrProbeOptions& options) {
     bool procSnapshotOk = false;
     in.runningProcesses = snapshotRunningProcesses(in.underWine, &procSnapshotOk);
     if (in.underWine) {
-        const std::wstring xdgRuntimeDir = readEnvW(L"XDG_RUNTIME_DIR");
+        const std::wstring& xdgRuntimeDir = host.runtimeDir;
         if (!xdgRuntimeDir.empty()) {
             auto hasAnySocket = [](const std::vector<std::wstring>& paths) {
                 for (const std::wstring& p : paths) {
@@ -2005,13 +2053,13 @@ VrHeadsetReport probeVrHeadset(const VrProbeOptions& options) {
         }
     }
     if (!loadedVrPath && in.underWine) {
-        std::wstring linuxVrPath = readEnvW(L"VR_PATHREG_OVERRIDE");
+        std::wstring linuxVrPath = trimW(readEnvW(L"VR_PATHREG_OVERRIDE"));
         if (!linuxVrPath.empty()) {
             linuxVrPath = normalizeWinePosixPath(linuxVrPath, true);
-        } else if (isAbsolutePosixPath(xdgConfigHome)) {
-            linuxVrPath = joinPath(normalizeWinePosixPath(xdgConfigHome, true), L"openvr\\openvrpaths.vrpath");
-        } else if (isAbsolutePosixPath(unixHome)) {
-            linuxVrPath = joinPath(normalizeWinePosixPath(unixHome, true), L".config\\openvr\\openvrpaths.vrpath");
+        } else if (isAbsolutePosixPath(host.configHome)) {
+            linuxVrPath = joinPath(normalizeWinePosixPath(host.configHome, true), L"openvr\\openvrpaths.vrpath");
+        } else if (const std::wstring configDir = wineHomeConfigDir(host.home); !configDir.empty()) {
+            linuxVrPath = joinPath(configDir, L"openvr\\openvrpaths.vrpath");
         }
         std::string vrpathText;
         if (!linuxVrPath.empty() && readUtf8TextFile(linuxVrPath, &vrpathText)) {
@@ -2027,26 +2075,14 @@ VrHeadsetReport probeVrHeadset(const VrProbeOptions& options) {
     // - active runtime service is already running (never auto-boot SteamVR)
     // - signed release manifest is adopted (child re-verifies signature & loader SHA-256 itself)
     const bool elevated = options.isElevated || isElevatedForPlay();
-    VrPlatform activePlatform =
-        in.activeRuntimePath.empty()
-            ? VrPlatform::Unknown
-            : classifyVrPlatform(in.activeRuntimePath + L" " + in.activeManifest.runtimeName,
-                                 in.activeManifest.libraryPath);
-    if (in.underWine &&
-        isWineOpenXrBridgePath(in.activeRuntimePath + L" " + in.activeManifest.runtimeName,
-                               in.activeManifest.libraryPath) &&
-        !in.linuxHostRuntimeHint.empty()) {
-        const VrPlatform hostPlat = classifyVrPlatform(in.linuxHostRuntimeHint);
-        if (hostPlat != VrPlatform::Unknown && hostPlat != VrPlatform::Custom) {
-            activePlatform = hostPlat;
-        }
-    }
+    const VrPlatform activePlatform = classifyActiveRuntime(in, wineBridge);
     const bool manifestReadyForLive =
         in.activeManifest.jsonExists && in.activeManifest.valid &&
         (in.activeManifest.libraryPath.empty() || in.activeManifest.libraryExists);
     if (options.allowLiveProbe && options.hasSignedLoader && !elevated && procSnapshotOk &&
         !in.localConfigInvalid && manifestReadyForLive &&
-        shouldRunLiveOpenXrProbe(activePlatform, in.runningProcesses, in.underWine, in.activeRuntimeFromEnv)) {
+        shouldRunLiveOpenXrProbe(activePlatform, in.runningProcesses, in.underWine,
+                              in.activeRuntimeFromEnv && !wineBridge)) {
         const std::wstring selfExe = currentModulePath();
         if (!selfExe.empty()) {
             std::wstring cmdLine = quoteArg(selfExe) + L" --probe-openxr";

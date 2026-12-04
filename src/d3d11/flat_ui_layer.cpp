@@ -354,6 +354,7 @@ void flatUiLayerEnd(ID3D11DeviceContext* ctx) {
 }
 
 bool flatUiLayerDecidedBars() { return g_decidedFamily == UiLayerFamily::kSupercruiseBars; }
+bool flatUiLayerDecidedNormalDust() { return g_decidedFamily == UiLayerFamily::kNormalSpaceDust; }
 
 void flatUiLayerBarsPrepare(ID3D11DeviceContext* ctx) {
     FlatComputeInternalScope internal;

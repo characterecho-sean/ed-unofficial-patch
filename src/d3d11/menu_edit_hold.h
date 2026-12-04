@@ -38,8 +38,23 @@ enum class EditFlush : uint8_t { None = 0, Release, MaxWait, RowSwitch, PageSwit
 // then decides: written, the file and the row agree; failed, it is the latest and rolls the row back itself.
 struct EditGeneration {
     uint32_t latest = 0;
-    uint32_t next() { return ++latest; }                                              // a new edit of the row: the number its job carries
+    uint32_t next() { m_writePending = true; return ++latest; }
     bool rollbackDue(uint32_t jobGeneration) const { return jobGeneration == latest; }   // a failed write rolls the row back only if no newer edit was made
+
+    bool writePending() const { return m_writePending; }
+    bool finish(uint32_t jobGeneration) {
+        if (!rollbackDue(jobGeneration)) return false;
+        m_writePending = false;
+        return true;
+    }
+    void discard() {
+        if (!m_writePending) return;
+        ++latest;
+        m_writePending = false;
+    }
+
+private:
+    bool m_writePending = false;  // includes held and queued edits, until the latest result is drained
 };
 
 template <class Job>

@@ -522,24 +522,42 @@ void panelTable(const std::string& root, const std::string& gen) {
               aaDependentRowHidden("xess_generated_frames", "off", true) && !aaDependentRowHidden("render_sharpness", "off", false),
           "XeSS Frame Generation is on the page only for XeSS, its frames row only while that is on, and other rows are left alone");
     const size_t hiddenOnce = menuCpp.find("if (menuDependentRowHidden(d)) continue;");
+    const size_t pageControlsAt = menuCpp.find("bool menuRowControlsPages(const MenuRowDef& d) {");
+    const size_t pageControlsEnd = menuCpp.find("\n}", pageControlsAt);
+    const std::string pageControls = pageControlsEnd != std::string::npos
+        ? menuCpp.substr(pageControlsAt, pageControlsEnd - pageControlsAt) : std::string{};
     check(hiddenOnce != std::string::npos && menuCpp.find("if (menuDependentRowHidden(d)) continue;", hiddenOnce + 1) != std::string::npos &&
               menuCpp.find("aaDependentRowHidden(d.key, shownValue(\"fix\", \"temporal_aa\").c_str(), xessFgToggleOn())") != std::string::npos &&
-              menuCpp.find("strcmp(d.key, \"temporal_aa\") == 0 || strcmp(d.key, \"xess_frame_generation\") == 0))\n        buildPages();") != std::string::npos,
+              pageControls.find("strcmp(d.section, \"fix\") == 0") != std::string::npos &&
+              pageControls.find("strcmp(d.key, \"temporal_aa\") == 0 || strcmp(d.key, \"xess_frame_generation\") == 0") != std::string::npos &&
+              menuCpp.find("if (menuRowControlsPages(d)) buildPages();") != std::string::npos,
           "menu.cpp omits those rows in both page builders and rebuilds the page when Anti-aliasing or Frame generation changes");
     check(menuCpp.find("(xessFramesRow || xessToggleRow) && xessFgPausedByFullscreen())") != std::string::npos &&
               menuCpp.find("xessToggleRow && !dim && xessFgPausedByFullscreen()") != std::string::npos &&
               menuCpp.find("choose Borderless or Windowed in Elite's display options.") != std::string::npos,
           "menu.cpp says on the XeSS rows that frame generation is paused in exclusive fullscreen (not after a fault) and names the modes that generate");
-    check(kFlatVisualRowCount == 6 && std::strcmp(kFlatVisualRows[0].section, "visual") == 0 && std::strcmp(kFlatVisualRows[0].key, "intro_video") == 0 &&
+    const char* dustOff = normalSpaceDustDisabledHint(false, true, true);
+    const char* qualityOff = normalSpaceDustDisabledHint(true, false, true);
+    const char* aaOff = normalSpaceDustDisabledHint(true, true, false);
+    check(!normalSpaceDustDisabledHint(true, true, true) &&
+              dustOff && std::strcmp(dustOff, "Turn on Normal-space dust to use this.") == 0 &&
+              qualityOff && std::strcmp(qualityOff, "Turn on UI quality to use this.") == 0 &&
+              aaOff && std::strcmp(aaOff, "Turn on anti-aliasing to use this.") == 0,
+          "both dust controls name the missing dust, HDR layer, or anti-aliasing setting");
+    check(kFlatVisualRowCount == 8 && std::strcmp(kFlatVisualRows[0].section, "visual") == 0 && std::strcmp(kFlatVisualRows[0].key, "intro_video") == 0 &&
               std::strcmp(kFlatVisualRows[1].section, "visual") == 0 && std::strcmp(kFlatVisualRows[1].key, "star_glow") == 0 &&
               std::strcmp(kFlatVisualRows[2].section, "visual") == 0 && std::strcmp(kFlatVisualRows[2].key, "cockpit_glass") == 0 &&
               std::strcmp(kFlatVisualRows[3].section, "visual") == 0 && std::strcmp(kFlatVisualRows[3].key, "cockpit_glass_dirt") == 0 &&
               std::strcmp(kFlatVisualRows[4].section, "visual") == 0 && std::strcmp(kFlatVisualRows[4].key, "cockpit_glass_lights") == 0 &&
               std::strcmp(kFlatVisualRows[5].section, "fix") == 0 && std::strcmp(kFlatVisualRows[5].key, "particle_billboard") == 0 &&
+              std::strcmp(kFlatVisualRows[6].section, "fix") == 0 && std::strcmp(kFlatVisualRows[6].key, "normal_space_dust_gain") == 0 &&
+              std::strcmp(kFlatVisualRows[7].section, "fix") == 0 && std::strcmp(kFlatVisualRows[7].key, "normal_space_dust_offset_copy") == 0 &&
               flatVisualHasRow("visual", "star_glow") && flatVisualHasRow("visual", "cockpit_glass") && flatVisualHasRow("visual", "cockpit_glass_dirt") &&
               flatVisualHasRow("fix", "particle_billboard") && !flatVisualHasRow("fix", "temporal_aa") && flatProfileReadsKey("fix.particle_billboard") &&
-              flatProfileReadsKey("visual.cockpit_glass_dirt") && flatVisualHasRow("visual", "cockpit_glass_lights") && flatProfileReadsKey("visual.cockpit_glass_lights"),
-          "the Visual tab has the Intro movie, the Star glow, the Cockpit glass, its Legacy glass dirt and lights and the Billboards (the table's order; the tab's is edup.ini's), and the flat gate reads the dirt and lights keys");
+              flatProfileReadsKey("visual.cockpit_glass_dirt") && flatVisualHasRow("visual", "cockpit_glass_lights") && flatProfileReadsKey("visual.cockpit_glass_lights") &&
+              flatVisualHasRow("fix", "normal_space_dust_gain") && flatVisualHasRow("fix", "normal_space_dust_offset_copy") &&
+              flatProfileReadsKey("fix.normal_space_dust_gain") && flatProfileReadsKey("fix.normal_space_dust_offset_copy"),
+          "the Visual tab has the Intro movie, the Star glow, the Cockpit glass, its Legacy glass dirt and lights, the Billboards, and the Dust glow and Dust offset rows (the table's order; the tab's is edup.ini's), and the flat gate reads the dirt and lights keys");
     check(!flatPageHasRow("fix", "particle_billboard") && !flatDebugHasRow("fix", "particle_billboard"), "the Billboards row is on the Visual tab only");
     check(!flatPageHasRow("visual", "star_glow") && !flatDebugHasRow("visual", "star_glow") && !flatVisualHasRow("advanced", "flat_cpu_timing"),
           "no key is on two tabs");

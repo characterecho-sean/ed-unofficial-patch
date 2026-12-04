@@ -15,10 +15,15 @@ import sys
 APP_ID = "359320"
 PRODUCT = "Products/elite-dangerous-odyssey-64"
 MAX_VDF = 4 * 1024 * 1024
+OPENXR_IMPORT_ENV = "PRESSURE_VESSEL_IMPORT_OPENXR_1_RUNTIMES"
+RUN_AS_USER_MESSAGE = "run as the game owner without sudo"
+INSTALLED_LAUNCHER_ENV = "EDUP_LINUX_INSTALLED_LAUNCHER"
 
 
 def parser():
     p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--desktop", action="store_true", help=argparse.SUPPRESS)
+    p.add_argument("--managed-launcher", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("--launcher", action="store_true",
                    help="accepted and ignored: this wrapper only runs the launcher. ed-up-launcher.sh passes it. "
                         "Arguments after a literal -- go to the launcher, for either store")
@@ -193,6 +198,14 @@ class SteamNoInstall(ValueError):
 class SteamAmbiguousInstalls(ValueError):
     """Steam owns matching games but needs an explicit selection."""
 
+    def __init__(self, matches):
+        super().__init__("multiple Elite installs found; pass --steam-dir and --game-dir to select one")
+        self.matches = matches
+
+
+class AmbiguousGameStore(ValueError):
+    """Both Steam and Epic have matching games."""
+
 
 def find_game(args, steam_roots):
     requested = args.game_dir.expanduser().resolve() if args.game_dir else None
@@ -226,7 +239,7 @@ def find_game(args, steam_roots):
         raise SteamNoInstall("Elite Steam app %s has no valid install%s; check --steam-dir and --game-dir" %
                          (APP_ID, detail))
     if len(matches) > 1:
-        raise SteamAmbiguousInstalls("multiple Elite installs found; pass --steam-dir and --game-dir to select one")
+        raise SteamAmbiguousInstalls(matches)
     return matches[0]
 
 
@@ -471,7 +484,7 @@ def flatpak_keyfile(path):
                 key, value = left.split("=", 1)
                 if key.rstrip(ascii_space) != key.rstrip() or value.lstrip(ascii_space) != value.lstrip():
                     raise ValueError("unsupported Flatpak whitespace; pass a host runner override")
-            match = re.match(r"\s*(?:PATH|HOST_XDG_DATA_HOME|runtime)\s*=(.*)$", line)
+            match = re.match(rf"\s*(?:PATH|HOST_XDG_DATA_HOME|runtime|{OPENXR_IMPORT_ENV})\s*=(.*)$", line)
             if match and match[1] != match[1].rstrip():
                 raise ValueError("unsupported Flatpak trailing whitespace; pass a host runner override")
         # GKeyFile ignores indentation on each physical line. Python's INI
@@ -639,8 +652,11 @@ def flatpak_runtime_environment(app_id, home, environ, selected=None):
         layers.extend(flatpak_keyfile(directory / name) for name in ("global", app_id))
     values = {"PATH": "/app/bin:/usr/bin", "HOST_XDG_DATA_HOME": (
         environ.get("XDG_DATA_HOME") or str(home / ".local/share"))}
+    tracked_keys = tuple(values)
+    if app_id == "com.valvesoftware.Steam":
+        tracked_keys += (OPENXR_IMPORT_ENV,)
     for layer in layers:
-        for key in values:
+        for key in tracked_keys:
             if layer.has_option("Environment", key):
                 values[key] = flatpak_string(layer.get("Environment", key))
         # Context.unset-environment wins over Environment in the same file;
@@ -649,7 +665,7 @@ def flatpak_runtime_environment(app_id, home, environ, selected=None):
         if "\\" in unset:
             raise ValueError("unsupported Flatpak unset-environment; pass a host runner override")
         for key in unset.split(";"):
-            if key in values:
+            if key in tracked_keys:
                 values[key] = None
     path = values["PATH"]
     if path is None:
@@ -662,7 +678,7 @@ def flatpak_runtime_environment(app_id, home, environ, selected=None):
     # flatpak-run exports host XDG_DATA_HOME as HOST_XDG_DATA_HOME. UMU's
     # container=flatpak branch uses that value, not the sandbox XDG_DATA_HOME:
     # github.com/Open-Wine-Components/umu-launcher/blob/main/umu/umu_consts.py
-    return {"PATH": path, "HOST_XDG_DATA_HOME": host_data}
+    return values
 
 
 def flatpak_path_runner(binary, fallback, app_id, home, environ, sandbox_env):
@@ -776,6 +792,9 @@ def build_epic_plan(args, launcher, forwarded, home, env_in):
             del env[key]
     env["WINEPREFIX"] = str(prefix)
     env["STEAM_COMPAT_INSTALL_PATH"] = str(install_root)
+    env.pop(INSTALLED_LAUNCHER_ENV, None)
+    if args.managed_launcher:
+        env[INSTALLED_LAUNCHER_ENV] = "1"
     runtime = None
     if kind == "wine":
         env.pop("PROTONPATH", None)
@@ -809,7 +828,8 @@ def build_epic_plan(args, launcher, forwarded, home, env_in):
         flatpak = shutil.which("flatpak", path=env_in.get("PATH"))
         if not flatpak:
             raise ValueError("Flatpak executable missing; install the recorded manager or pass a host runner override")
-        permissions = {launcher.resolve(), install_root.resolve(), configured.expanduser().resolve()}
+        permissions = {launcher.parent if args.managed_launcher else launcher, install_root.resolve(),
+                       configured.expanduser().resolve()}
         if kind == "umu":
             permissions.add(Path(env["HOST_XDG_DATA_HOME"]) / "umu")
         for candidate in (runner, Path(recorded_env.get("PROTONPATH", "/app")), runtime):
@@ -819,7 +839,8 @@ def build_epic_plan(args, launcher, forwarded, home, env_in):
             "--filesystem=" + str(path) for path in sorted(permissions, key=str)
         ] + ["--unset-env=" + key for key in sorted(env_in.keys() - env.keys())
         ] + ["--env=%s=%s" % (key, env[key]) for key in sorted(env)
-             if key in recorded_env or key in sandbox_env or key.startswith(("WINE", "PROTON", "UMU_", "STEAM_COMPAT_")) or key in ("GAMEID", "STORE")
+             if key in recorded_env or key in sandbox_env or key.startswith(("WINE", "PROTON", "UMU_", "STEAM_COMPAT_"))
+             or key in ("GAMEID", "STORE", INSTALLED_LAUNCHER_ENV)
         ] + [flatpak_id] + command[1:]
         env = dict(env_in)
     return command, env, (game, compatdata or prefix, runner, runtime)
@@ -829,7 +850,7 @@ def build_plan(args, *, script=Path(__file__), home=Path.home(), environ=None):
     env_in = os.environ if environ is None else environ
     forwarded = launcher_args(args)
     launcher = launcher_path(args, script)
-    if not launcher.is_file():
+    if not launcher.is_file() and not (args.dry_run and args.managed_launcher):
         raise ValueError("launcher not found: %s (pass --launcher-exe PATH)" % launcher)
     store = args.store
     if store == "auto":
@@ -846,7 +867,7 @@ def build_plan(args, *, script=Path(__file__), home=Path.home(), environ=None):
             steam_error = exc
             has_steam = False
         if epic and has_steam:
-            raise ValueError("multiple Steam/Epic installs found; pass --store steam or --store epic and --game-dir")
+            raise AmbiguousGameStore("multiple Steam/Epic installs found; pass --store steam or --store epic and --game-dir")
         if epic:
             store = "epic"
         elif has_steam:
@@ -896,6 +917,19 @@ def build_plan(args, *, script=Path(__file__), home=Path.home(), environ=None):
                STEAM_COMPAT_CLIENT_INSTALL_PATH=str(steam_root), STEAM_COMPAT_DATA_PATH=str(compatdata),
                STEAM_COMPAT_INSTALL_PATH=str(install_root),
                STEAM_COMPAT_LIBRARY_PATHS=":".join(str(lib / "steamapps") for lib in libraries(steam_root)))
+    env.pop(INSTALLED_LAUNCHER_ENV, None)
+    if args.managed_launcher:
+        env[INSTALLED_LAUNCHER_ENV] = "1"
+    if OPENXR_IMPORT_ENV in sandbox_env:
+        sandbox_import = sandbox_env.pop(OPENXR_IMPORT_ENV)
+        if sandbox_import is None:
+            env.pop(OPENXR_IMPORT_ENV, None)
+        else:
+            env[OPENXR_IMPORT_ENV] = sandbox_import
+    elif runtime:
+        # The launcher runs outside Steam's game launch options. Import the host runtime
+        # into its own Pressure Vessel container so the OpenXR probe can reach it.
+        env.setdefault(OPENXR_IMPORT_ENV, "1")
     if selected:
         installation, deployment = selected
         config = flatpak_metadata(deployment)
@@ -909,7 +943,8 @@ def build_plan(args, *, script=Path(__file__), home=Path.home(), environ=None):
             raise ValueError("Flatpak executable missing; install the selected Steam Flatpak")
         user_installation, _ = flatpak_installations(home, env_in)
         selector = "--user" if installation == user_installation else "--system"
-        permissions = {launcher.resolve(), steam_root, compatdata, *libraries(steam_root)}
+        permissions = {launcher.parent if args.managed_launcher else launcher, steam_root, compatdata,
+                       *libraries(steam_root)}
         if not inside(sandbox_proton, Path("/app")) and not inside(sandbox_proton, Path("/usr")):
             permissions.add(sandbox_proton.parent)
         env.update(sandbox_env)
@@ -918,7 +953,8 @@ def build_plan(args, *, script=Path(__file__), home=Path.home(), environ=None):
             "--filesystem=" + str(path) for path in sorted(permissions, key=str)
         ] + ["--unset-env=" + key for key in sorted(env_in.keys() - env.keys())
         ] + ["--env=%s=%s" % (key, env[key]) for key in sorted(env)
-             if key in sandbox_env or key in ("SteamAppId", "SteamGameId") or key.startswith("STEAM_COMPAT_")
+             if key in sandbox_env or key in ("SteamAppId", "SteamGameId", OPENXR_IMPORT_ENV, INSTALLED_LAUNCHER_ENV)
+             or key.startswith("STEAM_COMPAT_")
         ] + [flatpak_id] + command[1:]
         env = dict(env_in)
     return command, env, (game, compatdata, proton, runtime)
@@ -952,13 +988,81 @@ def hybrid_gpu_hint(environ, *, pci_root=Path("/sys/bus/pci/devices")):
     return None
 
 
+def choose_desktop_option(environ, message, heading, labels, unavailable):
+    title = "ED-UP Launcher"
+    keys = [str(index) for index in range(len(labels))]
+    zenity = ["zenity", "--list", "--radiolist", "--title", title, "--text", message, "--column", "Use",
+              "--column", "ID", "--column", heading, "--hide-column=2", "--print-column=2"]
+    kdialog = ["kdialog", "--title", title, "--radiolist", message]
+    for index, (key, label) in enumerate(zip(keys, labels)):
+        zenity.extend(("TRUE" if index == 0 else "FALSE", key, label))
+        kdialog.extend((key, label, "on" if index == 0 else "off"))
+    commands = (zenity, kdialog)
+    for command in commands:
+        try:
+            selected = subprocess.run(command, env=environ, stdout=subprocess.PIPE, text=True, check=False)
+        except OSError:
+            continue
+        if selected.returncode == 1:
+            return None
+        if selected.returncode == 0:
+            key = selected.stdout.strip()
+            return keys.index(key) if key in keys else None
+    raise ValueError(unavailable)
+
+
+def choose_desktop_store(environ):
+    index = choose_desktop_option(environ, "Which Elite Dangerous installation do you want to use?", "Store",
+                                  ("Steam", "Epic"), "Both Steam and Epic copies were found. Install Zenity or "
+                                  "KDialog to choose from the app menu, or pass --store steam or --store epic.")
+    return ("steam", "epic")[index] if index is not None else None
+
+
+def choose_desktop_steam_install(environ, matches):
+    labels = [f"{game} (Steam: {steam_root})" for steam_root, _, _, game in matches]
+    index = choose_desktop_option(environ, "Which Steam copy of Elite Dangerous do you want to use?", "Game folder",
+                                  labels, "Multiple Steam copies were found. Install Zenity or KDialog to choose from "
+                                  "the app menu, or pass --steam-dir and --game-dir.")
+    return matches[index] if index is not None else None
+
+
 def run(args, *, script=Path(__file__), home=Path.home(), environ=None,
         launch=subprocess.run, platform=sys.platform, geteuid=getattr(os, "geteuid", lambda: 1)):
     if platform != "linux" and not args.dry_run:
         raise ValueError("run this wrapper on Linux; use ed-up-launcher.exe on Windows")
-    command, env, (game, compatdata, proton, runtime) = build_plan(
-        args, script=script, home=home, environ=environ)
     env_check = os.environ if environ is None else environ
+    while True:
+        try:
+            command, env, (game, compatdata, proton, runtime) = build_plan(
+                args, script=script, home=home, environ=env_check)
+            break
+        except AmbiguousGameStore:
+            if not args.desktop or args.dry_run:
+                raise
+            store = choose_desktop_store(env_check)
+            if store is None:
+                return 0
+            args.store = store
+        except SteamAmbiguousInstalls as exc:
+            if not args.desktop or args.dry_run or (args.steam_dir is not None and args.game_dir is not None):
+                raise
+            chosen = choose_desktop_steam_install(env_check, exc.matches)
+            if chosen is None:
+                return 0
+            args.store = "steam"
+            args.steam_dir, _, _, args.game_dir = chosen
+        except epic_discovery().EpicAmbiguousInstalls as exc:
+            if not args.desktop or args.dry_run or args.game_dir is not None or len(exc.game_paths) < 2:
+                raise
+            index = choose_desktop_option(
+                env_check, "Which Epic copy of Elite Dangerous do you want to use?", "Game folder",
+                [str(game) for game in exc.game_paths],
+                "Multiple Epic copies were found. Install Zenity or KDialog to choose from the app menu, "
+                "or pass --game-dir.")
+            if index is None:
+                return 0
+            args.store = "epic"
+            args.game_dir = exc.game_paths[index]
     gpu_tip = hybrid_gpu_hint(env_check) if platform == "linux" else None
     if args.dry_run:
         print("EDVR resolved launch plan (nothing executed or written):")
@@ -972,7 +1076,8 @@ def run(args, *, script=Path(__file__), home=Path.home(), environ=None,
         display_env = {} if command[1:2] == ["run"] else env
         for key in ("SteamAppId", "SteamGameId", "STEAM_COMPAT_APP_ID",
                     "STEAM_COMPAT_CLIENT_INSTALL_PATH", "STEAM_COMPAT_DATA_PATH",
-                    "STEAM_COMPAT_INSTALL_PATH", "STEAM_COMPAT_LIBRARY_PATHS"):
+                    "STEAM_COMPAT_INSTALL_PATH", "STEAM_COMPAT_LIBRARY_PATHS", OPENXR_IMPORT_ENV,
+                    INSTALLED_LAUNCHER_ENV):
             if key in display_env:
                 print("  %s=%s" % (key, shlex.quote(display_env[key])))
         for key in ("WINEPREFIX", "PROTONPATH", "PROTON_VERB", "UMU_RUNTIME_UPDATE"):
@@ -985,7 +1090,7 @@ def run(args, *, script=Path(__file__), home=Path.home(), environ=None,
     if gpu_tip:
         print("EDVR: %s" % gpu_tip, file=sys.stderr)
     if geteuid() == 0:
-        raise ValueError("run as the game owner without sudo")
+        raise ValueError(RUN_AS_USER_MESSAGE)
     try:
         return launch(command, env=env, check=False).returncode
     except OSError as exc:
@@ -1483,6 +1588,10 @@ def epic_self_test():
         assert "--env=WINEPREFIX=" + str(prefix) in command
         assert "--filesystem=" + str(exe) in command and "--filesystem=" + str(install) in command
         assert "secret-not-for-output" not in shlex.join(command)
+        installed, _, _ = build_plan(parse("--store", "epic", "--managed-launcher"),
+                                     script=script, home=home, environ=env)
+        assert "--filesystem=" + str(exe.parent) in installed and "--filesystem=" + str(exe) not in installed
+        assert "--env=EDUP_LINUX_INSTALLED_LAUNCHER=1" in installed
         deployed_wine.unlink()
         refuses(("--store", "epic"), "installed Flatpak")
 
@@ -1804,7 +1913,7 @@ def auto_selection_self_test():
 
     cases = ("steam-hint", "steam-env-hint", "epic-root", "epic-product", "steam-prefix",
              "steam-wine", "manual-epic", "both-stores", "both-prefix", "both-wine",
-             "ambiguous-steam", "malformed-steam", "epic-overflow-auto", "epic-overflow-manual")
+             "ambiguous-steam", "ambiguous-epic", "malformed-steam", "epic-overflow-auto", "epic-overflow-manual")
     failures = []
     for case in cases:
         with TemporaryDirectory() as tmp:
@@ -1869,7 +1978,7 @@ def auto_selection_self_test():
                 manifest.unlink()
                 (steam / "steamapps/libraryfolders.vdf").unlink()
                 words = ["--game-dir", str(epic_game), "--prefix", str(prefix), "--wine", str(wine)]
-            elif case in ("both-stores", "both-prefix", "both-wine", "ambiguous-steam"):
+            elif case in ("both-stores", "both-prefix", "both-wine", "ambiguous-steam", "ambiguous-epic"):
                 expected_error = "multiple Steam/Epic installs"
                 if case == "both-prefix":
                     words = ["--prefix", str(compat)]
@@ -1883,6 +1992,23 @@ def auto_selection_self_test():
                     (second / "steamapps/libraryfolders.vdf").write_text('"libraryfolders" {}', encoding="utf-8")
                     (second / "steamapps/appmanifest_359320.acf").write_text(
                         '"AppState" { "appid" "359320" "installdir" "Another Elite" }', encoding="utf-8")
+                elif case == "ambiguous-epic":
+                    second_epic = home / "Second Epic Elite"
+                    second_epic_game = second_epic / PRODUCT
+                    second_epic_game.mkdir(parents=True)
+                    (second_epic_game / "EliteDangerous64.exe").write_bytes(b"fixture")
+                    second_epic_prefix = root / "Second Epic prefix"
+                    (second_epic_prefix / "drive_c").mkdir(parents=True)
+                    (second_epic_prefix / "dosdevices").mkdir()
+                    (second_epic_prefix / "dosdevices/z:").symlink_to(root, target_is_directory=True)
+                    (second_epic_prefix / "system.reg").write_bytes(b"registry")
+                    (second_epic_prefix / "user.reg").write_bytes(b"registry")
+                    second_wine = root / "second-wine"
+                    second_wine.write_bytes(b"fixture")
+                    installed.write_text(json.dumps({"ELITE": {"install_path": str(epic_root)},
+                                                     "SecondApp": {"install_path": str(second_epic)}}), encoding="utf-8")
+                    with (legendary / "config.ini").open("a", encoding="utf-8") as config:
+                        config.write(f"\n[SecondApp]\nwine_prefix={second_epic_prefix}\nwine_executable={second_wine}\n")
             elif case == "malformed-steam":
                 manifest.write_text('"AppState" { "appid" "wrong" }', encoding="utf-8")
                 expected_error = "wrong appid"
@@ -1923,6 +2049,78 @@ def auto_selection_self_test():
                         assert launch_env["STEAM_COMPAT_DATA_PATH"] == str(compat)
                     assert shlex.join(command) in output.getvalue()
                 assert snapshot() == before, "auto dry-run wrote files"
+                if case in ("both-stores", "ambiguous-steam", "ambiguous-epic"):
+                    chosen_steam = second if case == "ambiguous-steam" else steam
+                    steam_prefix = chosen_steam / "steamapps/compatdata/359320/pfx"
+                    (steam_prefix / "drive_c").mkdir(parents=True)
+                    (steam_prefix / "dosdevices").mkdir()
+                    (steam_prefix / "dosdevices/z:").symlink_to(root, target_is_directory=True)
+                    (steam_prefix.parent / "config_info").write_text("\n".join(("11.0-100",
+                        str(proton.parent / "files/share/fonts"), str(proton.parent / "files/lib"), str(chosen_steam),
+                        "0", "0", "0", str(proton.parent / "files/share/default_pfx"))) + "\n", encoding="utf-8")
+                    launches = []
+
+                    def launch_desktop(command, *, env, check):
+                        launches.append((command, env))
+                        return subprocess.CompletedProcess(command, 0)
+
+                    def run_desktop(args):
+                        return original_run(args, script=script, home=home, environ=env, platform="linux",
+                                            geteuid=lambda: 1000, launch=launch_desktop)
+
+                    globals()["run"] = run_desktop
+                    desktop_choice = globals().get("choose_desktop_store")
+                    desktop_install = globals().get("choose_desktop_steam_install")
+                    desktop_error = globals()["desktop_launch_error"]
+                    desktop_option = globals()["choose_desktop_option"]
+                    globals()["desktop_launch_error"] = lambda _message: None
+
+                    def choose_fixture_install(_environment, matches):
+                        assert case == "ambiguous-steam"
+                        assert {match[3] for match in matches} == {steam_game, second_game}
+                        return next(match for match in matches if match[3] == second_game)
+
+                    globals()["choose_desktop_steam_install"] = choose_fixture_install
+                    if case == "ambiguous-epic":
+                        def choose_epic_folder(_env, _message, _heading, labels, _unavailable):
+                            assert set(labels) == {str(epic_game), str(second_epic_game)}
+                            return labels.index(str(second_epic_game))
+
+                        globals()["choose_desktop_option"] = choose_epic_folder
+                    try:
+                        epic_runner = second_wine if case == "ambiguous-epic" else wine
+                        for store, expected_runner in (("steam", proton), ("epic", epic_runner), (None, None)):
+                            globals()["choose_desktop_store"] = lambda _environment: store
+                            launches.clear()
+                            desktop_errors = io.StringIO()
+                            with redirect_stderr(desktop_errors):
+                                assert main(["--desktop", "--managed-launcher"]) == 0, (store, desktop_errors.getvalue())
+                            if store is None:
+                                assert launches == [], launches
+                                continue
+                            [(command, launch_env)] = launches
+                            assert command[0] == str(expected_runner)
+                            assert command[command.index("--store") + 1] == store
+                            assert launch_env[INSTALLED_LAUNCHER_ENV] == "1"
+                            if store == "steam":
+                                assert launch_env["STEAM_COMPAT_DATA_PATH"] == str(steam_prefix.parent)
+                            elif case == "ambiguous-epic":
+                                assert launch_env["WINEPREFIX"] == str(second_epic_prefix)
+                                assert command[command.index("--dir") + 1] == (
+                                    r"Z:\home\Second Epic Elite\Products\elite-dangerous-odyssey-64")
+                            else:
+                                assert launch_env["WINEPREFIX"] == str(prefix)
+                    finally:
+                        globals()["desktop_launch_error"] = desktop_error
+                        globals()["choose_desktop_option"] = desktop_option
+                        if desktop_choice is None:
+                            del globals()["choose_desktop_store"]
+                        else:
+                            globals()["choose_desktop_store"] = desktop_choice
+                        if desktop_install is None:
+                            del globals()["choose_desktop_steam_install"]
+                        else:
+                            globals()["choose_desktop_steam_install"] = desktop_install
             except (AssertionError, ValueError) as exc:
                 failures.append(case + ": " + str(exc))
             finally:
@@ -2202,12 +2400,43 @@ def steam_context_self_test(only=None):
                         assert "--env=SteamAppId=" + APP_ID in command
                         assert "--env=SteamGameId=" + APP_ID in command
                         assert "--env=STEAM_COMPAT_APP_ID=" + APP_ID in command
+                        assert "--env=PRESSURE_VESSEL_IMPORT_OPENXR_1_RUNTIMES=1" in command
                         assert resolved == env, "Steam sandbox environment leaked into host flatpak process"
                         for key in ("WINEARCH", "WINEPREFIX", "WINEDEBUG", "PROTON_VERSION"):
                             assert "--unset-env=" + key in command, "Steam inherited a removed host variable: " + key
                         assert "--unset-env=SteamAppId" not in command
                         assert "must-not-print-unset-value" not in output
                         assert "--env=PATH=/app/bin:/usr/bin" in command
+                    installed, _, _ = plan("--managed-launcher")
+                    assert "--filesystem=" + str(script.parent) in installed
+                    assert "--filesystem=" + str(script.parent / "ed-up-launcher.exe") not in installed
+                    assert "--env=EDUP_LINUX_INSTALLED_LAUNCHER=1" in installed
+                    if case == "flatpak-usr":
+                        override = installation / "overrides" / flat_id
+                        override.parent.mkdir(exist_ok=True)
+                        host_import = dict(env, PRESSURE_VESSEL_IMPORT_OPENXR_1_RUNTIMES="1")
+                        tool_manifest = runner_files / "toolmanifest.vdf"
+                        runtime_record = tool_manifest.read_bytes()
+                        for record in (runtime_record, b'"manifest" { "version" "2" }'):
+                            tool_manifest.write_bytes(record)
+                            override.write_text("[Environment]\nPRESSURE_VESSEL_IMPORT_OPENXR_1_RUNTIMES=0\n",
+                                                encoding="utf-8")
+                            override_plan, _, _ = plan(environment=host_import)
+                            assert "--env=PRESSURE_VESSEL_IMPORT_OPENXR_1_RUNTIMES=0" in override_plan, override_plan
+                            assert "--env=PRESSURE_VESSEL_IMPORT_OPENXR_1_RUNTIMES=1" not in override_plan
+                        tool_manifest.write_bytes(runtime_record)
+                        override.write_text("[Environment]\nPRESSURE_VESSEL_IMPORT_OPENXR_1_RUNTIMES=0 \n",
+                                            encoding="utf-8")
+                        refuses("unsupported Flatpak trailing whitespace")
+                        override.write_text("[Context]\nunset-environment=PRESSURE_VESSEL_IMPORT_OPENXR_1_RUNTIMES;\n",
+                                            encoding="utf-8")
+                        unset, _, _ = plan()
+                        assert not any(word.startswith("--env=PRESSURE_VESSEL_IMPORT_OPENXR_1_RUNTIMES=") for word in unset)
+                        inherited, _, _ = plan(environment=host_import)
+                        assert "--unset-env=PRESSURE_VESSEL_IMPORT_OPENXR_1_RUNTIMES" in inherited, inherited
+                        assert not any(word.startswith("--env=PRESSURE_VESSEL_IMPORT_OPENXR_1_RUNTIMES=")
+                                       for word in inherited)
+                        override.unlink()
                     if case in ("flatpak-usr", "flatpak-parent-usr", "flatpak-parent-app"):
                         (runner_files / "toolmanifest.vdf").write_text('\"manifest\" { \"version\" \"2\" }', encoding="utf-8")
                         direct = ("/app/share/steam/compatibilitytools.d/Proton-GE/proton" if case == "flatpak-parent-app"
@@ -2255,11 +2484,27 @@ def self_test():
     import io
     from contextlib import redirect_stderr, redirect_stdout
     from tempfile import TemporaryDirectory
+    from unittest.mock import patch
 
     parse = lambda *words: parse_argv(list(words))
     assert parse("--store", "epic", "--prefix", "/existing", "--wine", "/selected/wine").store == "epic"
     assert launcher_args(parse()) == [] and launcher_args(parse("--launcher")) == []
     assert launcher_args(parse("--launcher", "--", "--vr", "a b")) == ["--vr", "a b"]
+    with patch.object(subprocess, "run", side_effect=[
+            subprocess.CompletedProcess("zenity", 0, ""),
+            subprocess.CompletedProcess("kdialog", 0, "1")]):
+        assert choose_desktop_option({}, "Choose", "Store", ["Steam", "Epic"], "No dialog available") is None
+    displayed = []
+
+    def notify_fixture(command, *, check):
+        if command[0] == "zenity":
+            return subprocess.CompletedProcess(command, 1)
+        displayed.append((command[0], command[-1]))
+        return subprocess.CompletedProcess(command, 0)
+
+    with patch.object(subprocess, "run", side_effect=notify_fixture):
+        desktop_launch_error("Launcher failed")
+    assert displayed == [("kdialog", "Launcher failed")]
     for invalid in (("--dry-run", "--self-test"),):
         with redirect_stderr(io.StringIO()):
             try:
@@ -2341,6 +2586,11 @@ def self_test():
             assert "WINEPREFIX" not in process_env and "WINESERVER" not in process_env
             assert "PROTON_VERSION" not in process_env and process_env["SteamAppId"] == APP_ID
             assert process_env["STEAM_COMPAT_DATA_PATH"] == str(compat)
+            assert process_env.get("PRESSURE_VESSEL_IMPORT_OPENXR_1_RUNTIMES") == "1"
+            assert "PRESSURE_VESSEL_IMPORT_OPENXR_1_RUNTIMES=1" in buf.getvalue()
+            opted_out = dict(env, PRESSURE_VESSEL_IMPORT_OPENXR_1_RUNTIMES="0")
+            _, opted_out_env, _ = build_plan(args, script=script, home=home, environ=opted_out)
+            assert opted_out_env["PRESSURE_VESSEL_IMPORT_OPENXR_1_RUNTIMES"] == "0"
             inconsistent = list(record_lines)
             inconsistent[1] = str(other / "files/share/fonts")
             (compat / "config_info").write_text(
@@ -2486,16 +2736,34 @@ def self_test():
     print("install_proton: self-test passed")
 
 
-def main(argv=None):
+def desktop_launch_error(message):
+    for command in (("zenity", "--error", "--no-markup", "--title", "ED-UP Launcher", "--text", message),
+                    ("kdialog", "--title", "ED-UP Launcher", "--error", message),
+                    ("notify-send", "--urgency=critical", "ED-UP Launcher", message)):
+        try:
+            result = subprocess.run(command, check=False)
+        except OSError:
+            continue
+        if result.returncode == 0:
+            return
+
+
+def main(argv=None, *, launch=None):
     args = parse_argv(argv)
     if args.self_test:
         self_test()
         return 0
     try:
-        return run(args)
+        result = run(args) if launch is None else run(args, launch=launch)
     except ValueError as exc:
         print("EDVR: " + str(exc), file=sys.stderr)
+        if args.desktop and not args.dry_run:
+            desktop_launch_error(str(exc))
         return 2
+    if result and args.desktop and not args.dry_run:
+        desktop_launch_error("Wine or Proton exited with code %d. Check that Elite starts from its game library."
+                             % result)
+    return result
 
 
 if __name__ == "__main__":

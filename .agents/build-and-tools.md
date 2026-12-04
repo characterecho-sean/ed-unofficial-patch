@@ -89,9 +89,10 @@ python tools\edup_log.py --target steam --expect-build HEAD --version
 ### Non-Windows hosts (GitHub Actions validation)
 
 1. Commit and push the candidate branch so Actions validates that exact commit.
-2. `.github/workflows/release.yml` runs automatically on every pull request and
-   every push to `main` or `codex/release-*`. For a maintainer branch with none
-   of those, dispatch it with `gh workflow run release.yml --ref <branch>`.
+2. `.github/workflows/release.yml` runs automatically on every pull request
+   once it is out of draft, on every push to `codex/release-*`, and on every
+   `v*` tag. Pushes to `development` and `main` do not run it. For any other
+   branch, dispatch it with `gh workflow run release.yml --ref <branch>`.
 3. Find the run with `gh run list --workflow release.yml --branch <branch>`,
    confirm `headSha` matches the candidate commit with `gh run view <run-id>
    --json headSha`, and require `gh run watch <run-id> --exit-status` to pass

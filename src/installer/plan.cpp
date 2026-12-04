@@ -333,33 +333,6 @@ std::wstring targetPathOf(const Survey& s, const ManifestTarget& target) {
     return joinPath(target.root == TargetRoot::Openvr ? nativeDirOf(s) : s.game.dir, relative);
 }
 
-// Whether a resolved target stays inside its root: the normalised full path is under the root, and no component between the root and
-// the file that exists now is a reparse point (a junction or a symbolic link), which would carry the write somewhere else. The root
-// itself may be a junction, as a game folder under a library link always could be.
-bool targetStaysInside(const std::wstring& root, const std::wstring& path) {
-    auto full = [](const std::wstring& in) {
-        wchar_t buffer[32768];
-        const DWORD n = GetFullPathNameW(in.c_str(), static_cast<DWORD>(sizeof(buffer) / sizeof(buffer[0])), buffer, nullptr);
-        return (n == 0 || n >= sizeof(buffer) / sizeof(buffer[0])) ? std::wstring() : std::wstring(buffer, n);
-    };
-    std::wstring r = full(root);
-    const std::wstring f = full(path);
-    if (r.empty() || f.empty()) return false;
-    while (r.size() > 1 && (r.back() == L'\\' || r.back() == L'/')) r.pop_back();
-    if (f.size() <= r.size() + 1 || _wcsnicmp(f.c_str(), r.c_str(), r.size()) != 0 || f[r.size()] != L'\\') return false;
-    // Every directory strictly between the root and the file.
-    size_t at = r.size();
-    for (;;) {
-        const size_t slash = f.find(L'\\', at + 1);
-        if (slash == std::wstring::npos) break;
-        const DWORD attributes = GetFileAttributesW(f.substr(0, slash).c_str());
-        if (attributes == INVALID_FILE_ATTRIBUTES) break;   // nothing below here exists yet
-        if (attributes & FILE_ATTRIBUTE_REPARSE_POINT) return false;
-        at = slash;
-    }
-    return true;
-}
-
 // Whether two paths are one file: the same normalised full path, compared the way Windows compares names.
 bool sameFullPath(const std::wstring& a, const std::wstring& b) {
     auto full = [](const std::wstring& in) {
@@ -2189,6 +2162,39 @@ Plan planInstall(const Survey& s, const Options& o, const PayloadInfo& p) {
                     plan.notes.push_back(
                         "Some settings you had set no longer exist in this version; they were "
                         "carried to the end of their section with a note rather than dropped.");
+                }
+            }
+        }
+        if (!o.keepSettings) {
+            auto retireTracking = [&](const std::wstring& path, const std::string& why, bool backupFirst) {
+                const DWORD attributes = GetFileAttributesW(path.c_str());
+                if (path.empty() || attributes == INVALID_FILE_ATTRIBUTES ||
+                    (attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) ||
+                    !targetStaysInside(liveSettingsDir, path)) {
+                    return;
+                }
+                if (backupFirst) backup(path, "your saved Default before settings are replaced");
+                Step retire;
+                retire.action = Action::Delete;
+                retire.from = path;
+                retire.expectSha = sha256File(path);
+                retire.why = why;
+                body.push_back(retire);
+                changed = true;
+            };
+            retireTracking(savedDefaultPath(liveSettingsDir, profile), "removes the superseded Default snapshot", true);
+            retireTracking(activePresetNamePath(liveSettingsDir, profile), "clears the active preset marker", false);
+            retireTracking(activePresetAppliedPath(liveSettingsDir, profile), "clears the active preset baseline", false);
+        } else if (merged != ownText) {
+            const std::wstring activeApplied = activePresetAppliedPath(liveSettingsDir, profile);
+            const DWORD attributes = GetFileAttributesW(activeApplied.c_str());
+            if (!activeApplied.empty() && attributes != INVALID_FILE_ATTRIBUTES &&
+                !(attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) &&
+                targetStaysInside(liveSettingsDir, activeApplied)) {
+                std::string appliedText;
+                if (readFileBytes(activeApplied, &appliedText, 4u << 20) && !appliedText.empty() &&
+                    sameSettingsIgnoringChain(ownText, appliedText)) {
+                    writeText(merged, activeApplied, "updates the active preset baseline after settings migration");
                 }
             }
         }

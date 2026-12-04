@@ -38,7 +38,7 @@ class LauncherSession;
 // Starts the selected install through headless Play's route. The caller has checked elevation and running games;
 // supplying the route operations and watcher names keeps the same path usable without starting a real store.
 void beginHeadlessPlay(LauncherSession& session, const GameInstall& game, bool vr, const RouteOps& ops,
-                       const WatchNames& names, const WatchTiming& timing);
+                       const WatchNames& names, const WatchTiming& timing, const std::wstring& settingsRoot = {});
 
 // --direct-dry-run over `env` (its http and seams): the lines to print and the exit code, 0 for a plan, 3
 // for a fallback and 2 for a command line that is not usable. Starts nothing; every token, the Steam ticket

@@ -50,4 +50,14 @@ inline bool bindShadowsSkipped(bool aaOff, bool engineVelocityLive) {
     return aaOff && !engineVelocityLive;
 }
 
+// 1024-slot Fibonacci-hashed direct-mapped memo for hookedMap (matches ShaderMemo's
+// 1024-slot sizing and hash so frames mapping hundreds of buffers do not thrash a 64-slot table).
+constexpr size_t kMapMemoSlots = 1024;
+
+inline size_t mapMemoIndex(const void* res) noexcept {
+    static_assert(kMapMemoSlots == 1024, "the shift below takes 10 bits");
+    return static_cast<size_t>(
+        (static_cast<uint64_t>(reinterpret_cast<uintptr_t>(res)) * 0x9E3779B97F4A7C15ull) >> 54);
+}
+
 }  // namespace edvr

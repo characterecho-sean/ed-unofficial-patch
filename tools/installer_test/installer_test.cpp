@@ -3282,12 +3282,58 @@ static void testFlatSettingsPlanner() {
         s.iniText = kSharedIni;
         Options fresh = options;
         fresh.keepSettings = false;
+        const std::wstring saved = joinPath(dir, L"presets\\flat\\default.ini");
+        const std::wstring activeName = activePresetNamePath(dir, "flat");
+        const std::wstring activeApplied = activePresetAppliedPath(dir, "flat");
+        makeTree(joinPath(dir, L"presets\\flat"));
+        check(writeAll(saved, "[fix]\ntemporal_aa = dlaa\n") &&
+                  writeAll(activeName, "FlatPreset") &&
+                  writeAll(activeApplied, kFlatOwnIni),
+              "save a Flat Default and active preset markers from before the reset");
         const Plan plan = planInstall(s, fresh, flatNew);
         const std::string written = plannedText(plan, L"edup-flat.ini");
         expectEq(iniValue(written, "fix.temporal_aa"), "off",
                  "--replace-settings gives the flat file the shipped defaults, not edup.ini's");
         check(!touchesLive(plan, dir, L"edup.ini"), "and still leaves edup.ini alone");
         check(notesMention(plan, "every setting at its default"), "and says so");
+        auto deletes = [&](const std::wstring& path) {
+            return std::any_of(plan.steps.begin(), plan.steps.end(), [&](const Step& step) {
+                return step.action == Action::Delete && step.from == path;
+            });
+        };
+        check(deletes(saved) && deletes(activeName) && deletes(activeApplied),
+              "replacing settings also retires the superseded Flat Default and active preset markers");
+        DeleteFileW(saved.c_str());
+        DeleteFileW(activeName.c_str());
+        DeleteFileW(activeApplied.c_str());
+    }
+
+    {   // Upgrading settings while a named preset is active refreshes active.ini when live still
+        // matches the applied preset (no false F8 prompt), and leaves active.ini untouched when
+        // live already carries an F8 edit (preserving the prompt).
+        Survey s = installedFlatSurvey(dir, flatOld);
+        s.iniPresent = true;
+        s.iniText = kSharedIni;
+        s.flatIniPresent = true;
+        s.flatIniText = kFlatOwnIni;
+        const std::wstring activeApplied = activePresetAppliedPath(dir, "flat");
+        makeTree(joinPath(dir, L"presets\\flat"));
+        check(writeAll(activeApplied, kFlatOwnIni), "write matching active.ini before upgrade");
+        const Plan cleanPlan = planInstall(s, options, flatNew);
+        const auto cleanWrite = std::find_if(cleanPlan.steps.begin(), cleanPlan.steps.end(), [&](const Step& step) {
+            return step.action == Action::WriteText && step.to == activeApplied;
+        });
+        check(cleanWrite != cleanPlan.steps.end() &&
+                  cleanWrite->text == plannedText(cleanPlan, L"edup-flat.ini"),
+              "a clean upgrade keeps active.ini aligned with the migrated live file");
+
+        check(writeAll(activeApplied, "[fix]\ntemporal_aa = dlss\n"), "write diverged active.ini (pre-upgrade F8 edit)");
+        const Plan editedPlan = planInstall(s, options, flatNew);
+        const bool touchesActive = std::any_of(editedPlan.steps.begin(), editedPlan.steps.end(), [&](const Step& step) {
+            return step.action == Action::WriteText && step.to == activeApplied;
+        });
+        check(!touchesActive, "an upgrade after an F8 edit leaves active.ini diverged so Play still prompts");
+        DeleteFileW(activeApplied.c_str());
     }
 
     {   // Two deliberately different files. The flat update merges the FLAT one
@@ -6150,6 +6196,299 @@ static void testRunState() {
 // the settings window's write path
 // ---------------------------------------------------------------------------
 
+static bool makeJunction(const std::wstring& link, const std::wstring& target);
+
+static void testSettingsPresets(const std::wstring& scratch) {
+    printf("\nsettings presets\n");
+    const std::wstring dir = joinPath(scratch, L"settings-presets");
+    const std::wstring game = joinPath(dir, L"game");
+    const std::wstring mirror = joinPath(dir, L"mirror");
+    makeTree(game);
+    makeTree(mirror);
+    const std::wstring vr = settingsPathFor(mirror, "vr");
+    const std::wstring flat = settingsPathFor(mirror, "flat");
+    const char* vrDefault = "[fix]\nsun_glare = stock\n[advanced]\nreal_dll = chain-old.dll\n";
+    check(writeAll(vr, vrDefault), "write a VR settings fixture");
+
+    SettingsModel model;
+    check(model.load(game, "vr", mirror) && model.savePreset(L"Low glare"), "save VR settings as a preset", model.lastError());
+    check(!model.savePreset(L"low glare") && !model.savePreset(L"Default") && !model.savePreset(L"../outside"),
+          "reject duplicate, reserved and invalid preset names");
+    check(SettingsModel::listPresets(mirror, "vr") == std::vector<std::wstring>{L"Low glare"} &&
+              SettingsModel::listPresets(mirror, "flat").empty(),
+          "VR and flat list separate presets");
+    check(model.load(game, "vr", mirror, L"Low glare"), "open the saved preset");
+    size_t glare = 0;
+    while (glare < model.rows().size() && std::string(model.rows()[glare].def->key) != "sun_glare") ++glare;
+    check(model.set(glare, "realistic"), "edit the named preset", model.lastError());
+    expectEq(readAll(model.iniPath()), vrDefault, "editing a named preset keeps the saved preset intact");
+    expectEq(readAll(vr), vrDefault, "preset edits leave live settings alone");
+    check(model.savePreset(L"Low glare copy"), "save the edited settings as a new preset", model.lastError());
+    SettingsModel copy;
+    check(copy.load(game, "vr", mirror, L"Low glare copy"), "open the copy");
+    expectEq(iniValue(readAll(copy.iniPath()), "fix.sun_glare"), "realistic", "the copy includes the draft edit");
+    expectEq(readAll(model.iniPath()), vrDefault, "saving a copy leaves the original preset intact");
+    check(model.saveChanges() && !model.hasUnsavedChanges(), "save changes to the selected preset", model.lastError());
+    expectEq(iniValue(readAll(model.iniPath()), "fix.sun_glare"), "realistic", "saving updates the selected preset");
+
+    check(copy.set(glare, "vivid"), "start editing the copy", copy.lastError());
+    check(!copy.savePreset(L"low glare copy"), "saving as new rejects an existing name");
+    expectEq(iniValue(readAll(copy.iniPath()), "fix.sun_glare"), "realistic", "a duplicate name keeps its saved values");
+    const char* external = "[fix]\nsun_glare = stock\n";
+    check(writeAll(copy.iniPath(), external), "change the saved copy outside the draft");
+    check(!copy.saveChanges() && copy.hasUnsavedChanges(), "a stale draft cannot overwrite the updated file");
+    expectEq(readAll(copy.iniPath()), external, "the external change is preserved");
+    copy.discardChanges();
+    check(!copy.hasUnsavedChanges() && copy.rows()[glare].value == "realistic", "discard restores the draft baseline");
+    check(writeAll(vr, "[fix]\nsun_glare = stock\n[advanced]\nreal_dll = chain-new.dll\n"),
+          "the install's shared mod chain changed since the preset was saved");
+    check(SetFileAttributesW(vr.c_str(), FILE_ATTRIBUTE_READONLY) != 0, "mark the live INI read-only");
+    check(!model.activatePreset() && iniValue(readAll(vr), "fix.sun_glare") == "stock",
+          "a read-only live INI rejects activation and retains its settings");
+    check(!fileExists(joinPath(mirror, L"presets\\vr\\default.ini")), "failed activation leaves no Default snapshot");
+    check(SetFileAttributesW(vr.c_str(), FILE_ATTRIBUTE_NORMAL) != 0, "allow normal writes again");
+    check(model.activatePreset(), "apply the selected VR preset", model.lastError());
+    expectEq(iniValue(readAll(vr), "fix.sun_glare"), "realistic", "the game will read the named VR values");
+    expectEq(iniValue(readAll(vr), "advanced.real_dll"), "chain-new.dll", "a preset retains the current mod chain");
+    check(SettingsModel::activePreset(mirror, "vr") == L"Low glare", "activating a named preset records it as active");
+
+    // Default writes immediately while a named preset is active, updating presets\vr\default.ini
+    // without disturbing the active preset in live edup.ini.
+    SettingsModel liveDefaultModel;
+    check(liveDefaultModel.load(game, "vr", mirror) && !liveDefaultModel.editsInDraft() &&
+              !liveDefaultModel.writesLive(),
+          "Default loads for immediate writes into saved Default while a named preset is active");
+    check(liveDefaultModel.set(glare, "vivid"), "editing Default writes immediately to saved Default",
+          liveDefaultModel.lastError());
+    expectEq(iniValue(readAll(savedDefaultPath(mirror, "vr")), "fix.sun_glare"), "vivid",
+             "saved Default reflects the immediate edit");
+    expectEq(iniValue(readAll(vr), "fix.sun_glare"), "realistic",
+             "live edup.ini keeps the active named preset until Play with Default");
+    check(liveDefaultModel.set(glare, "stock"), "restore saved Default back to stock for the following checks",
+          liveDefaultModel.lastError());
+
+    SettingsModel flatModel;
+    check(flatModel.load(game, "flat", mirror) && flatModel.savePreset(L"Low glare"),
+          "the other mode can save a preset with the same name");
+    check(flatModel.activatePreset(), "play flat with its inherited Default", flatModel.lastError());
+    expectEq(iniValue(readAll(flat), "fix.sun_glare"), "stock", "flat inherits VR Default ahead of the active VR preset");
+    expectEq(iniValue(readAll(flat), "advanced.real_dll", ""), "", "flat keeps inheriting the shared mod chain");
+    expectEq(iniValue(readAll(vr), "fix.sun_glare"), "realistic", "applying flat leaves live VR settings alone");
+
+    SettingsModel reopened;
+    check(reopened.load(game, "vr", mirror) && reopened.removePreset(L"Low glare"),
+          "remove the saved VR preset after reopening Settings", reopened.lastError());
+    check(!reopened.load(game, "vr", mirror, L"Low glare") && !reopened.activatePreset(),
+          "a deleted preset cannot fall back to any other settings on Play");
+    expectEq(iniValue(readAll(vr), "fix.sun_glare"), "realistic", "removal leaves the running configuration alone");
+    check(reopened.load(game, "vr", mirror) && reopened.activatePreset(), "choose VR Default again", reopened.lastError());
+    expectEq(iniValue(readAll(vr), "fix.sun_glare"), "stock", "VR Default restores the original tuning");
+    check(SettingsModel::activePreset(mirror, "vr").empty() &&
+              !fileExists(activePresetNamePath(mirror, "vr")) &&
+              !fileExists(activePresetAppliedPath(mirror, "vr")),
+          "restoring Default clears active preset tracking");
+
+    // Default loads live (no draft) once active again and writes straight to edup.ini.
+    check(reopened.load(game, "vr", mirror) && !reopened.editsInDraft() && reopened.writesLive(),
+          "Default loads live when active");
+    check(reopened.set(glare, "vivid"), "editing active Default writes directly to live edup.ini",
+          reopened.lastError());
+    expectEq(iniValue(readAll(vr), "fix.sun_glare"), "vivid", "live edup.ini reflects the immediate Default edit");
+    check(reopened.set(glare, "stock"), "reset live Default back to stock", reopened.lastError());
+
+    check(reopened.load(game, "vr", mirror, {}, true) && reopened.set(glare, "vivid"), "edit Default as an explicit draft");
+    expectEq(iniValue(readAll(vr), "fix.sun_glare"), "stock", "explicit draft mode leaves live settings alone");
+    check(reopened.saveChanges() && reopened.activatePreset(), "save and apply explicit Default draft", reopened.lastError());
+    expectEq(iniValue(readAll(vr), "fix.sun_glare"), "vivid", "the game will read the saved Default values");
+    check(SettingsModel::listPresets(mirror, "flat") == std::vector<std::wstring>{L"Low glare"},
+          "removing the VR preset keeps the flat preset");
+
+    // F8 in-game live-change protection: apply preset A -> modify live (F8) -> play again.
+    {
+        const std::wstring f8Dir = joinPath(dir, L"f8-live-edits");
+        makeTree(f8Dir);
+        const std::wstring f8Live = settingsPathFor(f8Dir, "vr");
+        const char* baseVr = "[fix]\nsun_glare = stock\n[advanced]\nreal_dll = chain-1.dll\n";
+        check(writeAll(f8Live, baseVr), "write base VR settings for F8 test");
+        SettingsModel f8;
+        check(f8.load(f8Dir) && f8.savePreset(L"Preset A") && f8.savePreset(L"Preset B"),
+              "create Preset A and Preset B", f8.lastError());
+        check(f8.load(f8Dir, "vr", {}, L"Preset A") && f8.set(glare, "realistic") && f8.saveChanges(),
+              "customize Preset A", f8.lastError());
+        check(f8.activatePreset(), "activate Preset A before F8 edit", f8.lastError());
+        expectEq(iniValue(readAll(f8Live), "fix.sun_glare"), "realistic", "Preset A is active in live edup.ini");
+        check(!SettingsModel::liveChangesSinceApplied(f8Dir, "vr"), "no live changes detected before F8 edit");
+
+        // Changing only advanced.real_dll (installer chain update) must not look like an F8 edit.
+        check(writeAll(f8Live, "[fix]\nsun_glare = realistic\n[advanced]\nreal_dll = chain-2.dll\n"),
+              "update only advanced.real_dll while Preset A is active");
+        check(!SettingsModel::liveChangesSinceApplied(f8Dir, "vr"),
+              "chain-only update does not trigger live-edit detection");
+        check(f8.activatePreset(), "replaying Preset A after chain update succeeds without prompting", f8.lastError());
+        expectEq(iniValue(readAll(f8Live), "advanced.real_dll"), "chain-2.dll",
+                 "replaying Preset A preserves the updated chain");
+
+        // Simulate an in-game F8 menu edit while Preset A is active.
+        check(writeAll(f8Live, "[fix]\nsun_glare = vivid\n[advanced]\nreal_dll = chain-2.dll\n"),
+              "simulate an in-game F8 edit while Preset A is active");
+        std::wstring detectedName;
+        check(SettingsModel::liveChangesSinceApplied(f8Dir, "vr", {}, &detectedName) && detectedName == L"Preset A",
+              "liveChangesSinceApplied detects F8 edits and names the active preset");
+        check(!f8.activatePreset(), "activatePreset without resolver refuses to silently overwrite F8 edits");
+        expectEq(iniValue(readAll(f8Live), "fix.sun_glare"), "vivid", "refusal leaves F8 edit intact");
+        check(!f8.activatePreset(nullptr, [](const std::wstring&, const std::wstring&) {
+                  return SettingsModel::LiveChangesAction::Cancel;
+              }), "Cancel stops launch and keeps F8 edit intact");
+        expectEq(iniValue(readAll(f8Live), "fix.sun_glare"), "vivid", "Cancel preserves live F8 edit");
+        expectEq(iniValue(readAll(f8.iniPath()), "fix.sun_glare"), "realistic", "Cancel leaves Preset A unchanged");
+
+        // KeepInPreset + failed launch (finish(false)) rolls back preset and tracking cleanly.
+        std::function<void(bool)> finish;
+        check(f8.activatePreset(&finish, [](const std::wstring&, const std::wstring&) {
+                  return SettingsModel::LiveChangesAction::KeepInPreset;
+              }), "KeepInPreset succeeds with deferred finish", f8.lastError());
+        expectEq(iniValue(readAll(f8.iniPath()), "fix.sun_glare"), "vivid", "Preset A receives F8 edit before launch");
+        finish(false);
+        expectEq(iniValue(readAll(f8.iniPath()), "fix.sun_glare"), "realistic",
+                 "failed launch rolls back Preset A to its pre-launch contents");
+        check(SettingsModel::liveChangesSinceApplied(f8Dir, "vr"),
+              "failed launch keeps live divergence detectable for the next Play");
+
+        // KeepInPreset + successful launch on same preset saves F8 edit into Preset A and keeps live at vivid.
+        check(f8.activatePreset(nullptr, [](const std::wstring& active, const std::wstring& next) {
+                  return active == L"Preset A" && next == L"Preset A"
+                             ? SettingsModel::LiveChangesAction::KeepInPreset
+                             : SettingsModel::LiveChangesAction::Cancel;
+              }), "KeepInPreset saves F8 edit into Preset A and replays it", f8.lastError());
+        expectEq(iniValue(readAll(f8.iniPath()), "fix.sun_glare"), "vivid", "Preset A now holds the F8 edit");
+        expectEq(iniValue(readAll(f8Live), "fix.sun_glare"), "vivid", "live edup.ini keeps the F8 edit");
+        check(!SettingsModel::liveChangesSinceApplied(f8Dir, "vr"), "live matches active.ini after KeepInPreset");
+
+        // Another F8 edit -> switch to Default with KeepInPreset saves F8 edit to Preset A and restores Default.
+        check(writeAll(f8Live, "[fix]\nsun_glare = stock\n[advanced]\nreal_dll = chain-2.dll\n"),
+              "simulate a second F8 edit before returning to Default");
+        SettingsModel backToDefault;
+        check(backToDefault.load(f8Dir, "vr") &&
+                  backToDefault.activatePreset(nullptr, [](const std::wstring& active, const std::wstring& next) {
+                      return active == L"Preset A" && next.empty()
+                                 ? SettingsModel::LiveChangesAction::KeepInPreset
+                                 : SettingsModel::LiveChangesAction::Cancel;
+                  }),
+              "KeepInPreset while returning to Default saves F8 edit to Preset A", backToDefault.lastError());
+        expectEq(iniValue(readAll(f8.iniPath()), "fix.sun_glare"), "stock",
+                 "Preset A saved the second F8 edit before restoring Default");
+        expectEq(iniValue(readAll(f8Live), "fix.sun_glare"), "stock", "Default restored to live");
+        check(SettingsModel::activePreset(f8Dir, "vr").empty(), "Default is active again");
+
+        // Discard overwrites F8 edit and leaves Preset A untouched.
+        check(f8.load(f8Dir, "vr", {}, L"Preset A") && f8.set(glare, "realistic") && f8.saveChanges() &&
+                  f8.activatePreset(), "re-activate Preset A for Discard test", f8.lastError());
+        check(writeAll(f8Live, "[fix]\nsun_glare = vivid\n[advanced]\nreal_dll = chain-2.dll\n"),
+              "make F8 edit for Discard test");
+        check(f8.activatePreset(nullptr, [](const std::wstring&, const std::wstring&) {
+                  return SettingsModel::LiveChangesAction::Discard;
+              }), "Discard overwrites F8 edit with saved Preset A", f8.lastError());
+        expectEq(iniValue(readAll(f8Live), "fix.sun_glare"), "realistic", "Discard reapplies saved Preset A");
+        expectEq(iniValue(readAll(f8.iniPath()), "fix.sun_glare"), "realistic", "Discard leaves Preset A unchanged");
+
+        // KeepInPreset still works if the active preset file was removed before Play.
+        check(writeAll(f8Live, "[fix]\nsun_glare = vivid\n[advanced]\nreal_dll = chain-2.dll\n") &&
+                  f8.removePreset(L"Preset A"),
+              "make F8 edit and remove active Preset A");
+        check(backToDefault.load(f8Dir, "vr") &&
+                  backToDefault.activatePreset(nullptr, [](const std::wstring& active, const std::wstring&) {
+                      return active == L"Preset A" ? SettingsModel::LiveChangesAction::KeepInPreset
+                                                   : SettingsModel::LiveChangesAction::Cancel;
+                  }),
+              "KeepInPreset recreates a removed active preset with the F8 edits", backToDefault.lastError());
+        expectEq(iniValue(readAll(f8.iniPath()), "fix.sun_glare"), "vivid",
+                 "recreated Preset A preserves the F8 edits");
+    }
+
+    // Flat without edup-flat.ini must keep following edup.ini unless a named VR preset is active,
+    // even if a stale presets\vr\default.ini exists without active.txt.
+    {
+        const std::wstring flatFollow = joinPath(dir, L"flat-follows-vr-default");
+        makeTree(joinPath(flatFollow, L"presets\\vr"));
+        check(writeAll(settingsPathFor(flatFollow, "vr"), vrDefault) &&
+                  writeAll(savedDefaultPath(flatFollow, "vr"), "[fix]\nsun_glare = vivid\n"),
+              "create VR INI with a stale default.ini but no active VR preset");
+        SettingsModel flatFollowModel;
+        check(flatFollowModel.load(flatFollow, "flat") && flatFollowModel.activatePreset(),
+              "activating Flat Default without an active VR preset succeeds", flatFollowModel.lastError());
+        check(!fileExists(settingsPathFor(flatFollow, "flat")),
+              "Flat does not create edup-flat.ini when no named VR preset is active");
+    }
+
+    const std::wstring newerGame = joinPath(dir, L"template-update");
+    makeTree(stateDirPath(newerGame));
+    const std::wstring live = settingsPathFor(newerGame, "vr");
+    const char* olderPreset = "[fix]\nexposure_damping = 0.4\n";
+    check(writeAll(live, olderPreset), "write settings from before the key moved");
+    SettingsModel older;
+    check(older.load(newerGame) && older.savePreset(L"Space"), "save a preset on the old version");
+    check(writeAll(live, "[fix]\nexposure_damping = 0.2\n") &&
+          older.load(newerGame, "vr", {}, L"Space") && older.activatePreset(),
+          "use a preset on the old version and preserve its Default");
+
+    const char* newBase = "[experimental]\n# moved-from: fix.exposure_damping\n#exposure_damping = 0\n"
+                          "[fix]\nsun_glare = vivid\n";
+    check(writeAll(baseIniPath(newerGame), newBase) &&
+          writeAll(live, "[experimental]\nexposure_damping = 0.7\n[fix]\nsun_glare = vivid\n"),
+          "install a version with a moved key and a new setting");
+    check(!older.activatePreset(), "diverged live file after direct edit refuses silent overwrite");
+    check(older.activatePreset(nullptr, [](const std::wstring&, const std::wstring&) {
+              return SettingsModel::LiveChangesAction::Discard;
+          }), "use the saved preset after the update when discarding live edits", older.lastError());
+    expectEq(iniValue(readAll(live), "experimental.exposure_damping"), "0.4", "the preset setting follows its new key");
+    expectEq(iniValue(readAll(live), "fix.sun_glare"), "vivid", "the new setting keeps its installed default");
+    expectEq(readAll(older.iniPath()), olderPreset, "playing leaves the saved snapshot intact");
+    check(older.load(newerGame) && older.activatePreset(), "use the preserved Default after the update", older.lastError());
+    expectEq(iniValue(readAll(live), "experimental.exposure_damping"), "0.2", "Default restores its own migrated value");
+
+    check(writeAll(live, "[fix]\nsun_glare = realistic\n"), "change Default in the running game's settings");
+    check(older.load(newerGame) && older.activatePreset(), "reopen Default after a live edit");
+    expectEq(iniValue(readAll(live), "fix.sun_glare"), "realistic", "Default keeps the live edit");
+
+    const std::wstring inherited = joinPath(dir, L"inherited-flat");
+    makeTree(inherited);
+    check(writeAll(settingsPathFor(inherited, "vr"), vrDefault), "seed Flat from VR with a shared mod chain");
+    SettingsModel inheritedFlat;
+    check(inheritedFlat.load(inherited, "flat", {}, {}, true) && inheritedFlat.set(glare, "vivid") &&
+          inheritedFlat.saveChanges(), "save an inherited Flat Default");
+    expectEq(iniValue(readAll(settingsPathFor(inherited, "flat")), "advanced.real_dll"), "",
+             "saving Flat leaves its mod chain inherited");
+
+    const std::wstring linked = joinPath(dir, L"linked-presets");
+    const std::wstring outside = joinPath(dir, L"outside-presets");
+    makeTree(joinPath(linked, L"presets"));
+    makeTree(outside);
+    check(writeAll(settingsPathFor(linked, "vr"), vrDefault), "write settings for the linked presets fixture");
+    if (makeJunction(joinPath(linked, L"presets\\vr"), outside)) {
+        SettingsModel redirected;
+        redirected.load(linked);
+        check(!redirected.savePreset(L"Linked") && !fileExists(joinPath(outside, L"preset-Linked.ini")),
+              "saving a preset refuses redirection outside the settings folder");
+    } else if (runningUnderWine()) {
+        printf("  skip  create a preset directory junction: unavailable under this Wine build\n");
+    } else {
+        check(false, "create a preset directory junction");
+    }
+
+    const std::wstring invalidDefault = joinPath(dir, L"invalid-default");
+    makeTree(joinPath(invalidDefault, L"presets\\vr\\default.ini"));
+    check(writeAll(settingsPathFor(invalidDefault, "vr"), vrDefault), "write live settings beside an invalid Default");
+    SettingsModel invalid;
+    check(!invalid.load(invalidDefault), "an invalid Default is rejected instead of silently opening the live settings");
+    const std::wstring emptyDefault = savedDefaultPath(invalidDefault, "vr");
+    check(RemoveDirectoryW(emptyDefault.c_str()) != 0 && writeAll(emptyDefault, "") && !invalid.load(invalidDefault),
+          "an empty saved Default cannot be edited as if it were loaded");
+    const std::wstring emptyNamed = joinPath(invalidDefault, L"presets\\vr\\preset-Empty.ini");
+    check(writeAll(emptyNamed, "") && !invalid.load(invalidDefault, "vr", {}, L"Empty") &&
+              invalid.removePreset(L"Empty") && !fileExists(emptyNamed) && fileExists(emptyDefault),
+          "an unreadable named preset can be removed without affecting Default");
+}
+
 static void testSettings(const std::wstring& root, const std::wstring& scratch) {
     printf("\nsettings\n");
 
@@ -8007,6 +8346,7 @@ int wmain(int argc, wchar_t** argv) {
     testProbe(scratch);
     testRunState();
     testSettings(root, scratch);
+    testSettingsPresets(scratch);
     testLogBundle(scratch);
     testState();
     testInstallRecords();

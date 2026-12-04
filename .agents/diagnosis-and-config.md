@@ -11,7 +11,7 @@ editing `src\`.
   or refute it, then collect that evidence first.
 - **Verify the build on every flight log first.** Run `python tools\edup_log.py
   --target steam --expect-build HEAD` (or `--expect-build <branch commit>` when
-  checking a branch flight from `main`); exit code 2 means a stale DLL, and a
+  checking a branch flight from `development`); exit code 2 means a stale DLL, and a
   log from a stale DLL is not evidence.
 - **Record refuted hypotheses immediately.** Add a one-line `ruled out: X,
   because Y` entry to the arc's investigation doc under `docs\` before

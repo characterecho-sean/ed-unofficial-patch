@@ -83,15 +83,6 @@ public:
         return started(c, c.calls.fetch_add(1, std::memory_order_relaxed), everyCall);
     }
 
-    // The same, with the count as a relaxed load and store in place of the locked add (build 5, item 7): for the one site whose every call is on the draw path from
-    // one thread (hookedPSSetConstantBuffers, about 3,200 a frame). Exact on one thread; a call from another thread at the same moment can lose one count, which the
-    // report tolerates. The sampling, the timing and the report are begin()'s.
-    static Probe beginPlainCount(Counter& c, bool everyCall) noexcept {
-        const uint64_t n = c.calls.load(std::memory_order_relaxed);
-        c.calls.store(n + 1, std::memory_order_relaxed);
-        return started(c, n, everyCall);
-    }
-
     void stop() noexcept {
         if (!running_) return;
         running_ = false;
@@ -138,9 +129,13 @@ inline Probe enterSite(Site s, bool inactive) noexcept {
     return inactive ? Probe::begin(g_sites[static_cast<size_t>(s)], false) : Probe();
 }
 
-// enterSite for the one site that counts without the locked add (Probe::beginPlainCount): Site::FlatPsConstantBuffers, vscreen.cpp hookedPSSetConstantBuffers.
-inline Probe enterSitePlainCount(Site s, bool inactive) noexcept {
-    return inactive ? Probe::beginPlainCount(g_sites[static_cast<size_t>(s)], false) : Probe();
+// Count-only plain increment (no QPC, no locked add): for Site::FlatPsConstantBuffers (vscreen.cpp hookedPSSetConstantBuffers),
+// whose inactive gate forwards immediately with zero body work to time (issue #153). Exact on one thread; a concurrent call can lose
+// one count, which the report tolerates.
+inline void countSitePlain(Site s, bool inactive) noexcept {
+    if (!inactive) return;
+    auto& calls = g_sites[static_cast<size_t>(s)].calls;
+    calls.store(calls.load(std::memory_order_relaxed) + 1u, std::memory_order_relaxed);
 }
 
 // Times one creation-time capture for the scope's life. inactive is the caller's gate, as above. Every call is timed.

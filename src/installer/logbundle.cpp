@@ -18,6 +18,7 @@
 #include "../common/install_scope.h"
 #include "../common/mirror_location.h"
 #include "state.h"
+#include "update_util.h"
 
 namespace edvr::installer {
 namespace {
@@ -414,7 +415,47 @@ bool copyTextToClipboard(HWND owner, const std::string& utf8, std::string* error
     return ok;
 }
 
+static std::wstring folderRequestDirectory() {
+    wchar_t managed[2]{};
+    if (GetEnvironmentVariableW(L"EDUP_LINUX_INSTALLED_LAUNCHER", managed, 2) != 1 || managed[0] != L'1')
+        return {};
+    std::wstring exe(32768, L'\0');
+    const DWORD length = GetModuleFileNameW(nullptr, exe.data(), static_cast<DWORD>(exe.size()));
+    if (!length || length >= exe.size()) return {};
+    exe.resize(length);
+    const size_t slash = exe.find_last_of(L"\\/");
+    return slash == std::wstring::npos ? std::wstring() : joinPath(exe.substr(0, slash), L"open-folders");
+}
+
+static bool requestHostFolder(const std::wstring& directory, const std::wstring& folder) {
+    const std::string path = hostPathFor(folder);
+    if (path.empty() || path.front() != '/' || path.size() > 131072) return false;
+    GUID nonce{};
+    if (FAILED(CoCreateGuid(&nonce))) return false;
+    const std::wstring stem = joinPath(directory, widenUtf8(hexLower(
+        reinterpret_cast<const unsigned char*>(&nonce), sizeof(nonce))));
+    const std::wstring request = stem + L".request";
+    const std::wstring reply = stem + L".reply";
+    if (!edvr::writeFileAtomic(request, path)) return false;
+    const ULONGLONG start = GetTickCount64();
+    bool opened = false;
+    do {
+        const std::string result = readTextFile(reply);
+        if (result == "error") break;
+        if (result == "ok") {
+            opened = true;
+            break;
+        }
+        Sleep(25);
+    } while (GetTickCount64() - start < 2000);
+    DeleteFileW(request.c_str());
+    DeleteFileW(reply.c_str());
+    return opened;
+}
+
 bool showFolderOnHost(const std::wstring& folder) {
+    const std::wstring requests = folderRequestDirectory();
+    if (!requests.empty() && dirExists(requests)) return requestHostFolder(requests, folder);
     wchar_t system[MAX_PATH]{};
     const UINT n = GetSystemDirectoryW(system, MAX_PATH);
     std::wstring exe = L"winebrowser.exe";
