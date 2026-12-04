@@ -903,6 +903,59 @@ static void wiring(const std::string& root) {
     check(presentOrder(hook), "hookedPresent calls the feature, and ticks it, before the census span and the real Present");
     check(!presentOrder(replaced(hook, "desktopWindowPresent(self, dev, flags, runtimeFlatProfile())", "false")), "control: no call in the hook trips the pin");
 
+    // Reflex mode readback and retry cadence count the real image Presents
+    // that the dispatch owner accepted, including while no mirror is active.
+    auto countsReflexPresents = [](const std::string& t) {
+        const size_t call = at(t, "native_reflex::updateOnGamePresent(dev);");
+        const char guard[] = "if (hr == S_OK && !(flags & DXGI_PRESENT_TEST))";
+        const size_t gate = t.rfind(guard, call);
+        return call != std::string::npos && gate != std::string::npos &&
+               t.find_first_not_of(" \t\r\n", gate + sizeof(guard) - 1) == call;
+    };
+    check(countsReflexPresents(hook), "only a non-test S_OK from the owned Present advances the Reflex mode cadence");
+    check(!countsReflexPresents(replaced(hook, "if (hr == S_OK && !(flags & DXGI_PRESENT_TEST))",
+                                         "if (SUCCEEDED(hr) && !(flags & DXGI_PRESENT_TEST))")),
+          "control: counting positive DXGI statuses trips the Reflex Present dispatch pin");
+
+    // A failed eye Map after the clear leaves only the earlier successful
+    // draws. The portable source-selection rig tests each resulting mask.
+    auto drawnEyesWired = [](const std::string& t) {
+        const size_t start = at(t, "unsigned drawEyes(");
+        const size_t map = at(t, "if (FAILED(ctx->Map(cb,", start);
+        const size_t skip = at(t, "!mapped.pData) continue;", map);
+        const size_t draw = at(t, "ctx->Draw(3, 0);", skip);
+        const size_t bit = at(t, "drawnEyes |= 1u << e.eye;", draw);
+        const size_t result = at(t, "return drawnEyes;", bit);
+        const size_t use = at(t, "const unsigned drawnEyes = drawEyes(", result);
+        return use != std::string::npos && at(t, "selectMirrorSource(sources, need, drawnEyes,", use) != std::string::npos;
+    };
+    check(drawnEyesWired(cpp), "mirror proof uses the eye indices of actual draws after successful Map");
+    check(!drawnEyesWired(replaced(cpp, "selectMirrorSource(sources, need, drawnEyes,", "selectMirrorSource(sources, need, need,")),
+          "control: using the requested mask for failed draws trips the pin");
+
+    // The COM-probe host rig exercises the texture policy. These source pins
+    // cover the mirror's three direct reads, which live in the window owner.
+    auto passiveReflexReads = [](const std::string& t) {
+        return count(t, "native_reflex::readFinalSource(") == 3 && at(t, "native_reflex::readSource(") == std::string::npos &&
+               at(t, "if (native_reflex::frameSourceTrackingActive()) native_reflex::readFinalSource(texture, source);") != std::string::npos &&
+               at(t, "const bool trackReflex = native_reflex::frameSourceTrackingActive();") != std::string::npos &&
+               at(t, "if (trackReflex && (need & (1u << eye)) && native_reflex::validSource(snap.source[eye])) {") != std::string::npos &&
+               at(t, "if (!native_reflex::frameSourceTrackingActive()) source={};") != std::string::npos &&
+               at(t, "if (trackReflex && (need & (1u << eye)) && native_reflex::validSource(source)) {") != std::string::npos;
+    };
+    check(passiveReflexReads(cpp), "mirror metadata reads require passive processing admission and an enrolled source");
+    check(!passiveReflexReads(replaced(cpp, "if (native_reflex::frameSourceTrackingActive()) native_reflex::readFinalSource(texture, source);",
+                                           "native_reflex::readFinalSource(texture, source);")),
+          "control: unconditional eye-handoff metadata reads trip the Off pin");
+    check(!passiveReflexReads(replaced(cpp, "if (trackReflex && (need & (1u << eye)) && native_reflex::validSource(snap.source[eye])) {",
+                                           "if (need & (1u << eye)) {")),
+          "control: unconditional pre-draw metadata reads trip the Off pin");
+    check(!passiveReflexReads(replaced(cpp, "if (!native_reflex::frameSourceTrackingActive()) source={};", "")),
+          "control: failing to recheck processing after drawing trips the Off pin");
+    check(!passiveReflexReads(replaced(cpp, "if (trackReflex && (need & (1u << eye)) && native_reflex::validSource(source)) {",
+                                           "if (need & (1u << eye)) {")),
+          "control: unconditional post-draw metadata reads trip the Off pin");
+
     // The draw skip: the verdict (four thunks) and the three that do not ask it; each skip is after the foreign-context decline in the verdict.
     auto skips = [](const std::string& t) {
         const size_t verdict = at(t, "DrawVerdict beginPanelOverride(");
