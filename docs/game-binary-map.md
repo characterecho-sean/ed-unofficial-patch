@@ -15,6 +15,9 @@
   in an analyzed function and matched 16 hooks' entry bytes. On 334473, an
   independent REA and masked-byte placement agreed with the build map on 171
   of 173 addresses (`docs\build-334473.md`, "Independent cross-check").
+- **Reflex:** five build-334925-only hooks have a separate identity and pin
+  admission path; their bindings and re-find checklist are documented below.
+  The general source-audit count does not exercise their executable admission.
 - **Open:** (1) what the kind-5 and kind-3 branches in "Projection kind" do,
   which is what a 5->3 switch changes for native on-foot stereo
   (`docs\stereo-cpu-sharing-2026-10-16.md`); (2) whether `openvr_api.dll` is
@@ -105,6 +108,27 @@ binds it (see the next section).
 | pad-state readers | four docking-state readers | d3d11\pad_state_core.h | optimized-station-2026-10-12 |
 | kStreamLoadRva, kStreamLoadCapPinRva, kFresPumpRva, kFresServiceGlobalRva, kFresSetMaxStreamsRva | StreamLoad entry + `cmp rsi, 0x1e` cap site; fRes completion pump, service global, `SetMaxConcurrentStreams` | d3d11\stream_boost.cpp | — |
 | present | no game address: EDVR hooks the D3D11 swap chain | d3d11\device_hook.cpp | architecture |
+
+### NVIDIA Reflex frame boundaries
+
+All five hooks are bound in `d3d11\native_reflex_engine_hook.cpp`. Numeric
+locations belong to [build-334925.md](build-334925.md#nvidia-reflex-frame-boundaries).
+These are logical function names; they do not imply exported game symbols.
+
+| Binding | Function and role | Re-find after a game patch |
+|---|---|---|
+| `kTickRva` | application tick, before input and early worker scheduling | Follow the two application-tick callers; identify the body containing the normal update's virtual call and the LateRender work reservation. Verify both caller returns and the application receiver's vtable. |
+| `kInputRva` | InputManager update | Follow the normal update's input-manager virtual call into the game's input reads. Confirm its caller return and InputManager receiver vtable; the buffered keyboard path reaches DirectInput `GetDeviceData`. |
+| `kNormalRva` | application's normal update phase | Follow the tick's normal-update virtual call to the implementation that calls InputManager. Confirm the callsite and return, rather than relying on entry bytes alone. |
+| `kAllocateRva` | scheduler reservation for the retained LateRender payload | Follow the tick's LateRender callback reference to its scheduler allocation. Confirm the executor/payload relationship, retained group generation, allocation return and worker-release protocol. |
+| `kLateRva` | retained LateRender worker callback | Follow that callback reference through the scheduler executor. Verify the worker caller return, application receiver, active scheduler TLS list and group generation before associating a worker with a tick. |
+
+After re-finding a function, re-derive every supporting callsite, vtable and
+scheduler-protocol pin in the binding file against the new executable. Entry
+byte similarity alone does not prove the source relationship. The current
+integration admits only the recorded build identity; a future retarget needs
+new evidence and an explicit supported-build change. See
+[input-latency.md](input-latency.md#reflex-frame-timing) for runtime qualification.
 
 ## Doc-only addresses
 

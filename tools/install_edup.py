@@ -138,6 +138,9 @@ except ImportError:
 
 GAME_EXE = "EliteDangerous64.exe"
 
+# Read/restore compatibility only: developer installs no longer stage this
+# notice or add it to new receipts. Redistribution remains package_native's job.
+_LEGACY_REFLEX_LICENSE_NAME = "NVIDIA-REFLEX-LICENSE.txt"
 NATIVE_RECEIPT_VERSION = 1
 NATIVE_KIND = "edvr-native-openxr"
 LEGACY_GRAPHICS_SOURCE = "build/d3d11.dll"
@@ -827,7 +830,7 @@ def _load_native_receipt(path):
     files = r.get("files")
     original = r.get("original")
     ini = r.get("ini")
-    if not isinstance(files, list) or len(files) != 2 or \
+    if not isinstance(files, list) or len(files) not in (2, 3) or \
        not all(isinstance(x, dict) for x in files) or \
        not all(isinstance(x, dict) for x in (original, ini)):
         raise ValueError("malformed native receipt")
@@ -838,22 +841,32 @@ def _load_native_receipt(path):
     if not isinstance(root, str) or not os.path.isabs(root):
         raise ValueError("receipt root must be absolute")
     expected = native_paths(root, target)
+    legacy_notice = any(entry.get("key") == "reflex_license" for entry in files)
+    if legacy_notice:
+        expected.update(reflex_license_source=os.path.join(build_dir(root), _LEGACY_REFLEX_LICENSE_NAME),
+                        reflex_license_target=os.path.join(target, _LEGACY_REFLEX_LICENSE_NAME))
     target_real = os.path.realpath(target)
     if not os.path.isdir(target) or not target_real:
         raise ValueError("receipt target is not a directory")
-    for key in ("native_target", "graphics_target", "original", "ini"):
+    for key in ("native_target", "graphics_target", "original", "ini") + (("reflex_license_target",) if legacy_notice else ()):
         if not _under(expected[key], target):
             raise ValueError("expected path escapes receipt target: %s" % key)
     for entry in files:
-        for field in ("key", "source", "target", "backup",
-                      "before_sha256", "installed_sha256"):
+        if "backup" not in entry or "before_sha256" not in entry:
+            raise ValueError("native file lacks backup/hash fields")
+        for field in ("key", "source", "target", "installed_sha256"):
             if not isinstance(entry.get(field), str):
                 raise ValueError("native file field is not a string")
     by_key = {entry["key"]: entry for entry in files}
-    if set(by_key) != {"native", "graphics"}:
+    if (len(by_key) != len(files) or not {"native", "graphics"} <= set(by_key)
+            or set(by_key) - {"native", "graphics", "reflex_license"}):
         raise ValueError("receipt must contain native and graphics files")
-    for key in ("native", "graphics"):
-        entry = by_key[key]
+    for key, entry in by_key.items():
+        absent_before = (key == "reflex_license" and entry["backup"] is None
+                         and entry["before_sha256"] is None)
+        if not absent_before and (not isinstance(entry.get("backup"), str)
+                                  or not _valid_hash(entry.get("before_sha256"))):
+            raise ValueError("bad %s backup/hash" % key)
         allowed_sources = {os.path.abspath(expected[key + "_source"])}
         # Receipts written before the native graphics split recorded the
         # qualification d3d11.dll.  Keep those receipts usable for deliberate
@@ -865,12 +878,13 @@ def _load_native_receipt(path):
            entry["target"] != os.path.abspath(expected[key + "_target"]) or \
            os.path.realpath(entry["target"]) != \
            os.path.realpath(expected[key + "_target"]) or \
-           not _under(entry["backup"], target):
+           (entry.get("backup") is not None and not _under(entry["backup"], target)):
             raise ValueError("unsafe %s file entry" % key)
-        for hkey in ("before_sha256", "installed_sha256"):
-            if not _valid_hash(entry.get(hkey)):
-                raise ValueError("bad %s hash" % key)
-        if not os.path.isabs(entry["backup"]):
+        if not _valid_hash(entry["installed_sha256"]):
+            raise ValueError("bad %s hash" % key)
+        if absent_before:
+            continue
+        if not isinstance(entry.get("backup"), str) or not os.path.isabs(entry["backup"]):
             raise ValueError("backup path must be absolute")
         backup_name_only = os.path.basename(entry["backup"])
         live_name = os.path.basename(entry["target"])
@@ -894,13 +908,13 @@ def _load_native_receipt(path):
         raise ValueError("bad ini record")
     if r.get("state") != "installed":
         raise ValueError("receipt is not in installed state")
-    protected = {os.path.normcase(os.path.realpath(expected[key]))
-                 for key in ("native_target", "graphics_target", "original",
-                              "ini", "native_source", "graphics_source")}
+    protected = {os.path.normcase(os.path.realpath(path)) for path in expected.values()}
     protected.add(os.path.normcase(os.path.realpath(
         os.path.join(root, LEGACY_GRAPHICS_SOURCE))))
     backup_reals = set()
-    for key in ("native", "graphics"):
+    for key, entry in by_key.items():
+        if entry.get("backup") is None:
+            continue
         backup_real = os.path.normcase(os.path.realpath(by_key[key]["backup"]))
         if backup_real in protected or backup_real in backup_reals:
             raise ValueError("backup aliases a protected path")
@@ -908,9 +922,8 @@ def _load_native_receipt(path):
     # Check all recorded evidence without consulting or changing the INI.
     if sha256(original["path"]) != original["sha256"]:
         raise ValueError("preserved original changed")
-    for key in ("native", "graphics"):
-        entry = by_key[key]
-        if sha256(entry["backup"]) != entry["before_sha256"]:
+    for key, entry in by_key.items():
+        if entry["backup"] is not None and sha256(entry["backup"]) != entry["before_sha256"]:
             raise ValueError("backup changed: %s" % key)
         if sha256(entry["target"]) != entry["installed_sha256"]:
             raise ValueError("active native file changed: %s" % key)
@@ -960,7 +973,7 @@ def restore_native(receipt_path, dry_run=False):
         active_mutations = []
         rollback_ok = True
         try:
-            for key in ("native", "graphics"):
+            for key in entries:
                 fd, temp = tempfile.mkstemp(prefix="edvr-native-restore-",
                                              suffix=".tmp",
                                              dir=os.path.dirname(entries[key]["target"]))
@@ -969,11 +982,13 @@ def restore_native(receipt_path, dry_run=False):
                 shutil.copy2(entries[key]["target"], temp)
                 if sha256(temp) != entries[key]["installed_sha256"]:
                     raise ValueError("staged restore copy changed: %s" % key)
-            for key in ("native", "graphics"):
+            for key in entries:
                 active_mutations.append(key)
-                shutil.copy2(entries[key]["backup"], entries[key]["target"])
-            if sha256(entries["native"]["target"]) != entries["native"]["before_sha256"] or \
-               sha256(entries["graphics"]["target"]) != entries["graphics"]["before_sha256"]:
+                if entries[key]["backup"] is None:
+                    os.remove(entries[key]["target"])
+                else:
+                    shutil.copy2(entries[key]["backup"], entries[key]["target"])
+            if any(_hash_or_missing(entry["target"]) != entry["before_sha256"] for entry in entries.values()):
                 raise ValueError("restored hash verification failed")
         except (OSError, IOError, ValueError) as exc:
             print("[edup] ERROR: native restore failed: %s" % exc)
@@ -1069,6 +1084,8 @@ def _validate_v2_receipt_in(r):
         raise ValueError("bad native v2 target/root")
     if not isinstance(files, list) or not all(isinstance(e, dict) and isinstance(e.get("key"), str) for e in files):
         raise ValueError("bad native v2 files")
+    if any("backup" not in entry or "before_sha256" not in entry for entry in files):
+        raise ValueError("native v2 file lacks backup/hash fields")
     paths = _standard_native_paths(root, target) if r["kind"] == NATIVE_KIND else _flat_paths(root, target)
     required = {"runtime", "graphics", "loader", "notice", "config"} if r["kind"] == NATIVE_KIND else {"graphics", "profile"}
     targets = {key: paths[key + "_target"] for key in ("runtime", "graphics", "loader", "notice") if key + "_target" in paths}
@@ -1090,6 +1107,7 @@ def _validate_v2_receipt_in(r):
                    xess_license=os.path.join(target, "INTEL-XESS-LICENSE.txt"),
                    xess_third_party=os.path.join(target, "INTEL-XESS-THIRD-PARTY.txt"))
     targets.update({key: os.path.join(target, name) for key, name in FSR4_FILES})
+    targets["reflex_license"] = os.path.join(target, _LEGACY_REFLEX_LICENSE_NAME)
     # A both install records the flat half's settings file as its own entry.
     if r["kind"] == NATIVE_KIND: targets["ini_flat"] = _ini_target(target, "flat")
     keys = [e["key"] for e in files]
@@ -1105,6 +1123,7 @@ def _validate_v2_receipt_in(r):
                    "xess_third_party": os.path.join(build_dir(root), "INTEL-XESS-THIRD-PARTY.txt"),
                    "ini": _ini_source(root, "flat"), "profile": "generated"}
         sources.update({key: os.path.join(build_dir(root), name) for key, name in FSR4_FILES})
+        sources["reflex_license"] = os.path.join(build_dir(root), _LEGACY_REFLEX_LICENSE_NAME)
         for e in files:
             expected = sources[e["key"]]
             if e["key"] == "ini" and e.get("source") == INI_GENERATED and r.get("build") == COMPILE_ONLY_MARK:
@@ -1121,7 +1140,7 @@ def _validate_v2_receipt_in(r):
             raise ValueError("unsafe native v2 target")
         if not _valid_hash(e.get("installed_sha256")) or _hash_or_missing(want) != e["installed_sha256"]:
             raise ValueError("active native file changed: " + e["key"])
-        backup, before = e.get("backup"), e.get("before_sha256")
+        backup, before = e["backup"], e["before_sha256"]
         if backup is None:
             if before is not None:
                 raise ValueError("absent backup has a prior hash")
@@ -2178,6 +2197,7 @@ def retire_stale_native_receipt(target, tag, dry_run=False):
                        xess_license=os.path.join(target, "INTEL-XESS-LICENSE.txt"),
                        xess_third_party=os.path.join(target, "INTEL-XESS-THIRD-PARTY.txt"))
         allowed.update({key: os.path.join(target, name) for key, name in FSR4_FILES})
+        allowed["reflex_license"] = os.path.join(target, _LEGACY_REFLEX_LICENSE_NAME)
         files = old.get("files")
         if not isinstance(files, list) or not all(isinstance(e, dict) and isinstance(e.get("key"), str) for e in files):
             raise ValueError("malformed native receipt files")
@@ -4012,6 +4032,137 @@ def _prune_self_test():
     return not problems
 
 
+def _reflex_license_self_test():
+    """Developer installs leave notices alone; old notice receipts still restore."""
+    import contextlib
+    import io
+    from unittest import mock
+    import openxr_pe
+    import fetch_openxr_loader
+
+    notice_name = "NVIDIA-REFLEX-LICENSE.txt"
+    malformed_problems = []
+    try:
+        with tempfile.TemporaryDirectory(prefix="edup_reflex_install_") as temporary, \
+                mock.patch.dict(globals(), {"validate_elite_game": lambda path: None,
+                                           "strict_game_running": lambda *a: (True, False),
+                                           "archive_installed_exe": lambda *a: None}), \
+                mock.patch.object(openxr_pe, "validate_native_pair", return_value=None), \
+                mock.patch.object(openxr_pe, "Image", side_effect=lambda data: data), \
+                mock.patch.object(openxr_pe, "_exports", return_value=({1: "edvrFixture"}, {})), \
+                mock.patch.object(fetch_openxr_loader, "verify", return_value=None), \
+                contextlib.redirect_stdout(io.StringIO()):
+            root = Path(temporary) / "repo"
+            build = root / "build"
+            build.mkdir(parents=True)
+            for name in ("d3d11.dll", "edvr_openxr_graphics.dll", "edvr_openxr_runtime.dll",
+                         "openxr_loader.dll", "OPENXR-LOADER-LICENSE.txt"):
+                (build / name).write_bytes(name.encode() + b" EDUP_REFLEX_PCL_SDK_v1")
+
+            def snapshot(path):
+                return sorted((str(item.relative_to(path)), item.read_bytes() if item.is_file() else None)
+                              for item in path.rglob("*"))
+
+            def game(name, legacy=False):
+                result = Path(temporary) / name
+                result.mkdir()
+                (result / GAME_EXE).write_bytes(b"GAME")
+                if legacy:
+                    xr = result / "Openvr" / "win64"
+                    xr.mkdir(parents=True)
+                    (xr / "openvr_api.dll").write_bytes(b"OLD NATIVE")
+                    (xr / "openvr_api_orig.dll").write_bytes(b"ORIGINAL")
+                    (result / "d3d11.dll").write_bytes(b"OLD GRAPHICS")
+                return result
+
+            # These builds deliberately have no valid notice. A developer
+            # install neither redistributes it nor owns a receipt entry for it.
+            for route in (*SCOPES, "legacy", "direct"):
+                target = game(route, legacy=route in ("legacy", "direct"))
+                notice = target / notice_name
+                notice.write_bytes(b"existing notice")
+                arguments = ["--root", str(root), "--target", str(target)]
+                receipt = target / RECEIPT_NAMES[1 if route == "flat" else 0]
+                if route in SCOPES:
+                    arguments += ["--scope", route]
+                else:
+                    arguments += ["--native-openxr", "--dll"]
+                    if route == "legacy":
+                        arguments += ["--native-receipt", str(receipt)]
+                    else:
+                        arguments += ["--no-backup", "--native-loader", str(build / "openxr_loader.dll")]
+                before = snapshot(target)
+                assert main(arguments + ["--dry-run"]) == 0
+                assert snapshot(target) == before, "%s dry run wrote files" % route
+                assert main(arguments) == 0
+                assert notice.read_bytes() == b"existing notice", "%s changed the notice" % route
+                assert main(arguments + ["--verify-only"]) == 0
+                notice.unlink()
+                assert main(arguments + ["--verify-only"]) == 0, "%s required a notice" % route
+                if route != "direct":
+                    assert "reflex_license" not in {e["key"] for e in verify_native_receipt(str(receipt))["files"]}
+                    assert restore_native(str(receipt)) == 0
+                    assert not notice.exists()
+                (build / notice_name).write_bytes(b"stale notice")
+
+            # Keep already issued v1/v2 receipts usable, including a notice
+            # created by the old installer with no prior file to restore.
+            for version in (1, 2):
+                for prior in (None, b"prior notice"):
+                    target = game("old-%s-%s" % (version, bool(prior)), legacy=version == 1)
+                    receipt = target / RECEIPT_NAMES[0]
+                    args = ["--root", str(root), "--target", str(target)]
+                    args += (["--native-openxr", "--dll", "--native-receipt", str(receipt)]
+                             if version == 1 else ["--scope", "vr"])
+                    assert main(args) == 0
+                    notice = target / notice_name
+                    notice.write_bytes(b"installed notice")
+                    backup = Path(_native_backup_name(str(notice), "legacy", datetime.datetime.now())) if prior else None
+                    if backup is not None: backup.write_bytes(prior)
+                    old = json.loads(receipt.read_text(encoding="utf-8"))
+                    old["files"].append({"key": "reflex_license", "source": str(build / notice_name),
+                                         "target": str(notice), "backup": str(backup) if backup else None,
+                                         "before_sha256": sha256(backup) if backup else None,
+                                         "installed_sha256": sha256(notice)})
+                    # Missing journal fields must not masquerade as explicit
+                    # nulls: reject them before even reserving a restore file.
+                    for omitted in ("backup", "before_sha256"):
+                        malformed = json.loads(json.dumps(old))
+                        del malformed["files"][-1][omitted]
+                        receipt.write_text(json.dumps(malformed), encoding="utf-8")
+                        before = snapshot(target)
+                        verify = ["--target", str(target), "--native-openxr", "--dll",
+                                  "--native-receipt", str(receipt), "--verify-only"]
+                        restore = ["--restore-native", str(receipt)]
+                        for route in (verify, restore + ["--dry-run"], restore):
+                            action = "verify" if route is verify else "dry-run" if route[-1] == "--dry-run" else "restore"
+                            label = "v%s %s missing %s %s" % (version, "backed up" if prior else "absent", omitted, action)
+                            with mock.patch.object(shutil, "copy2", side_effect=AssertionError("restore copied a file")) as copied, \
+                                    mock.patch.object(os, "remove", side_effect=AssertionError("restore removed a file")) as removed, \
+                                    mock.patch.object(tempfile, "mkstemp", side_effect=AssertionError("restore reserved a file")) as reserved:
+                                try:
+                                    result = main(route)
+                                    if result != 1:
+                                        malformed_problems.append(label + " returned %s" % result)
+                                except (Exception, SystemExit) as error:
+                                    malformed_problems.append(label + " raised " + type(error).__name__)
+                                if copied.called or removed.called or reserved.called:
+                                    malformed_problems.append(label + " attempted a restore mutation")
+                            if snapshot(target) != before:
+                                malformed_problems.append(label + " changed target, backup, or receipt bytes")
+                    receipt.write_text(json.dumps(old), encoding="utf-8")
+                    assert verify_native_receipt(str(receipt))["version"] == version
+                    before = snapshot(target)
+                    assert restore_native(str(receipt), dry_run=True) == 0 and snapshot(target) == before
+                    assert restore_native(str(receipt)) == 0
+                    assert (notice.read_bytes() if notice.exists() else None) == prior
+            assert not malformed_problems, "; ".join(malformed_problems)
+        return True
+    except (AssertionError, OSError, ValueError, SystemExit) as error:
+        print("Reflex license self-test failed: %s" % error)
+        return False
+
+
 def _xess_opt_in_self_test():
     """A plain flat install leaves a foreign XeSS DLL alone; explicit opt-in
     backs it up, and verification checks XeSS only when requested."""
@@ -5276,6 +5427,7 @@ def self_test():
     if not _epic_discovery_self_test(): ok = False
     if not _archive_route_self_test(): ok = False
     if not _game_probe_self_test(): ok = False
+    if not _reflex_license_self_test(): ok = False
     if not _xess_opt_in_self_test(): ok = False
     if not _fsr4_opt_in_self_test(): ok = False
     if not _compile_only_self_test(): ok = False

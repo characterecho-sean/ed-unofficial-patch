@@ -2,6 +2,7 @@
 #include "launch_centre_cases.h"
 #include <vector>
 #include <string>
+#include <functional>
 
 // Private provider fixture exported by the test EXE, never the game DLLs.
 // Exercise the actual host dispatcher and client-table validation without an
@@ -15,6 +16,7 @@ struct State {
   unsigned invalidations=0;
   std::string calls;
   std::vector<ID3D11Texture2D*> inputs;
+  std::function<void(char,ID3D11Texture2D*)> beforeOutput;
   ComPtr<ID3D11Texture2D> outputs[4];
 } inline state;
 inline HRESULT WINAPI beginTemporal(void*,const EdvrNativeTemporalFrame*,EdvrNativeTemporalProjection*){return S_OK;}
@@ -25,6 +27,7 @@ inline HRESULT WINAPI skip(void*,uint64_t,uint32_t,uint32_t,uint32_t){state.call
 inline HRESULT output(char stage,unsigned index,ID3D11Texture2D* input,ID3D11Texture2D** out,float* box) {
   state.wrongThread|=GetCurrentThreadId()!=state.thread;
   state.calls+=stage;state.inputs.push_back(input);*out=nullptr;
+  if(state.beforeOutput)state.beforeOutput(stage,input);
   if(stage==state.fail)return E_FAIL;
   if(state.passthrough)return S_FALSE;
   *out=state.outputs[index].Get();(*out)->AddRef();
