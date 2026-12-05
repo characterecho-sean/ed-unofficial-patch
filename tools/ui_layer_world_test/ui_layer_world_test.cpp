@@ -1784,6 +1784,64 @@ void testDsvMemo(Rig& r) {
     slot.ptr = nullptr;
 }
 
+
+// Opt1/Opt2a: uiLayerNoteOtherMayAct transitions across frame start, UI take, clean Eye 1 world target,
+// count <= 6 full-screen passes, RTV/DSV generation moves, and frame boundary.
+void testNoteOtherFastPath(Rig& r) {
+    uiLayerFrameBoundary(r.ctx.Get());
+    check(!uiLayerWatching() && !uiLayerAnyTakenOrSeeded(),
+          "noteOther fast: frame start has watching=false and anyTakenOrSeeded=false");
+    const uint32_t rtvGen0 = bindingGeneration(BindSlot::Rtv0);
+    const uint32_t dsvGen0 = bindingGeneration(BindSlot::Dsv0);
+    check(!uiLayerNoteOtherMayAct(120, rtvGen0, dsvGen0),
+          "noteOther fast: before any take or seed, uiLayerNoteOtherMayAct is false");
+
+    // Take a HUD panel draw into Eye 0: watching & anyTakenOrSeeded arm, clean cache clears.
+    (void)nextArmed(r);
+    bindGame(r, 0);
+    const bool decided = uiLayerDecide(r.ctx.Get(), static_cast<int>(UiLayerFamily::kPanel), true, false);
+    check(decided, "noteOther fast: Eye 0 panel draw decided for layer");
+    if (decided && uiLayerBegin(r.ctx.Get())) {
+        r.ctx->Draw(4, 0);
+        uiLayerEnd(r.ctx.Get());
+    }
+    check(uiLayerWatching() && uiLayerAnyTakenOrSeeded(),
+          "noteOther fast: after Eye 0 take, watching and anyTakenOrSeeded are true");
+
+    // Bind a distinct render target (Eye 1's) and depth view so uiLayerNoteOther declines cleanly.
+    D3D11_TEXTURE2D_DESC td{};
+    td.Width = kEyeW; td.Height = kEyeH; td.MipLevels = 1; td.ArraySize = 1;
+    td.Format = DXGI_FORMAT_R8G8B8A8_UNORM; td.SampleDesc.Count = 1;
+    td.BindFlags = D3D11_BIND_RENDER_TARGET;
+    ComPtr<ID3D11Texture2D> eye1Tex;
+    ComPtr<ID3D11RenderTargetView> eye1Rtv;
+    check(SUCCEEDED(r.dev->CreateTexture2D(&td, nullptr, &eye1Tex)) &&
+          SUCCEEDED(r.dev->CreateRenderTargetView(eye1Tex.Get(), nullptr, &eye1Rtv)),
+          "noteOther fast: create distinct Eye 1 RTV");
+    auto& rtvSlot = detail::g_bindingSlots[static_cast<size_t>(BindSlot::Rtv0)];
+    auto& dsvSlot = detail::g_bindingSlots[static_cast<size_t>(BindSlot::Dsv0)];
+    rtvSlot.ptr = eye1Rtv.Get(); ++rtvSlot.gen;
+    dsvSlot.ptr = nullptr; ++dsvSlot.gen;
+    const uint32_t rtvGen1 = bindingGeneration(BindSlot::Rtv0);
+    const uint32_t dsvGen1 = bindingGeneration(BindSlot::Dsv0);
+    check(uiLayerNoteOtherMayAct(120, rtvGen1, dsvGen1),
+          "noteOther fast: first draw after take on new RTV/DSV must call uiLayerNoteOther");
+    check(!uiLayerNoteOther(r.ctx.Get(), 120, true, false, false, false, 1, 0, 'X'),
+          "noteOther fast: clean world draw on distinct target returns false");
+    check(!uiLayerNoteOtherMayAct(120, rtvGen1, dsvGen1),
+          "noteOther fast: subsequent count > 6 draws on the same clean RTV/DSV skip uiLayerNoteOther");
+    check(uiLayerNoteOtherMayAct(6, rtvGen1, dsvGen1),
+          "noteOther fast: count <= 6 never skips uiLayerNoteOther (read-check eligible)");
+    check(uiLayerNoteOtherMayAct(120, rtvGen1 + 1u, dsvGen1),
+          "noteOther fast: RTV generation move re-enables uiLayerNoteOther");
+    check(uiLayerNoteOtherMayAct(120, rtvGen1, dsvGen1 + 1u),
+          "noteOther fast: DSV generation move re-enables uiLayerNoteOther");
+
+    uiLayerFrameBoundary(r.ctx.Get());
+    check(!uiLayerWatching() && !uiLayerAnyTakenOrSeeded(),
+          "noteOther fast: frame boundary clears watching and anyTakenOrSeeded");
+}
+
 // --bench (not part of the gate): what the on-foot maps gate costs the CPU, measured against the real boundary and the real door
 // predicate. The boundary's own work (the journal and depth steps, the layer's warm compile, the window bookkeeping) is the same in
 // every column, so the difference between the columns is the feature's.
@@ -1903,6 +1961,7 @@ int main(int argc, char** argv) {
     testMapsGate(r);
     testMapsTransitions(r);
     testDsvMemo(r);
+    testNoteOtherFastPath(r);
     uiLayerShutdown();
     std::printf("ui_layer_world_test: %u checks, %u failures\n", g_checks, g_fails);
     return g_fails ? 1 : 0;

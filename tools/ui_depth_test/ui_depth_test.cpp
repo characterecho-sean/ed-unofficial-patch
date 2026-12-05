@@ -38,7 +38,7 @@ void Log::note(const char*, ...) {}
 // ui_depth.cpp's UI content census reads this (objectProbeLedgerActive,
 // object_probe.h) to gate its per-draw logging; driven directly below,
 // the way g_holoDepthOn and the rest of detail:: already are on this page.
-namespace detail { bool g_objectProbeOn = false; bool g_objectProbeLedgerOn = false; }
+namespace detail { bool g_objectProbeOn = false; bool g_objectProbeLedgerOn = false; uint32_t g_objectProbeChecksLeft = 0; }
 int64_t qpcNow() { LARGE_INTEGER t;QueryPerformanceCounter(&t);return t.QuadPart; }
 int64_t qpcFrequency() { LARGE_INTEGER t;QueryPerformanceFrequency(&t);return t.QuadPart; }
 int guardFilter(unsigned long, const char*) { return EXCEPTION_EXECUTE_HANDLER; }
@@ -280,6 +280,52 @@ int main(int argc, char** argv) {
         check(!uiDepthOnEyeDraw(ctx.Get()), "ui depth memo: stood down declines before bindingEyeKeyGeneration is read");
         detail::g_uiDepthStoodDown = false; detail::g_uiDepthOn = false;
         classifiermemo::invalidate(g_eyeMemo);
+    }
+
+    // Inline uiDepthIsExcluded, uiDepthEyeDrawMemoHitClean, and objectProbeEyeDrawNeedsCall.
+    {
+        detail::g_uiDepthExcludeCount = 0;
+        detail::g_uiDepthExclude[detail::g_uiDepthExcludeCount++] = kNullPsMesh;
+        check(uiDepthIsExcluded(kNullPsMesh), "uiDepthIsExcluded: matches kNullPsMesh inline");
+        check(!uiDepthIsExcluded(0xEB5234DB6ADB491Dull) && !uiDepthIsExcluded(0),
+              "uiDepthIsExcluded: declines world-mesh VS and hash 0");
+
+        rigfake::on = true;
+        detail::g_uiDepthOn = true;
+        detail::g_uiDepthStoodDown = false;
+        rigfake::eyeKey = 42;
+        detail::g_uiDepthDrawClean = false;
+        classifiermemo::invalidate(g_eyeMemo);
+        check(!uiDepthEyeDrawMemoHitClean(42), "uiDepthEyeDrawMemoHitClean: misses when memo empty");
+        classifiermemo::store(g_eyeMemo, classifiermemo::Key{42, g_classifierEpoch}, classifiermemo::Exit::kPlainDecline);
+        check(!uiDepthEyeDrawMemoHitClean(42), "uiDepthEyeDrawMemoHitClean: misses while g_uiDepthDrawClean is false");
+        detail::g_uiDepthDrawClean = true;
+        check(uiDepthEyeDrawMemoHitClean(42), "uiDepthEyeDrawMemoHitClean: hits inline after clean plain decline");
+        check(!uiDepthEyeDrawMemoHitClean(43), "uiDepthEyeDrawMemoHitClean: misses when eye key moves");
+        ++g_classifierEpoch;
+        check(!uiDepthEyeDrawMemoHitClean(42), "uiDepthEyeDrawMemoHitClean: misses when classifier epoch bumps");
+        classifiermemo::store(g_eyeMemo, classifiermemo::Key{42, g_classifierEpoch}, classifiermemo::Exit::kPlainDecline);
+        detail::g_uiDepthDrawClean = true;
+        detail::g_uiDepthStoodDown = true;
+        check(!uiDepthEyeDrawMemoHitClean(42), "uiDepthEyeDrawMemoHitClean: misses when stood down");
+        detail::g_uiDepthStoodDown = false;
+        detail::g_uiDepthOn = false;
+        check(!uiDepthEyeDrawMemoHitClean(42), "uiDepthEyeDrawMemoHitClean: misses when uiDepth off");
+        detail::g_uiDepthDrawClean = false;
+        classifiermemo::invalidate(g_eyeMemo);
+        rigfake::on = false;
+
+        detail::g_objectProbeOn = false; detail::g_objectProbeLedgerOn = false; detail::g_objectProbeChecksLeft = 0;
+        check(!objectProbeEyeDrawNeedsCall('X', 1), "objectProbeEyeDrawNeedsCall: off skips");
+        detail::g_objectProbeOn = true;
+        check(!objectProbeEyeDrawNeedsCall('X', 1), "objectProbeEyeDrawNeedsCall: steady state (0 checks left) skips");
+        detail::g_objectProbeChecksLeft = 2;
+        check(objectProbeEyeDrawNeedsCall('X', 1) && objectProbeEyeDrawNeedsCall('N', 4) &&
+              !objectProbeEyeDrawNeedsCall('I', 1) && !objectProbeEyeDrawNeedsCall('X', 0),
+              "objectProbeEyeDrawNeedsCall: calls only instanced X/N draws with checks remaining");
+        detail::g_objectProbeChecksLeft = 0; detail::g_objectProbeLedgerOn = true;
+        check(objectProbeEyeDrawNeedsCall('I', 0), "objectProbeEyeDrawNeedsCall: active ledger always calls");
+        detail::g_objectProbeOn = false; detail::g_objectProbeLedgerOn = false;
     }
     // viewIsSurface (item 5 restored its callers to call it directly): its answer is the view memo's plus the resolve, over fills, puts for other keys that evict, and a
     // recycled address that now holds another shape.

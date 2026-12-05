@@ -28,6 +28,7 @@ namespace detail {
 bool g_depthProbeWanted = false;
 void* g_depthProbeLastDsv = nullptr;
 bool g_depthProbeEyeDrawThisFrame = false;
+DepthProbeFast g_depthProbeFast{};
 }  // namespace detail
 
 namespace {
@@ -128,11 +129,16 @@ uint32_t g_maxDistinct = 0;
 uint32_t g_eyeFrames = 0;   // frames that had at least one eye draw
 bool&    g_eyeDrawThisFrame = detail::g_depthProbeEyeDrawThisFrame;   // likewise
 bool     g_summaryNoted = false;
-// The census of all draws, per frame.
-uint32_t g_drawsThisFrame = 0, g_drawsLastFrame = 0;
-uint32_t g_drawsWithDsvThisFrame = 0, g_drawsWithDsvLastFrame = 0;
-uint32_t g_indirectThisFrame = 0, g_indirectLastFrame = 0;
-uint32_t g_eyeRtvDrawsThisFrame = 0, g_eyeRtvDrawsLastFrame = 0;
+// The census of all draws, per frame. The three counters depthProbeNoteDrawFast
+// increments inline are bound to detail::g_depthProbeFast so both paths share
+// one storage with zero drift.
+uint32_t& g_drawsThisFrame = detail::g_depthProbeFast.drawsThisFrame;
+uint32_t  g_drawsLastFrame = 0;
+uint32_t& g_drawsWithDsvThisFrame = detail::g_depthProbeFast.drawsWithDsvThisFrame;
+uint32_t  g_drawsWithDsvLastFrame = 0;
+uint32_t  g_indirectThisFrame = 0, g_indirectLastFrame = 0;
+uint32_t& g_eyeRtvDrawsThisFrame = detail::g_depthProbeFast.eyeRtvDrawsThisFrame;
+uint32_t  g_eyeRtvDrawsLastFrame = 0;
 uint32_t g_boundaryNext = 0;        // round-robin over the targets
 uint64_t g_censusLastMs = 0;
 uint64_t g_censusLastSig = 0;
@@ -729,7 +735,10 @@ void depthProbeNoteDraw(ID3D11DeviceContext* ctx, void* dsv, bool rtvEyeSized,
         g_lastDrawDsv = dsv;
         g_lastDrawIdx = idx;
     }
-    if (idx < 0) return;
+    if (idx < 0) {
+        detail::g_depthProbeFast.lastDsv = nullptr;
+        return;
+    }
     Target& t = g_targets[idx];
     ++t.drawsThisFrame;
     if (idx == g_layoutTarget && ctx && (t.drawsThisFrame == 1 || (t.drawsThisFrame & 1023u) == 0))
@@ -754,6 +763,16 @@ void depthProbeNoteDraw(ID3D11DeviceContext* ctx, void* dsv, bool rtvEyeSized,
         t.firstBindThisFrame = g_drawsThisFrame;
         ++t.framesSeen;
         ++g_distinctThisFrame;
+    }
+    // Arm the inline repeat-DSV counter path once this target's first-bind and
+    // camera-latch work have settled and no layout census runs this frame.
+    if (g_layoutTarget < 0) {
+        detail::g_depthProbeFast.lastDsv = dsv;
+        detail::g_depthProbeFast.targetDraws = &t.drawsThisFrame;
+        detail::g_depthProbeFast.targetEyeRtvDraws = &t.eyeRtvDrawsThisFrame;
+        detail::g_depthProbeFast.targetNullRtvDraws = &t.nullRtvDrawsThisFrame;
+    } else {
+        detail::g_depthProbeFast.lastDsv = nullptr;
     }
 }
 
@@ -1216,6 +1235,7 @@ void depthProbeFrameBoundary(ID3D11DeviceContext* ctx) {
     g_lastDsv = nullptr;   // a new frame: its first eye draw notes its view afresh
     g_lastDrawDsv = nullptr;
     g_lastDrawIdx = -1;
+    detail::g_depthProbeFast.lastDsv = nullptr;
     for (int i = 0; i < g_targetCount; ++i) {
         Target& t = g_targets[i];
         t.boundThisFrame = false;
@@ -1602,6 +1622,7 @@ static void dropPickOnlyState() {
     g_sceneLatchedThisFrame = false;
     g_lastDrawDsv = nullptr;
     g_lastDrawIdx = -1;
+    detail::g_depthProbeFast.lastDsv = nullptr;
     g_lastDsv = nullptr;
     g_eyeDrawThisFrame = false;
     g_drawsThisFrame = g_drawsLastFrame = g_drawsWithDsvThisFrame = g_drawsWithDsvLastFrame = 0;
@@ -1654,6 +1675,7 @@ void depthProbeShutdown() {
     g_lastDsv = nullptr;
     g_lastDrawDsv = nullptr;
     g_lastDrawIdx = -1;
+    detail::g_depthProbeFast.lastDsv = nullptr;
 }
 
 }  // namespace edvr

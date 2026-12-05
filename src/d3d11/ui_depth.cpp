@@ -53,6 +53,11 @@ bool g_uiDepthStoodDown = false;
 bool g_holoDepthOn = false;       // the hologram depth pass (on whenever the temporal pass runs)
 UiDepthDraw g_uiDepthDraw;        // this draw's outputs, reset as one block at the top of uiDepthOnEyeDraw (ui_depth.h)
 int g_holoEye = -1;                // this draw's hologram classification: the eye, -1 when none (ui_depth.h writes the decline inline)
+uint64_t g_uiDepthExclude[kUiDepthMaxExclude] = {};
+uint32_t g_uiDepthExcludeCount = 0;
+classifiermemo::Memo g_uiDepthEyeMemo{};
+uint32_t g_uiDepthClassifierEpoch = 1;
+bool g_uiDepthDrawClean = false;
 }  // namespace detail
 
 namespace {
@@ -254,8 +259,8 @@ uint32_t g_frame = 0;
 
 uint64_t g_families[kMaxHashes];
 uint32_t g_familyCount = 0;
-uint64_t g_exclude[kMaxHashes];
-uint32_t g_excludeCount = 0;
+uint64_t (&g_exclude)[detail::kUiDepthMaxExclude] = detail::g_uiDepthExclude;
+uint32_t& g_excludeCount = detail::g_uiDepthExcludeCount;
 
 // A hashed memo from a pointer to a value, frame-stamped: one probe of a
 // few slots, no lock. The pointer is an identity only, never dereferenced
@@ -337,10 +342,11 @@ bool     g_ringNoted = false;
 // so an answer never lives past its frame either. A view-memo miss that only records what the table already says needs no bump.
 // No config key: a fix that always helps. Each write site carries the bump beside it. Flown 2026-10-27 at a settlement pad: 91% of
 // eye draws hit, and about 5M hits checked against a full run of the classifier never differed (classifier_memo.h).
-uint32_t g_classifierEpoch = 1;
+uint32_t& g_classifierEpoch = detail::g_uiDepthClassifierEpoch;
 
 // The two memos: the key and the exit of the last full run of each classifier (classifier_memo.h), each classifier's own.
-classifiermemo::Memo g_eyeMemo, g_holoMemo;
+classifiermemo::Memo& g_eyeMemo = detail::g_uiDepthEyeMemo;
+classifiermemo::Memo  g_holoMemo;
 
 // The offscreen learner's state for the currently bound target.
 uint32_t g_rtvGen = ~0u;
@@ -2440,10 +2446,6 @@ int uiDepthEyeOfTargetReadOnly(const void* res) {
     return -1;
 }
 
-bool uiDepthIsExcluded(uint64_t vsHash) {
-    return vsHash && inList(g_exclude, g_excludeCount, vsHash);
-}
-
 void uiDepthConfigure(Config& cfg) {
     g_cockpitMetres = kTemporalShipMetres;
     // UI and smoke depth are required inputs of every temporal mode.
@@ -2466,6 +2468,7 @@ void uiDepthConfigure(Config& cfg) {
     const bool was = detail::g_uiDepthOn;
     detail::g_uiDepthOn = g_keyOn && g_passOn;
     ++g_classifierEpoch;   // the direct and exclude lists, g_smokeOn and g_trained are all written above
+    detail::g_uiDepthDrawClean = false;
     if (detail::g_uiDepthOn && !was) {
         g_announced = false;
         g_waitingNoted = false;
@@ -2901,9 +2904,11 @@ bool uiDepthOnEyeDraw(ID3D11DeviceContext* ctx, const HoloDraw& draw) {
     // leaves the stored key out of date, and the next call runs in full, which is the safe direction.
     const classifiermemo::Key now{bindingEyeKeyGeneration(), g_classifierEpoch};
     if (classifiermemo::hit(g_eyeMemo, now)) return false;
+    detail::g_uiDepthDrawClean = false;
     classifiermemo::Exit exit = classifiermemo::Exit::kOther;
     const bool ret = classifyEyeDraw(ctx, &exit);
     classifiermemo::store(g_eyeMemo, now, exit);
+    if (!ret && exit == classifiermemo::Exit::kPlainDecline) detail::g_uiDepthDrawClean = true;
     return ret;
 }
 
@@ -4372,6 +4377,7 @@ void releaseChromeHeld() {
 void uiDepthFrameBoundary(ID3D11DeviceContext* ctx) {
     ++g_frame;
     ++g_classifierEpoch;   // no memoised decline outlives its frame (the view memo's entries are stamped by g_frame)
+    detail::g_uiDepthDrawClean = false;
     releaseChromeHeld();   // the pass, which stages an eye run, has run for the frame
     g_uiContent.retire(g_frame);
     if(ctx)g_uiContent.gpu.poll(ctx);
@@ -4539,7 +4545,10 @@ void uiDepthShutdown() {
     for(auto& motion:g_holoMotion) motion=HoloMotion{};
     if(g_savedHoloInfo) { g_savedHoloInfo->Release(); g_savedHoloInfo=nullptr; }
     g_holoBound=g_holoNoted=false;
-    detail::g_uiDepthDraw.coronaPending=detail::g_uiDepthDraw.coronaMotion=false;g_coronaNoted=false;g_smokeCoronaShader.Reset();g_smokeCoronaCompileTried=false;
+    detail::g_uiDepthDraw = detail::UiDepthDraw{};
+    detail::g_uiDepthDrawClean = false;
+    classifiermemo::invalidate(detail::g_uiDepthEyeMemo);
+    g_coronaNoted=false;g_smokeCoronaShader.Reset();g_smokeCoronaCompileTried=false;
     if(g_savedSceneDepth){g_savedSceneDepth->Release();g_savedSceneDepth=nullptr;}g_sceneDepthBound=false;
     for(UINT i=0;i<g_savedPsClassCount;++i)if(g_savedPsClasses[i])g_savedPsClasses[i]->Release();g_savedPsClassCount=0;
     for(auto& cached:g_sceneDepthRead){if(cached.srv)cached.srv->Release();if(cached.tex)cached.tex->Release();cached={};}

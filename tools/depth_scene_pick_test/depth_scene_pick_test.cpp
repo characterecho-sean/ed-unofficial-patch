@@ -1255,6 +1255,44 @@ int main(int argc, char** argv) {
                   "#199 census: computeCensusSig includes full target descriptor (format and sample count) for same-size replacements");
         }
 
+
+        // Opt1: depthProbeNoteDrawFast produces exact counter parity with depthProbeNoteDraw
+        // and disarms on frame boundary and while layout census is active.
+        {
+            edvr::depthProbeFrameBoundary(nullptr);
+            void* dsv0 = reinterpret_cast<void*>(uintptr_t(0x10000000u));
+            if (edvr::g_targetCount > 0 && edvr::g_targets[0].dsv) dsv0 = edvr::g_targets[0].dsv;
+            check(!edvr::depthProbeCanFastDraw(dsv0),
+                  "depthProbeFast: disarmed right after frame boundary");
+            const uint32_t d0 = edvr::g_drawsThisFrame;
+            const uint32_t e0 = edvr::g_eyeRtvDrawsThisFrame;
+            const uint32_t w0 = edvr::g_drawsWithDsvThisFrame;
+            const uint32_t td0 = edvr::g_targets[0].drawsThisFrame;
+            const uint32_t te0 = edvr::g_targets[0].eyeRtvDrawsThisFrame;
+            const uint32_t tn0 = edvr::g_targets[0].nullRtvDrawsThisFrame;
+            edvr::g_layoutTarget = -1;
+            edvr::depthProbeNoteDrawFast(nullptr, dsv0, true, false);
+            check(edvr::depthProbeCanFastDraw(dsv0),
+                  "depthProbeFast: arms after first slow note on a known DSV");
+            for (int k = 0; k < 5; ++k) edvr::depthProbeNoteDrawFast(nullptr, dsv0, true, false);
+            for (int k = 0; k < 2; ++k) edvr::depthProbeNoteDrawFast(nullptr, dsv0, false, true);
+            check(edvr::g_drawsThisFrame == d0 + 8 &&
+                  edvr::g_eyeRtvDrawsThisFrame == e0 + 6 &&
+                  edvr::g_drawsWithDsvThisFrame == w0 + 8 &&
+                  edvr::g_targets[0].drawsThisFrame == td0 + 8 &&
+                  edvr::g_targets[0].eyeRtvDrawsThisFrame == te0 + 6 &&
+                  edvr::g_targets[0].nullRtvDrawsThisFrame == tn0 + 2,
+                  "depthProbeFast: inline fast increments match slow path counters exactly");
+            edvr::g_layoutTarget = 0;
+            edvr::depthProbeNoteDraw(nullptr, dsv0, true, false);
+            check(!edvr::depthProbeCanFastDraw(dsv0),
+                  "depthProbeFast: disarms while layout census target is active");
+            edvr::g_layoutTarget = -1;
+            edvr::depthProbeFrameBoundary(nullptr);
+            check(!edvr::depthProbeCanFastDraw(dsv0),
+                  "depthProbeFast: frame boundary clears fast cache");
+        }
+
         const uint32_t shutdownScan = edvr::g_scenePickScans;
         edvr::depthProbeShutdown();
         scene(100, 100, 0, false);
