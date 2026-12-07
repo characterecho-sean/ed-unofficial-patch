@@ -2226,6 +2226,46 @@ std::wstring copyOfSystemDll(const std::wstring& dest) {
     return dest;
 }
 
+void testSettingsFolder() {
+    section("Settings folder for the selected install");
+    const std::wstring base = P(g_scratch, L"settings-folder");
+    GameInstall game;
+    game.dir = P(base, L"Elite");
+    game.source = L"Steam";
+    const std::wstring mirror = P(base, L"EDUP\\Elite-steam");
+    const std::wstring legacy = P(base, L"EDVR\\Elite-steam");
+    check(createDirectories(game.dir), "the fixture has a game directory");
+
+    check(settingsFolderFor(game.dir, mirror, "flat", true).empty() && !exists(mirror),
+          "an install without settings has no folder to open and no folder is created");
+    check(writeAll(P(legacy, L"edvr.ini"), "[upscaling]\nmethod = off\n"),
+          "the fixture has unmigrated VR settings");
+    check(settingsFolderFor(game.dir, mirror, "flat", true) == legacy,
+          "flat can open the old mirror holding its inherited VR settings");
+    check(writeAll(P(game.dir, L"edvr-flat.ini"), "[upscaling]\nmethod = off\n"),
+          "the fixture has unmigrated flat settings");
+    check(settingsFolderFor(game.dir, mirror, "flat", true) == game.dir,
+          "flat opens the game directory when it holds the settings flat reads first");
+
+    check(createDirectories(mirror), "the fixture has the current mirror");
+    check(settingsFolderFor(game.dir, mirror, "flat", true) == mirror,
+          "the current mirror takes precedence over both legacy locations");
+    check(settingsFolderFor(L"", mirror, "flat", true).empty(),
+          "there is no folder to open without a selected install");
+
+    AppArgs isolated;
+    isolated.dataRoot = P(base, L"custom\\EDUP");
+    const std::wstring isolatedMirror = P(base, L"custom\\EDUP\\Elite-steam");
+    check(writeAll(P(base, L"custom\\EDVR\\Elite-steam\\edvr-flat.ini"), "[upscaling]\nmethod = off\n"),
+          "the custom root has a sibling legacy mirror");
+    const std::wstring resolvedMirror = mirrorDirFor(game, launcherMirrorRoot(isolated));
+    check(settingsFolderFor(game.dir, resolvedMirror, "flat", false).empty() && !exists(isolatedMirror),
+          "a missing custom mirror does not open a legacy location or create a folder");
+    check(createDirectories(isolatedMirror), "the fixture has an isolated mirror");
+    check(settingsFolderFor(game.dir, resolvedMirror, "flat", false) == isolatedMirror,
+          "the selected install opens its own mirror inside the custom data root");
+}
+
 void testCore() {
     section("core");
     const LauncherRoots real = launcherRoots(L"");
@@ -9280,6 +9320,7 @@ int main(int argc, char** argv) {
     testPayload();
     testHttp();
     testCore();
+    testSettingsFolder();
     testInstanceHandoff();
     testRegister();
     testSelfUpdate();

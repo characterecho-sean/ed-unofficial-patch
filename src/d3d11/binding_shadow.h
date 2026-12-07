@@ -77,6 +77,7 @@ enum class BindSlot : uint32_t {
     VsSrv33,       // vertex shader resource slot 33, the pool
     VsCb1,         // vertex shader constant buffer slot 1, the scene constants
     Blend,         // the output merger's blend state
+    DepthStencil,  // the output merger's depth-stencil state (engine_velocity depthless-draw check)
     Count
 };
 
@@ -127,7 +128,7 @@ struct BindingSlot {
 extern BindingSlot g_bindingSlots[static_cast<size_t>(BindSlot::Count)];
 // The eye draws' aggregate generation (bindingEyeKeyGeneration below), written only by the setters in the .cpp.
 extern uint32_t g_bindingEyeKeyGen;
-// Build 5, item 4: engine velocity's aggregate over Vs, Ps, Rtv0, Dsv0 and Blend (bindingEvKeyGeneration); starts at 1 and never takes 0.
+// Build 5, item 4: engine velocity's aggregate over Vs, Ps, Rtv0, Dsv0, Blend and DepthStencil (bindingEvKeyGeneration); starts at 1 and never takes 0.
 extern uint32_t g_bindingEvKeyGen;
 }  // namespace detail
 
@@ -151,8 +152,8 @@ inline uint32_t bindingGeneration(BindSlot slot) {
 inline uint32_t bindingEyeKeyGeneration() {
     return detail::g_bindingEyeKeyGen;
 }
-// ONE generation for engine velocity's five slots (build 5, item 4): it moves exactly when the generation of the vertex shader, the pixel shader, render target 0,
-// the depth view or the blend moves (every set, invalidate and shader set, and every forget-all and frame boundary). It never takes 0, so a reset DrawCache
+// ONE generation for engine velocity's six slots: it moves exactly when the generation of the vertex shader, the pixel shader, render target 0,
+// the depth view, the blend or the depth-stencil state moves (every set, invalidate and shader set, and every forget-all and frame boundary). It never takes 0, so a reset DrawCache
 // (all zeros) always reads as stale.
 inline uint32_t bindingEvKeyGeneration() {
     return detail::g_bindingEvKeyGen;

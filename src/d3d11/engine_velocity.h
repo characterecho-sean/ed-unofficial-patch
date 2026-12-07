@@ -101,15 +101,15 @@ void engineVelocityRememberPs(ID3D11PixelShader*, uint64_t hash, const void* byt
                               bool linked);
 
 // The per-draw hook (vscreen's draw hooks, owner context, before the real
-// draw). The inline half is five compares (the shadow's one aggregate over its Vs, Ps, Rtv0, Dsv0
-// and Blend generations; the VsSrv33 and VsCb1 pointers; the eye; and, while
+// draw). The inline half is five compares (the shadow's one aggregate over its Vs, Ps, Rtv0, Dsv0,
+// Blend and DepthStencil generations; the VsSrv33 and VsCb1 pointers; the eye; and, while
 // the overlay guard holds PS t3, that slot's generation) and the sampling
 // counter: the slow half runs only when the game has rebound a shader, a
-// render target, the depth target or the blend state, bound another pool view
+// render target, the depth target, the blend state or the depth-stencil state, bound another pool view
 // or scene constant buffer, or written a watched source, since the last look.
 namespace engine_velocity_detail {
 struct DrawCache {
-    // Build 5, item 4: the shadow's one aggregate generation over the five below (bindingEvKeyGeneration). The inline half compares it in place of the five; they
+    // Build 5, item 4: the shadow's one aggregate generation over Vs, Ps, Rtv0, Dsv0, Blend and DepthStencil (bindingEvKeyGeneration). The inline half compares it in place of the individual slots; the five below
     // stay, and are still stored, because the slow half reads them. It starts at 0 and the aggregate never takes 0, so a fresh or reset cache is stale.
     uint32_t evGen = 0;
     uint32_t vs = 0, ps = 0, rtv = 0, dsv = 0, blend = 0;
@@ -328,6 +328,7 @@ void flatQueryGameColorTargets(ID3D11DeviceContext* ctx, ID3D11RenderTargetView*
 void flatOmNoteBlend(ID3D11BlendState* state, const float factor[4], unsigned int mask);
 void flatOmNoteGameBlend(ID3D11BlendState* state, const float factor[4], unsigned int mask);
 void flatOmNoteDepthState(ID3D11DepthStencilState* state);
+void flatOmForgetDepthState();
 void flatOmNoteTargets(unsigned n, ID3D11RenderTargetView* const* rtvs);
 void flatOmForget();
 void engineVelocityFlatLazy(bool on) noexcept;

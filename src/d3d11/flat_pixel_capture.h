@@ -1,6 +1,7 @@
 #pragma once
 #include "flat_pixel_capture_policy.h"
 #include "flat_capture_directory.h"
+#include "flat_mono_resolve.h"
 #include "vehicle_rig.h"
 #include "../common/config.h"
 #include "../common/iniedit.h"
@@ -21,6 +22,19 @@
 #endif
 
 namespace edvr {
+// Which resolve routes the capture can read. Every SDK route (DLSS, DLAA, XeSS, FSR 3, FSR 4, DittoSR) evaluates
+// into the resolve's own output0, which is what `raw` copies; FSR 4's zero-copy views stand down while a capture
+// is armed (flat_mono_resolve.cpp, directFsr4). EDVR's TAA ping-pongs output0/output1 as its history, so `raw`
+// and `final` there would not be the frame's backend output and finish. nullptr: supported.
+inline const char* flatPixelCaptureRouteRefusal(FlatMonoResolveMode mode) {
+    return mode==FlatMonoResolveMode::Taa ? "unsupported-route-taa-history" : nullptr;
+}
+// The `raw` plane's provenance in the manifest: the NGX names stay for DLSS and DLAA, so every capture made
+// before other routes were admitted reads as it always did.
+inline const char* flatPixelCaptureRawProvenance(FlatMonoResolveMode mode,bool hdr) {
+    const bool ngx=mode==FlatMonoResolveMode::Dlss || mode==FlatMonoResolveMode::Dlaa;
+    return ngx ? (hdr?"ngx-fp16-output0":"ngx-rgba8-output0") : (hdr?"backend-fp16-output0":"backend-rgba8-output0");
+}
 // Owner-thread only; no resource, file, or GPU operation until manual arm.
 class FlatPixelCapture {
     struct Item {
@@ -79,6 +93,7 @@ class FlatPixelCapture {
         Log::get().note("flat pixels: failed frame=%llu reason=%s",
             static_cast<unsigned long long>(pending_.empty()?policy_.copyFrame:pending_.front().frame.frame),reason);
         policy_.finish(false);if(!pending_.empty())pending_.pop_front();
+        if(policy_.closed()) {stop("byte-cap");return;}
         if(policy_.copied>=FlatPixelCapturePolicy::maxSamples && pending_.empty())stop("complete-with-failures");
     }
 public:
@@ -100,7 +115,7 @@ public:
         if(!ensureDirectory(Config::get().logDir()) || !ensureDirectory(root) || !createFreshCaptureDirectory(root,leaf,directory_)) {
             stop("failed-directory");return;
         }
-        Log::get().note("flat pixels: armed frame=%llu samples=4 two adjacent live pairs separated by %u frames byte-cap=%llu timeout-frames=900 timeout-ms=30000 directory=%ls; native matched DLSS/DLAA textures, HDR ROI centered 2048x1152 max, no rendering changes; a reset frame is never a sample",
+        Log::get().note("flat pixels: armed frame=%llu samples=4 two adjacent live pairs separated by %u frames byte-cap=%llu timeout-frames=900 timeout-ms=30000 directory=%ls; the resolve's own textures on every SDK route (not EDVR TAA), HDR ROI centered 2048x1152 max, no rendering changes; a reset frame is never a sample",
             static_cast<unsigned long long>(frame),FlatPixelCapturePolicy::laterSpacing,
             static_cast<unsigned long long>(FlatPixelCapturePolicy::maxBytes),directory_.c_str());
     }
@@ -154,12 +169,12 @@ public:
         // static_scene: the frame took the 3D main menu's stale-slot policy (FlatMonoResolveFrame::staticScene).
         // vehicle_frame: the frame carried the vehicle frame (FlatMonoResolveFrame::vehicleFrame), so near pixels in the rig root's sphere rode it; the replay cannot redo it.
         std::snprintf(header,sizeof(header),"{\n\"version\":2,\"frame_id\":%llu,\"mode\":\"%s\",\"configured_dlss_preset\":%u,\"reset\":%s,\"refusal_overlay\":%s,\"jitter\":[%.9g,%.9g],\"previous_jitter\":[%.9g,%.9g],\"rows_jitter\":[%.9g,%.9g],\"previous_rows_jitter\":[%.9g,%.9g],\"static_scene\":%s,\"vehicle_frame\":%s,\"route\":\"%s\",\"capture_roi\":{\"x\":%u,\"y\":%u,\"width\":%u,\"height\":%u},\"color_provenance\":\"%s\",\"raw_provenance\":\"%s\",\"final_provenance\":\"%s\",\"render_width\":%u,\"render_height\":%u,\"output_width\":%u,\"output_height\":%u,\"display_width\":%u,\"display_height\":%u,\"binary_version\":\"%s\",\"binary_compiled\":\"%s %s\",\"textures\":[\n",
-            static_cast<unsigned long long>(frame_.frame),frame_.mode==FlatMonoResolveMode::Dlaa?"dlaa":"dlss",frame_.configuredDlssPreset,frame_.reset?"true":"false",sample.refusalPainted?"true":"false",
+            static_cast<unsigned long long>(frame_.frame),flatMonoResolveModeName(frame_.mode),frame_.configuredDlssPreset,frame_.reset?"true":"false",sample.refusalPainted?"true":"false",
             frame_.jitterX,frame_.jitterY,frame_.previousJitterX,frame_.previousJitterY,
             frame_.rowsJitterX,frame_.rowsJitterY,frame_.previousRowsJitterX,frame_.previousRowsJitterY,
             frame_.staticScene?"true":"false",frame_.vehicleFrame?"true":"false",frame_.hdr?"hdr":"sdr",sample.roiX,sample.roiY,sample.roiWidth,sample.roiHeight,
             frame_.hdr?"private-copy-of-scene-H-before-resolve":"private-color-copy",
-            frame_.hdr?"ngx-fp16-output0":"ngx-rgba8-output0",
+            flatPixelCaptureRawProvenance(frame_.mode,frame_.hdr),
             frame_.hdr?"scene-H-after-finish-before-tonemap":"private-finish-output1",
             frame_.renderWidth,frame_.renderHeight,frame_.hdr?frame_.renderWidth:frame_.outputWidth,
             frame_.hdr?frame_.renderHeight:frame_.outputHeight,frame_.outputWidth,frame_.outputHeight,
@@ -198,6 +213,7 @@ public:
         if(!ok) {DeleteFileW((manifestPath+L".tmp").c_str());fail("write-failed");return;}
         Log::get().note("flat pixels: completed frame=%llu resources=%u engine-complete=%u directory=%ls",static_cast<unsigned long long>(frame_.frame),used_,complete?1u:0u,directory_.c_str());
         policy_.finish(true);pending_.pop_front();
+        if(policy_.closed()) {stop("byte-cap");return;}
         if(policy_.copied>=FlatPixelCapturePolicy::maxSamples && pending_.empty())stop("complete");
     }
     void capture(ID3D11Device* device,ID3D11DeviceContext* context,const FlatMonoResolveFrame& frame,bool reset,ID3D11Texture2D* const* textures,
@@ -274,7 +290,13 @@ public:
         }
         if(frame.engine.sceneNow && !addBuffer("scene_now",frame.engine.sceneNow)) {stop("failed-scene-now");return;}
         if(frame.engine.scenePrev && !addBuffer("scene_previous",frame.engine.scenePrev)) {stop("failed-scene-previous");return;}
-        if(!policy_.fits(bytes)) {stop("byte-cap");return;}
+        if(!policy_.fits(bytes)) {
+            if(policy_.closeAtCap()) {stop("byte-cap");return;}
+            Log::get().note("flat pixels: byte-cap at frame=%llu sample-bytes=%llu used=%llu of %llu; no new sample, the pending readback is written first",
+                static_cast<unsigned long long>(frame.frame),static_cast<unsigned long long>(bytes),
+                static_cast<unsigned long long>(policy_.bytes),static_cast<unsigned long long>(FlatPixelCapturePolicy::maxBytes));
+            return;
+        }
         if(!policy_.reserve(frame.frame,now,bytes,!reset))return;
         for(unsigned i=0;i<used_;++i) {
             auto& item=items_[i];HRESULT hr;

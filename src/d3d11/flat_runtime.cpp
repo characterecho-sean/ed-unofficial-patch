@@ -8,7 +8,7 @@
 #include "flat_dof_blur.h"    // the depth-of-field blur's average
 #include "flat_dof_blur_math.h"
 #include "ui_layer.h"          // UiGlowStar: the first level's star input
-#include "vscreen.h"           // vScreenReissueNormalSpaceDust: counted dust replay
+#include "vscreen.h"           // vScreenReissueNormalSpaceDust: counted dust replay; the raw state setters (on-foot HUD replay)
 #include "flat_sdk_bench_probe.h"
 #include "flat_capture_policy.h"
 #include "flat_runtime_model.h"
@@ -81,6 +81,7 @@
 #include "cockpit_glass.h"
 #include "vehicle_frame.h"
 #include "vehicle_rig.h"
+#include "vehicle_rig_core.h"   // vrig::unpackQuat: the cockpit rig root's quaternion for xessFgHudFollows
 #include "journal_watch.h"   // the map's GuiFocus (flatRuntimeMapFocusFrame): temporal AA off on the maps, and the map families' gate
 #include "dlaa.h"
 #include "flat_sharpen.h"
@@ -1047,6 +1048,20 @@ static void fillVehicleFrame(FlatMonoResolveFrame& f) {
     for(int i=0;i<2;++i){f.vehicleQuat[0][i]=frame.frame.now.quat[i];f.vehicleQuat[1][i]=frame.frame.prev.quat[i];}
     std::memcpy(f.vehicleSphere,frame.sphere,sizeof(f.vehicleSphere));
     f.vehicleFrame=true;
+}
+
+// The cockpit rig's pose for XeSS-FG's HUD (xess_fg_hud_motion.h). Not behind fillVehicleFrame's journal gate: that wants a known "in a vehicle",
+// and with no status the HUD would never follow. Only a known "on foot" holds.
+static XessFgShipPose shipPoseForHud() {
+    XessFgShipPose p;
+    bool onFoot=false;
+    if(journalFlatOnFoot(&onFoot)&&onFoot){p.onFoot=true;return p;}
+    VehicleFrameRead frame;
+    if(vehicleRigFrameTake(engineVelocityPresentClock(),&frame)!=vframe::Why::kOk)return p;
+    vrig::unpackQuat(frame.frame.now.quat,p.quatNow);
+    vrig::unpackQuat(frame.frame.prev.quat,p.quatPrev);
+    p.valid=true;
+    return p;
 }
 
 static void noteCameraOrigin(State& s, const FlatMonoResolveFrame& f) {
@@ -4900,6 +4915,7 @@ void flatRuntimePresent(IDXGISwapChain* swap, uint64_t frame, HRESULT hr, UINT f
     flatUiLayerNoteDevice(s.device.Get());
     flatStarGlowNoteDevice(s.device.Get());
     flatDofBlurNoteDevice(s.device.Get());
+    flatFgOnFootHudNoteDevice(s.device.Get());
     // Stand-down (flat_standdown.h): what the frame that just ended showed about its
     // chain, and the mode of the frame that starts now. Before anything below reads s.work.
     bool engineConfiguredPaused = enginePausedThen;
@@ -7897,6 +7913,19 @@ FlatRuntimeDrawScope::FlatRuntimeDrawScope(ID3D11DeviceContext* context, uint32_
                               s.prefix.width, s.prefix.height, sceneRw, sceneRh) == FlatUiTarget::kHdr)
             flatRuntimeNoteMapCanvasDraw(s.prefix.frame);
     }
+    // The on-foot HUD replay (docs\xess-fg-artifacts-2026-11-28.md, A8): the on-foot HUD's composites into the display picture, after the output copy.
+    // Pair, target and on-foot HOLD together; a menu draws the same pairs into the same target but not on foot.
+    if (!copy && k.color && k.color == s.prefix.output && flatOnFootHudPair(k.vs, k.ps) && xessFgOnFootHudWanted()) {
+        fgOnFootHud = true;
+        fgOnFootHudPair = k.vs;
+    }
+    // XeSS-FG's HUD-less picture (xess_fg.h): the output copy, whatever the UI layer does with it. A Draw, or a DrawInstanced that is the same as one.
+    // For both kinds the first vertex is `base` (vscreen.cpp passes 0 as `start`).
+    if (copy && (kind == 'D' || kind == 'N') && instances == 1 && startInstance == 0 && xessFgWantsHudless()) {
+        fgHudless = true;
+        fgHudlessCount = count;
+        fgHudlessStart = static_cast<uint32_t>(base);
+    }
     // fix.ui_quality's flat layer (flat_ui_layer.h): the cockpit HUD families out of H and into the shared layer as eye 0,
     // the game's tonemap re-issued over it, and at the output copy the door and the composite. Every decision is made
     // here, after the scope has planned everything else it does with this draw (a draw it does anything else with is
@@ -8741,6 +8770,155 @@ static void __stdcall foregroundOriginalDraw(ID3D11DeviceContext* ctx,UINT count
     UINT start,INT base,UINT startInstance) {
     ctx->DrawIndexedInstanced(count,instances,start,base,startInstance);
 }
+// XeSS-FG's HUD-less picture: the output copy once more than the game asks, with the picture as it stands at this point (HOLD: before the HUD layer's
+// composite, so the cockpit HUD is not in it; FOLLOW: after, so it is). Menus are drawn later, so they are in neither. The game's own issue right after
+// overwrites all of it. The real Draw, past the hook.
+void FlatRuntimeDrawScope::takeFgHudless() {
+    FlatComputeInternalScope internal;
+    fgHudlessDraw(ctx, fgHudlessCount, fgHudlessStart);
+    Ptr<ID3D11RenderTargetView> target;
+    ctx->OMGetRenderTargets(1, &target, nullptr);
+    Ptr<ID3D11Resource> output;
+    if (target) target->GetResource(&output);
+    if (output) xessFgNoteHudless(output.Get());
+}
+
+// The on-foot HUD replay: the three pairs of the on-foot HUD's composites (docs\xess-fg-artifacts-2026-11-28.md, A8).
+bool flatOnFootHudPair(uint64_t vs, uint64_t ps) {
+    return (vs == 0xB10B032BDFD46700ull && ps == 0xDB899F4BD577F2E5ull) ||
+           (vs == 0xC4B4B334B26E81A9ull && ps == 0x0146ABCC53240479ull) ||
+           (vs == 0xA888D51024D9798Eull && ps == 0x015EF9349EC097E8ull);
+}
+namespace {
+// The game's blend state with the alpha made coverage (ONE / INV_SRC_ALPHA) and every channel written; the game's depth-stencil
+// state with its writes off. The clones are keyed by their description, not by the game's pointer, which a later state may reuse.
+struct OnFootHudReplay {
+    Ptr<ID3D11Device> device;   // held, so a new device never matches the old one's address
+    std::map<std::string, Ptr<ID3D11BlendState>> blends;
+    std::map<std::string, Ptr<ID3D11DepthStencilState>> depths;
+    ID3D11RenderTargetView* gameRtvs[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT] = {};   // every slot, held: End binds them all back
+    Ptr<ID3D11DepthStencilView> gameDsv;
+    Ptr<ID3D11BlendState> gameBlend;
+    Ptr<ID3D11DepthStencilState> gameDepth;   // null: D3D11's default state, which End binds back as null
+    FLOAT factor[4] = {};
+    UINT mask = ~0u, ref = 0;
+    bool active = false;
+};
+// Driver objects retire on the owner Present; never release under loader lock (as state() does).
+OnFootHudReplay& onFootHud() { static OnFootHudReplay* p = new OnFootHudReplay; return *p; }
+
+template <class Desc>
+std::string descKey(const Desc& d) { return std::string(reinterpret_cast<const char*>(&d), sizeof(d)); }
+}  // namespace
+
+void flatFgOnFootHudNoteDevice(ID3D11Device* device) {
+    auto& r = onFootHud();
+    if (r.active || r.device.Get() == device) return;
+    r.blends.clear();
+    r.depths.clear();
+    r.device = device;
+}
+
+bool flatFgOnFootHudBegin(ID3D11DeviceContext* ctx, uint64_t vs) {
+    auto& r = onFootHud();
+    if (!ctx || r.active) return false;
+    FlatComputeInternalScope internal;
+    xessFgOnFootHudCount(XessFgOnFootHud::Draw, nullptr);
+    uint32_t w = 0, h = 0;
+    ID3D11RenderTargetView* ui = xessFgUiRenderTarget(&w, &h);
+    if (!ui) { xessFgOnFootHudCount(XessFgOnFootHud::NoRenderTarget, nullptr); return false; }
+    Ptr<ID3D11RenderTargetView> game;
+    Ptr<ID3D11DepthStencilView> dsv;
+    ctx->OMGetRenderTargets(1, &game, &dsv);
+    Ptr<ID3D11Resource> res;
+    if (game) game->GetResource(&res);
+    Ptr<ID3D11Texture2D> tex;
+    D3D11_TEXTURE2D_DESC td{};
+    if (!res || FAILED(res.As(&tex))) { xessFgOnFootHudCount(XessFgOnFootHud::NoRenderTarget, nullptr); return false; }
+    tex->GetDesc(&td);
+    if (td.Width != w || td.Height != h) { xessFgOnFootHudCount(XessFgOnFootHud::SizeMismatch, nullptr); return false; }
+    Ptr<ID3D11Device> dev;
+    ctx->GetDevice(&dev);
+    if (!dev) { xessFgOnFootHudCount(XessFgOnFootHud::NoRenderTarget, nullptr); return false; }
+    flatFgOnFootHudNoteDevice(dev.Get());
+    Ptr<ID3D11BlendState> gameBlend;
+    Ptr<ID3D11DepthStencilState> gameDepth;
+    FLOAT factor[4] = {};
+    UINT mask = ~0u, ref = 0;
+    ctx->OMGetBlendState(&gameBlend, factor, &mask);
+    ctx->OMGetDepthStencilState(&gameDepth, &ref);
+    if (!gameBlend) { xessFgOnFootHudCount(XessFgOnFootHud::NoBlend, nullptr); return false; }
+    D3D11_BLEND_DESC bd{};
+    gameBlend->GetDesc(&bd);
+    D3D11_RENDER_TARGET_BLEND_DESC& t = bd.RenderTarget[0];
+    if (!t.BlendEnable) { xessFgOnFootHudCount(XessFgOnFootHud::NoBlend, nullptr); return false; }
+    t.SrcBlendAlpha = D3D11_BLEND_ONE;
+    t.DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
+    t.BlendOpAlpha = D3D11_BLEND_OP_ADD;
+    t.RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+    const std::string blendKey = descKey(bd);
+    auto blendAt = r.blends.find(blendKey);
+    if (blendAt == r.blends.end()) {
+        Ptr<ID3D11BlendState> made;
+        if (FAILED(dev->CreateBlendState(&bd, &made)) || !made) { xessFgOnFootHudCount(XessFgOnFootHud::NoBlend, nullptr); return false; }
+        blendAt = r.blends.emplace(blendKey, made).first;
+    }
+    // The depth-stencil state with its writes off. A null state is D3D11's default, which writes depth: it gets the same clone.
+    D3D11_DEPTH_STENCIL_DESC dd{};
+    if (gameDepth) {
+        gameDepth->GetDesc(&dd);
+    } else {
+        dd.DepthEnable = TRUE;
+        dd.DepthFunc = D3D11_COMPARISON_LESS;
+        dd.StencilReadMask = D3D11_DEFAULT_STENCIL_READ_MASK;
+        dd.FrontFace = {D3D11_STENCIL_OP_KEEP, D3D11_STENCIL_OP_KEEP, D3D11_STENCIL_OP_KEEP, D3D11_COMPARISON_ALWAYS};
+        dd.BackFace = dd.FrontFace;
+    }
+    dd.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
+    dd.StencilWriteMask = 0;
+    const std::string depthKey = descKey(dd);
+    auto depthAt = r.depths.find(depthKey);
+    if (depthAt == r.depths.end()) {
+        Ptr<ID3D11DepthStencilState> made;
+        // A state that cannot be made counts as no-blend, as the blend state's does.
+        if (FAILED(dev->CreateDepthStencilState(&dd, &made)) || !made) { xessFgOnFootHudCount(XessFgOnFootHud::NoBlend, nullptr); return false; }
+        depthAt = r.depths.emplace(depthKey, made).first;
+    }
+    xessFgClearUiTexture();   // alpha 0 first, unless the layer already wrote this frame's texture: then the HUD is drawn over it
+    ctx->OMGetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, r.gameRtvs, nullptr);
+    r.gameDsv = dsv;
+    r.gameBlend = gameBlend;
+    r.gameDepth = gameDepth;
+    for (int i = 0; i < 4; ++i) r.factor[i] = factor[i];
+    r.mask = mask;
+    r.ref = ref;
+    ID3D11RenderTargetView* views[1] = {ui};
+    vScreenSetRenderTargetsRaw(ctx, 1, views, dsv.Get());
+    vScreenOMSetBlendStateRaw(ctx, blendAt->second.Get(), r.factor, r.mask);
+    vScreenOMSetDepthStencilStateRaw(ctx, depthAt->second.Get(), r.ref);
+    r.active = true;
+    const char* name = vs == 0xB10B032BDFD46700ull ? "B10B032B/DB899F4B" : vs == 0xC4B4B334B26E81A9ull ? "C4B4B334/0146ABCC" : "A888D510/015EF934";
+    xessFgOnFootHudCount(XessFgOnFootHud::Replayed, name);
+    return true;
+}
+
+void flatFgOnFootHudEnd(ID3D11DeviceContext* ctx) {
+    auto& r = onFootHud();
+    if (!r.active || !ctx) return;
+    FlatComputeInternalScope internal;
+    vScreenSetRenderTargetsRaw(ctx, D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, r.gameRtvs, r.gameDsv.Get());
+    vScreenOMSetBlendStateRaw(ctx, r.gameBlend.Get(), r.factor, r.mask);
+    vScreenOMSetDepthStencilStateRaw(ctx, r.gameDepth.Get(), r.ref);
+    for (ID3D11RenderTargetView*& v : r.gameRtvs) {
+        if (v) v->Release();
+        v = nullptr;
+    }
+    r.gameDsv.Reset();
+    r.gameBlend.Reset();
+    r.gameDepth.Reset();
+    r.active = false;
+}
+
 void FlatRuntimeDrawScope::beginActualDraw(ID3D11Buffer* indirectArgs,UINT indirectOffset) {
     if(!ctx)return;
     flatcpu::Scope callbacks(flatcpu::kIssueCallbacks);
@@ -8756,9 +8934,23 @@ void FlatRuntimeDrawScope::beginActualDraw(ID3D11Buffer* indirectArgs,UINT indir
         // goes into the layer as the plain lines the game drew (the module counts it).
         if(uiTaken&&uiBars)uiBarsBound=flatUiLayerBarsBegin(ctx,uiBarsVertices);
     }
+    // XeSS-FG's HUD-less picture (xess_fg.h): HOLD (the view still in the ship) is taken before the HUD layer's composite, so XeSS-FG holds the cockpit HUD
+    // where it is. FOLLOW (the view turning in the ship, xess_fg_hud_motion.h) is taken after it, so XeSS-FG moves the cockpit HUD with the cockpit.
+    const bool fgTake = fgHudless && fgHudlessDraw;
+    const bool fgFollow = fgTake && xessFgHudFollows(shipPoseForHud());
+    if(fgTake && !fgFollow) takeFgHudless();
     if(uiComposite) {
         auto& s=state();
         flatUiLayerAtCopy(ctx,s.prefix.frame,s.treated||s.hdrTreated,s.prefix.width,s.prefix.height,&original,&replaced,ownedOutput);
+    }
+    if(fgFollow) takeFgHudless();
+    // On HOLD, what the HUD-less picture lacks is also given to XeSS-FG as a UI texture with alpha.
+    if(fgTake && !fgFollow && uiComposite) {
+        uint32_t uiW=0,uiH=0;
+        if(ID3D11UnorderedAccessView* uiTarget=xessFgUiTarget(&uiW,&uiH)) {
+            FlatComputeInternalScope internal;
+            if(uiLayerFlatUiTexture(ctx,state().prefix.frame,uiTarget,uiW,uiH)) xessFgNoteUiTexture();
+        }
     }
     // The bloom chain's first level reads H' (the HUD's light added) in place of H for this one draw; endActualDraw puts the game's view back.
     if(uiGlow && !glowOriginal) {

@@ -6203,6 +6203,9 @@ static void testSettingsPresets(const std::wstring& scratch) {
     const std::wstring dir = joinPath(scratch, L"settings-presets");
     const std::wstring game = joinPath(dir, L"game");
     const std::wstring mirror = joinPath(dir, L"mirror");
+    // Start empty: an earlier run's presets would refuse this run's saves as duplicates. The one junction the test makes
+    // (linked-presets\presets\vr) points at outside-presets, inside this folder, so the removal stays here.
+    removeTree(dir);
     makeTree(game);
     makeTree(mirror);
     const std::wstring vr = settingsPathFor(mirror, "vr");

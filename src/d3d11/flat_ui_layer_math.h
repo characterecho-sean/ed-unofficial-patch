@@ -716,11 +716,12 @@ inline bool flatUiToneConsumed(const FlatUiToneProof& p, uint64_t frame, const v
         if (p.consumed[i] == target) return true;
     return false;
 }
-// The door arms the next frame when EDVR resolved this one and the picture the game's output copy reads is the
-// display's own size: the layer is then made at D x target. A frame the resolve refused, or a resolve handed on at
-// another size (an evaluation size below the display's), arms nothing, and the next frame's HUD stays in the game's frame.
+// The door arms the next frame when EDVR resolved this one and the picture the game's output copy reads is at
+// least the display's size on both axes (display size at or below SS 1.0, render size above SS 1.0): the layer
+// is then made at picture x target. A frame the resolve refused, or a picture smaller than the display on either
+// axis (an evaluation size below the display's), arms nothing, and the next frame's HUD stays in the game's frame.
 inline bool flatUiLayerDoorArms(bool treated, uint32_t inW, uint32_t inH, uint32_t outW, uint32_t outH) {
-    return treated && outW && outH && inW == outW && inH == outH;
+    return treated && outW && outH && inW >= outW && inH >= outH;
 }
 
 // THE HUD'S BLOOM (ui_layer.h UiGlowFeed). The HUD the layer takes is out of H, which the game's bloom chain reads, so it has no halo. The

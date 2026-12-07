@@ -45,9 +45,14 @@ HDR_TEXTURES = {
 }
 HDR_PROVENANCE = {
     "color_provenance": "private-copy-of-scene-H-before-resolve",
-    "raw_provenance": "ngx-fp16-output0",
     "final_provenance": "scene-H-after-finish-before-tonemap",
 }
+# Every SDK route the producer captures (flat_pixel_capture.h,
+# flatPixelCaptureRouteRefusal); EDVR's TAA is refused there.
+MODES = ("dlss", "dlaa", "xess", "fsr", "fsr4", "dittosr")
+# The raw plane's provenance: NGX names for DLSS/DLAA (and every older
+# capture), the backend-neutral names for the other routes.
+HDR_RAW_PROVENANCE = ("ngx-fp16-output0", "backend-fp16-output0")
 SLOTS = (16, 8, "render")          # DXGI_FORMAT_R32G32_FLOAT
 SLOTS_RGBA = (2, 16, "render")     # DXGI_FORMAT_R32G32B32A32_FLOAT
 MAX_POOL_BYTES = 64 * 1024 * 1024
@@ -136,8 +141,8 @@ def load_manifest(path):
     vehicle_frame = manifest.get("vehicle_frame", False)
     if type(vehicle_frame) is not bool:
         raise CaptureError(f"{path}: vehicle_frame must be a boolean")
-    if manifest.get("mode") not in ("dlss", "dlaa"):
-        raise CaptureError(f"{path}: mode must be dlss or dlaa")
+    if manifest.get("mode") not in MODES:
+        raise CaptureError(f"{path}: mode must be one of {', '.join(MODES)}")
     for field in ("binary_version", "binary_compiled"):
         value = manifest.get(field)
         if value is not None and (not isinstance(value, str) or len(value) > 256):
@@ -160,6 +165,8 @@ def load_manifest(path):
         for key, expected in HDR_PROVENANCE.items():
             if manifest.get(key) != expected:
                 raise CaptureError(f"{path}: unsupported HDR {key}")
+        if manifest.get("raw_provenance") not in HDR_RAW_PROVENANCE:
+            raise CaptureError(f"{path}: unsupported HDR raw_provenance")
         display = (_integer(manifest.get("display_width"), "display_width", 1, rw),
                    _integer(manifest.get("display_height"), "display_height", 1, rh))
         value = manifest.get("capture_roi")
@@ -280,6 +287,7 @@ def load_manifest(path):
         "previous_jitter": previous_jitter, "reset": manifest["reset"],
         "rows_jitter": rows_jitter, "previous_rows_jitter": previous_rows_jitter,
         "static_scene": static_scene, "vehicle_frame": vehicle_frame, "mode": manifest["mode"],
+        "raw_provenance": manifest.get("raw_provenance"),
         "binary_version": manifest.get("binary_version"),
         "binary_compiled": manifest.get("binary_compiled"),
         "configured_dlss_preset": preset,
@@ -400,7 +408,7 @@ def _analyze_hdr(meta, rois=None, unjitter=True, static_scene=None):
             "render_size": [meta["render_width"], meta["render_height"]],
             "display_size": [meta["display_width"], meta["display_height"]],
             "color_provenance": HDR_PROVENANCE["color_provenance"],
-            "raw_provenance": HDR_PROVENANCE["raw_provenance"],
+            "raw_provenance": meta["raw_provenance"],
             "final_provenance": HDR_PROVENANCE["final_provenance"],
             "binary_version": meta["binary_version"], "binary_compiled": meta["binary_compiled"],
             "configured_dlss_preset": meta["configured_dlss_preset"],
@@ -1174,7 +1182,7 @@ def _self_test_hdr(root):
     packed_four = ((14 << 5) << 22) | ((16 << 6) << 11) | (17 << 6)
     camera = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0, 1],
               [0, 0, .025, 0], [0, 0, 1, 0], [1, 0, 0, 0]]
-    def make(frame, final_bits):
+    def make(frame, final_bits, mode="dlaa", raw="ngx-fp16-output0", where=session):
         contents = {"color": struct.pack("<I", packed_one) * 6,
                     "depth": struct.pack("<f", .01) * 6,
                     "motion": bytes(6 * 4), "rejection": bytes([255] * 6),
@@ -1183,20 +1191,21 @@ def _self_test_hdr(root):
         records = []
         for name, (fmt, bpp, _) in HDR_TEXTURES.items():
             filename = f"frame_{frame}_{name}.bin"
-            (session / filename).write_bytes(contents[name])
+            (where / filename).write_bytes(contents[name])
             records.append({"name": name, "filename": filename, "dxgi_format": fmt,
                             "width": 3, "height": 2, "row_stride": 3 * bpp,
                             "byte_size": 6 * bpp})
-        manifest = {"version": 2, "frame_id": frame, "mode": "dlaa", "reset": False,
+        manifest = {"version": 2, "frame_id": frame, "mode": mode, "reset": False,
                     "route": "hdr", "capture_roi": roi, "refusal_overlay": False,
-                    **HDR_PROVENANCE, "jitter": [0, 0], "previous_jitter": [0, 0],
+                    **HDR_PROVENANCE, "raw_provenance": raw,
+                    "jitter": [0, 0], "previous_jitter": [0, 0],
                     "render_width": rw, "render_height": rh, "output_width": rw, "output_height": rh,
                     "display_width": rw, "display_height": rh, "textures": records,
                     "camera": camera, "previous_camera": camera,
                     "engine": {"complete": False, "status": "absent-or-partial", "slots_present": False,
                                "pool_present": False, "scene_now_present": False, "scene_previous_present": False},
                     "buffers": []}
-        path = session / f"frame_{frame}.json"
+        path = where / f"frame_{frame}.json"
         path.write_text(json.dumps(manifest), encoding="utf-8")
         return path
     first, second = make(50, packed_one), make(51, packed_four)
@@ -1235,6 +1244,25 @@ def _self_test_hdr(root):
     (session / "frame_50_color.bin").write_bytes(struct.pack("<I", inf_bits) * 6)
     decoded = _hdr_rgb(meta, "color")[0, 0]
     assert np.isinf(decoded[0]) and np.isnan(decoded[1])
+    # A non-DLSS/DLAA route names its raw plane neutrally; any other mode
+    # or raw name is refused before the planes are read.
+    xess_session = root / "hdr_route_xess"
+    xess_session.mkdir()
+    xess = make(60, packed_one, mode="xess", raw="backend-fp16-output0", where=xess_session)
+    assert load_manifest(xess)["mode"] == "xess"
+    assert analyze(load_manifest(xess))["raw_provenance"] == "backend-fp16-output0"
+    taa = make(61, packed_one, mode="taa", where=xess_session)
+    try:
+        load_manifest(taa)
+        raise AssertionError("TAA capture accepted; EDVR TAA is refused at the producer")
+    except CaptureError:
+        pass
+    made_up = make(62, packed_one, raw="made-up-output0", where=xess_session)
+    try:
+        load_manifest(made_up)
+        raise AssertionError("unknown raw_provenance accepted")
+    except CaptureError:
+        pass
 
 
 def _self_test_rows_jitter(root):

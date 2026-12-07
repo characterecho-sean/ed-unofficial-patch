@@ -69,6 +69,7 @@ struct ID3D11DepthStencilView;
 struct ID3D11ShaderResourceView;
 
 struct ID3D11Texture2D;
+struct ID3D11UnorderedAccessView;   // uiLayerFlatUiTexture
 
 namespace edvr {
 // Successful CreatePS hook only: three exact originals (the two hologram
@@ -504,6 +505,11 @@ struct UiLayerEdgeSmoothingResult {
     uint32_t w = 0, h = 0;
 };
 void uiLayerFlatSetEdgeSmoothing(HudAaMode mode);
+// XeSS-FG's UI texture (xess_fg.h xessFgUiTarget): the flat HUD layer composited for `frame`, as premultiplied colour with alpha,
+// into `out` (w x h, the composite's output size). Alpha is 1 - transmittance x the luminance of the multiply plane: a coloured
+// multiply cannot be put into one alpha. Reads the layer's edge-smoothed output when HUD anti-aliasing ran for this frame, else
+// the layer itself. False: nothing was written.
+bool uiLayerFlatUiTexture(ID3D11DeviceContext* ctx, uint64_t frame, ID3D11UnorderedAccessView* out, uint32_t w, uint32_t h);
 inline void uiLayerFlatSetEdgeSmoothing(bool on) { uiLayerFlatSetEdgeSmoothing(on ? HudAaMode::kSmaa : HudAaMode::kOff); }
 UiLayerEdgeSmoothingResult uiLayerFlatEdgeSmoothingResult();
 // The flat profile's tonemap admission (2026-10-09): the game's tone pass recognised by its known pair (flat_mono_frame.h

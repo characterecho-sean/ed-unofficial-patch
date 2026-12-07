@@ -107,7 +107,8 @@ uint64_t bindingShaderHash(BindSlot s) { return lifecycle_fake::g_slots[static_c
 uint32_t bindingEvKeyGeneration() {
     using lifecycle_fake::g_slots;
     return g_slots[static_cast<unsigned>(BindSlot::Vs)].gen + g_slots[static_cast<unsigned>(BindSlot::Ps)].gen + g_slots[static_cast<unsigned>(BindSlot::Rtv0)].gen +
-           g_slots[static_cast<unsigned>(BindSlot::Dsv0)].gen + g_slots[static_cast<unsigned>(BindSlot::Blend)].gen;
+           g_slots[static_cast<unsigned>(BindSlot::Dsv0)].gen + g_slots[static_cast<unsigned>(BindSlot::Blend)].gen +
+           g_slots[static_cast<unsigned>(BindSlot::DepthStencil)].gen;
 }
 void bindingSetShader(BindSlot s, void* p, uint64_t hash) {
     auto& x = lifecycle_fake::g_slots[static_cast<unsigned>(s)];
@@ -414,7 +415,7 @@ float4 main(PsIn i) : SV_Target0 { return float4(i.uv, 1, 1); }
         ctx->OMSetRenderTargets(4, r, sourceDsv.Get());
         shadow(BindSlot::Rtv0, r[0]);
         shadow(BindSlot::Dsv0, sourceDsv.Get());
-        ctx->OMSetDepthStencilState(depthState.Get(), 0);
+        setDepthState(depthState.Get(), 0);
         D3D11_VIEWPORT vp{0, 0, float(sourceW), float(sourceH), 0, 1};
         ctx->RSSetViewports(1, &vp);
         ctx->RSSetState(raster.Get());
@@ -464,6 +465,11 @@ float4 main(PsIn i) : SV_Target0 { return float4(i.uv, 1, 1); }
     void setPool(ID3D11ShaderResourceView* v) { ctx->VSSetShaderResources(33, 1, &v); shadow(BindSlot::VsSrv33, v); }
     void setScene(ID3D11Buffer* b) { ctx->VSSetConstantBuffers(1, 1, &b); shadow(BindSlot::VsCb1, b); }
     void setBlend(ID3D11BlendState* b) { const float f[4] = {}; ctx->OMSetBlendState(b, f, ~0u); shadow(BindSlot::Blend, b); }
+    void setDepthState(ID3D11DepthStencilState* d, UINT ref = 0) {
+        ctx->OMSetDepthStencilState(d, ref);
+        shadow(BindSlot::DepthStencil, d);
+        edvr::flatOmNoteDepthState(d);
+    }
     void setTargets(int eye) {
         ID3D11RenderTargetView* r[4] = {rtv[eye][0].Get(), rtv[eye][1].Get(), rtv[eye][2].Get(), rtv[eye][3].Get()};
         ctx->OMSetRenderTargets(4, r, dsv[eye].Get());
@@ -487,7 +493,7 @@ float4 main(PsIn i) : SV_Target0 { return float4(i.uv, 1, 1); }
     // One eye pass: the game binds its state and draws `count` pool draws.
     void pass(int eye, int count = 1, UINT instance = 5) {
         setTargets(eye);
-        ctx->OMSetDepthStencilState(depthState.Get(), 0);
+        setDepthState(depthState.Get(), 0);
         D3D11_VIEWPORT vp{0, 0, float(kW), float(kH), 0, 1};
         ctx->RSSetViewports(1, &vp);
         ctx->RSSetState(raster.Get());
@@ -1515,7 +1521,7 @@ inline void run(const Harness& h) {
         auto closeDraw = [&] { edvr::engineVelocityAfterFlatDraw(g.ctx); gameTargets(); };
         auto underlay = [&] {
             g.setVs(); g.setPs(g.ps.Get(), kPsHash);
-            g.ctx->OMSetDepthStencilState(g.depthState.Get(), 0);
+            g.setDepthState(g.depthState.Get(), 0);
             g.sourceDraw(5);
             h.check(edvr::engineVelocityDrawSubstituted(), "flat overlay lifecycle: underlay produced MRT6");
             closeDraw();
@@ -1523,7 +1529,7 @@ inline void run(const Harness& h) {
         auto overlay = [&] {
             g.ctx->VSSetShader(overlayVs.Get(), nullptr, 0); g.shadow(BindSlot::Vs, overlayVs.Get(), overlayVsHash);
             g.setPs(overlayPs.Get(), overlayPsHash);
-            g.ctx->OMSetDepthStencilState(overlayDepth.Get(), 5);
+            g.setDepthState(overlayDepth.Get(), 5);
             edvr::engineVelocityBeforeDraw(g.ctx, false);
             h.check(edvr::engineVelocityDrawSubstituted(), "flat overlay lifecycle: overlay produced MRT6");
             ComPtr<ID3D11ShaderResourceView> bound;
@@ -1563,7 +1569,7 @@ inline void run(const Harness& h) {
                 ++eyeOverlayNo;
                 g.ctx->VSSetShader(overlayVs.Get(), nullptr, 0); g.shadow(BindSlot::Vs, overlayVs.Get(), overlayVsHash);
                 g.setPs(overlayPs.Get(), overlayPsHash);
-                g.ctx->OMSetDepthStencilState(overlayDepth.Get(), 5);
+                g.setDepthState(overlayDepth.Get(), 5);
                 edvr::engineVelocityBeforeDraw(g.ctx, true);
                 h.check(edvr::engineVelocityDrawSubstituted(), "VR overlay lifecycle: the overlay draw into an eye produced MRT6");
                 ComPtr<ID3D11ShaderResourceView> bound;
@@ -1574,7 +1580,7 @@ inline void run(const Harness& h) {
             };
             auto eyeUnderlay = [&] {
                 g.setVs(); g.setPs(g.ps.Get(), kPsHash);
-                g.ctx->OMSetDepthStencilState(g.depthState.Get(), 0);
+                g.setDepthState(g.depthState.Get(), 0);
                 g.draw(5);
                 ComPtr<ID3D11ShaderResourceView> bound;
                 g.ctx->PSGetShaderResources(3, 1, &bound);

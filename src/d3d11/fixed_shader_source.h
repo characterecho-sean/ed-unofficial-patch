@@ -406,6 +406,42 @@ void main(uint3 id : SV_DispatchThreadID) {
 }
 )HLSL";
 
+// XeSS-FG's UI texture (ui_layer.cpp uiLayerFlatUiTexture): the composite's footprint resample (kUiLayerCompositeHlsl),
+// without a frame behind it. Out holds the layer's colour and its transparency.
+constexpr char kUiTextureCsHlsl[] = R"HLSL(
+Texture2D<float4> Layer : register(t0);
+Texture2D<float4> Mult : register(t1);
+RWTexture2D<unorm float4> Out : register(u0);
+cbuffer P : register(b0) { float2 layerSize; uint2 outSize; uint useMult; uint3 pad; };
+[numthreads(32, 8, 1)]
+void main(uint3 id : SV_DispatchThreadID) {
+    if (id.x >= outSize.x || id.y >= outSize.y) return;
+    float2 span = layerSize / float2(outSize);
+    float2 x0 = float2(id.xy) * span;
+    float2 x1 = x0 + span;
+    int2 k0 = max(int2(floor(x0)), int2(0, 0));
+    int2 k1 = min(int2(ceil(x1)) - 1, int2(layerSize) - 1);
+    float4 acc = float4(0, 0, 0, 0);
+    float3 accM = float3(0, 0, 0);
+    float wsum = 0;
+    [loop] for (int j = k0.y; j <= min(k1.y, k0.y + 3); ++j) {
+        float wy = min(x1.y, (float)j + 1.0) - max(x0.y, (float)j);
+        if (wy <= 0) continue;
+        [loop] for (int i = k0.x; i <= min(k1.x, k0.x + 3); ++i) {
+            float wx = min(x1.x, (float)i + 1.0) - max(x0.x, (float)i);
+            if (wx <= 0) continue;
+            acc += Layer.Load(int3(i, j, 0)) * (wx * wy);
+            if (useMult != 0) accM += Mult.Load(int3(i, j, 0)).rgb * (wx * wy);
+            wsum += wx * wy;
+        }
+    }
+    float4 l = wsum > 0 ? acc / wsum : float4(0, 0, 0, 1);
+    float3 m = (useMult != 0 && wsum > 0) ? accM / wsum : float3(1, 1, 1);
+    float alpha = saturate(1.0 - l.a * dot(m, float3(0.2126, 0.7152, 0.0722)));
+    Out[id.xy] = float4(saturate(l.rgb), alpha);
+}
+)HLSL";
+
 // Single-pass premultiplied-alpha-aware FXAA 3.11 over the finished 8-bit UI layer (fix.hud_antialiasing = fxaa).
 // The layer stores premultiplied light in rgb and transmittance in a ((0,0,0,1) = empty, a = 0 = opaque), so the
 // edge metric combines luminance with coverage (1 - a) to detect both additive HUD lines and dark opaque panel edges.

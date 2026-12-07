@@ -81,6 +81,15 @@ bool scenario(std::string* why) {
     const edvr::FlatQueryCounts second = cut.take();
     if (second.served[b] || second.sampled[b] || second.asked[t] || second.mismatched[t]) return fail("a window's counts were not zeroed when taken");
     if (!(second.fellBack & (1u << t))) return fail("the session's fallen-back bit went with the window");
+    // Per-state fallback (e.g. a missing hook): sends that state alone to asking.
+    cut.fallBack(FlatQuery::DepthState);
+    if (!cut.fellBack(FlatQuery::DepthState) || cut.fellBack(FlatQuery::GameBlend))
+        return fail("fallBack(state) did not isolate its state");
+    cut.beginFrame(200);
+    if (cut.plan(FlatQuery::DepthState) != FlatQueryPlan::Ask)
+        return fail("fallBack(state) left that state answering from what is known");
+    if (cut.plan(FlatQuery::GameBlend) != FlatQueryPlan::Shortcut)
+        return fail("fallBack(state) sent another state back to asking");
     // The diagnostic switch.
     cut.fallBackAll();
     cut.beginFrame(256);

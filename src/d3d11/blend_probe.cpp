@@ -4,6 +4,8 @@
 // staged 96x96 crop of the temporal pass's per-pixel decisions per frame (temporal_pass.cpp offers it). Phases: a press arms; the next
 // frame boundary starts collecting; each following boundary closes a frame; after the third the answers are polled at every boundary
 // until every query and staging copy has answered or kReadTicksMax boundaries have passed, and the report is written.
+// In the flat profile vscreen.cpp's flat thunks offer the draws instead; the rows are the scene HDR target's, each with its change to the
+// centre pixel, and there is no grid.
 #include "blend_probe.h"
 
 #include <windows.h>
@@ -16,15 +18,19 @@
 #include <cstring>
 #include <limits>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include "../common/config.h"
 #include "../common/log.h"
+#include "../common/runtime_profile.h"
 #include "binding_shadow.h"
 #include "blend_probe_core.h"
 #include "draw_state_describe.h"
 #include "engine_velocity_families.h"
+#include "flat_compute_readback.h"
+#include "flat_runtime.h"
 #include "ui_depth.h"
 #include "ui_layer_math.h"
 #include "vscreen.h"
@@ -41,7 +47,6 @@ enum Phase : int { kIdle = 0, kArmed = 1, kCollecting = 2, kReading = 3 };
 static_assert(kCollecting == detail::kBlendProbeCollecting && kIdle == 0, "blend_probe.h reads the phase inline");
 std::atomic<bool> g_gridNeeded{false};
 bool g_installed = false;
-bool g_flat = false;
 
 struct Cand {
     Row row;
@@ -49,6 +54,9 @@ struct Cand {
     bool replayed = false;     // the duplicate was issued and its query bracket closed
     bool answered = false;
     int64_t samples = kCoverageUnknown;
+    PixelDelta pixel;          // flat: the centre pixel's change by this draw
+    int32_t px = -1;           // the pair's index in the slot's staging texture, -1 none
+    bool pxAfter = false;      // the after-copy was made
 };
 
 struct Grid {
@@ -67,6 +75,9 @@ struct Slot {
     std::vector<Cand> cands;
     FrameCounts counts;
     Grid grid;
+    ID3D11Texture2D* pxStaging = nullptr;   // flat: one row, texel 2i before and 2i+1 after
+    uint32_t pxCount = 0;
+    bool pxRead = false;
 };
 
 Slot g_slots[kFrames];
@@ -79,6 +90,11 @@ bool g_queryFailed = false;
 HRESULT g_queryFailHr = S_OK;
 uint32_t g_probeFaults = 0;
 std::string g_gridWhy;             // the first reason the pass gave for a missing grid
+bool g_captureFlat = false;              // the running capture was pressed in the flat profile (blendProbeRequest)
+bool g_pxFailed = false;                 // a centre-pixel staging texture could not be made
+uint32_t g_flatSceneW = 0, g_flatSceneH = 0;   // the scene target's size, once a draw with its depth showed it
+int32_t g_pendingCand = -1;              // the candidate of g_slots[g_cur] whose after-copy is due
+ID3D11Resource* g_pendingRes = nullptr;  // its render target, AddRef'd until then
 
 // The probe's own state objects: the draw's rasterizer, blend and depth-stencil state with the one change that makes the duplicate safe.
 std::map<std::string, ID3D11RasterizerState*> g_rsClones;
@@ -127,7 +143,8 @@ const char* phaseName(int p) {
 void say(const char* line) { Log::get().note("%s", line); }
 
 void refuse(Refusal r, const char* detail = nullptr) {
-    Log::get().note("blend probe: refused (%s)%s%s", refusalText(r), detail ? ": " : "", detail ? detail : "");
+    Log::get().note("blend probe: %srefused (%s)%s%s", g_captureFlat ? "profile=flat " : "", refusalText(r), detail ? ": " : "",
+                    detail ? detail : "");
 }
 
 void holdCtx(ID3D11DeviceContext* ctx) {
@@ -280,9 +297,61 @@ void fillRowKeyed(Row& r) {
         copyText(r.keyed, sizeof(r.keyed), "-");
 }
 
+void clearPending() {
+    if (g_pendingRes) {
+        g_pendingRes->Release();
+        g_pendingRes = nullptr;
+    }
+    g_pendingCand = -1;
+}
+
+// Flat: the centre texel of the draw's viewport, copied out of its scene target before the game's issue into texel 2i of the slot's
+// staging row (blendProbeFlatAfterDraw makes the 2i+1 copy). Nothing for a target one texel cannot be copied from.
+void pixelBefore(ID3D11DeviceContext* ctx, Slot& slot, Cand& cand, ID3D11Resource* res, const D3D11_TEXTURE2D_DESC& td,
+                 const D3D11_RENDER_TARGET_VIEW_DESC& rvd) {
+    clearPending();
+    if (g_pxFailed || !res || td.SampleDesc.Count != 1 || td.Format != DXGI_FORMAT_R11G11B10_FLOAT ||
+        rvd.ViewDimension != D3D11_RTV_DIMENSION_TEXTURE2D || rvd.Texture2D.MipSlice != 0 || slot.pxCount >= kMaxCandidates)
+        return;
+    D3D11_VIEWPORT vps[16] = {};
+    UINT nVp = 16;
+    ctx->RSGetViewports(&nVp, vps);
+    uint32_t x = 0, y = 0;
+    if (nVp == 0 || !centrePixel(vps[0].TopLeftX, vps[0].TopLeftY, vps[0].Width, vps[0].Height, td.Width, td.Height, &x, &y)) return;
+    if (!slot.pxStaging) {
+        Com<ID3D11Device> dev;
+        ctx->GetDevice(dev.put());
+        D3D11_TEXTURE2D_DESC sd{};
+        sd.Width = 2 * kMaxCandidates;
+        sd.Height = 1;
+        sd.MipLevels = 1;
+        sd.ArraySize = 1;
+        sd.Format = DXGI_FORMAT_R11G11B10_FLOAT;
+        sd.SampleDesc.Count = 1;
+        sd.Usage = D3D11_USAGE_STAGING;
+        sd.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        if (!dev.get() || FAILED(dev->CreateTexture2D(&sd, nullptr, &slot.pxStaging)) || !slot.pxStaging) {
+            slot.pxStaging = nullptr;
+            g_pxFailed = true;
+            return;
+        }
+    }
+    const D3D11_BOX box{x, y, 0, x + 1, y + 1, 1};
+    vScreenCopySubresourceRegionRaw(ctx, slot.pxStaging, 2 * slot.pxCount, res, &box);
+    cand.px = static_cast<int32_t>(slot.pxCount++);
+    cand.pixel.copied = true;
+    cand.pixel.x = x;
+    cand.pixel.y = y;
+    ++slot.counts.pixelsCopied;
+    g_pendingCand = static_cast<int32_t>(slot.cands.size() - 1);
+    g_pendingRes = res;
+    res->AddRef();
+    holdCtx(ctx);
+}
+
 // ---- one draw ----------------------------------------------------------------------------------------------------------------
 
-void drawImpl(ID3D11DeviceContext* ctx, const BlendDrawInfo& info, BlendReplayFn replay, void* arg) {
+void drawImpl(ID3D11DeviceContext* ctx, const BlendDrawInfo& info, BlendReplayFn replay, void* arg, bool flat) {
     if (!ctx || g_cur >= kFrames) return;
     Slot& slot = g_slots[g_cur];
     FrameCounts& c = slot.counts;
@@ -301,11 +370,30 @@ void drawImpl(ID3D11DeviceContext* ctx, const BlendDrawInfo& info, BlendReplayFn
         return;
     D3D11_TEXTURE2D_DESC td{};
     tex->GetDesc(&td);
-    const int eye = uiDepthEyeOfTargetReadOnly(res.get());
-    if (eye == 0) ++c.eye0;
-    else if (eye == 1) ++c.eye1;
-    else ++c.eyeUnknown;
-    if (eye == 1) return;   // eye 0 is enough: the other eye's pass is the same draws
+    int eye = -1;
+    if (flat) {
+        ResourceInfo ds;   // the depth target's size: 0 x 0 for none, or for one that is not a 2D texture
+        if (!dsv.get() || !bindingResolveProbe(dsv.get(), &ds) || !ds.isTexture2D) ds = ResourceInfo{};
+        const uint32_t dsW = ds.a, dsH = ds.b;
+        if (!isFlatSceneTarget(static_cast<uint32_t>(td.Format), td.Width, td.Height, dsW, dsH, g_flatSceneW, g_flatSceneH)) return;
+        // A draw with its depth shows the scene size only while none is known: the runtime's measurement (blendProbeFrameBoundary)
+        // or the first such draw. A smaller depth-backed R11G11B10_FLOAT pass then cannot take the size over for the capture.
+        if (g_flatSceneW == 0 && dsW == td.Width && dsH == td.Height) {
+            g_flatSceneW = td.Width;
+            g_flatSceneH = td.Height;
+        }
+        ++c.sceneDraws;
+        if (c.sceneW == 0) {
+            c.sceneW = td.Width;
+            c.sceneH = td.Height;
+        }
+    } else {
+        eye = uiDepthEyeOfTargetReadOnly(res.get());
+        if (eye == 0) ++c.eye0;
+        else if (eye == 1) ++c.eye1;
+        else ++c.eyeUnknown;
+        if (eye == 1) return;   // eye 0 is enough: the other eye's pass is the same draws
+    }
 
     // The state the draw runs with. A null state is D3D11's default.
     Com<ID3D11RasterizerState> rs;
@@ -360,7 +448,7 @@ void drawImpl(ID3D11DeviceContext* ctx, const BlendDrawInfo& info, BlendReplayFn
     Row& row = cand.row;
     row.slot = g_cur;
     row.gameFrame = info.gameFrame;
-    row.ordinal = info.ordinal;
+    row.ordinal = flat ? c.eyeDraws - 1 : info.ordinal;   // flat: the draw's place among the frame's offered draws
     row.eye = eye;
     row.vs = bindingShaderHash(BindSlot::Vs);
     row.ps = bindingShaderHash(BindSlot::Ps);
@@ -375,9 +463,12 @@ void drawImpl(ID3D11DeviceContext* ctx, const BlendDrawInfo& info, BlendReplayFn
     copyText(row.rtFormat, sizeof(row.rtFormat), formatNameOf(rvd.Format != DXGI_FORMAT_UNKNOWN ? rvd.Format : td.Format, fb, sizeof(fb)));
     row.rtW = td.Width;
     row.rtH = td.Height;
-    fillRowRoutes(row, info);
-    fillRowKeyed(row);
+    if (!flat) {
+        fillRowRoutes(row, info);
+        fillRowKeyed(row);
+    }
 
+    if (flat) pixelBefore(ctx, slot, cand, res.get(), td, rvd);
     // The duplicate. Anything that stops it leaves the row unmeasured (cov=?), never absent.
     for (ID3D11UnorderedAccessView* u : uavs.a)
         if (u) {
@@ -525,6 +616,41 @@ uint32_t outstandingGrids() {
     return n;
 }
 
+void pollPixels() {
+    if (!g_ctx) return;
+    for (Slot& s : g_slots) {
+        if (!s.pxStaging || s.pxRead) continue;
+        D3D11_MAPPED_SUBRESOURCE m{};
+        if (g_ctx->Map(s.pxStaging, 0, D3D11_MAP_READ, D3D11_MAP_FLAG_DO_NOT_WAIT, &m) != S_OK) continue;   // the next boundary
+        const uint32_t* texels = static_cast<const uint32_t*>(m.pData);
+        for (Cand& c : s.cands) {
+            if (c.px < 0 || !c.pxAfter) continue;
+            const size_t i = static_cast<size_t>(c.px);
+            c.pixel.rawBefore = texels[2 * i];
+            c.pixel.rawAfter = texels[2 * i + 1];
+            decodeR11G11B10(c.pixel.rawBefore, c.pixel.before);
+            decodeR11G11B10(c.pixel.rawAfter, c.pixel.after);
+            c.pixel.valid = true;
+        }
+        g_ctx->Unmap(s.pxStaging, 0);
+        s.pxRead = true;
+    }
+}
+uint32_t outstandingPixels() {
+    uint32_t n = 0;
+    for (const Slot& s : g_slots)
+        if (s.pxStaging && !s.pxRead) ++n;
+    return n;
+}
+
+// Reads every answer that is ready; true when none is still outstanding.
+bool pollAll() {
+    pollQueries();
+    pollGrids();
+    pollPixels();
+    return outstandingQueries() == 0 && outstandingGrids() == 0 && outstandingPixels() == 0;
+}
+
 void releaseAll() {
     for (Slot& s : g_slots) {
         for (Cand& c : s.cands)
@@ -536,9 +662,16 @@ void releaseAll() {
                 t->Release();
                 t = nullptr;
             }
+        if (s.pxStaging) {
+            s.pxStaging->Release();
+            s.pxStaging = nullptr;
+        }
+        s.pxCount = 0;
+        s.pxRead = false;
         s.grid = Grid{};
         s.counts = FrameCounts{};
     }
+    clearPending();
     releaseClones();
     if (g_ctx) {
         g_ctx->Release();
@@ -647,8 +780,70 @@ void writeReport() {
     }
 }
 
+void writeFlatReport() {
+    uint32_t rowsTotal = 0, unanswered = 0, sceneTotal = 0;
+    std::vector<const Cand*> listed[kFrames];
+    for (uint32_t k = 0; k < kFrames; ++k) {
+        Slot& s = g_slots[k];
+        sceneTotal += s.counts.sceneDraws;
+        std::vector<const Cand*> keep;
+        uint32_t covering = 0;
+        for (const Cand& c : s.cands) {
+            if (c.pixel.valid) ++s.counts.pixelsRead;
+            if (pixelChanged(c.pixel)) ++s.counts.pixelsChanged;
+            const bool covers = c.query && c.answered && coversWindow(c.samples);
+            if (covers) ++covering;
+            if (c.query && !c.answered) {
+                ++s.counts.unanswered;
+                ++unanswered;
+            }
+            // Listed: unmeasured (cov=?), covering the window, or changing the centre pixel.
+            if (!c.query || !c.answered || covers || pixelChanged(c.pixel)) keep.push_back(&c);
+        }
+        s.counts.covering = covering;
+        size_t first = 0;
+        if (keep.size() > kMaxRowsPerFrame) {
+            first = keep.size() - kMaxRowsPerFrame;
+            s.counts.truncated = static_cast<uint32_t>(first);
+        }
+        listed[k].assign(keep.begin() + static_cast<std::ptrdiff_t>(first), keep.end());
+        s.counts.listed = static_cast<uint32_t>(listed[k].size());
+        rowsTotal += s.counts.listed;
+    }
+    uint32_t rw = 0, rh = 0, ow = 0, oh = 0;
+    if (!flatRuntimeSceneSizes(&rw, &rh, &ow, &oh)) ow = oh = 0;
+    char line[kRowBuf];
+    formatFlatCapturedLine(line, sizeof(line), kFrames, rowsTotal);
+    say(line);
+    if (sceneTotal == 0) refuse(Refusal::kNoSceneDraw);
+    if (g_queryFailed) {
+        char d[48];
+        std::snprintf(d, sizeof(d), "CreateQuery 0x%08lX", static_cast<unsigned long>(g_queryFailHr));
+        refuse(Refusal::kQueriesUnavailable, d);
+    }
+    if (unanswered) {
+        char d[96];
+        std::snprintf(d, sizeof(d), "%u queries, after %u frame boundaries", unanswered, g_readTicks);
+        refuse(Refusal::kQueriesUnanswered, d);
+    }
+    if (g_pxFailed) refuse(Refusal::kPixelsUnavailable);
+    if (g_probeFaults) Log::get().note("blend probe: profile=flat %u draw offers faulted and were skipped.", g_probeFaults);
+    for (uint32_t k = 0; k < kFrames; ++k) {
+        formatFlatFrameLine(line, sizeof(line), k, g_slots[k].counts, ow, oh);
+        say(line);
+        for (const Cand* c : listed[k]) {
+            Row r = c->row;
+            r.covered = (c->query && c->answered) ? c->samples : kCoverageUnknown;
+            if (formatFlatRow(line, sizeof(line), r, c->pixel) < 0)
+                std::snprintf(line, sizeof(line), "blend probe row: profile=flat f=%u #%u (row text did not fit)", k, r.ordinal);
+            say(line);
+        }
+    }
+}
+
 void finishCapture() {
-    writeReport();
+    if (g_captureFlat) writeFlatReport();
+    else writeReport();
     releaseAll();
     detail::g_blendProbePhase.store(kIdle, std::memory_order_release);
 }
@@ -657,34 +852,41 @@ void finishCapture() {
 
 void blendProbeInstall(bool flatProfile, bool keyBound, const char* key) {
     g_installed = true;
-    g_flat = flatProfile;
     char line[kRowBuf];
     formatInstallLine(line, sizeof(line), flatProfile, keyBound, key, Config::get().iniName());
     say(line);
 }
 void blendProbeRequest(const char* trigger) {
-    if (g_flat) {
-        refuse(Refusal::kNotVr);
-        return;
-    }
+    const bool flat = runtimeFlatProfile();
+    const char* prof = flat ? "profile=flat " : "";
     if (!g_installed) {
-        refuse(Refusal::kNoHooks);
+        Log::get().note("blend probe: %srefused (%s)", prof, refusalText(Refusal::kNoHooks));
         return;
     }
     int expected = kIdle;
     if (!detail::g_blendProbePhase.compare_exchange_strong(expected, kArmed, std::memory_order_acq_rel)) {
-        Log::get().note("blend probe: refused (%s): the capture is %s (trigger %s)", refusalText(Refusal::kBusy), phaseName(expected),
-                        trigger ? trigger : "");
+        Log::get().note("blend probe: %srefused (%s): the capture is %s (trigger %s)", prof, refusalText(Refusal::kBusy),
+                        phaseName(expected), trigger ? trigger : "");
         return;
     }
+    g_captureFlat = flat;
     g_trigger = trigger ? trigger : "";
-    Log::get().note("blend probe: armed (trigger %s): %u frames are captured from the next frame boundary.", g_trigger.c_str(), kFrames);
+    if (flat) {
+        const std::string fg = Config::get().getString("fix.xess_frame_generation", "off");
+        Log::get().note("blend probe: profile=flat armed (trigger %s; anti-aliasing %s, frame generation %s): %u frames are captured "
+                        "from the next frame boundary, the draws into the scene target at the centre of the view.",
+                        g_trigger.c_str(), Config::get().requestedTemporalMode().c_str(), fg.c_str(), kFrames);
+    } else {
+        Log::get().note("blend probe: armed (trigger %s): %u frames are captured from the next frame boundary.", g_trigger.c_str(), kFrames);
+    }
 }
 
 void blendProbeFrameBoundary(uint32_t gameFrame) noexcept {
     const int p = detail::g_blendProbePhase.load(std::memory_order_acquire);
     if (p == kIdle) return;
     try {
+        std::optional<FlatComputeInternalScope> internal;
+        if (g_captureFlat) internal.emplace();   // flat: the probe's own queries and maps are not the game's
         if (p == kArmed) {
             releaseAll();
             for (Slot& s : g_slots) s.cands.reserve(kMaxCandidates);   // no reallocation mid-frame; freed again by releaseAll
@@ -695,26 +897,28 @@ void blendProbeFrameBoundary(uint32_t gameFrame) noexcept {
             g_queryFailHr = S_OK;
             g_probeFaults = 0;
             g_gridWhy.clear();
-            g_gridNeeded.store(true, std::memory_order_release);
+            g_pxFailed = false;
+            g_flatSceneW = g_flatSceneH = 0;
+            uint32_t ow = 0, oh = 0;   // flat: the scene target's size as the runtime measured it (flat_runtime.h), when it has
+            if (g_captureFlat && !flatRuntimeSceneSizes(&g_flatSceneW, &g_flatSceneH, &ow, &oh)) g_flatSceneW = g_flatSceneH = 0;
+            g_gridNeeded.store(!g_captureFlat, std::memory_order_release);
             detail::g_blendProbePhase.store(kCollecting, std::memory_order_release);
-            Log::get().note("blend probe: collecting %u frames from game frame %u.", kFrames, g_startFrame);
+            Log::get().note("blend probe: %scollecting %u frames from game frame %u.", g_captureFlat ? "profile=flat " : "", kFrames,
+                            g_startFrame);
         } else if (p == kCollecting) {
+            clearPending();
             ++g_cur;
             if (g_cur >= kFrames) {
                 g_gridNeeded.store(false, std::memory_order_release);
                 detail::g_blendProbePhase.store(kReading, std::memory_order_release);
                 g_readTicks = 0;
-                pollQueries();
-                pollGrids();
-                if (outstandingQueries() == 0 && outstandingGrids() == 0) finishCapture();
+                if (pollAll()) finishCapture();
             } else {
-                g_gridNeeded.store(true, std::memory_order_release);
+                g_gridNeeded.store(!g_captureFlat, std::memory_order_release);
             }
         } else if (p == kReading) {
             ++g_readTicks;
-            pollQueries();
-            pollGrids();
-            if ((outstandingQueries() == 0 && outstandingGrids() == 0) || g_readTicks >= kReadTicksMax) finishCapture();
+            if (pollAll() || g_readTicks >= kReadTicksMax) finishCapture();
         }
     } catch (...) {
         Log::get().note("blend probe: the capture faulted at a frame boundary and was abandoned.");
@@ -725,9 +929,9 @@ void blendProbeFrameBoundary(uint32_t gameFrame) noexcept {
 }
 
 void blendProbeDraw(ID3D11DeviceContext* ctx, const BlendDrawInfo& info, BlendReplayFn replay, void* arg) noexcept {
-    if (detail::g_blendProbePhase.load(std::memory_order_relaxed) != kCollecting) return;
+    if (detail::g_blendProbePhase.load(std::memory_order_relaxed) != kCollecting || g_captureFlat) return;
     try {
-        drawImpl(ctx, info, replay, arg);
+        drawImpl(ctx, info, replay, arg, false);
     } catch (...) {
         ++g_probeFaults;
     }
@@ -735,6 +939,39 @@ void blendProbeDraw(ID3D11DeviceContext* ctx, const BlendDrawInfo& info, BlendRe
 
 void blendProbeNoteIndirect() noexcept {
     if (detail::g_blendProbePhase.load(std::memory_order_relaxed) == kCollecting && g_cur < kFrames) ++g_slots[g_cur].counts.indirect;
+}
+
+void blendProbeFlatDraw(ID3D11DeviceContext* ctx, const BlendDrawInfo& info, BlendReplayFn replay, void* arg) noexcept {
+    if (detail::g_blendProbePhase.load(std::memory_order_relaxed) != kCollecting || !g_captureFlat) return;
+    try {
+        FlatComputeInternalScope internal;   // the probe's own state, query and copies are not the game's (flat_compute_readback.h)
+        drawImpl(ctx, info, replay, arg, true);
+    } catch (...) {
+        ++g_probeFaults;
+    }
+}
+
+void blendProbeFlatAfterDraw(ID3D11DeviceContext* ctx) noexcept {
+    // ED-UP's own draws are not the game's: a nested draw the flat runtime issues inside the game's draw (a late-overlay replay, the
+    // foreground capture) runs before that draw, so its after-copy would take the pixel too early and clear the pending pair.
+    if (g_flatComputeInternal) return;
+    if (detail::g_blendProbePhase.load(std::memory_order_relaxed) != kCollecting || g_pendingCand < 0) return;
+    try {
+        FlatComputeInternalScope internal;
+        if (ctx && g_cur < kFrames && g_pendingRes) {
+            Slot& slot = g_slots[g_cur];
+            if (slot.pxStaging && static_cast<size_t>(g_pendingCand) < slot.cands.size()) {
+                Cand& cand = slot.cands[static_cast<size_t>(g_pendingCand)];
+                const D3D11_BOX box{cand.pixel.x, cand.pixel.y, 0, cand.pixel.x + 1, cand.pixel.y + 1, 1};
+                vScreenCopySubresourceRegionRaw(ctx, slot.pxStaging, 2 * static_cast<uint32_t>(cand.px) + 1, g_pendingRes, &box);
+                cand.pxAfter = true;
+            }
+        }
+        clearPending();
+    } catch (...) {
+        ++g_probeFaults;
+        clearPending();   // a pair left pending would take a later draw's pixel as its after-copy
+    }
 }
 
 bool blendProbeGridWanted() noexcept {

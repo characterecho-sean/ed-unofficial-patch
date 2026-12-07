@@ -167,8 +167,9 @@ def roots(args, home, environ):
 
 
 def libraries(steam_root):
+    """Map each available library path to the app IDs Steam lists for it."""
     folders = section(vdf(steam_root / "steamapps/libraryfolders.vdf"), "libraryfolders", "libraryfolders.vdf")
-    result = []
+    result = {}
     for key, entry in folders.items():
         if not key.isdigit() or not isinstance(entry, dict):
             continue
@@ -176,10 +177,13 @@ def libraries(steam_root):
         if not isinstance(raw, str) or not raw:
             continue
         library = Path(raw).expanduser().resolve()
-        if library not in result and (library / "steamapps").is_dir():
-            result.append(library)
+        if (library / "steamapps").is_dir():
+            appids = result.setdefault(library, set())
+            apps = entry.get("apps")
+            if isinstance(apps, dict):
+                appids.update(apps)
     if steam_root not in result and (steam_root / "steamapps").is_dir():
-        result.insert(0, steam_root)
+        return {steam_root: set(), **result}
     return result
 
 
@@ -313,9 +317,9 @@ def runtime_path(proton, steam_roots, host_file=None):
         return None
     if not isinstance(appid, str) or not appid.isdigit():
         raise ValueError("invalid require_tool_appid in %s" % manifest)
-    found = []
+    found = {}
     for steam_root in steam_roots:
-        for library in libraries(steam_root):
+        for library, appids in libraries(steam_root).items():
             app = library / "steamapps" / ("appmanifest_%s.acf" % appid)
             if not app.is_file():
                 continue
@@ -329,12 +333,17 @@ def runtime_path(proton, steam_roots, host_file=None):
             candidate = (runtime_root / "_v2-entry-point").resolve()
             if not inside(candidate, runtime_root):
                 raise ValueError("runtime entry escapes Steam install: %s" % candidate)
-            if candidate.is_file() and candidate not in found:
-                found.append(candidate)
-    if len(found) != 1:
-        raise ValueError("Proton requires Steam runtime app %s, but found %d; install it through Steam" %
-                         (appid, len(found)))
-    return found[0]
+            if candidate.is_file():
+                found[candidate] = found.get(candidate, False) or appid in appids
+    if not found:
+        raise ValueError("Proton requires Steam runtime app %s; install it through Steam" % appid)
+    # Prefer Steam's app index when it identifies a valid copy. An absent or
+    # stale index still allows a single runtime discovered on disk.
+    candidates = [path for path, listed in found.items() if listed] or list(found)
+    if len(candidates) > 1:
+        paths = "\n".join("  %s" % path for path in candidates)
+        raise ValueError("Multiple copies of Steam runtime app %s found:\n%s" % (appid, paths))
+    return candidates[0]
 
 
 def prefix_windows_path(host_path, prefix):
@@ -2274,8 +2283,17 @@ def steam_context_self_test(only=None):
                     runtime = library / "steamapps/common/SteamLinuxRuntime_sniper"
                     runtime.mkdir()
                     (runtime / "_v2-entry-point").write_bytes(b"fixture only")
-                    (library / "steamapps/appmanifest_1628350.acf").write_text(
+                    runtime_manifest = library / "steamapps/appmanifest_1628350.acf"
+                    runtime_manifest.write_text(
                         '\"AppState\" { \"appid\" \"1628350\" \"installdir\" \"SteamLinuxRuntime_sniper\" }', encoding="utf-8")
+                    if case == "flatpak":
+                        stale_runtime = steam / "steamapps/common/SteamLinuxRuntime_sniper"
+                        stale_runtime.mkdir(parents=True)
+                        (stale_runtime / "_v2-entry-point").write_bytes(b"stale copy")
+                        shutil.copyfile(runtime_manifest, steam / runtime_manifest.relative_to(library))
+                        (steam / "steamapps/libraryfolders.vdf").write_text(
+                            f'"libraryfolders" {{ "0" {{ "path" "{steam}" "apps" {{ }} }} '
+                            f'"1" {{ "path" "{library}" "apps" {{ "1628350" "1" }} }} }}', encoding="utf-8")
                     flatpak = root / "bin/flatpak"
                     flatpak.parent.mkdir()
                     flatpak.write_bytes(b"fixture only")
@@ -2483,6 +2501,7 @@ def steam_context_self_test(only=None):
 def self_test():
     import io
     from contextlib import redirect_stderr, redirect_stdout
+    from functools import partial
     from tempfile import TemporaryDirectory
     from unittest.mock import patch
 
@@ -2534,7 +2553,8 @@ def self_test():
         runtime.mkdir(parents=True)
         (runtime / "_v2-entry-point").write_bytes(b"script")
         (steam / "steamapps/appmanifest_4183110.acf").write_text(
-            '"AppState" { "appid" "4183110" "installdir" "SteamLinuxRuntime_4" }', encoding="utf-8")
+            '"AppState" { "appid" "4183110" "installdir" "SteamLinuxRuntime_4" "StateFlags" "4" }',
+            encoding="utf-8")
         game_root = steam / "steamapps/common/Elite's $() Dangerous"
         game = game_root / PRODUCT
         game.mkdir(parents=True)
@@ -2642,6 +2662,76 @@ def self_test():
                     assert "runtime entry escapes" in str(exc)
                 entry.unlink()
                 entry.write_bytes(b"script")
+            second_runtime = other / "steamapps/common/SteamLinuxRuntime_4"
+            second_runtime.mkdir(parents=True)
+            second_entry = second_runtime / "_v2-entry-point"
+            second_entry.write_bytes(b"script")
+            (other / "steamapps/appmanifest_4183110.acf").write_text(
+                '"AppState" { "appid" "4183110" "installdir" "SteamLinuxRuntime_4" "StateFlags" "6" }',
+                encoding="utf-8")
+            library_folders = steam / "steamapps/libraryfolders.vdf"
+            original_folders = library_folders.read_bytes()
+            game_app = '"apps" { "359320" "1" }'
+            runtime_app = '"apps" { "4183110" "1" }'
+            runtime_entry = runtime / "_v2-entry-point"
+            conflict_header = "Multiple copies of Steam runtime app 4183110 found:"
+            conflict_paths = sorted((str(runtime_entry), str(second_entry)))
+
+            def write_libraries(*libraries):
+                entries = [f'"{index}" {{ "path" "{path.as_posix()}" {apps} }}'
+                           for index, (path, apps) in enumerate(libraries)]
+                library_folders.write_text('"libraryfolders" { ' + " ".join(entries) + " }", encoding="utf-8")
+
+            for primary_apps, secondary_apps, expected in (
+                (game_app, runtime_app, second_entry),
+                (game_app, '"apps" { }', None),
+                (runtime_app, runtime_app, None),
+            ):
+                write_libraries((steam, primary_apps), (other, secondary_apps))
+                if expected is not None:
+                    command, _, _ = build_plan(args, script=script, home=home, environ=env)
+                    assert command[0] == str(expected), command
+                    continue
+                try:
+                    runtime_path(proton / "proton", [steam])
+                    raise AssertionError("ambiguous runtime accepted")
+                except ValueError as exc:
+                    header, *paths = str(exc).splitlines()
+                    assert header == conflict_header, str(exc)
+                    assert sorted(path.strip() for path in paths) == conflict_paths, str(exc)
+
+            write_libraries((steam, ""), (other, runtime_app))
+            second_entry.unlink()
+            command, _, _ = build_plan(args, script=script, home=home, environ=env)
+            assert command[0] == str(runtime_entry), command
+            second_entry.write_bytes(b"script")
+
+            write_libraries((steam, ""), (other, ""), (other, runtime_app))
+            assert runtime_path(proton / "proton", [steam]) == second_entry
+
+            third = home / "third Steam library"
+            third_apps = third / "steamapps"
+            third_apps.mkdir(parents=True)
+            shutil.copyfile(other / "steamapps/appmanifest_4183110.acf", third_apps / "appmanifest_4183110.acf")
+            if os.name != "nt":
+                # Library records are distinct, but both resolve to one entry point.
+                (third_apps / "common").symlink_to(second_runtime.parent, target_is_directory=True)
+                write_libraries((steam, ""), (other, runtime_app), (third, runtime_app))
+                assert runtime_path(proton / "proton", [steam]) == second_entry
+                (third_apps / "common").unlink()
+            third_entry = third_apps / "common/SteamLinuxRuntime_4/_v2-entry-point"
+            third_entry.parent.mkdir(parents=True)
+            third_entry.write_bytes(b"script")
+            write_libraries((steam, runtime_app), (other, runtime_app), (third, ""))
+            stderr = io.StringIO()
+            fixture_run = partial(run, script=script, home=home, environ=env, launch=launch,
+                                  platform="linux", geteuid=lambda: 1000)
+            with patch.dict(globals(), {"run": fixture_run}), redirect_stderr(stderr):
+                assert main(["--dry-run"]) == 2
+            header, *paths = stderr.getvalue().splitlines()
+            assert header == "EDVR: " + conflict_header, stderr.getvalue()
+            assert sorted(path.strip() for path in paths) == conflict_paths, stderr.getvalue()
+            library_folders.write_bytes(original_folders)
             try:
                 run(parse(), script=script, home=home, environ=env,
                     launch=launch, platform="linux", geteuid=lambda: 0)
@@ -2673,7 +2763,7 @@ def self_test():
                            home=home, environ=env)
                 raise AssertionError("missing runtime accepted")
             except ValueError as exc:
-                assert "999999" in str(exc)
+                assert str(exc) == "Proton requires Steam runtime app 999999; install it through Steam", str(exc)
             (proton / "toolmanifest.vdf").unlink()
             try:
                 build_plan(parse("--proton", str(proton), "--dry-run"), script=script,
@@ -2689,9 +2779,7 @@ def self_test():
             (second / "EliteDangerous64.exe").write_bytes(b"game")
             (other / "steamapps/appmanifest_359320.acf").write_text(
                 '"AppState" { "appid" "359320" "installdir" "Elite Dangerous" }', encoding="utf-8")
-            (steam / "steamapps/libraryfolders.vdf").write_text(
-                '"libraryfolders" { "0" { "path" "' + str(steam) + '" } '
-                '"1" { "path" "' + str(other) + '" } }', encoding="utf-8")
+            write_libraries((steam, game_app), (other, ""))
             (second / "EliteDangerous64.exe").unlink()
             assert find_game(parse(), [steam])[3] == game  # stale second manifest is skipped
             (second / "EliteDangerous64.exe").write_bytes(b"game")
@@ -2701,6 +2789,7 @@ def self_test():
             except ValueError as exc:
                 assert "multiple" in str(exc)
             assert find_game(parse("--game-dir", str(game)), [steam])[3] == game
+            assert find_game(parse("--game-dir", str(second)), [steam])[3] == second
             try:
                 safe_leaf("../escape", "test")
                 raise AssertionError("unsafe leaf accepted")

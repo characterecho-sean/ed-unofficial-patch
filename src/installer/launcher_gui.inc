@@ -451,6 +451,13 @@ void syncLauncherPresetCombos(bool refill) {
     }
 }
 
+void refreshLauncherSettingsFolder() {
+    g.settingsFolder = g.haveSurvey
+        ? settingsFolderFor(g.survey.game.dir, mirrorDirOfGame(g.survey.game), g.settingsEdition, g.args.dataRoot.empty())
+        : std::wstring();
+    EnableWindow(g.openSettingsFolder, !g.settingsFolder.empty());
+}
+
 void loadLauncherSettings() {
     // A background survey can refresh the saved settings, but must preserve an open draft
     // or an in-progress inline edit.
@@ -474,7 +481,19 @@ void loadLauncherSettings() {
     const bool refill = names != lg.presetNames;
     lg.presetNames = std::move(names);
     syncLauncherPresetCombos(refill);
+    refreshLauncherSettingsFolder();
     launcherUpdateSettingsToggle();
+}
+
+void showLauncherSettingsFolder() {
+    if (g.screen != Screen::Settings || g.settingsFolder.empty()) return;
+    openFolderFromGui(g.settingsFolder, [folder = g.settingsFolder]() {
+        std::wstring message = tr(L"Could not open the settings folder. You can open this path in your file manager:");
+        message += L"\n\n" + fromUtf8(hostPathFor(folder));
+        const std::wstring title = tr(L"Open settings folder");
+        refreshLauncherSettingsFolder();
+        MessageBoxW(g.window, message.c_str(), title.c_str(), MB_OK | MB_ICONWARNING);
+    });
 }
 
 std::wstring launcherPresetName() {
@@ -620,6 +639,7 @@ void updateLauncherControls() {
     const bool survey = g.haveSurvey;
     if (survey && !launcherSettingsDirty() && !launcherModeAvailable(launcherSelectedMode()))
         loadLauncherSettings();
+    refreshLauncherSettingsFolder();
     const wchar_t* installLabel = installButtonLabel();
     if (g.install && lg.lastInstallLabel != installLabel) {
         lg.lastInstallLabel = installLabel;
@@ -844,6 +864,20 @@ void layoutLauncherControls() {
         if (control) SendMessageW(control, WM_SETFONT, reinterpret_cast<WPARAM>(ui::fonts().body), TRUE);
     for (HWND control : {lg.vrRefresh, lg.themeToggle, lg.presetStatus})
         if (control) SendMessageW(control, WM_SETFONT, reinterpret_cast<WPARAM>(ui::fonts().caption), TRUE);
+    if (g.openSettingsFolder) {
+        const bool onSettings = g.screen == Screen::Settings;
+        ShowWindow(g.openSettingsFolder, onSettings ? SW_SHOW : SW_HIDE);
+        if (onSettings) {
+            const HFONT font = ui::fonts().body;
+            SendMessageW(g.openSettingsFolder, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
+            HDC dc = GetDC(g.window);
+            const int right = dp(g.layoutWidth - kMargin - kCardPad);
+            const int left = dp(kMargin + kCardPad) + dp(kSettingsSearchFrameWidth) + dp(12);
+            const int width = std::min(right - left, ui::textWidth(dc, tr(L"Open settings folder"), font) + dp(24));
+            ReleaseDC(g.window, dc);
+            moveContentControl(g.openSettingsFolder, right - width, dp(kSettingsSearchY), width, dp(32), TRUE);
+        }
+    }
     // Position the footer even before kMsgFirstScan creates lg.session.
     if (lg.themeToggle) {
         moveContentControl(lg.themeToggle, dp(kMargin), dp(layoutBottom(kTipTop - 2)), dp(70), dp(22), TRUE);
@@ -1230,6 +1264,7 @@ void applyLauncherLanguage(const std::string& code) {
     setControlText(kIdSavePresetChanges, L"Save changes");
     setControlText(kIdDiscardPresetChanges, L"Discard changes");
     setControlText(kIdRemovePreset, L"Remove preset");
+    setControlText(kIdOpenSettingsFolder, L"Open settings folder");
     setControlText(kIdDirect, L"Start Elite directly (no Frontier launcher)");
     setControlText(kIdCloseAfter, L"Close the launcher once Elite has started");
     setControlText(kIdSteamFrontier, L"Use Frontier account login");

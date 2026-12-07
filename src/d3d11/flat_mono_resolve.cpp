@@ -1689,8 +1689,8 @@ bool flatMonoResolve(ID3D11Device* device,ID3D11DeviceContext* context,const Fla
         context->CSSetShader(g.finish.Get(),nullptr,0);context->Dispatch((evalW+7)/8,(evalH+7)/8,1);
     }
     if(pixels.active()) {
-        if(f.mode!=FlatMonoResolveMode::Dlss && f.mode!=FlatMonoResolveMode::Dlaa)
-            pixels.unsupported("unsupported-route-requires-dlss-or-dlaa");
+        if(const char* refusal=flatPixelCaptureRouteRefusal(f.mode))
+            pixels.unsupported(refusal);
         else {
             ID3D11Texture2D* textures[]={g.color.texture.Get(),g.depth[depthIndex].texture.Get(),g.motion.texture.Get(),
                 g.rejection.texture.Get(),g.output[0].texture.Get(),hdr?color.Get():g.output[1].texture.Get()};

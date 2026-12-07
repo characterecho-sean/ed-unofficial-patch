@@ -743,3 +743,9 @@ msgstr ""
 
 msgid "The Wine/Proton OpenXR bridge is configured. Access to its Linux runtime could not be verified."
 msgstr ""
+
+msgid "Open settings folder"
+msgstr ""
+
+msgid "Could not open the settings folder. You can open this path in your file manager:"
+msgstr ""

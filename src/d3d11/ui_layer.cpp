@@ -377,6 +377,8 @@ struct Eye {
     uint64_t seq = 0;            // the frame whose draws it holds
     uint32_t draws = 0;          // redirected into it for that frame
     uint64_t compositedSeq = 0;  // the last frame the door composited (or tried)
+    Ptr<ID3D11ShaderResourceView> smoothedSrv;  // the HUD AA pass's output that frame's composite read; null: the layer itself
+    uint64_t smoothedSeq = 0;                   // the frame smoothedSrv is for
     const void* target = nullptr;  // the game's target those draws left (identity)
     // The frame whose 2D screen draw the VR world route re-issued into this layer (End of the re-issue): the eye
     // is the layer's alone that frame, and a draw the game left in its own eye image after it is lost (counted).
@@ -1967,6 +1969,8 @@ bool releaseLayers() {
         e.tex.Reset();
         e.rtv.Reset();
         e.srv.Reset();
+        e.smoothedSrv.Reset();
+        e.smoothedSeq = 0;
         e.w = e.h = e.basisW = e.basisH = 0;
         e.seq = 0;
         e.draws = 0;
@@ -3835,6 +3839,9 @@ ID3D11Texture2D* compositeInner(Eye& e, uint32_t eye, ID3D11Texture2D* frame,
         }
     }
     const bool smoothed = appliedAa != HudAaMode::kOff;
+    // XeSS-FG's UI texture (uiLayerFlatUiTexture) reads the same smoothed layer as this composite.
+    e.smoothedSrv = smoothed ? layerSrv : nullptr;
+    e.smoothedSeq = e.seq;
     const bool useHdrAlpha = canUseHdrAlpha && !smoothed;
     ID3D11ShaderResourceView* nullSrv[4] = {};
     ID3D11UnorderedAccessView* nullUav = nullptr;
@@ -8382,6 +8389,88 @@ void uiLayerFlatSetDraw(uint64_t frame, float jx, float jy, uint32_t renderW, ui
 }
 
 void uiLayerFlatSetEdgeSmoothing(HudAaMode mode) { g_flatEdge.ask = mode; }
+
+// ---- XeSS-FG's UI texture (uiLayerFlatUiTexture): kUiTextureBytecode, built from fixed_shader_source.h's kUiTextureCsHlsl ----
+namespace {
+struct UiTextureShader {
+    ID3D11Device* device = nullptr;   // the objects' device; not owned (they hold it)
+    Ptr<ID3D11ComputeShader> cs;
+    Ptr<ID3D11Buffer> cb;
+    bool failed = false;
+};
+// Driver objects are released by releaseDeviceObjects (device change, shutdown), never under loader lock.
+UiTextureShader& uiTexture() { static UiTextureShader* p = new UiTextureShader; return *p; }
+
+bool uiTextureReady(ID3D11DeviceContext* ctx, ID3D11Device* dev) {
+    UiTextureShader& t = uiTexture();
+    if (t.device != dev) {
+        t = UiTextureShader{};
+        t.device = dev;
+    }
+    if (t.cs && t.cb) return true;
+    if (t.failed) return false;
+    t.cs.Attach(shaderSwapCreateCs(ctx, kUiTextureBytecode, sizeof(kUiTextureBytecode), "ui_texture_cs", "xess-fg: UI texture"));
+    D3D11_BUFFER_DESC bd{};
+    bd.ByteWidth = 32;
+    bd.Usage = D3D11_USAGE_DEFAULT;
+    bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+    const bool ok = t.cs && SUCCEEDED(dev->CreateBuffer(&bd, nullptr, &t.cb));
+    if (!ok) Log::get().note("xess-fg: the UI texture shader failed; the UI texture stays empty");
+    t.failed = !ok;
+    return ok;
+}
+}  // namespace
+
+bool uiLayerFlatUiTexture(ID3D11DeviceContext* ctx, uint64_t frame, ID3D11UnorderedAccessView* out, uint32_t w, uint32_t h) {
+    Eye& e = g_eye[0];
+    if (!ctx || !out || !w || !h || !e.srv || e.seq != frame || !e.draws || e.compositedSeq != frame) return false;
+    Ptr<ID3D11Device> dev;
+    ctx->GetDevice(&dev);
+    if (!dev || !uiTextureReady(ctx, dev.Get())) return false;
+    // The layer's alpha may still be waiting in the HDR half (the composite read it there): bring it into the layer first.
+    if (e.coveragePending && !materializeDeferredCoverage(ctx, e, 0, e.seq)) return false;
+    const bool useMult = e.mSrv && e.mSeq == frame;
+    struct {
+        float layerSize[2];
+        uint32_t outSize[2];
+        uint32_t useMult, pad[3];
+    } p = {{static_cast<float>(e.w), static_cast<float>(e.h)}, {w, h}, useMult ? 1u : 0u, {0, 0, 0}};
+    static_assert(sizeof(p) == 32, "the UI texture's constants");
+    ctx->UpdateSubresource(uiTexture().cb.Get(), 0, nullptr, &p, 0, 0);
+
+    ID3D11ComputeShader* savedCs = nullptr;
+    ID3D11ShaderResourceView* savedSrv[2] = {};
+    ID3D11UnorderedAccessView* savedUav = nullptr;
+    ID3D11Buffer* savedCb = nullptr;
+    ctx->CSGetShader(&savedCs, nullptr, nullptr);
+    ctx->CSGetShaderResources(0, 2, savedSrv);
+    ctx->CSGetUnorderedAccessViews(0, 1, &savedUav);
+    ctx->CSGetConstantBuffers(0, 1, &savedCb);
+
+    ID3D11ShaderResourceView* layer = e.smoothedSrv && e.smoothedSeq == frame ? e.smoothedSrv.Get() : e.srv.Get();
+    ID3D11ShaderResourceView* srvs[2] = {layer, useMult ? e.mSrv.Get() : nullptr};
+    ID3D11Buffer* cb = uiTexture().cb.Get();
+    ctx->CSSetShader(uiTexture().cs.Get(), nullptr, 0);
+    ctx->CSSetConstantBuffers(0, 1, &cb);
+    ctx->CSSetShaderResources(0, 2, srvs);
+    ctx->CSSetUnorderedAccessViews(0, 1, &out, nullptr);
+    ctx->Dispatch((w + 31) / 32, (h + 7) / 8, 1);
+
+    ID3D11ShaderResourceView* nullSrv[2] = {};
+    ID3D11UnorderedAccessView* nullUav = nullptr;
+    ctx->CSSetShaderResources(0, 2, nullSrv);
+    ctx->CSSetUnorderedAccessViews(0, 1, &nullUav, nullptr);
+    ctx->CSSetShader(savedCs, nullptr, 0);
+    ctx->CSSetShaderResources(0, 2, savedSrv);
+    ctx->CSSetUnorderedAccessViews(0, 1, &savedUav, nullptr);
+    ctx->CSSetConstantBuffers(0, 1, &savedCb);
+    if (savedCs) savedCs->Release();
+    for (auto* s : savedSrv)
+        if (s) s->Release();
+    if (savedUav) savedUav->Release();
+    if (savedCb) savedCb->Release();
+    return true;
+}
 UiLayerEdgeSmoothingResult uiLayerFlatEdgeSmoothingResult() { return g_flatEdge.result; }
 
 int uiLayerLastDecision() { return g_lastDecision; }
@@ -8445,6 +8534,7 @@ void releaseDeviceObjects() {
         s.inUse = false;
     }
     g_routeHead = g_routeTail = 0;
+    uiTexture() = UiTextureShader{};   // XeSS-FG's UI texture shader and constants
     for (uint32_t i = 0; i < g_blendCount; ++i) g_blends[i] = BlendEntry{};
     g_blendCount = 0;
     if (g_srcVs) {
