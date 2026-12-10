@@ -1996,6 +1996,7 @@ AUDIT_EXACT_ONLY = (
     ("d3d11/concourse_camera_test.cpp", "the TEMPORARY concourse camera test (docs/concourse-cull-2026-11-05.md): installs only when gameBuildKnown(), so its RVAs are the known build's and need no resolver"),
     ("d3d11/srv_radar_anchor.cpp", "the SRV radar anchor's exact-build hooks: the placement setter, the slot camera"),
     ("d3d11/terrain_cull_cover*", "terrain cull cover, which finds its site by its own scan on an unknown build"),
+    ("d3d11/vr_occlusion_eye*", "VR stereo right-eye occlusion slot fix (build 337337): occ_update, copyCullView, mapViewMaskToOccSlot, TestMinMaxAABB/TestBox/TestAABB Proj8 branches, Proj8/Proj8_nonzero prologues, JobBuilder flags copy, and both per-view TestSphere sites verified against PE timestamp and image size; unknown builds stand down"),
     ("d3d11/carrier_door_occlusion*", "Fleet Carrier bulkhead doorway occlusion exemption (build 337337, issue #343): TestBox and TestSphere prologues and all 3 call sites verified against PE timestamp and image size; unknown builds stand down"),
     ("d3d11/stream_boost.cpp", "system-adaptive asset streaming boost (build 337337): StreamLoad cap, fResService::SetMaxConcurrentStreams, and fRes completion pump pinned to build 337337 bytes and installed only when gameBuildKnown(); an unknown build stands down"),
 )

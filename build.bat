@@ -870,6 +870,7 @@ python tools\compile_cache.py --prune --keep thunks.obj --keep weapon_ui_getter_
     "src\d3d11\luma_probe.cpp" ^
     "src\d3d11\sky_ring.cpp" ^
     "src\d3d11\terrain_cull_cover_hook.cpp" ^
+    "src\d3d11\vr_occlusion_eye_hook.cpp" ^
     "src\d3d11\carrier_door_occlusion_hook.cpp" ^
     "src\d3d11\dlaa.cpp" ^
     "src\d3d11\fsr3_engine.cpp" "src\d3d11\dittosr_engine.cpp" ^
@@ -2473,6 +2474,20 @@ if not exist "%OBJ%\terraincover" mkdir "%OBJ%\terraincover"
 if errorlevel 1 ( echo [edup] ERROR: terrain_cover_test build failed & exit /b 1 )
 "%OBJ%\terraincover\terrain_cover_test.exe" --dry-run || exit /b 1
 "%OBJ%\terraincover\terrain_cover_test.exe" --self-test "%ROOT%" || exit /b 1
+exit /b 0
+
+:rig_vr_occlusion_eye_test
+echo [edup] === VR right-eye occlusion slot fix: selection, tagging, slot/Proj8 rules, byte pins, live stubs ===
+if not exist "%OBJ%\vroccleye" mkdir "%OBJ%\vroccleye"
+%CC% /nologo /O2 /MT /std:c++17 /EHsc /W4 ^
+    /DWIN32_LEAN_AND_MEAN /DNOMINMAX /D_CRT_SECURE_NO_WARNINGS /DUNICODE /D_UNICODE /DEDVR_VR_OCCLUSION_EYE_TEST /I"src\d3d11" /I"src\common" ^
+    /Fo"%OBJ%\vroccleye"\ /Fe"%OBJ%\vroccleye\vr_occlusion_eye_test.exe" ^
+    "tools\vr_occlusion_eye_test\vr_occlusion_eye_test.cpp" "src\d3d11\vr_occlusion_eye_hook.cpp" ^
+    "src\common\code_hook.cpp" "src\common\guard.cpp" "src\common\log.cpp" "src\common\config.cpp" ^
+    /link /INCREMENTAL:NO kernel32.lib user32.lib
+if errorlevel 1 ( echo [edup] ERROR: vr_occlusion_eye_test build failed & exit /b 1 )
+"%OBJ%\vroccleye\vr_occlusion_eye_test.exe" --dry-run || exit /b 1
+"%OBJ%\vroccleye\vr_occlusion_eye_test.exe" --self-test "%ROOT%" || exit /b 1
 exit /b 0
 
 :rig_carrier_door_occlusion_test

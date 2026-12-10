@@ -108,6 +108,7 @@ extern "C" IMAGE_DOS_HEADER __ImageBase;
 #include "stream_boost.h"            // streamBoostInstall at startup, streamBoostNoteFrame per Present, streamBoostPoll once a second: system-adaptive asset streaming boost (both profiles)
 #include "vehicle_rig.h"   // vehicleRigInstall at startup, vehicleRigPoll once a second (the vehicle frame's rigs, issue 186)
 #include "terrain_cull_cover_hook.h"   // terrainCullCoverInstall at startup, terrainCullCoverPoll once a second: the terrain cull frustum cover (VR)
+#include "vr_occlusion_eye_hook.h"     // vrOcclusionEyeInstall at startup, vrOcclusionEyePoll once a second: route VR right-eye occlusion queries to MOC slot 1 with perspective Proj8
 #include "carrier_door_occlusion_hook.h"   // carrierDoorOcclusionInstall at startup, carrierDoorOcclusionPoll once a second: Fleet Carrier bulkhead doorway occlusion exemption (both profiles, issue #343)
 #include "cross_profile_cost.h"   // the flat hooks' and the creation captures' cost while VR is active (log only)
 #include "frame_ticks.h"     // g_frameTicks: what the Present hook's own work cost, by name
@@ -1826,6 +1827,8 @@ void presentFrameBoundary() {
             vehicleRigPoll(stampMs());
             // The terrain cull cover's ten-minute heartbeat (written while its hook is live, zero counts included).
             terrainCullCoverPoll(stampMs());
+            // The VR right-eye occlusion slot fix's ten-minute heartbeat (written while its hooks are live in VR).
+            vrOcclusionEyePoll(stampMs());
             // The Fleet Carrier bulkhead doorway occlusion exemption (activates on foot aboard a Fleet Carrier, ten-minute heartbeat while active).
             carrierDoorOcclusionPoll(stampMs());
             // The three diagnostic keys follow the file too (the menu's Hotkeys page).
@@ -3209,6 +3212,8 @@ void hookDevice(ID3D11Device* device) {
             // The terrain cull cover (terrain_cull_cover_hook.cpp; docs/terrain-culling.md): a CodeHook on the game's cull-plane builder, always on for a scope with VR (the flat
             // profile passes through per call). A build that is not 337337 is scanned for the call site; anything short of one match is one log line and nothing patched.
             terrainCullCoverInstall(!runtimeScopeIncludesVr());
+            // VR stereo right-eye occlusion slot fix (vr_occlusion_eye_hook.cpp): routes MainView_Secondary queries to MOC slot 1 with perspective Proj8 on build 337337; stands down on flat-only installs or unknown builds.
+            vrOcclusionEyeInstall(!runtimeScopeIncludesVr());
             // Fleet Carrier bulkhead doorway occlusion exemption (carrier_door_occlusion_hook.cpp, issue #343): CodeHooks on TestBox and TestSphere, idle until on foot aboard a Fleet Carrier in either VR or flat.
             carrierDoorOcclusionInstall();
             // The optimized station (optimized_station.cpp): reads fix.optimized_stations; its hooks attach while it is on (VR by default; flat off).
