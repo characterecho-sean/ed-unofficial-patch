@@ -100,10 +100,10 @@ RWStructuredBuffer<float4> Out : register(u0);
         mt::Camera::clip(nowRows, rel, c);
         Case k{{float(c[0] / c[3]), float(c[1] / c[3])}, float(c[2] / c[3]), slot, {eCm[0], eCm[1], eCm[2]}, skinned ? 1.0f : 0.0f};
         // the world point the GPU recovers from the pixel, through the float rows (the reference solves in double from the same rows)
-        const ct::V3 solved = ct::solveRel(nowRows, c[0] / c[3], c[1] / c[3], double(nowRows[273 * 4 + 2]) / double(k.zr));
+        const ct::V3 solved = ct::solveRel(nowRows, c[0] / c[3], c[1] / c[3], double(nowRows[272 * 4 + 2]) / double(k.zr));
         const mt::V3 world{solved.x, solved.y, solved.z};
-        const mt::V3 camTerm{double(nowRows[275 * 4]) - double(beforeRows[275 * 4]), double(nowRows[275 * 4 + 1]) - double(beforeRows[275 * 4 + 1]),
-                             double(nowRows[275 * 4 + 2]) - double(beforeRows[275 * 4 + 2])};
+        const mt::V3 camTerm{double(nowRows[274 * 4]) - double(beforeRows[274 * 4]), double(nowRows[274 * 4 + 1]) - double(beforeRows[274 * 4 + 1]),
+                             double(nowRows[274 * 4 + 2]) - double(beforeRows[274 * 4 + 2])};
         mt::V3 prev{world.x + camTerm.x, world.y + camTerm.y, world.z + camTerm.z};
         if (skinned) prev = {prev.x + double(eCm[0]) * 0.01, prev.y + double(eCm[1]) * 0.01, prev.z + double(eCm[2]) * 0.01};
         double b[4];
@@ -150,7 +150,7 @@ RWStructuredBuffer<float4> Out : register(u0);
     constants(nowRows, &nowCb);
     constants(beforeRows, &beforeCb);
     auto foreign = nowRows;
-    foreign[270 * 4 + 2] = 0.5f;
+    foreign[269 * 4 + 2] = 0.5f;
     constants(foreign, &foreignCb);
     D3D11_BUFFER_DESC od{};
     od.ByteWidth = UINT(cases.size() * 16); od.Usage = D3D11_USAGE_DEFAULT; od.BindFlags = D3D11_BIND_UNORDERED_ACCESS;
@@ -268,7 +268,7 @@ inline void runConsumer(const Harness& h) {
     { D3D11_BUFFER_DESC d{}; d.ByteWidth = UINT(camRows.size() * 4); d.Usage = D3D11_USAGE_DEFAULT; d.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
       D3D11_SUBRESOURCE_DATA init{camRows.data(), 0, 0}; h.device->CreateBuffer(&d, &init, &enebCb); }
     const float kZBg = 0.0005f;
-    const double zViewEff = double(camRows[273 * 4 + 2]) / double(kZBg);
+    const double zViewEff = double(camRows[272 * 4 + 2]) / double(kZBg);
 
     // The pool: 0 a moving JOINED rigid record (pxA, as consumer_tests'), 1 a skinned record (a nonzero palette base, a hostile previous block),
     // 2 an unmoved JOINED rigid record.

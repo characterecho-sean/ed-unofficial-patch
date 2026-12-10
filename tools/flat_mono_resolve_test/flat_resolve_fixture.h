@@ -26,7 +26,7 @@ struct ResolveFixture {
         check(SUCCEEDED(d->CreateBuffer(&bd, &initial, pool.GetAddressOf())), "world route fixture: pool buffer");
         poolView = view(d, pool.Get());
         constexpr uint32_t kStamp = 77;   // the freshness stamp EN[276].x; no record joins it here
-        float scene[277][4]{}; float cam[6][4]; camera(cam); std::memcpy(scene + 270, cam, sizeof(cam));
+        float scene[277][4]{}; float cam[6][4]; camera(cam); std::memcpy(scene + 269, cam, sizeof(cam));
         { const uint32_t stamp = kStamp; std::memcpy(&scene[276][0], &stamp, 4); }
         bd = {}; bd.ByteWidth = sizeof(scene); bd.Usage = D3D11_USAGE_DEFAULT; bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
         initial.pSysMem = scene;

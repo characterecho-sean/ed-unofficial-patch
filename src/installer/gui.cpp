@@ -931,6 +931,17 @@ void rebuildStatus() {
         g.status.push_back(running);
     }
 
+    if (!s.siblingProducts.empty()) {
+        StatusRow sibling;
+        sibling.label = tr(L"Other product");
+        sibling.tone = s.newerSiblingProduct ? Tone::Warn : Tone::Muted;
+        sibling.value = fromUtf8(siblingProductsSummary(s)) + L" \x2014 " +
+                        (s.newerSiblingProduct
+                             ? tr(L"looks newer; check which folder your launcher starts")
+                             : tr(L"also sits in Products\\"));
+        g.status.push_back(sibling);
+    }
+
     // Elite's 3D mode decides which half of EDVR runs. Use the folder's installed scope
     // when ED-UP is already installed so changing the dropdown does not misstate active behaviour.
     const std::string activeScope = installedScope(s);
@@ -1385,7 +1396,7 @@ void scanForInstalls() {
         setReport(first +
                   " and point at the folder that holds EliteDangerous64.exe. For a "
                   "Frontier launcher install that is usually a folder ending in\r\n"
-                  "    Products\\elite-dangerous-odyssey-64");
+                  "    Products\\elite-dangerous-odyssey-64 or Products\\FORC-FDEV-DO-1000");
         showSurvey();
         return;
     }

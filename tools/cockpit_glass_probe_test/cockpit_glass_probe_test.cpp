@@ -24,9 +24,9 @@ static uint32_t bitsOf(float f) {
 
 int main() {
     // The table: the flown pair is where the port starts, every hash is distinct, and nothing else matches.
-    check(canopyVsIndex(0x8C091FFD08644E02ull) == 0, "the flown canopy VS is the intact one");
-    check(canopyPsIndex(0x4E4FF61E8A08FC7Eull) == 2, "the flown canopy PS is intact q3");
-    check(canopyPsIndex(0x8C091FFD08644E02ull) == -1, "a VS hash is not a canopy PS");
+    check(canopyVsIndex(0x9B5E70DC18A70C28ull) == 0, "the flown canopy VS is the intact one");
+    check(canopyPsIndex(0x17D38FAC3280DC85ull) == 2, "the flown canopy PS is intact q3");
+    check(canopyPsIndex(0x9B5E70DC18A70C28ull) == -1, "a VS hash is not a canopy PS");
     check(canopyVsIndex(0) == -1 && canopyPsIndex(0) == -1, "an unbound shader is not the canopy");
     for (int i = 0; i < kCanopyPsCount; ++i)
         for (int j = 0; j < kCanopyVsCount; ++j) check(kCanopyPs[i].hash != kCanopyVs[j].hash, "PS and VS hashes distinct");
@@ -78,10 +78,11 @@ int main() {
     }
     check(std::strcmp(kLightLists[kListPoint].name, "point") == 0 && std::strcmp(kLightLists[kListSpot].name, "spot") == 0, "the indices name the point and spot lists");
     check(kLightLists[7].countAt == 28 && kLightLists[7].listAt == 2212, "the probe list is where the canopy's shader reads it");
+    // Build 337337: the light records are cb1[248..253] and the grid cb1[226..227] (249..254 and 227..228 on 334925).
     bool spansRecords = false, spansGrid = false;
     for (const RegSpan& s : kCb1Spans) {
-        spansRecords = spansRecords || (s.first <= 249 && s.first + s.count >= 255);
-        spansGrid = spansGrid || (s.first <= 227 && s.first + s.count >= 229);
+        spansRecords = spansRecords || (s.first <= 248 && s.first + s.count >= 254);
+        spansGrid = spansGrid || (s.first <= 226 && s.first + s.count >= 228);
     }
     check(spansRecords && spansGrid, "the log carries the record offsets and the grid");
 

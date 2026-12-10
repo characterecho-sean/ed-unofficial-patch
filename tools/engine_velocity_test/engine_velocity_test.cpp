@@ -16,7 +16,7 @@
 //
 // What it covers: the DXBC patcher end to end and the slot target's blend
 // states (shader_tests.h), the emit bracket's history rules against a fake
-// engine laid out as build 334925 (emit_tests.h), the compose's arithmetic
+// engine laid out as build 337337 (emit_tests.h), the compose's arithmetic
 // from the shipped HLSL text (math_tests.h), the production `mv` entry with
 // engine inputs bound -- joined exact, masked with no history, corrupt/stale/
 // cleared declined (consumer_tests.h), the on-foot path through the
@@ -156,8 +156,8 @@ bool onePair(ID3D11Device* device, ID3D11DeviceContext* context, const std::wstr
     ok(vsMade, "real patched VS created on WARP");
     ok(psMade, "real patched PS created on WARP");
     if (!vsMade || !psMade) return false;
-    if (std::wcscmp(p.vs, L"vs_BBE58E40FE88EC80") == 0 &&
-        std::wcscmp(p.ps, L"ps_DB3E8D20CF53FBC0") == 0) {
+    if (std::wcscmp(p.vs, L"vs_4B621C3D293A069C") == 0 &&
+        std::wcscmp(p.ps, L"ps_2CB80C50F6800E89") == 0) {
         std::vector<BYTE> guarded;
         const bool patched = edvr::engineVelocityPatchPs(ps.data(), ps.size(), in, guarded, why, true);
         ok(patched, why.c_str());
@@ -178,11 +178,11 @@ bool onePair(ID3D11Device* device, ID3D11DeviceContext* context, const std::wstr
     std::snprintf(name, sizeof(name), "%ls + %ls", p.vs, p.ps);
     const corpus_identity::Result r = corpus_identity::compare(device, context, ps, pps, in, ok, name);
     ok(r.driven, "real corpus pair driven for the o0..o3 identity check (not skipped)");
-    if (std::wcscmp(p.ps, L"ps_03B17F89B31C4788") == 0)
+    if (std::wcscmp(p.ps, L"ps_4C0B48DA485FD229") == 0)
         ok(r.covered > 0 && r.uncoveredChecked > 0 && r.uncoveredBad == 0,
            "station alpha pair: the real corpus drives survivors and discard, with discarded MRT6 untouched");
-    const bool actual = std::wcscmp(p.vs, L"vs_DE545DC8EE4FBB87") != 0 ||
-                        std::wcscmp(p.ps, L"ps_91F8937EDA723663") != 0 ||
+    const bool actual = std::wcscmp(p.vs, L"vs_01BC4D64051EFDEF") != 0 ||
+                        std::wcscmp(p.ps, L"ps_5DB94CE9F5F9596F") != 0 ||
                         actual_vs_link_test::run(device, context, vs, ps, pps, ok);
     return r.driven && actual;
 }
@@ -190,63 +190,63 @@ void corpus(ID3D11Device* device, ID3D11DeviceContext* context, const std::wstri
     const Pair pairs[] = {
         // Captured flat edge shell: its front-face input occupies VS position's
         // numeric register. Exercise the actual VS linkage and both windings.
-        {L"vs_DE545DC8EE4FBB87", L"ps_91F8937EDA723663", false},
+        {L"vs_01BC4D64051EFDEF", L"ps_5DB94CE9F5F9596F", false},
         // Epic flat cockpit shell: exactly this pair, with the same G-buffer
         // and depth outputs and an additional record slot at MRT6.
-        {L"vs_BFE51414CC3024B4", L"ps_DB79AE788E049DFD", false},
-        {L"vs_EB5234DB6ADB491D", L"ps_CB9F297EFF264251", false}, {L"vs_EB5234DB6ADB491D", L"ps_9ABF60B4B51F2C1F", false},
-        {L"vs_EB5234DB6ADB491D", L"ps_3434972DB5336AA4", false}, {L"vs_5B4D8E894EEDA8B4", L"ps_4375B72964F386CD", true},
+        {L"vs_1393C4A69E90B3F7", L"ps_0082491602416C98", false},
+        {L"vs_2778CA603B194DB9", L"ps_BDF925F20369FAA1", false}, {L"vs_2778CA603B194DB9", L"ps_43A738A9467F9CB6", false},
+        {L"vs_2778CA603B194DB9", L"ps_4237767EC21C819F", false}, {L"vs_28D1B2FD91879AA8", L"ps_4375B72964F386CD", true},
         // 054658: current joined station records drawn by previously stock PSs.
-        {L"vs_EB5234DB6ADB491D", L"ps_DC603C35BBE74B31", false},
-        {L"vs_EB5234DB6ADB491D", L"ps_63B1524A9F805A4C", false},
-        {L"vs_DE545DC8EE4FBB87", L"ps_03B17F89B31C4788", false},
-        {L"vs_BBE58E40FE88EC80", L"ps_DB3E8D20CF53FBC0", false}, {L"vs_DE545DC8EE4FBB87", L"ps_E46E3E4832B2FDB0", false},
-        {L"vs_AACFDCF2FB9AD809", L"ps_CF534B32F491561A", false}, {L"vs_66DE2CADB1F4AE6B", L"ps_864F1F949851B8DE", false},
+        {L"vs_2778CA603B194DB9", L"ps_03D864AE0E759465", false},
+        {L"vs_2778CA603B194DB9", L"ps_AC7319C2ADC03F66", false},
+        {L"vs_01BC4D64051EFDEF", L"ps_4C0B48DA485FD229", false},
+        {L"vs_4B621C3D293A069C", L"ps_2CB80C50F6800E89", false}, {L"vs_01BC4D64051EFDEF", L"ps_3505920C4AF897A7", false},
+        {L"vs_B2652AC486875E77", L"ps_BE4D858CA791CEC9", false}, {L"vs_A89938EF767C26BE", L"ps_4C6ECE5D2FCDA820", false},
         // EDHM's build of CF534B32 (issue #230); its t120 strip takes the rig's 1D dummy.
-        {L"vs_AACFDCF2FB9AD809", L"ps_CAD1F585EDDC5641", false},
-        {L"vs_66DE2CADB1F4AE6B", L"ps_BBDE4E71FB78528A", false},   // the 15:46 session's stock station draws
-        {L"vs_61AE8EB05FDC18DD", L"ps_FC43E42710010343", false},
+        {L"vs_B2652AC486875E77", L"ps_19F93A94D2792964", false},
+        {L"vs_A89938EF767C26BE", L"ps_A67821C901672FE2", false},   // the 15:46 session's stock station draws
+        {L"vs_FABC4C3582ECC7D8", L"ps_4351BB298DD54DB0", false},
         // Eye run 055427 (2026-09-26, parked close to a coriolis port): the
         // family's stock pixel shader at close range -- part of the hull sat
         // on the camera term while it drew.
-        {L"vs_61AE8EB05FDC18DD", L"ps_4504BC268E109C31", false},
+        {L"vs_FABC4C3582ECC7D8", L"ps_3EC912B4E2509CC2", false},
         // The station (eye run 143416): the two stock station pairs keyed.
-        {L"vs_DE545DC8EE4FBB87", L"ps_CB429E043DBB2506", false}, {L"vs_61AE8EB05FDC18DD", L"ps_451A82D4DD1BA254", false},
+        {L"vs_01BC4D64051EFDEF", L"ps_8777A914179151A3", false}, {L"vs_FABC4C3582ECC7D8", L"ps_46B412B3CF0A542B", false},
         // Flight 6 (153446, the shader dump armed at a station): the station's
         // biggest pool shader and its only pixel shader; vs_889A with both of
         // its pixel shaders (ps_B46E at the station, ps_EBA9 elsewhere).
-        {L"vs_436193B352A2897E", L"ps_16940F576006BE65", false},
-        {L"vs_889A5279E68F0672", L"ps_B46E52A1E0B2F39C", false}, {L"vs_889A5279E68F0672", L"ps_EBA95E15B0A66102", false},
+        {L"vs_6879A569958A0AB7", L"ps_CE275087FB9FAA53", false},
+        {L"vs_E2DA11C67C3A1DE1", L"ps_867C016BF07CFF5F", false}, {L"vs_E2DA11C67C3A1DE1", L"ps_47AB9706D0F817FA", false},
         // Eye run 055427 (2026-09-26, parked close to a coriolis port): the
         // station's close-range stock pixel shaders -- the hull's pixel path
         // while the keyed pairs of the same families draw nothing. Dumped by
         // the 2026-09-27 shader-dump flight, harnessed, keyed.
-        {L"vs_436193B352A2897E", L"ps_51EE1F922FD220B0", false},
-        {L"vs_889A5279E68F0672", L"ps_D31DCAFA7C05CB47", false},
+        {L"vs_6879A569958A0AB7", L"ps_51EE1F922FD220B0", false},
+        {L"vs_E2DA11C67C3A1DE1", L"ps_D058BF44A4CAFD22", false},
         // Epic 20260929, the Krait's main-menu F10 capture: the hull plating's stock
         // pixel shader, drawn unkeyed until now (a flat-only companion, flatPs). Its
         // 5 draws left 22.5% of the frame's slots stale. Passes whole on WARP: patched,
         // reflected, created, o0..o3 and depth bit-identical to the stock pair.
-        {L"vs_66DE2CADB1F4AE6B", L"ps_235567BE2840B3ED", false},
+        {L"vs_A89938EF767C26BE", L"ps_61A9C0A713B726A2", false},
         // F10, 2026-10-08 (Frontier 13:39, a walking settlement NPC): its rigid and skinned shading pairs, keyed for VR.
         // Each passes whole: patched, reflected, created, o0..o3 and depth bit-identical, MRT6 = 2 slot + 1.
-        {L"vs_8B589D25B2A0ADDC", L"ps_7268762D11A610F2", false}, {L"vs_7B0DC42D383F694C", L"ps_0DF03E64DF9DBEF1", false},
-        {L"vs_114AF608F86D9ED8", L"ps_A17504A2627767F2", false}, {L"vs_D99AFDC250D19A3F", L"ps_E86271E464CCDC1D", false},
+        {L"vs_67AE6A496923EFE7", L"ps_A63F538442BEB4F0", false}, {L"vs_B959D660CFF69FDF", L"ps_634A942BBE49F2BD", false},
+        {L"vs_9431170286419DBA", L"ps_249A9F129BD0A4E9", false}, {L"vs_3A1F9455F5460BC6", L"ps_BDEC75BB5FD84820", false},
         // 2026-11-01 (Frontier 15:43, an NPC's hair): the hair's forward pass, keyed for VR with the second skin.
-        {L"vs_A6A39338C06E03A1", L"ps_1AE6AB9A94C0456E", false},
+        {L"vs_2046C2F60892FFB1", L"ps_4757660E153ACDE9", false},
         // 2026-11-20 (Epic concourse): the flat hair pixel shader. Same vertex shader, flatPs.
-        {L"vs_A6A39338C06E03A1", L"ps_ED91F94EC94FA5C2", false},
+        {L"vs_2046C2F60892FFB1", L"ps_159BB11A8C0FBC9B", false},
         // 2026-11-05 (Frontier 12:48, Holo-Me): the commander's suit and helmet, keyed for VR with the second skin.
-        {L"vs_01DA82F8D0EA0C99", L"ps_2C3ADCD2FCD47298", false},
+        {L"vs_BE0937494FCBFB31", L"ps_6F6C07795D7C8ACC", false},
         // 2026-11-05 (Frontier 14:37, a bartender): an NPC's eyes, keyed for VR with the second skin.
-        {L"vs_33A5025C48FC8259", L"ps_7AA0441EE0E88667", false},
+        {L"vs_DB14AF2F2F33D220", L"ps_98B178C1002F5CBC", false},
         // 2026-11-08 (Frontier 11:03, on foot beside the SRV at a planet): the family's stock G-buffer material that
         // refused the view for want of a source, drawn with the HDR world camera's bytes. Keyed in both profiles.
-        {L"vs_DE545DC8EE4FBB87", L"ps_60D69AB6C65C549A", false},
+        {L"vs_01BC4D64051EFDEF", L"ps_416EFA7992C6D7CA", false},
         // 2026-11-20 (Epic bar): the family's alpha-cutout material, the station's plants. A candidate since flight 6.
-        {L"vs_DE545DC8EE4FBB87", L"ps_A6070F9DD1CFB601", false},
+        {L"vs_01BC4D64051EFDEF", L"ps_57FE400BE913432B", false},
         // 2026-11-20 (Epic bar): the light strips under the bar, a family of their own.
-        {L"vs_2684F02B9B0BB0DE", L"ps_2376A8D9AA874372", false},
+        {L"vs_A0857BBD1D4191AA", L"ps_B96F0248A2C17B85", false},
     };
     for (const auto& p : pairs) onePair(device, context, root, p, &check);
     // Candidates: pairs seen drawing stock that are not keyed. Each is tried
@@ -258,13 +258,13 @@ void corpus(ID3D11Device* device, ID3D11DeviceContext* context, const std::wstri
         // 2026-11-08: a flat user's spell of no-supported-motion-source-pair began on this pair (an untrusted nominee at
         // frame 3986). It passes whole on WARP, but no trace has named it as the refusing draw and its camera has not been
         // compared with the HDR's, so it is not keyed: a pair with another camera would turn treated frames into refusals.
-        {L"vs_DE545DC8EE4FBB87", L"ps_E364F5637AB0261C", false},
+        {L"vs_01BC4D64051EFDEF", L"ps_E364F5637AB0261C", false},
         // Historical double-patch candidate: BA58 is EDVR's generated 4375
         // substitution, proven by production-patcher hashes in 162120.
-        {L"vs_5B4D8E894EEDA8B4", L"ps_BA58469C3D6120A7", true},
+        {L"vs_28D1B2FD91879AA8", L"ps_BA58469C3D6120A7", true},
         // Left for later (2026-09-29, the Krait's main-menu hangar): the flat census
         // names it when it draws; 7311054A takes an SV_Position input.
-        {L"vs_BBE58E40FE88EC80", L"ps_7311054AB3AAE1DC", false},
+        {L"vs_4B621C3D293A069C", L"ps_7311054AB3AAE1DC", false},
     };
     for (const auto& p : candidates) {
         g_softWhy.clear();
@@ -291,7 +291,7 @@ void corpus(ID3D11Device* device, ID3D11DeviceContext* context, const std::wstri
         }
         check(!vsb.empty() && !psb.empty(), "self-marking pair's dxbc present");
         if (vsb.empty() || psb.empty()) continue;
-        if (p.vs == 0x436193B352A2897Eull) vs4361 = vsb;
+        if (p.vs == 0x6879A569958A0AB7ull) vs4361 = vsb;
         edvr::EngineVelocityInputs in;
         std::string why;
         check(edvr::engineVelocityDeriveInputs(vsb.data(), vsb.size(), in, why), why.c_str());
@@ -355,13 +355,13 @@ int wmain(int argc, wchar_t** argv) {
                                       D3D11_SDK_VERSION, &device, &level, &context)),
           g_hardware ? "D3D11CreateDevice HARDWARE (--hardware, diagnostic)" : "D3D11CreateDevice WARP");
     check(level >= D3D_FEATURE_LEVEL_11_0, "feature level 11");
-    constexpr uint64_t shellVs = 0xBFE51414CC3024B4ull;
-    constexpr uint64_t shellPs = 0xDB79AE788E049DFDull;
-    constexpr uint64_t edgeVs = 0xDE545DC8EE4FBB87ull;
-    constexpr uint64_t edgePs = 0x91F8937EDA723663ull;
+    constexpr uint64_t shellVs = 0x1393C4A69E90B3F7ull;
+    constexpr uint64_t shellPs = 0x0082491602416C98ull;
+    constexpr uint64_t edgeVs = 0x01BC4D64051EFDEFull;
+    constexpr uint64_t edgePs = 0x5DB94CE9F5F9596Full;
     edvr::g_runtimeProfile = edvr::RuntimeProfile::Vr;
     check(!edvr::engineVelocityPoolFamilyPair(edgeVs, edgePs) &&
-          edvr::engineVelocityPoolFamilyPair(edgeVs, 0xE46E3E4832B2FDB0ull),
+          edvr::engineVelocityPoolFamilyPair(edgeVs, 0x3505920C4AF897A7ull),
           "front-face pair stays excluded from VR while existing DE54 pair remains eligible");
     check(!edvr::engineVelocityPoolFamilyVs(shellVs) &&
           !edvr::engineVelocityPoolFamilyPair(shellVs, shellPs), "cockpit shell is excluded from VR motion producer");
@@ -371,15 +371,15 @@ int wmain(int argc, wchar_t** argv) {
           "flat admits only the draw-qualified front-face pair");
     check(edvr::engineVelocityPoolFamilyVs(shellVs) &&
           edvr::engineVelocityPoolFamilyPair(shellVs, shellPs), "exact cockpit shell pair is eligible in flat");
-    check(!edvr::engineVelocityPoolFamilyPair(shellVs, 0xCB9F297EFF264251ull),
+    check(!edvr::engineVelocityPoolFamilyPair(shellVs, 0xBDF925F20369FAA1ull),
           "cockpit shell does not admit another pixel shader");
     edvr::g_runtimeProfile = edvr::RuntimeProfile::LegacyVr;
     check(!edvr::engineVelocityPoolFamilyPair(edgeVs, edgePs),
           "legacy VR also excludes the flat-only front-face pair");
-    constexpr uint64_t stationVs = 0xEB5234DB6ADB491Dull;
-    constexpr uint64_t stationPs = 0xDC603C35BBE74B31ull;
-    constexpr uint64_t detailPs = 0x63B1524A9F805A4Cull;
-    constexpr uint64_t alphaPs = 0x03B17F89B31C4788ull;
+    constexpr uint64_t stationVs = 0x2778CA603B194DB9ull;
+    constexpr uint64_t stationPs = 0x03D864AE0E759465ull;
+    constexpr uint64_t detailPs = 0xAC7319C2ADC03F66ull;
+    constexpr uint64_t alphaPs = 0x4C0B48DA485FD229ull;
     for (const auto profile : {edvr::RuntimeProfile::Vr, edvr::RuntimeProfile::LegacyVr, edvr::RuntimeProfile::Flat}) {
         edvr::g_runtimeProfile = profile;
         check(edvr::engineVelocityPoolFamilyPair(stationVs, stationPs) &&
@@ -392,9 +392,9 @@ int wmain(int argc, wchar_t** argv) {
               !edvr::engineVelocityPoolFamilyPair(stationVs, 0xDCCCEDD6AEDE0D14ull) &&
               !edvr::engineVelocityPoolFamilyPair(stationVs, 0xAD6196D0F32902A5ull),
               "Coriolis: EDVR's generated station substitutes are not keyed as game variants");
-        check(edvr::engineVelocityPoolFamilyPair(0xDE545DC8EE4FBB87ull, 0xA6070F9DD1CFB601ull) &&
-              edvr::engineVelocityPoolFamilyPair(0x2684F02B9B0BB0DEull, 0x2376A8D9AA874372ull) &&
-              !edvr::engineVelocityPoolFamilyPair(0x2684F02B9B0BB0DEull, stationPs),
+        check(edvr::engineVelocityPoolFamilyPair(0x01BC4D64051EFDEFull, 0x57FE400BE913432Bull) &&
+              edvr::engineVelocityPoolFamilyPair(0xA0857BBD1D4191AAull, 0xB96F0248A2C17B85ull) &&
+              !edvr::engineVelocityPoolFamilyPair(0xA0857BBD1D4191AAull, stationPs),
               "Epic bar: the plants' cutout pair and the light strips' pair are eligible in each runtime profile, the strips' alone");
         check(!edvr::engineVelocityPoolFamilyPair(stationVs, alphaPs) &&
               !edvr::engineVelocityPoolFamilyPair(edgeVs, stationPs) &&
@@ -402,15 +402,15 @@ int wmain(int argc, wchar_t** argv) {
               "Coriolis: a qualified pixel shader stays excluded from the other family");
         check(!edvr::engineVelocityPoolFamilyPair(stationVs, 0x123456789abcdef0ull) &&
               !edvr::engineVelocityPoolFamilyPair(0x123456789abcdef0ull, stationPs) &&
-              !edvr::engineVelocityPoolFamilyPair(0x61AE8EB05FDC18DDull, 0x06D24ACAB0DC11B3ull),
+              !edvr::engineVelocityPoolFamilyPair(0xFABC4C3582ECC7D8ull, 0x06D24ACAB0DC11B3ull),
               "Coriolis: unknown pairs and the camera-following unrelated rig remain unkeyed");
     }
     // The Krait hull pair (2026-09-29): keyed for flat through the family's flat-only
     // companion slot, never for VR. Its sibling stays keyed everywhere, and the pixel
     // shaders left for later (BBE58E40's 7311054A) and a third 66DE2CAD pixel shader
     // stay unkeyed in every profile; EDHM's CAD1F585 is keyed in every profile (#230).
-    constexpr uint64_t hullVs = 0x66DE2CADB1F4AE6Bull, hullPs = 0x235567BE2840B3EDull;
-    constexpr uint64_t hullSiblingPs = 0x864F1F949851B8DEull;
+    constexpr uint64_t hullVs = 0xA89938EF767C26BEull, hullPs = 0x61A9C0A713B726A2ull;
+    constexpr uint64_t hullSiblingPs = 0x4C6ECE5D2FCDA820ull;
     for (const auto profile : {edvr::RuntimeProfile::Vr, edvr::RuntimeProfile::LegacyVr}) {
         edvr::g_runtimeProfile = profile;
         check(!edvr::engineVelocityPoolFamilyPair(hullVs, hullPs) &&
@@ -419,9 +419,9 @@ int wmain(int argc, wchar_t** argv) {
     }
     for (const auto profile : {edvr::RuntimeProfile::Vr, edvr::RuntimeProfile::LegacyVr, edvr::RuntimeProfile::Flat}) {
         edvr::g_runtimeProfile = profile;
-        check(edvr::engineVelocityPoolFamilyPair(0xAACFDCF2FB9AD809ull, 0xCAD1F585EDDC5641ull),
+        check(edvr::engineVelocityPoolFamilyPair(0xB2652AC486875E77ull, 0x19F93A94D2792964ull),
               "EDHM's CAD1F585 is keyed in every profile");
-        check(!edvr::engineVelocityPoolFamilyPair(0xBBE58E40FE88EC80ull, 0x7311054AB3AAE1DCull) &&
+        check(!edvr::engineVelocityPoolFamilyPair(0x4B621C3D293A069Cull, 0x7311054AB3AAE1DCull) &&
               !edvr::engineVelocityPoolFamilyPair(hullVs, 0x818212B5F404C002ull),
               "the pixel shaders left for later stay unkeyed in every profile");
     }
@@ -430,28 +430,28 @@ int wmain(int argc, wchar_t** argv) {
           edvr::engineVelocityPoolFamilyPair(hullVs, hullSiblingPs),
           "flat keys the hull pair beside its sibling");
     // The NPC pairs. 8B58 and the eyes stay VR-only. The body, face, hair and suit are keyed on flat too
-    // (Epic concourse 2026-11-20). Hair's flat pixel shader is ED91, not the VR shader 1AE6. Each pixel shader
+    // (Epic concourse 2026-11-20). Hair's flat pixel shader is ED91, not the VR shader 4757. Each pixel shader
     // belongs to its own vertex shader only.
     struct NpcPair { uint64_t vs, ps; };
     constexpr NpcPair npcPairs[] = {
-        {0x8B589D25B2A0ADDCull, 0x7268762D11A610F2ull}, {0x7B0DC42D383F694Cull, 0x0DF03E64DF9DBEF1ull},
-        {0x114AF608F86D9ED8ull, 0xA17504A2627767F2ull}, {0xD99AFDC250D19A3Full, 0xE86271E464CCDC1Dull},
-        {0xA6A39338C06E03A1ull, 0x1AE6AB9A94C0456Eull},   // 2026-11-01: the NPC hair's forward pass
-        {0x01DA82F8D0EA0C99ull, 0x2C3ADCD2FCD47298ull},   // 2026-11-05: the commander's suit and helmet
-        {0x33A5025C48FC8259ull, 0x7AA0441EE0E88667ull},   // 2026-11-05: an NPC's eyes
+        {0x67AE6A496923EFE7ull, 0xA63F538442BEB4F0ull}, {0xB959D660CFF69FDFull, 0x634A942BBE49F2BDull},
+        {0x9431170286419DBAull, 0x249A9F129BD0A4E9ull}, {0x3A1F9455F5460BC6ull, 0xBDEC75BB5FD84820ull},
+        {0x2046C2F60892FFB1ull, 0x4757660E153ACDE9ull},   // 2026-11-01: the NPC hair's forward pass
+        {0xBE0937494FCBFB31ull, 0x6F6C07795D7C8ACCull},   // 2026-11-05: the commander's suit and helmet
+        {0xDB14AF2F2F33D220ull, 0x98B178C1002F5CBCull},   // 2026-11-05: an NPC's eyes
     };
     constexpr NpcPair flatNpcPairs[] = {
-        {0x7B0DC42D383F694Cull, 0x0DF03E64DF9DBEF1ull},
-        {0x114AF608F86D9ED8ull, 0xA17504A2627767F2ull}, {0xD99AFDC250D19A3Full, 0xE86271E464CCDC1Dull},
-        {0xA6A39338C06E03A1ull, 0x1AE6AB9A94C0456Eull},
-        {0x01DA82F8D0EA0C99ull, 0x2C3ADCD2FCD47298ull},
+        {0xB959D660CFF69FDFull, 0x634A942BBE49F2BDull},
+        {0x9431170286419DBAull, 0x249A9F129BD0A4E9ull}, {0x3A1F9455F5460BC6ull, 0xBDEC75BB5FD84820ull},
+        {0x2046C2F60892FFB1ull, 0x4757660E153ACDE9ull},
+        {0xBE0937494FCBFB31ull, 0x6F6C07795D7C8ACCull},
     };
     constexpr NpcPair flatOnlyNpcPairs[] = {
-        {0xA6A39338C06E03A1ull, 0xED91F94EC94FA5C2ull},
+        {0x2046C2F60892FFB1ull, 0x159BB11A8C0FBC9Bull},
     };
     constexpr NpcPair vrOnlyNpcPairs[] = {
-        {0x8B589D25B2A0ADDCull, 0x7268762D11A610F2ull},
-        {0x33A5025C48FC8259ull, 0x7AA0441EE0E88667ull},
+        {0x67AE6A496923EFE7ull, 0xA63F538442BEB4F0ull},
+        {0xDB14AF2F2F33D220ull, 0x98B178C1002F5CBCull},
     };
     static_assert(edvr::engine_velocity_family::kFamilyCount <= edvr::engine_velocity_detail::kMaxFamilies,
                   "every keyed family has its own substituted-draw counter");
@@ -514,7 +514,7 @@ int wmain(int argc, wchar_t** argv) {
     unkeyed_tests::run({&check});
     profile_switch_tests::run({device.Get(), context.Get(), &check});
     if (!realLinkRoot.empty()) {
-        const Pair edge{L"vs_DE545DC8EE4FBB87", L"ps_91F8937EDA723663", false};
+        const Pair edge{L"vs_01BC4D64051EFDEF", L"ps_5DB94CE9F5F9596F", false};
         check(onePair(device.Get(), context.Get(), realLinkRoot, edge, &check),
               "captured DE54/PS91 real VS link and G-buffer equivalence");
     }

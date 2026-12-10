@@ -214,7 +214,7 @@ HRESULT STDMETHODCALLTYPE hookedGetDesc(IDXGIAdapter* self, DXGI_ADAPTER_DESC* d
     ReleaseSRWLockShared(&g_readyLock);
     if (r.change) {
         desc->DedicatedVideoMemory = static_cast<SIZE_T>(r.reportedBytes);
-        // Below 4 GB Elite does not use dedicated memory alone (build 334925): under 1 GB the larger of
+        // Below 4 GB Elite does not use dedicated memory alone (build 337337): under 1 GB the larger of
         // dedicated and shared, and from 1 to 4 GB the average when shared is larger. Shared has to name
         // the same size or a discrete GPU's shared heap hides the smaller card. Dedicated system memory
         // and the adapter LUID stay as the driver reported them.

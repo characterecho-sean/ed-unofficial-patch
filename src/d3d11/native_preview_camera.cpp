@@ -11,14 +11,14 @@
 #include "../common/log.h"
 
 namespace edvr { namespace {
-// Build334925: the manager's synchronous priority-group dispatch joins camera
+// Build337337: the manager's synchronous priority-group dispatch joins camera
 // producers before each stage finalizer. HMD update stores its exact service
 // pose at state+C0. CustomisationVisual's task copies its selected preview
 // pose unless mode==2. The strict first-maximum finalizer otherwise selects
 // the earlier HMD activity when both weights are one, discarding the preview.
 // These ordinary entry hooks observe producer completion; only finalization
 // changes the primary XYZ rows. No getter, task, or projection API is called.
-constexpr uint32_t kManagerRva=0x106D8E0,kHmdRva=0x1074140,kPreviewRva=0x1261680,kFinalizerRva=0x1070980,kEyeRva=0x283FA20;
+constexpr uint32_t kManagerRva=0x1098880,kHmdRva=0x109F0E0,kPreviewRva=0x128CDE0,kFinalizerRva=0x109B920,kEyeRva=0x2884DA0;
 constexpr uint32_t kHooks[]={kHmdRva,kPreviewRva,kFinalizerRva,kManagerRva,kEyeRva};
 constexpr uint8_t kHmdPin[]={0x48,0x89,0x5C,0x24,0x10,0x48,0x89,0x74,0x24,0x18,0x55,0x57,0x41,0x56};
 constexpr uint8_t kPreviewPin[]={0x48,0x89,0x5C,0x24,0x18,0x55,0x48,0x83,0xEC,0x20};
@@ -117,11 +117,11 @@ uint8_t* previewRelay(uintptr_t target,void* callback) noexcept {
     return relay;
 }
 // TEMPORARY (the concourse cull's VR proving build, docs\concourse-cull-2026-11-05.md): a second, separate client of the eye stub. The ship preview above is untouched: with the
-// probe idle (the default) eyeApply reads one atomic and goes on as before. While the probe is armed, a window of frames each lets the FIRST call of 0x283FA20 in that
+// probe idle (the default) eyeApply reads one atomic and goes on as before. While the probe is armed, a window of frames each lets the FIRST call of 0x2884DA0 in that
 // window raise the head pose's translation by g_probe.offset (visible on purpose); every other call is only counted and described. A "window" is the span between two
 // present-thread ticks (nativeCameraProbeTick), so a frame's calls are the ones the game's threads made since the last tick.
 // The first-call rule: the call that takes index 0 of the window's atomic counter, with a readable, finite pose that is not the identity. Flight 50 (7bc497b5): every frame's
-// first call carried the head pose (rows rotated, the translation a few metres) at an address on 0x2845730's stack, which is its working copy of W+0x3330 (the RE pass of
+// first call carried the head pose (rows rotated, the translation a few metres) at an address on 0x288AAB0's stack, which is its working copy of W+0x3330 (the RE pass of
 // 2026-11-07), and the next call an identity pose on the heap. The first build refused a stack address and so wrote nothing. The ship preview's own guard is different
 // (eyeCommit refuses a pose more than 0.5 m from the published head), which the probe cannot use, having no published head. Each of the window's first kProbeRecords calls is logged.
 constexpr unsigned kProbeRecords = 6;   // Flight 50: 6 calls a frame
@@ -186,9 +186,9 @@ __declspec(noinline) bool probeEye(uintptr_t pose) noexcept {
     }
     return wrote;
 }
-// TEMPORARY (the concourse cull's VR bake, docs\concourse-cull-2026-11-05.md "Flight 51 results"): a third client of the eye stub. The stub's pose is the base B that 0x283FA20
+// TEMPORARY (the concourse cull's VR bake, docs\concourse-cull-2026-11-05.md "Flight 51 results"): a third client of the eye stub. The stub's pose is the base B that 0x2884DA0
 // multiplies Elite's eye matrices with (eye_i = E_i * H * B, concourse_vr_bake_core.h), so the bake publishes the B that puts the head at the room's centre looking along a face,
-// and every call of a window that carries Elite's base is written with it: a call at a stack address (0x2845730's copy of W+0x3330) whose pose is not the identity (Flight 51:
+// and every call of a window that carries Elite's base is written with it: a call at a stack address (0x288AAB0's copy of W+0x3330) whose pose is not the identity (Flight 51:
 // calls 0, 2 and 4 of each frame carried the base, the heap calls 1, 3 and 5 the identity). Observing, it writes nothing and records what Elite left there. Wait-free in the
 // stub: a seqlock guards the published pose, and a torn read is not written.
 // Two fences keep a write to Elite's own base calls (the branch review, 2026-11-08). Match: a call is written only when its own pose, read before the write, is the base the tick
@@ -361,7 +361,7 @@ bool previewInstall() {
     // The resolver carries addresses across builds; it does not establish the
     // CameraState offsets or scheduler ownership contract on a new layout.
     if(!gameBuildKnown()) {
-        Log::get().note("native preview camera: unavailable; CameraState/task layout is verified only on build 334925 (%s)",gameBuildText());
+        Log::get().note("native preview camera: unavailable; CameraState/task layout is verified only on build 337337 (%s)",gameBuildText());
         return false;
     }
     const auto module=GetModuleHandleW(L"EliteDangerous64.exe");

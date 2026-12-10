@@ -245,7 +245,7 @@ void forwardBoundCb1(State& s,lightaudit::Cb& cb,uint64_t& payloadHash) {
         cb=cache.cb;payloadHash=cache.hash;return;
     }
     cache.clear();
-    lightBoundCb(s,s.context.Get(),0,1,270,96,cb,0,true);
+    lightBoundCb(s,s.context.Get(),0,1,269,96,cb,0,true);
     payloadHash=flatCameraHash(cb.payload);
     if(cb.status==lightaudit::Full&&cb.fresh==lightaudit::Current&&cb.buffer&&
        !flatIssueEpochFrozen()&&!foreignWork.load(std::memory_order_acquire)&&!s.prefix.uncertain&&

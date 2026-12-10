@@ -19,8 +19,8 @@ namespace edvr {
 
 class ObjectRecordWriterProbe {
 public:
-    // Build 334925's RVA; the running build's address comes from the signature resolver (src\common\game_build.h).
-    static constexpr uintptr_t kLookupRva=0x3699C00u;
+    // Build 337337's RVA; the running build's address comes from the signature resolver (src\common\game_build.h).
+    static constexpr uintptr_t kLookupRva=0x3707960u;
     static constexpr uint32_t kRecordBytes=0x150u;
     static constexpr uint32_t kRecordCap=65536u;
     static constexpr uint32_t kUiRecordReserve=1024u;
@@ -44,7 +44,7 @@ public:
         uint64_t offset=0;
         std::vector<uint8_t> data;
     };
-    // Every *Offset below is from the running image's base (the capture's *_rva fields): build 334925's RVA on that build.
+    // Every *Offset below is from the running image's base (the capture's *_rva fields): build 337337's RVA on that build.
     struct Record {
         uint32_t id=0;uint64_t sequence=0,returnOffset=0;
         uint32_t threadId=0,observedFrame=0;uint64_t completionSequence=0;

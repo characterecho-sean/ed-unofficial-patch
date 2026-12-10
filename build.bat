@@ -843,7 +843,9 @@ python tools\compile_cache.py --prune --keep thunks.obj --keep weapon_ui_getter_
     "src\d3d11\gpu_census.cpp" "src\d3d11\gpu_pass_profile.cpp" "src\d3d11\blend_probe.cpp" ^
     "src\d3d11\d3d11_proxy.cpp" "src\d3d11\device_hook.cpp" ^
     "src\d3d11\format_support_log.cpp" ^
+    "src\d3d11\dxgi_vendor_fix_hook.cpp" ^
     "src\d3d11\game_vram_hook.cpp" ^
+    "src\d3d11\native_resolution.cpp" ^
     "src\d3d11\graphics_bridge.cpp" ^
     "src\d3d11\render_boundary.cpp" ^
     "src\d3d11\exposure_fix.cpp" "src\d3d11\vscreen.cpp" ^
@@ -893,6 +895,7 @@ python tools\compile_cache.py --prune --keep thunks.obj --keep weapon_ui_getter_
     "src\d3d11\luma_probe.cpp" ^
     "src\d3d11\sky_ring.cpp" ^
     "src\d3d11\terrain_cull_cover_hook.cpp" ^
+    "src\d3d11\carrier_door_occlusion_hook.cpp" ^
     "src\d3d11\dlaa.cpp" ^
     "src\d3d11\fsr3_engine.cpp" "src\d3d11\dittosr_engine.cpp" ^
     "src\d3d11\sharpen_pass.cpp" ^
@@ -1752,6 +1755,42 @@ if errorlevel 1 ( echo [edup] ERROR: game_vram_test build failed & exit /b 1 )
 "%OBJ%\gamevram\game_vram_test.exe" --self-test "%ROOT%" || exit /b 1
 exit /b 0
 
+:rig_native_resolution_test
+echo [edup] === native_resolution_test.exe ===
+REM Build gate for the flat game's native resolution (src\common\native_resolution.h): the decision for each profile
+REM and awareness Windows reports. It links nothing of the DLLs.
+if not exist "%OBJ%\nativeres" mkdir "%OBJ%\nativeres"
+%CC% /nologo /O2 /MT /std:c++17 /EHsc /W4 /DWIN32_LEAN_AND_MEAN /DNOMINMAX ^
+    /D_CRT_SECURE_NO_WARNINGS /I"src\common" ^
+    /Fo"%OBJ%\nativeres"\ /Fe"%OBJ%\nativeres\native_resolution_test.exe" ^
+    "tools\native_resolution_test\native_resolution_test.cpp" ^
+    /link /INCREMENTAL:NO
+if errorlevel 1 ( echo [edup] ERROR: native_resolution_test build failed & exit /b 1 )
+"%OBJ%\nativeres\native_resolution_test.exe" --self-test "%ROOT%" || exit /b 1
+exit /b 0
+
+:rig_dxgi_vendor_fix_test
+echo [edup] === dxgi_vendor_fix_test.exe ===
+REM Build gate for the Wine/Proton DXVK AMD vendor unspoof workaround (src\common\dxgi_vendor_fix.h,
+REM src\d3d11\dxgi_vendor_fix_hook.cpp, advanced.amd_vendor_fix): pure spoof detection and unspoof
+REM helpers, real COM vtable patching of IDXGIAdapter/1/2/4 GetDesc/GetDesc1/GetDesc2/GetDesc3 with
+REM shared-vtable AMD vs NVIDIA discrimination, partial-interface and tear-off QI safety, slot-8
+REM stacking order under game_vram_hook preserving _ReturnAddress(), and host/profile/config gates.
+if not exist "%OBJ%\dxgivendor" mkdir "%OBJ%\dxgivendor"
+%CC% /nologo /O2 /MT /std:c++17 /EHsc /W4 /DWIN32_LEAN_AND_MEAN /DNOMINMAX ^
+    /D_CRT_SECURE_NO_WARNINGS /I"src\common" ^
+    /Fo"%OBJ%\dxgivendor"\ /Fe"%OBJ%\dxgivendor\dxgi_vendor_fix_test.exe" ^
+    "tools\dxgi_vendor_fix_test\dxgi_vendor_fix_test.cpp" ^
+    "src\d3d11\dxgi_vendor_fix_hook.cpp" ^
+    "src\common\vtable_hook.cpp" "src\common\guard.cpp" ^
+    "src\common\log.cpp" "src\common\config.cpp" ^
+    "src\common\proxy.cpp" ^
+    /link /INCREMENTAL:NO kernel32.lib user32.lib version.lib
+if errorlevel 1 ( echo [edup] ERROR: dxgi_vendor_fix_test build failed & exit /b 1 )
+"%OBJ%\dxgivendor\dxgi_vendor_fix_test.exe" --dry-run || exit /b 1
+"%OBJ%\dxgivendor\dxgi_vendor_fix_test.exe" --self-test || exit /b 1
+exit /b 0
+
 :rig_skin_ledger_test
 echo [edup] === skin_ledger_test.exe ===
 REM Build gate for the skin ledger (src\d3d11\skin_ledger.h, the F2 settling instrument that rides an armed eye run;
@@ -2516,6 +2555,20 @@ if not exist "%OBJ%\terraincover" mkdir "%OBJ%\terraincover"
 if errorlevel 1 ( echo [edup] ERROR: terrain_cover_test build failed & exit /b 1 )
 "%OBJ%\terraincover\terrain_cover_test.exe" --dry-run || exit /b 1
 "%OBJ%\terraincover\terrain_cover_test.exe" --self-test "%ROOT%" || exit /b 1
+exit /b 0
+
+:rig_carrier_door_occlusion_test
+echo [edup] === Fleet Carrier bulkhead doorway occlusion exemption: identity, matcher, activation, rule, live CodeHook ===
+if not exist "%OBJ%\carrierdoorocc" mkdir "%OBJ%\carrierdoorocc"
+%CC% /nologo /O2 /MT /std:c++17 /EHsc /W4 ^
+    /DWIN32_LEAN_AND_MEAN /DNOMINMAX /D_CRT_SECURE_NO_WARNINGS /DUNICODE /D_UNICODE /DEDVR_CARRIER_DOOR_OCCLUSION_TEST /I"src\d3d11" /I"src\common" ^
+    /Fo"%OBJ%\carrierdoorocc"\ /Fe"%OBJ%\carrierdoorocc\carrier_door_occlusion_test.exe" ^
+    "tools\carrier_door_occlusion_test\carrier_door_occlusion_test.cpp" "src\d3d11\carrier_door_occlusion_hook.cpp" ^
+    "src\common\code_hook.cpp" "src\common\guard.cpp" "src\common\log.cpp" "src\common\config.cpp" ^
+    /link /INCREMENTAL:NO kernel32.lib user32.lib
+if errorlevel 1 ( echo [edup] ERROR: carrier_door_occlusion_test build failed & exit /b 1 )
+"%OBJ%\carrierdoorocc\carrier_door_occlusion_test.exe" --dry-run || exit /b 1
+"%OBJ%\carrierdoorocc\carrier_door_occlusion_test.exe" --self-test "%ROOT%" || exit /b 1
 exit /b 0
 
 :rig_luma_probe_test

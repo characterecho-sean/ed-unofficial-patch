@@ -16,16 +16,16 @@ inline constexpr bool flatProbeShaderFits(size_t count, size_t used, size_t inco
 struct FlatShaderCaptureKey { char stage; uint64_t hash; };
 inline constexpr FlatShaderCaptureKey kFlatShaderCaptureKeys[] = {
     {'v', 0x1F3AD1584D7FA3C8ull}, {'v', 0x4D516EF05C68FFA5ull},
-    {'v', 0x6041FD2D3D0164E1ull}, {'v', 0x8BD7C37ABCEE7E45ull},
-    {'v', 0x94D5C556DFD6D705ull}, {'v', 0xBBAD1CA808E1E292ull},
-    {'p', 0x147E748F4CD3AE9Aull}, {'p', 0x188A933094FB422Aull},
-    {'p', 0x4E4FF61E8A08FC7Eull}, {'p', 0x94676B1FD0DF150Full},
-    {'p', 0xBA65C50BBA1ECCBBull}, {'p', 0xE54F2A902E5631F6ull},
+    {'v', 0x06DFDD62A0DF8791ull}, {'v', 0x8BD7C37ABCEE7E45ull},
+    {'v', 0x65A104DD004F56B8ull}, {'v', 0x8176C9726939E516ull},
+    {'p', 0x147E748F4CD3AE9Aull}, {'p', 0x5E17E115A911BF3Aull},
+    {'p', 0x17D38FAC3280DC85ull}, {'p', 0xEBA3FAA76D616AB6ull},
+    {'p', 0xBA65C50BBA1ECCBBull}, {'p', 0x40E82D7E4A32D1FFull},
     {'p', 0xFEE777E92850B390ull},
     // 2026-10-03 flat on-foot camera conflicts: capture both exact shader
     // pairs before considering any change to HDR camera admission.
-    {'v', 0x025B4B9FF54622EDull}, {'p', 0x46F92DC71BF8DFA5ull},
-    {'v', 0x9AEC596A2B036EA6ull}, {'p', 0x3789CA2062E196FBull},
+    {'v', 0xD82FF0374080640Dull}, {'p', 0x46F92DC71BF8DFA5ull},
+    {'v', 0x479789D0AA4876DFull}, {'p', 0xA80A924286B9BEB2ull},
 };
 inline constexpr size_t kFlatShaderCaptureCount =
     sizeof(kFlatShaderCaptureKeys) / sizeof(kFlatShaderCaptureKeys[0]);

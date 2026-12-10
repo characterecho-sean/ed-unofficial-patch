@@ -3543,11 +3543,19 @@ void testSession() {
     const Rel a = loadRel("relA"), b = loadRel("relB"), schema3 = loadRel("relSchema4", false);
 
     // Wine accepting an address does not establish that Steam handled it.
+    // Inject a deterministic NeverStarted watcher so session handoff checks do not race
+    // real CreateToolhelp32Snapshot process enumeration under parallel CI rigs (#320).
+    const auto neverStartedWatch = [](const WatchNames&, const WatchTiming&, const std::atomic<bool>*,
+                                      const std::function<void(WatchEvent)>&) {
+        return WatchOutcome{WatchOutcome::Kind::NeverStarted, false};
+    };
     for (bool accepted : {true, false}) {
         const std::wstring base = fresh(accepted ? "sess-steam-proton-handoff" : "sess-steam-proton-failed");
         ScriptedHttp http;
         Ui ui;
-        LauncherSession session(envFor(&ui, &http, base, true, P(base, L"self.exe")));
+        SessionEnv env = envFor(&ui, &http, base, true, P(base, L"self.exe"));
+        env.watchGame = neverStartedWatch;
+        LauncherSession session(std::move(env));
         session.setCloseAfterStart(true);
         const std::wstring live = settingsPathFor(base, "vr");
         const char* selected = "[fix]\nsun_glare = vivid\n";
@@ -3575,12 +3583,14 @@ void testSession() {
               "Steam receives the VR request with the chosen preset applied while ED-UP is still open");
         if (accepted) {
             check(contains(session.playLine(), "Proton is waiting") &&
-                      ui.pump([&]() { return !session.playing(); }, 2000) &&
+                      ui.pump([&]() { return !session.playing(); }) &&
                       ui.closed == 0 && !session.gameStarted() && contains(session.playLine(), "Steam did not start Elite"),
-                  "a request accepted by the shell without a game leaves ED-UP open and explains the fallback");
+                  "a request accepted by the shell without a game leaves ED-UP open and explains the fallback: " + session.playLine());
             const std::wstring flat = settingsPathFor(base, "flat");
             Ui headless;
-            LauncherSession flatSession(envFor(&headless, &http, base, true, P(base, L"self.exe")));
+            SessionEnv flatEnv = envFor(&headless, &http, base, true, P(base, L"self.exe"));
+            flatEnv.watchGame = neverStartedWatch;
+            LauncherSession flatSession(std::move(flatEnv));
             GameInstall game;
             game.dir = base;
             game.source = L"Steam";
@@ -3593,7 +3603,7 @@ void testSession() {
             beginHeadlessPlay(flatSession, game, false, ops, missing, timing);
             check(flatAtHandoff,
                   "headless Flat uses Default when it would otherwise inherit the active VR preset");
-            check(headless.pump([&]() { return !flatSession.playing(); }, 2000) &&
+            check(headless.pump([&]() { return !flatSession.playing(); }) &&
                       headless.closed == 0 && !flatSession.gameStarted(),
                   "an accepted headless Steam request still waits for Elite to start");
         } else {
@@ -3618,7 +3628,9 @@ void testSession() {
               "seed VR INI with a stale default.ini and no active preset");
         ScriptedHttp http;
         Ui headless;
-        LauncherSession flatSession(envFor(&headless, &http, base, true, P(base, L"self.exe")));
+        SessionEnv flatEnv = envFor(&headless, &http, base, true, P(base, L"self.exe"));
+        flatEnv.watchGame = neverStartedWatch;
+        LauncherSession flatSession(std::move(flatEnv));
         GameInstall game;
         game.dir = base;
         game.source = L"Steam";
@@ -3634,7 +3646,7 @@ void testSession() {
         beginHeadlessPlay(flatSession, game, false, ops, missing, timing);
         check(flatAtHandoff && !fileExists(flat),
               "headless Flat leaves edup-flat.ini absent when no named VR preset is active");
-        check(headless.pump([&]() { return !flatSession.playing(); }, 2000),
+        check(headless.pump([&]() { return !flatSession.playing(); }),
               "headless Flat test completes cleanly");
     }
 
@@ -3745,7 +3757,7 @@ void testSession() {
         observed = &session;
         session.start();
         session.setIncludeReleaseCandidates(true);
-        check(ui.pump([&]() { return session.checkState() == CheckState::Available; }, 2000) &&
+        check(ui.pump([&]() { return session.checkState() == CheckState::Available; }) &&
                   session.check().tag == "v1.1.0" && !stableOfferOnRc,
               "a stable check still in flight cannot offer a release on the RC channel");
         resetPayloadFiles();
@@ -3807,7 +3819,7 @@ void testSession() {
             std::lock_guard<std::mutex> lock(startupMutex);
             if (startupPayload) ui.post(std::move(startupPayload));
         }
-        check(ui.pump([&]() { return session.payloadState() == PayloadState::None; }, 2000),
+        check(ui.pump([&]() { return session.payloadState() == PayloadState::None; }),
               "abandoning the download still lets the startup scan finish");
         resetPayloadFiles();
     }
@@ -4812,6 +4824,49 @@ void testDirectPlan() {
         check(pick && pick->sku == "FORC-FDEV-DO-38", "a folder named by the SKU matches, whatever its case");
         check(chooseProduct({purchase("OLD", "elite-dangerous-64", "edh", 1)}, live) == nullptr, "a purchase for another folder is not chosen");
         check(chooseProduct({purchase("", live.c_str(), "edo", 1)}, live) == nullptr, "a purchase with no SKU is not chosen, since the version check needs one");
+    }
+    // Shared product selection through productDirUnder() (delegated to detect.cpp).
+    {
+        const std::wstring base = fresh("product-dir-under");
+        const std::wstring skuNewer = P(base, L"sku-newer");
+        const std::wstring skuNewerNamed = P(skuNewer, L"Products\\elite-dangerous-odyssey-64");
+        const std::wstring skuNewerSku = P(skuNewer, L"Products\\FORC-FDEV-DO-1000");
+        writeAll(P(skuNewerNamed, L"EliteDangerous64.exe"), "x");
+        writeAll(P(skuNewerSku, L"EliteDangerous64.exe"), "x");
+        writeVersionInfo(skuNewerNamed, "2024.08.01.300000");
+        writeVersionInfo(skuNewerSku, "2026.10.23.334925");
+        check(productDirUnder(skuNewer) == canonicalPath(skuNewerSku),
+              "productDirUnder picks newer FORC-FDEV-DO-1000 over stale elite-dangerous-odyssey-64");
+
+        const std::wstring namedNewer = P(base, L"named-newer");
+        const std::wstring namedNewerNamed = P(namedNewer, L"Products\\elite-dangerous-odyssey-64");
+        const std::wstring namedNewerSku = P(namedNewer, L"Products\\FORC-FDEV-DO-1000");
+        writeAll(P(namedNewerNamed, L"EliteDangerous64.exe"), "x");
+        writeAll(P(namedNewerSku, L"EliteDangerous64.exe"), "x");
+        writeVersionInfo(namedNewerNamed, "2026.10.23.334925");
+        writeVersionInfo(namedNewerSku, "2024.08.01.300000");
+        check(productDirUnder(namedNewer) == canonicalPath(namedNewerNamed),
+              "productDirUnder picks newer elite-dangerous-odyssey-64 over stale FORC-FDEV-DO-1000");
+
+        const std::wstring upperCase = P(base, L"upper-case");
+        const std::wstring upperHorizons = P(upperCase, L"Products\\elite-dangerous-64");
+        const std::wstring upperOdy = P(upperCase, L"Products\\ODYSSEY-64");
+        writeAll(P(upperHorizons, L"EliteDangerous64.exe"), "x");
+        writeAll(P(upperOdy, L"EliteDangerous64.exe"), "x");
+        check(productDirUnder(upperCase) == canonicalPath(upperOdy),
+              "productDirUnder matches Odyssey folder names case-insensitively");
+
+        const std::wstring byMeta = P(base, L"by-versioninfo");
+        const std::wstring metaHorizons = P(byMeta, L"Products\\elite-dangerous-64");
+        const std::wstring metaCustom = P(byMeta, L"Products\\live-custom");
+        writeAll(P(metaHorizons, L"EliteDangerous64.exe"), "x");
+        writeAll(P(metaCustom, L"EliteDangerous64.exe"), "x");
+        writeVersionInfo(metaCustom, "2026.10.23.334925");
+        check(productDirUnder(byMeta) == canonicalPath(metaCustom),
+              "productDirUnder recognises Odyssey via VersionInfo.txt in a non-standard folder name");
+
+        check(productDirUnder(P(base, L"missing")).empty(),
+              "productDirUnder returns empty when no product folder exists");
     }
     check(maskSecrets("a TOKEN b TOKEN c ID", {"TOKEN", "ID", ""}) == "a <masked> b <masked> c <masked>", "maskSecrets removes every occurrence of each secret, and skips an empty one");
     check(contains(fallbackLine("Frontier refused the request (HTTP 403)"), "Frontier refused the request (HTTP 403)") && contains(fallbackLine("x"), "Steam") && contains(fallbackLine("x"), "mode it is set to"),

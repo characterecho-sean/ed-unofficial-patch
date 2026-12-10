@@ -1,9 +1,9 @@
-// The pad-state probe (TEMPORARY, 2026-10-13). Four detours on the docking-state readers of build 334925 (0x12C4CC0, 0x12CC020, 0x12CBE80,
-// 0x12CC3C0). Each reader takes its object (this) in rcx. The detour calls the ORIGINAL FIRST and keeps its return code, then makes plain reads
+// The pad-state probe (TEMPORARY, 2026-10-13). Four detours on the docking-state readers of build 337337 (0x12F0520, 0x12F79F0, 0x12F7850,
+// 0x12F7D90). Each reader takes its object (this) in rcx. The detour calls the ORIGINAL FIRST and keeps its return code, then makes plain reads
 // of the object (this+0x3C8, [this-8] and its owner's +0x10, +0x2C, +0x2F) under __try. It calls no Elite function and logs nothing; the tick
 // (the station's frame, on the render thread) prints. The relays are the store hook's: a gate word, closed means the original runs alone.
 //
-// Install: every reader found (build 334925's constants; on another build, by signature, src\common\game_build.h), then each reader's six-byte
+// Install: every reader found (build 337337's constants; on another build, by signature, src\common\game_build.h), then each reader's six-byte
 // prologue pin. A refusal logs one line and is final. The pure rules and the line texts are in pad_state_core.h.
 #include "pad_state_probe.h"
 
@@ -119,8 +119,8 @@ __declspec(noinline) uintptr_t __fastcall readerObserved(uintptr_t self) noexcep
 
 void* const kObservers[pad::kReaders] = {reinterpret_cast<void*>(&readerObserved<0>), reinterpret_cast<void*>(&readerObserved<1>),
                                          reinterpret_cast<void*>(&readerObserved<2>), reinterpret_cast<void*>(&readerObserved<3>)};
-const char* const kReaderNames[pad::kReaders] = {"state-reader-FUN_12C4CC0", "state-reader-FUN_12CC020", "state-reader-FUN_12CBE80",
-                                                 "state-reader-FUN_12CC3C0"};
+const char* const kReaderNames[pad::kReaders] = {"state-reader-FUN_12F0520", "state-reader-FUN_12F79F0", "state-reader-FUN_12F7850",
+                                                 "state-reader-FUN_12F7D90"};
 
 // ---- relays (the store hook's layout: mov rax,&gate; cmp qword ptr[rax],0; je original; jmp [callback]; original: jmp [trampoline]) ----------
 
@@ -175,7 +175,7 @@ bool prepareRelay(void* trampoline, void* context) noexcept {
     return true;
 }
 
-// Installs the four readers once: the PE header read and every reader found (build 334925: the constants; an unknown build: by signature,
+// Installs the four readers once: the PE header read and every reader found (build 337337: the constants; an unknown build: by signature,
 // src\common\game_build.h; one refusal for all), then each reader's prologue pin. Each refusal is final and logged once.
 void installReaders(uintptr_t base) {
     const bool identityRead = gameBuildIdentity(nullptr, nullptr);
@@ -194,12 +194,12 @@ void installReaders(uintptr_t base) {
         if (!identityRead)
             Log::get().note("pad state probe: refused: the PE header is unreadable; the probe stands down.");
         else
-            Log::get().note("pad state probe: refused: %s, and reader %s (in build 334925) was not found by signature; the probe stands down.",
+            Log::get().note("pad state probe: refused: %s, and reader %s (in build 337337) was not found by signature; the probe stands down.",
                             gameBuildText(), kReaderNames[firstMissing]);
         return;
     }
     if (!gameBuildKnown())
-        Log::get().note("pad state probe: the four docking-state readers (in build 334925) were found by signature on %s at 0x%llX 0x%llX 0x%llX 0x%llX.",
+        Log::get().note("pad state probe: the four docking-state readers (in build 337337) were found by signature on %s at 0x%llX 0x%llX 0x%llX 0x%llX.",
                         gameBuildText(), static_cast<unsigned long long>(found[0]), static_cast<unsigned long long>(found[1]),
                         static_cast<unsigned long long>(found[2]), static_cast<unsigned long long>(found[3]));
     for (size_t i = 0; i < pad::kReaders; ++i) {
@@ -212,8 +212,8 @@ void installReaders(uintptr_t base) {
         const pad::PadInstall verdict = pad::padInstallDecision(identityRead, found[i], readOk ? got : nullptr, pinOk);
         if (verdict != pad::PadInstall::kInstall) {
             r.refused.store(true, std::memory_order_release);
-            r.status = "prologue does not match build 334925";
-            Log::get().note("pad state probe: refused: reader %s prologue is not build 334925's; that reader is not observed.", r.name);
+            r.status = "prologue does not match build 337337";
+            Log::get().note("pad state probe: refused: reader %s prologue is not build 337337's; that reader is not observed.", r.name);
             continue;
         }
         r.relay = allocateRelay(target);

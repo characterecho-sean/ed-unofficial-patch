@@ -1,6 +1,6 @@
 // The replacement vertex shader for the sun-glare element train -- the
 // shader-swap arc's payload. Written against the disassembly of the
-// game's vs 94D5C556DFD6D705 (dumped 2026-08-22, game build 330683):
+// game's vs 65A104DD004F56B8 (dumped 2026-08-22, game build 330683):
 // same nine-register input layout, same four-register output signature,
 // same constant buffers, same atlas math, same 25-tap depth visibility
 // test -- and a different POSITION path. The original emits the quad
@@ -26,7 +26,7 @@ namespace edvr {
 
 constexpr const char kSunglareWorldVS[] = R"HLSL(
 cbuffer CB0 : register(b0) { float4 cb0[8]; };
-cbuffer CB1 : register(b1) { float4 cb1[333]; };
+cbuffer CB1 : register(b1) { float4 cb1[332]; };
 // The swap's own constants at a slot it owns. The field data closed
 // the case the other way round from every theory before it: the glare
 // CB's ROWS follow the head completely -- no camera clamp -- and what
@@ -156,10 +156,10 @@ VSOut main(VSIn i) {
     // Screen-space centre in NDC, for the flat path and the PS feed.
     float2 ndc = float2(cx, cy) / cw;
 
-    // Viewport machinery, verbatim: cb1[281] is this eye's viewport
-    // rect within the target, cb1[332].xy the target resolution.
-    float2 vpMin = cb1[281].xy;
-    float2 vpSize = cb1[281].zw - cb1[281].xy;
+    // Viewport machinery, verbatim: cb1[280] is this eye's viewport
+    // rect within the target, cb1[331].xy the target resolution.
+    float2 vpMin = cb1[280].xy;
+    float2 vpSize = cb1[280].zw - cb1[280].xy;
 
     // Size shaping. The original shrinks elements with eccentricity
     // (the flat-screen fade toward the edges); the world path keeps a
@@ -271,7 +271,7 @@ VSOut main(VSIn i) {
     float depthRefUsed = worldPath
         ? ((i.pos.w < 0.5) ? tcw : max(tcw - i.pos.w, 0.0))
         : depthRef;
-    float2 texel = 1.0 / cb1[332].xy;
+    float2 texel = 1.0 / cb1[331].xy;
     float2 c01 = tapNdc * 0.5 + 0.5;
     float2 cTap = float2(c01.x, 1.0 - c01.y);
     // Clamp the whole tap window inside the depth texture: at high

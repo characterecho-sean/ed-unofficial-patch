@@ -118,7 +118,7 @@ HRESULT xessFgGetLastPresentCount(UINT* count);
 void xessFgFrameStart();
 
 // flat_mono_resolve.cpp, before xessEvaluate: the frame's camera as the
-// resolver's row-vector clip rows (b1[270..273]: clip = [p,1] * rows; rows[3][2]
+// resolver's row-vector clip rows (b1[269..272]: clip = [p,1] * rows; rows[3][2]
 // is the reversed infinite projection's near plane).
 void xessFgNoteCamera(const float rows[4][4], float frameMs);
 

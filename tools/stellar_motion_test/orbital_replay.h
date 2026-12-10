@@ -1,5 +1,6 @@
 #pragma once
-// Optional comparison against the game's bytecode; game assets stay local.
+// Optional comparison against the game's bytecode; game assets stay local. The capture's b1 is 332 rows, the build 337337
+// layout (333 rows on 334925, whose captures this no longer reads).
 void verifyOrbitalVertices(ID3D11Device* dev,ID3D11DeviceContext* ctx,const char* path){
     std::ifstream in(path,std::ios::binary);UINT frames,bytes;in.read(reinterpret_cast<char*>(&frames),4);in.read(reinterpret_cast<char*>(&bytes),4);
     check(frames>0&&frames<=64&&bytes<65536,"orbital vertex fixture header");std::vector<char> original(bytes);in.read(original.data(),bytes);
@@ -20,7 +21,7 @@ void verifyOrbitalVertices(ID3D11Device* dev,ID3D11DeviceContext* ctx,const char
     float maximum=0;unsigned visible=0;
     for(UINT f=0;f<frames;++f){
         UINT count;in.read(reinterpret_cast<char*>(&count),4);check(count>0&&count<=64,"orbital vertex count");
-        std::vector<float> scene(333*4),vertices(8194*4),instances(count*15);in.read(reinterpret_cast<char*>(scene.data()),scene.size()*4);in.read(reinterpret_cast<char*>(vertices.data()),vertices.size()*4);in.read(reinterpret_cast<char*>(instances.data()),instances.size()*4);check(bool(in),"complete orbital vertex fixture");
+        std::vector<float> scene(332*4),vertices(8194*4),instances(count*15);in.read(reinterpret_cast<char*>(scene.data()),scene.size()*4);in.read(reinterpret_cast<char*>(vertices.data()),vertices.size()*4);in.read(reinterpret_cast<char*>(instances.data()),instances.size()*4);check(bool(in),"complete orbital vertex fixture");
         auto cb=buffer(UINT(scene.size()*4),D3D11_BIND_CONSTANT_BUFFER,scene.data()),vb0=buffer(UINT(vertices.size()*4),D3D11_BIND_VERTEX_BUFFER,vertices.data()),vb1=buffer(UINT(instances.size()*4),D3D11_BIND_VERTEX_BUFFER,instances.data());
         auto output=buffer(8194*count*20,D3D11_BIND_STREAM_OUTPUT,nullptr),stage=buffer(8194*count*20,0,nullptr,D3D11_USAGE_STAGING);
         UINT info[4]={0,0,2,count};auto motionInfo=buffer(16,D3D11_BIND_CONSTANT_BUFFER,info);std::vector<float> results[2];

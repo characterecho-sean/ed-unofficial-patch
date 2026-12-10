@@ -51,6 +51,7 @@
 #include <vector>
 
 #include "../../src/d3d11/engine_velocity.h"
+#include "../../src/d3d11/flat_domain_depth_route.h"
 #include "../../src/d3d11/flat_query_cut.h"
 #include "../../src/d3d11/flat_query_reads.h"
 #include "../../src/d3d11/flat_substitution.h"
@@ -632,7 +633,7 @@ bool mixedScene(const Harness& h, std::string* why) {
     {
         const auto vb = g.compile(std::string(shader_tests::kVsCommon) + shader_tests::kVsB, "vs_5_0");
         const auto pb = g.compile(shader_tests::kPsB, "ps_5_0");
-        constexpr uint64_t overlayVsHash = 0xBBE58E40FE88EC80ull, overlayPsHash = 0xDB3E8D20CF53FBC0ull;
+        constexpr uint64_t overlayVsHash = 0x4B621C3D293A069Cull, overlayPsHash = 0x2CB80C50F6800E89ull;
         h.check(SUCCEEDED(g.dev->CreateVertexShader(vb->GetBufferPointer(), vb->GetBufferSize(), nullptr, &e.overlayVs)) &&
                     SUCCEEDED(g.dev->CreatePixelShader(pb->GetBufferPointer(), pb->GetBufferSize(), nullptr, &e.overlayPs)),
                 "flat lazy: the overlay pair's original shaders");
@@ -785,7 +786,7 @@ inline OverlayCounts overlaySequence(const Harness& h, bool lazy, bool trustOff 
     }
     const auto vb = g.compile(std::string(shader_tests::kVsCommon) + shader_tests::kVsB, "vs_5_0");
     const auto pb = g.compile(shader_tests::kPsB, "ps_5_0");
-    constexpr uint64_t overlayVsHash = 0xBBE58E40FE88EC80ull, overlayPsHash = 0xDB3E8D20CF53FBC0ull;
+    constexpr uint64_t overlayVsHash = 0x4B621C3D293A069Cull, overlayPsHash = 0x2CB80C50F6800E89ull;
     h.check(SUCCEEDED(g.dev->CreateVertexShader(vb->GetBufferPointer(), vb->GetBufferSize(), nullptr, &e.overlayVs)) &&
                 SUCCEEDED(g.dev->CreatePixelShader(pb->GetBufferPointer(), pb->GetBufferSize(), nullptr, &e.overlayPs)),
             "flat lazy: the overlay pair's original shaders");
@@ -1269,6 +1270,167 @@ inline bool opaqueDepthlessScene(const Harness& h, std::string* why) {
     return true;
 }
 
+// Issue #331: flat supersampling changes must evict old-resolution marker planes past the 4-frame grace window
+// under real production Present clock ordering (NotePresentFrame(N+1) before FrameBoundary(ctx, true)), exempt
+// native-output-sized depths from size-mismatch churn at SS != 1.0x, and evict untouched planes past 120 idle frames.
+inline bool flatMarkerPlaneEvictionScene(const Harness& h, std::string* why) {
+    lifecycle_fake::g_hookLive = true;
+    edvr::g_clockForTest = &lifecycle_fake::fakeClock;
+    edvr::g_runtimeProfile = edvr::RuntimeProfile::Flat;
+    Game g(h);
+    g.setup();
+    SceneCleanup cleanup(g.ctx);
+    for (auto& s : lifecycle_fake::g_slots) { s.ptr = nullptr; s.hash = 0; ++s.gen; }
+    edvr::engineVelocityConfigure(true);
+    edvr::engineVelocityFlatLazy(true);
+    edvr::flatQueryCut().reset();
+    // Native display output is 64x36; start supersampled at 80x48 (1.25x).
+    edvr::engineVelocityNoteFlatOutputExtent(64, 36);
+    g.makeSource(80, 48);
+    auto refs = [](ID3D11Texture2D* t) { t->AddRef(); return t->Release(); };
+    ComPtr<ID3D11Texture2D> oldDepth = g.sourceDepth;
+    Emu<> e(h, g);
+    e.warmUp();
+    // Production Present order (device_hook.cpp): draws run under the current clock N, then Present advances
+    // g_frame via engineVelocityNotePresentFrame(N + 1) BEFORE vScreenFrameBoundary calls
+    // engineVelocityFrameBoundary(ctx, /*clockAlreadyAdvanced=*/true).
+    auto prodStartFrame = [&]() {
+        g.clearEye(0);
+        g.clearEye(1);
+        g.setPool(g.viewA.Get());
+        g.setScene(g.sceneA.Get());
+        g.setPs(g.ps.Get(), lifecycle_tests::kPsHash);
+        g.setBlend(nullptr);
+        g.writeScene(g.sceneA.Get(), g.rows[0]);
+        edvr::engineVelocityNoteSource(g.sourceDepth.Get(), g.sceneA.Get());
+        g.sourcePass(0);
+        e.exp = GameState{};
+        e.exp.ps = g.ps.Get();
+        e.exp.vs = g.vs.Get();
+        e.exp.blend = nullptr;
+        e.exp.dsv = g.sourceDsv.Get();
+        for (unsigned i = 0; i < 4; ++i) e.exp.rtv[i] = g.sourceRtv[i].Get();
+    };
+    auto prodPresent = [&]() {
+        e.action(FlatSubstEvent::kPresent, "the present");
+        edvr::engineVelocityFlatFrameEnd();
+        edvr::engineVelocityNotePresentFrame(++g.frame);
+        edvr::engineVelocityFrameBoundary(g.ctx, /*clockAlreadyAdvanced=*/true);
+        for (auto& s : lifecycle_fake::g_slots) ++s.gen;
+    };
+
+    // Advance one frame into production ordering so draws run at g.frame and prodPresent advances to g.frame+1.
+    edvr::engineVelocityNotePresentFrame(++g.frame);
+    prodStartFrame();
+    e.producer("eviction: draw at old supersampling size (80x48)");
+    prodPresent();
+    if (!e.ok) { if (why) *why = e.why; return false; }
+
+    // Switch supersampling to 40x24: Game::makeSource replaces g.sourceDepth/sourceDsv, leaving only our local ComPtr
+    // plus whatever ED-UP still retains on oldDepth.
+    const size_t switchMark = lifecycle_fake::g_log.size();
+    g.makeSource(40, 24);
+    // Through the 4-frame grace window (ages 1..4 under production ordering), oldDepth stays retained.
+    for (uint64_t f = 0; f < edvr::kFlatDepthSlotSizeMismatchGraceFrames; ++f) {
+        prodStartFrame();
+        e.producer("eviction: draw at new supersampling size (40x24) within grace");
+        prodPresent();
+        if (!e.ok) { if (why) *why = e.why; return false; }
+        if (refs(oldDepth.Get()) <= 1) {
+            if (why) *why = "80x48 depth texture evicted too early during size-mismatch grace window (step=" + std::to_string(f + 1) + ")";
+            return false;
+        }
+    }
+    // Frame +5 (age 5 > 4): old non-output 80x48 depth must be evicted as size-mismatch with exact age 5.
+    prodStartFrame();
+    e.producer("eviction: draw at new supersampling size (40x24) past grace");
+    prodPresent();
+    if (!e.ok) { if (why) *why = e.why; return false; }
+    const ULONG oldRefsAfterSwitch = refs(oldDepth.Get());
+    if (oldRefsAfterSwitch != 1) {
+        if (why) *why = "old-resolution depth texture still held after SS switch grace window (refs=" + std::to_string(oldRefsAfterSwitch) + ")";
+        return false;
+    }
+    const std::string sizeLine = lifecycle_tests::lastLine("engine motion: flat marker plane evicted", switchMark);
+    if (sizeLine.empty() || sizeLine.find("size-mismatch") == std::string::npos ||
+        sizeLine.find("80x48") == std::string::npos || sizeLine.find("age 5,") == std::string::npos) {
+        if (why) *why = "expected size-mismatch eviction log for 80x48 at age 5, got: " + sizeLine;
+        return false;
+    }
+
+    // Native-output-sized depth (64x36 == outputExtent) touched while SS is 40x24: must NOT churn on size-mismatch
+    // past the 4-frame grace window, and must release cleanly as idle past 120 untouched frames.
+    g.makeSource(64, 36);
+    ComPtr<ID3D11Texture2D> nativeDepth = g.sourceDepth;
+    prodStartFrame();
+    e.producer("eviction: draw native-output depth (64x36)");
+    prodPresent();
+    if (!e.ok) { if (why) *why = e.why; return false; }
+    const size_t nativeMark = lifecycle_fake::g_log.size();
+    g.makeSource(40, 24);
+    const uint32_t nativeGapFrames = 10;
+    for (uint32_t i = 0; i < nativeGapFrames; ++i) {
+        prodStartFrame();
+        e.producer("eviction: draw 40x24 scene while 64x36 native depth sits untouched");
+        prodPresent();
+        if (!e.ok) { if (why) *why = e.why; return false; }
+    }
+    if (refs(nativeDepth.Get()) <= 1) {
+        if (why) *why = "native-output 64x36 depth texture was evicted as size-mismatch instead of being exempt";
+        return false;
+    }
+    if (!lifecycle_tests::lastLine("engine motion: flat marker plane evicted", nativeMark).empty()) {
+        if (why) *why = "unexpected eviction logged for native-output 64x36 depth during 10-frame gap";
+        return false;
+    }
+
+    // Idle eviction under production clock ordering: drop Game's refs to 40x24 and advance without drawing.
+    // nativeDepth already has age=10, so after 110 more frames its age is 120 (still retained); on frame +111 (age 121)
+    // nativeDepth evicts as idle; after 10 more frames (40x24 age 121) 40x24 evicts as idle too.
+    ComPtr<ID3D11Texture2D> idleDepth = g.sourceDepth;
+    g.sourceDsv.Reset();
+    g.sourceDepth.Reset();
+    g.ctx->OMSetRenderTargets(0, nullptr, nullptr);
+    const size_t idleMark = lifecycle_fake::g_log.size();
+    const uint32_t nativeRemain = edvr::kSourceIdleFrames - nativeGapFrames;
+    for (uint32_t i = 0; i < nativeRemain; ++i) {
+        edvr::engineVelocityNotePresentFrame(++g.frame);
+        edvr::engineVelocityFrameBoundary(g.ctx, /*clockAlreadyAdvanced=*/true);
+    }
+    if (refs(nativeDepth.Get()) <= 1 || refs(idleDepth.Get()) <= 1) {
+        if (why) *why = "depth texture evicted too early before the 120-frame idle limit";
+        return false;
+    }
+    edvr::engineVelocityNotePresentFrame(++g.frame);
+    edvr::engineVelocityFrameBoundary(g.ctx, /*clockAlreadyAdvanced=*/true);
+    if (refs(nativeDepth.Get()) != 1) {
+        if (why) *why = "native-output 64x36 depth texture still held past 120 idle frames (refs=" + std::to_string(refs(nativeDepth.Get())) + ")";
+        return false;
+    }
+    for (uint32_t i = 0; i < nativeGapFrames - 1; ++i) {
+        edvr::engineVelocityNotePresentFrame(++g.frame);
+        edvr::engineVelocityFrameBoundary(g.ctx, /*clockAlreadyAdvanced=*/true);
+    }
+    if (refs(idleDepth.Get()) <= 1) {
+        if (why) *why = "40x24 depth texture evicted too early before the 120-frame idle limit";
+        return false;
+    }
+    edvr::engineVelocityNotePresentFrame(++g.frame);
+    edvr::engineVelocityFrameBoundary(g.ctx, /*clockAlreadyAdvanced=*/true);
+    const ULONG idleRefsAfter = refs(idleDepth.Get());
+    if (idleRefsAfter != 1) {
+        if (why) *why = "40x24 depth texture still held past the 120-frame idle limit (refs=" + std::to_string(idleRefsAfter) + ")";
+        return false;
+    }
+    const std::string idleLine = lifecycle_tests::lastLine("engine motion: flat marker plane evicted", idleMark);
+    if (idleLine.empty() || idleLine.find("idle") == std::string::npos ||
+        idleLine.find("40x24") == std::string::npos || idleLine.find("age 121,") == std::string::npos) {
+        if (why) *why = "expected idle eviction log for 40x24 marker plane at age 121, got: " + idleLine;
+        return false;
+    }
+    return true;
+}
+
 // --- The faults: the policy with one restore dropped ---------------------------------------------------------------
 struct FaultKeepOnOtherDraw : edvr::FlatSubstNoFaults { static constexpr bool keepOnOtherDraw = true; };
 struct FaultKeepOnDispatch : edvr::FlatSubstNoFaults { static constexpr bool keepOnDispatch = true; };
@@ -1433,6 +1595,12 @@ inline void run(const Harness& h) {
         const bool depthlessOk = opaqueDepthlessScene(h, &depthlessWhy);
         if (!depthlessOk) std::printf("  flat lazy: opaque depthless failed at: %s\n", depthlessWhy.c_str());
         h.check(depthlessOk, "flat lazy: opaque depthless keyed draws are declined in flat and VR while EQUAL stays substituted");
+    }
+    {
+        std::string evictWhy;
+        const bool evicted = flatMarkerPlaneEvictionScene(h, &evictWhy);
+        if (!evicted) std::printf("  flat lazy: marker plane eviction failed at: %s\n", evictWhy.c_str());
+        h.check(evicted, "flat lazy: flat marker planes evict old-resolution depths on SS switch and past 120 idle frames");
     }
     {
         std::string releaseWhy;

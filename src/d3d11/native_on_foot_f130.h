@@ -68,7 +68,7 @@ inline double maxAbsDiff(const float* a, const float* b, int n) noexcept {
     }
     return m;
 }
-// a, b: b1 rows 270..273 (16 floats) then the origin row 275 (4).
+// a, b: b1 rows 269..272 (16 floats) then the origin row 274 (4).
 inline RowsDiff rowsDiff(const float a[20], const float b[20]) noexcept {
     RowsDiff d;
     d.rows = maxAbsDiff(a, b, 16);

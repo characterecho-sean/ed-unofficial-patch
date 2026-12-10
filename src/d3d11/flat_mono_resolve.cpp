@@ -436,7 +436,8 @@ bool g_steadyFailureLogged=false;
 // available); debug.w bit 5 (32): this frame holds the vehicle frame (the player vehicle's cockpit rig root pose, this frame's and last frame's, and its
 // sphere, in vehiclePosNow/vehiclePosPrev/vehicleQuat/vehicleSphere), and a near pixel inside the sphere that has no motion of its own rides it
 // (FlatMonoResolveFrame::vehicleFrame; same condition). The bits 1, 2, 4, 8, 16 and 32 are the untrusted-camera map, the foreground map, the skin
-// target, the planet records, the stale record term and the vehicle frame, each tested alone.
+// target, the planet records, the stale record term and the vehicle frame, each tested alone. Bit 6 (64): an off-screen previous position keeps
+// its camera motion (FlatMonoResolveFrame::keepOffscreenMotion); bit 7 (128): a stale slot's pixel too (with bit 6, the vehicle frame or onFootKnown).
 // celestialTanNow/celestialTanPrev: the flat tangents (l, r, b, t) of this frame's and last frame's camera rows, read only with that bit.
 struct Constants { float camera[6][4], previous[6][4]; uint32_t size[4], flags[4]; float jitter[4], rowsJitter[4]; uint32_t route[4], debug[4]; float foregroundDepth[4];
     float celestialTanNow[4], celestialTanPrev[4];
@@ -1519,6 +1520,8 @@ bool flatMonoResolve(ID3D11Device* device,ID3D11DeviceContext* context,const Fla
     constants.debug[3]=(foreground?2u:(untrusted?1u:0u))|(skin?4u:0u);
     if(f.staleRecordTerm && depthCheck)constants.debug[3]|=16u;
     if(f.keepOffscreenMotion)constants.debug[3]|=64u;   // the shader's offscreenOnly pixels keep their motion (frame generation)
+    // A stale slot's offscreenOnly pixel too, only where a cockpit surface is ruled out: the vehicle frame excludes its volume, or the player is on foot.
+    if(f.keepOffscreenMotion && (vehicleNow || f.onFootKnown))constants.debug[3]|=128u;
     if(vehicleNow) {
         constants.debug[3]|=32u;
         for(int i=0;i<3;++i){constants.vehiclePosNow[i]=f.vehiclePosition[0][i];constants.vehiclePosPrev[i]=f.vehiclePosition[1][i];}

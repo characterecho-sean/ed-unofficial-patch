@@ -55,13 +55,13 @@ bool CodeHook::install(void* target, void*, void** origOut, const char*, Prepare
 }
 void CodeHook::uninstall() {}
 
-// The signature resolver (src\common\game_build.h), stubbed: build 334925 (every RVA its own, pins exact), or an unknown build
+// The signature resolver (src\common\game_build.h), stubbed: build 337337 (every RVA its own, pins exact), or an unknown build
 // whose entries were found g_stubShift further on (0 for a target in g_stubLost: not found), pins compared the same way here.
 bool g_stubKnown = true;
 uint32_t g_stubShift = 0;
 uint32_t g_stubLost = 0;
 bool gameBuildKnown() noexcept { return g_stubKnown; }
-const char* gameBuildText() noexcept { return g_stubKnown ? "build 334925" : "unknown build (stub)"; }
+const char* gameBuildText() noexcept { return g_stubKnown ? "build 337337" : "unknown build (stub)"; }
 uintptr_t gameRva(uint32_t knownRva) noexcept {
     if (g_stubKnown) return knownRva;
     return knownRva == g_stubLost ? 0 : uintptr_t(knownRva) + g_stubShift;
@@ -527,7 +527,7 @@ void installCases() {
     check(reinterpret_cast<void*>(edvr::g_requestOrig) == static_cast<void*>(edvr::g_fakeTrampoline),
           "the forward is the trampoline after the install");
     check(edvr::g_installTarget == static_cast<void*>(image.data() + edvr::kRequestRva),
-          "build 334925: the entry is hooked at its own RVA");
+          "build 337337: the entry is hooked at its own RVA");
     // Issue 124: an unknown build. Not found by signature: refused before anything is read or hooked. Found, its bytes there: hooked
     // at the address found. Found, but the bytes there are not the pin: refused.
     edvr::g_stubKnown = false;

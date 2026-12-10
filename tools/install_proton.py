@@ -18,6 +18,22 @@ MAX_VDF = 4 * 1024 * 1024
 OPENXR_IMPORT_ENV = "PRESSURE_VESSEL_IMPORT_OPENXR_1_RUNTIMES"
 RUN_AS_USER_MESSAGE = "run as the game owner without sudo"
 INSTALLED_LAUNCHER_ENV = "EDUP_LINUX_INSTALLED_LAUNCHER"
+PRIME_OFFLOAD_ENV = (
+    ("__NV_PRIME_RENDER_OFFLOAD", "1"),
+    ("__GLX_VENDOR_LIBRARY_NAME", "nvidia"),
+)
+PRIME_OPT_OUT_ENV = "ED_UP_NO_PRIME"
+PRIME_OVERRIDE_ENV = (
+    "__NV_PRIME_RENDER_OFFLOAD",
+    "__GLX_VENDOR_LIBRARY_NAME",
+    "__VK_LAYER_NV_optimus",
+    "DXVK_FILTER_DEVICE_NAME",
+)
+PRIME_OFFLOAD_NOTICE = (
+    "Hybrid NVIDIA GPU detected; enabled PRIME render offload for the launcher "
+    "(set ED_UP_NO_PRIME=1 to disable)."
+)
+PCI_DEVICES_ROOT = Path("/sys/bus/pci/devices")
 
 
 def parser():
@@ -643,7 +659,7 @@ def flatpak_host_file(path, app_id, home, environ, selected=None):
                      "repair the manager or pass --wine/--proton with an installed host runner" % (app_id, path))
 
 
-def flatpak_runtime_environment(app_id, home, environ, selected=None):
+def _flatpak_layers(app_id, home, environ, selected=None):
     installation, deployment = selected or flatpak_deployment(app_id, home, environ)
     config = flatpak_metadata(deployment)
     user_installation, system_installation = flatpak_installations(home, environ)
@@ -659,6 +675,49 @@ def flatpak_runtime_environment(app_id, home, environ, selected=None):
     override_dirs.append(user_installation / "overrides")
     for directory in override_dirs:
         layers.extend(flatpak_keyfile(directory / name) for name in ("global", app_id))
+    return layers
+
+
+def _flatpak_prime_suppressed(layers):
+    """Return True when Flatpak metadata or overrides set a GPU selection
+    variable, opt out with ED_UP_NO_PRIME, or unset a PRIME offload variable."""
+    state = {}
+    offload_keys = {key for key, _ in PRIME_OFFLOAD_ENV}
+    tracked = (*PRIME_OVERRIDE_ENV, PRIME_OPT_OUT_ENV)
+    for layer in layers:
+        for key in tracked:
+            if layer.has_option("Environment", key):
+                state[key] = flatpak_string(layer.get("Environment", key))
+        unset = layer.get("Context", "unset-environment", fallback="")
+        if "\\" in unset:
+            raise ValueError("unsupported Flatpak unset-environment; pass a host runner override")
+        for key in unset.split(";"):
+            if key in tracked:
+                state[key] = None
+    if _prime_opt_out(state.get(PRIME_OPT_OUT_ENV) or ""):
+        return True
+    if any(state.get(key) for key in PRIME_OVERRIDE_ENV):
+        return True
+    return any(key in state and state[key] is None for key in offload_keys)
+
+
+def _flatpak_prime_override_suppressed(app_id, home, environ, layers=None):
+    if layers is None:
+        try:
+            selected = flatpak_deployment(app_id, home, environ)
+        except ValueError:
+            selected = None
+        if selected is not None:
+            layers = _flatpak_layers(app_id, home, environ, selected)
+        else:
+            user_installation, _ = flatpak_installations(home, environ)
+            layers = [flatpak_keyfile(user_installation / "overrides" / name) for name in ("global", app_id)]
+    return _flatpak_prime_suppressed(layers)
+
+
+def flatpak_runtime_environment(app_id, home, environ, selected=None, *, layers=None):
+    if layers is None:
+        layers = _flatpak_layers(app_id, home, environ, selected)
     values = {"PATH": "/app/bin:/usr/bin", "HOST_XDG_DATA_HOME": (
         environ.get("XDG_DATA_HOME") or str(home / ".local/share"))}
     tracked_keys = tuple(values)
@@ -742,7 +801,7 @@ def umu_runtime(proton_host, home, environ, flatpak_id):
     return runtime
 
 
-def build_epic_plan(args, launcher, forwarded, home, env_in):
+def build_epic_plan(args, launcher, forwarded, home, env_in, *, pci_root=PCI_DEVICES_ROOT):
     library = epic_discovery()
 
     if args.wine and args.proton:
@@ -781,10 +840,12 @@ def build_epic_plan(args, launcher, forwarded, home, env_in):
     else:
         runner = selected.runner
     sandbox_env = {}
+    flatpak_layers = None
     if flatpak_id:
         lookup = "umu-run" if kind == "umu" else getattr(selected, "runner_lookup", None)
         if lookup:
-            sandbox_env = flatpak_runtime_environment(flatpak_id, home, env_in)
+            flatpak_layers = _flatpak_layers(flatpak_id, home, env_in)
+            sandbox_env = flatpak_runtime_environment(flatpak_id, home, env_in, layers=flatpak_layers)
             runner = flatpak_path_runner(lookup, runner, flatpak_id, home, env_in, sandbox_env)
     if kind not in ("wine", "proton", "umu") or runner is None:
         raise ValueError("Epic runner is not resolved; pass --wine PATH or --proton PATH for Elite's installed runner")
@@ -833,6 +894,10 @@ def build_epic_plan(args, launcher, forwarded, home, env_in):
         command = [str(runner)]
     game_windows = prefix_windows_path(game.resolve(), prefix)
     command += [str(launcher), "--store", "epic", "--dir", game_windows] + forwarded
+    prime_env = nvidia_prime_offload_env(env, pci_root=pci_root)
+    if prime_env and flatpak_id and _flatpak_prime_override_suppressed(flatpak_id, home, env_in, flatpak_layers):
+        prime_env = {}
+    env.update(prime_env)
     if flatpak_id:
         flatpak = shutil.which("flatpak", path=env_in.get("PATH"))
         if not flatpak:
@@ -848,14 +913,15 @@ def build_epic_plan(args, launcher, forwarded, home, env_in):
             "--filesystem=" + str(path) for path in sorted(permissions, key=str)
         ] + ["--unset-env=" + key for key in sorted(env_in.keys() - env.keys())
         ] + ["--env=%s=%s" % (key, env[key]) for key in sorted(env)
-             if key in recorded_env or key in sandbox_env or key.startswith(("WINE", "PROTON", "UMU_", "STEAM_COMPAT_"))
+             if key in recorded_env or key in sandbox_env or key in prime_env
+             or key.startswith(("WINE", "PROTON", "UMU_", "STEAM_COMPAT_"))
              or key in ("GAMEID", "STORE", INSTALLED_LAUNCHER_ENV)
         ] + [flatpak_id] + command[1:]
         env = dict(env_in)
     return command, env, (game, compatdata or prefix, runner, runtime)
 
 
-def build_plan(args, *, script=Path(__file__), home=Path.home(), environ=None):
+def build_plan(args, *, script=Path(__file__), home=Path.home(), environ=None, pci_root=PCI_DEVICES_ROOT):
     env_in = os.environ if environ is None else environ
     forwarded = launcher_args(args)
     launcher = launcher_path(args, script)
@@ -889,7 +955,7 @@ def build_plan(args, *, script=Path(__file__), home=Path.home(), environ=None):
             raise ValueError("no valid Elite Steam or Epic install found; pass --store epic --game-dir PATH "
                              "--prefix PATH and --wine PATH (or --proton PATH) for an unowned install")
     if store == "epic":
-        return build_epic_plan(args, launcher, forwarded, home, env_in)
+        return build_epic_plan(args, launcher, forwarded, home, env_in, pci_root=pci_root)
     if args.wine:
         raise ValueError("--wine is an Epic option; use --store epic")
     steam_roots = roots(args, home, env_in)
@@ -899,12 +965,14 @@ def build_plan(args, *, script=Path(__file__), home=Path.home(), environ=None):
     selected = None
     host_file = None
     sandbox_env = {}
+    flatpak_layers = None
     flatpak_data = home / ".var/app" / flatpak_id
     if not args.proton and (inside(steam_root, flatpak_data.resolve()) or
                             steam_root == (flatpak_data / ".local/share/Steam").resolve()):
         require_default_flatpak_installations(env_in)
         selected = flatpak_deployment(flatpak_id, home, env_in, strict=True)
-        sandbox_env = flatpak_runtime_environment(flatpak_id, home, env_in, selected)
+        flatpak_layers = _flatpak_layers(flatpak_id, home, env_in, selected)
+        sandbox_env = flatpak_runtime_environment(flatpak_id, home, env_in, selected, layers=flatpak_layers)
         host_file = lambda path: flatpak_host_file(path, flatpak_id, home, env_in, selected)
     proton = proton_path(args, compatdata, host_file)
     runtime = runtime_path(proton, [steam_root], host_file)
@@ -939,6 +1007,10 @@ def build_plan(args, *, script=Path(__file__), home=Path.home(), environ=None):
         # The launcher runs outside Steam's game launch options. Import the host runtime
         # into its own Pressure Vessel container so the OpenXR probe can reach it.
         env.setdefault(OPENXR_IMPORT_ENV, "1")
+    prime_env = nvidia_prime_offload_env(env, pci_root=pci_root)
+    if prime_env and selected and _flatpak_prime_suppressed(flatpak_layers):
+        prime_env = {}
+    env.update(prime_env)
     if selected:
         installation, deployment = selected
         config = flatpak_metadata(deployment)
@@ -962,39 +1034,77 @@ def build_plan(args, *, script=Path(__file__), home=Path.home(), environ=None):
             "--filesystem=" + str(path) for path in sorted(permissions, key=str)
         ] + ["--unset-env=" + key for key in sorted(env_in.keys() - env.keys())
         ] + ["--env=%s=%s" % (key, env[key]) for key in sorted(env)
-             if key in sandbox_env or key in ("SteamAppId", "SteamGameId", OPENXR_IMPORT_ENV, INSTALLED_LAUNCHER_ENV)
+             if key in sandbox_env or key in prime_env
+             or key in ("SteamAppId", "SteamGameId", OPENXR_IMPORT_ENV, INSTALLED_LAUNCHER_ENV)
              or key.startswith("STEAM_COMPAT_")
         ] + [flatpak_id] + command[1:]
         env = dict(env_in)
     return command, env, (game, compatdata, proton, runtime)
 
 
-def hybrid_gpu_hint(environ, *, pci_root=Path("/sys/bus/pci/devices")):
-    """Return a concise PRIME offload tip when a Linux system has both an NVIDIA
-    and a non-NVIDIA GPU and no offload/filter env var is set, else None."""
-    if environ.get("__NV_PRIME_RENDER_OFFLOAD") or environ.get("DXVK_FILTER_DEVICE_NAME"):
-        return None
-    if not pci_root.is_dir():
-        return None
-    vendors = set()
+def _prime_opt_out(value):
+    return bool(value) and value.strip().lower() not in ("0", "false", "no", "off")
+
+
+def _pci_driver_name(device):
+    """Return the kernel driver bound to a PCI sysfs device, or None if unbound."""
     try:
-        for dev in pci_root.iterdir():
-            cls = (dev / "class")
-            vendor = (dev / "vendor")
+        return Path(os.readlink(device / "driver")).name
+    except OSError:
+        pass
+    try:
+        for line in (device / "uevent").read_text(encoding="ascii", errors="ignore").splitlines():
+            if line.startswith("DRIVER="):
+                name = line.split("=", 1)[1].strip()
+                return name or None
+    except OSError:
+        pass
+    return None
+
+
+def nvidia_hybrid_gpu(pci_root=PCI_DEVICES_ROOT):
+    """Return True when pci_root shows an NVIDIA display controller bound to the
+    nvidia kernel driver alongside a display controller from another vendor."""
+    if pci_root is None or not pci_root.is_dir():
+        return False
+    vendors = set()
+    nvidia_bound = False
+    try:
+        devices = list(pci_root.iterdir())
+    except OSError:
+        return False
+    for dev in devices:
+        cls = dev / "class"
+        vendor = dev / "vendor"
+        try:
             if not cls.is_file() or not vendor.is_file():
                 continue
             class_text = cls.read_text(encoding="ascii", errors="ignore").strip().lower()
-            # PCI base class 0x03 = Display controller (VGA 0x0300, 3D 0x0302).
+            # PCI base class 0x03 = Display controller (VGA 0x0300, 3D 0x0302, other 0x0380).
             if not class_text.startswith("0x03"):
                 continue
-            vendors.add(vendor.read_text(encoding="ascii", errors="ignore").strip().lower())
-    except OSError:
-        return None
-    if "0x10de" in vendors and len(vendors) > 1:
-        return ("Hybrid GPU detected (NVIDIA + integrated GPU). If Elite or ED-UP selects the "
-                "integrated GPU under Proton, launch with: "
-                "__NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia")
-    return None
+            vendor_id = vendor.read_text(encoding="ascii", errors="ignore").strip().lower()
+        except OSError:
+            continue
+        if not vendor_id:
+            continue
+        vendors.add(vendor_id)
+        if vendor_id == "0x10de" and _pci_driver_name(dev) == "nvidia":
+            nvidia_bound = True
+    return nvidia_bound and len(vendors) > 1
+
+
+def nvidia_prime_offload_env(environ, *, pci_root=PCI_DEVICES_ROOT):
+    """Return NVIDIA PRIME render offload variables when running on a hybrid
+    NVIDIA system bound to the nvidia driver and the player has not opted out
+    or already chosen GPU selection variables."""
+    if _prime_opt_out(environ.get(PRIME_OPT_OUT_ENV, "")):
+        return {}
+    if any(environ.get(key) for key in PRIME_OVERRIDE_ENV):
+        return {}
+    if not nvidia_hybrid_gpu(pci_root):
+        return {}
+    return dict(PRIME_OFFLOAD_ENV)
 
 
 def choose_desktop_option(environ, message, heading, labels, unavailable):
@@ -1036,14 +1146,16 @@ def choose_desktop_steam_install(environ, matches):
 
 
 def run(args, *, script=Path(__file__), home=Path.home(), environ=None,
-        launch=subprocess.run, platform=sys.platform, geteuid=getattr(os, "geteuid", lambda: 1)):
+        launch=subprocess.run, platform=sys.platform, geteuid=getattr(os, "geteuid", lambda: 1),
+        pci_root=PCI_DEVICES_ROOT):
     if platform != "linux" and not args.dry_run:
         raise ValueError("run this wrapper on Linux; use ed-up-launcher.exe on Windows")
     env_check = os.environ if environ is None else environ
+    effective_pci_root = pci_root if platform == "linux" else None
     while True:
         try:
             command, env, (game, compatdata, proton, runtime) = build_plan(
-                args, script=script, home=home, environ=env_check)
+                args, script=script, home=home, environ=env_check, pci_root=effective_pci_root)
             break
         except AmbiguousGameStore:
             if not args.desktop or args.dry_run:
@@ -1072,7 +1184,12 @@ def run(args, *, script=Path(__file__), home=Path.home(), environ=None,
                 return 0
             args.store = "epic"
             args.game_dir = exc.game_paths[index]
-    gpu_tip = hybrid_gpu_hint(env_check) if platform == "linux" else None
+    prime_applied = (
+        all("--env=%s=%s" % item in command for item in PRIME_OFFLOAD_ENV)
+        if command[1:2] == ["run"]
+        else all(not env_check.get(key) and env.get(key) == value for key, value in PRIME_OFFLOAD_ENV)
+    )
+    gpu_note = PRIME_OFFLOAD_NOTICE if prime_applied else None
     if args.dry_run:
         print("EDVR resolved launch plan (nothing executed or written):")
         print("  program: launcher")
@@ -1092,12 +1209,15 @@ def run(args, *, script=Path(__file__), home=Path.home(), environ=None,
         for key in ("WINEPREFIX", "PROTONPATH", "PROTON_VERB", "UMU_RUNTIME_UPDATE"):
             if key in display_env:
                 print("  %s=%s" % (key, shlex.quote(display_env[key])))
+        for key, _ in PRIME_OFFLOAD_ENV:
+            if key in display_env:
+                print("  %s=%s" % (key, shlex.quote(display_env[key])))
         print("  command: %s" % shlex.join(command))
-        if gpu_tip:
-            print("  note: %s" % gpu_tip)
+        if gpu_note:
+            print("  note: %s" % gpu_note)
         return 0
-    if gpu_tip:
-        print("EDVR: %s" % gpu_tip, file=sys.stderr)
+    if gpu_note:
+        print("EDVR: %s" % gpu_note, file=sys.stderr)
     if geteuid() == 0:
         raise ValueError(RUN_AS_USER_MESSAGE)
     try:
@@ -2808,21 +2928,370 @@ def self_test():
     epic_self_test()
     preview_self_test()
     steam_context_self_test()
-    # Hybrid-GPU hint self-test (use portable directory names so Windows self-tests work too).
-    with TemporaryDirectory() as tmp:
-        pci = Path(tmp)
-        (pci / "gpu0").mkdir()
-        (pci / "gpu0/class").write_text("0x030000\n", encoding="ascii")
-        (pci / "gpu0/vendor").write_text("0x8086\n", encoding="ascii")
-        assert hybrid_gpu_hint({}, pci_root=pci) is None
-        (pci / "gpu1").mkdir()
-        (pci / "gpu1/class").write_text("0x030200\n", encoding="ascii")
-        (pci / "gpu1/vendor").write_text("0x10de\n", encoding="ascii")
-        tip = hybrid_gpu_hint({}, pci_root=pci)
-        assert tip and "__NV_PRIME_RENDER_OFFLOAD=1" in tip
-        assert hybrid_gpu_hint({"__NV_PRIME_RENDER_OFFLOAD": "1"}, pci_root=pci) is None
-        assert hybrid_gpu_hint({"DXVK_FILTER_DEVICE_NAME": "NVIDIA"}, pci_root=pci) is None
+    nvidia_prime_self_test()
     print("install_proton: self-test passed")
+
+
+def nvidia_prime_self_test():
+    """Verify hybrid NVIDIA PRIME render offload detection, opt-out, user
+    overrides, and propagation across native and Flatpak Steam/Epic routes."""
+    import io
+    import json
+    from contextlib import redirect_stderr, redirect_stdout
+    from tempfile import TemporaryDirectory
+
+    parse = lambda *words: parse_argv(list(words))
+    expected_prime = dict(PRIME_OFFLOAD_ENV)
+
+    def make_pci(root, name, devices):
+        pci = root / name
+        pci.mkdir()
+        for dev_name, pci_class, vendor, driver, use_symlink in devices:
+            dev = pci / dev_name
+            dev.mkdir()
+            (dev / "class").write_text(pci_class + "\n", encoding="ascii")
+            (dev / "vendor").write_text(vendor + "\n", encoding="ascii")
+            if driver is not None:
+                if use_symlink:
+                    (dev / "driver").symlink_to("../../../../bus/pci/drivers/" + driver)
+                else:
+                    (dev / "uevent").write_text("DRIVER=" + driver + "\n", encoding="ascii")
+        return pci
+
+    with TemporaryDirectory() as tmp:
+        root = Path(tmp).resolve()
+        assert nvidia_prime_offload_env({}, pci_root=None) == {}
+        assert nvidia_prime_offload_env({}, pci_root=root / "absent") == {}
+        # Single-vendor and non-NVIDIA systems never enable NVIDIA PRIME offload.
+        assert nvidia_prime_offload_env({}, pci_root=make_pci(root, "intel-only", [
+            ("gpu0", "0x030000", "0x8086", "i915", False)])) == {}
+        assert nvidia_prime_offload_env({}, pci_root=make_pci(root, "amd-only", [
+            ("gpu0", "0x038000", "0x1002", "amdgpu", False)])) == {}
+        assert nvidia_prime_offload_env({}, pci_root=make_pci(root, "nvidia-only", [
+            ("gpu0", "0x030000", "0x10de", "nvidia", False)])) == {}
+        assert nvidia_prime_offload_env({}, pci_root=make_pci(root, "dual-nvidia", [
+            ("gpu0", "0x030000", "0x10de", "nvidia", False),
+            ("gpu1", "0x030200", "0x10de", "nvidia", False)])) == {}
+        assert nvidia_prime_offload_env({}, pci_root=make_pci(root, "intel-amd", [
+            ("gpu0", "0x030000", "0x8086", "i915", False),
+            ("gpu1", "0x030000", "0x1002", "amdgpu", False)])) == {}
+        # Non-display NVIDIA functions (audio, USB) do not count as a GPU.
+        assert nvidia_prime_offload_env({}, pci_root=make_pci(root, "nvidia-audio", [
+            ("gpu0", "0x030000", "0x8086", "i915", False),
+            ("audio0", "0x040300", "0x10de", "nvidia", False),
+            ("usb0", "0x0c0330", "0x10de", "nvidia", False)])) == {}
+        # Hybrid NVIDIA without the nvidia driver bound must stay off so GLX is not broken.
+        unbound_pci = make_pci(root, "hybrid-unbound", [
+            ("gpu0", "0x030000", "0x8086", "i915", False),
+            ("gpu1", "0x030200", "0x10de", None, False)])
+        assert nvidia_prime_offload_env({}, pci_root=unbound_pci) == {}
+        nouveau_pci = make_pci(root, "hybrid-nouveau", [
+            ("gpu0", "0x030000", "0x8086", "i915", False),
+            ("gpu1", "0x030200", "0x10de", "nouveau", False)])
+        assert nvidia_prime_offload_env({}, pci_root=nouveau_pci) == {}
+        vfio_pci = make_pci(root, "hybrid-vfio", [
+            ("gpu0", "0x030000", "0x8086", "i915", False),
+            ("gpu1", "0x030200", "0x10de", "vfio-pci", False)])
+        assert nvidia_prime_offload_env({}, pci_root=vfio_pci) == {}
+        # Hybrid Intel+NVIDIA and AMD+NVIDIA with the nvidia driver bound enable offload.
+        hybrid_intel = make_pci(root, "hybrid-intel-nvidia", [
+            ("gpu0", "0x030000", "0x8086", "i915", False),
+            ("gpu1", "0x030200", "0x10de", "nvidia", False)])
+        hybrid_amd = make_pci(root, "hybrid-amd-nvidia", [
+            ("gpu0", "0x038000", "0x1002", "amdgpu", False),
+            ("gpu1", "0x030000", "0x10de", "nvidia", False)])
+        assert nvidia_prime_offload_env({}, pci_root=hybrid_intel) == expected_prime
+        assert nvidia_prime_offload_env({}, pci_root=hybrid_amd) == expected_prime
+        # Respect player overrides and ED_UP_NO_PRIME opt-out.
+        for override in (
+            {"__NV_PRIME_RENDER_OFFLOAD": "1"},
+            {"__NV_PRIME_RENDER_OFFLOAD": "0"},
+            {"__GLX_VENDOR_LIBRARY_NAME": "mesa"},
+            {"__VK_LAYER_NV_optimus": "NVIDIA_only"},
+            {"DXVK_FILTER_DEVICE_NAME": "NVIDIA"},
+            {"ED_UP_NO_PRIME": "1"},
+            {"ED_UP_NO_PRIME": "true"},
+            {"ED_UP_NO_PRIME": "YES"},
+        ):
+            assert nvidia_prime_offload_env(override, pci_root=hybrid_intel) == {}, override
+        for enabled in ("", "0", "false", "no", "off", " 0 "):
+            assert nvidia_prime_offload_env({"ED_UP_NO_PRIME": enabled}, pci_root=hybrid_intel) == expected_prime
+        if os.name != "nt":
+            sym_nvidia = make_pci(root, "sym-nvidia", [
+                ("gpu0", "0x030000", "0x8086", "i915", True),
+                ("gpu1", "0x030200", "0x10de", "nvidia", True)])
+            assert nvidia_prime_offload_env({}, pci_root=sym_nvidia) == expected_prime
+            sym_nouveau = make_pci(root, "sym-nouveau", [
+                ("gpu0", "0x030000", "0x8086", "i915", True),
+                ("gpu1", "0x030200", "0x10de", "nouveau", True)])
+            # driver symlink takes precedence over any uevent text.
+            (sym_nouveau / "gpu1/uevent").write_text("DRIVER=nvidia\n", encoding="ascii")
+            assert nvidia_prime_offload_env({}, pci_root=sym_nouveau) == {}
+            sym_vfio = make_pci(root, "sym-vfio", [
+                ("gpu0", "0x030000", "0x8086", "i915", True),
+                ("gpu1", "0x030200", "0x10de", "vfio-pci", True)])
+            assert nvidia_prime_offload_env({}, pci_root=sym_vfio) == {}
+
+        # Native Steam and native Epic plans + run() on all hosts.
+        home = root / "home"
+        script = root / "tools/install_proton.py"
+        script.parent.mkdir()
+        (script.parent / "ed-up-launcher.exe").write_bytes(b"launcher")
+        steam = home / ".local/share/Steam"
+        steam_apps = steam / "steamapps"
+        steam_game = steam_apps / "common/Elite Dangerous" / PRODUCT
+        steam_game.mkdir(parents=True)
+        (steam_game / "EliteDangerous64.exe").write_bytes(b"game")
+        (steam_apps / "appmanifest_359320.acf").write_text(
+            '"AppState" { "appid" "359320" "installdir" "Elite Dangerous" }', encoding="utf-8")
+        (steam_apps / "libraryfolders.vdf").write_text('"libraryfolders" { }', encoding="utf-8")
+        compat = steam_apps / "compatdata/359320"
+        (compat / "pfx/drive_c").mkdir(parents=True)
+        (compat / "pfx/dosdevices").mkdir()
+        proton_dir = steam_apps / "common/Proton - Experimental"
+        if os.name == "nt":
+            proton_dir = Path("//?/" + proton_dir.resolve().as_posix())
+        proton_dir.mkdir(parents=True)
+        (proton_dir / "proton").write_bytes(b"proton")
+        (proton_dir / "toolmanifest.vdf").write_text('"manifest" { "version" "2" }', encoding="utf-8")
+        record_lines = ("11.0-1", str(proton_dir / "files/share/fonts"), str(proton_dir / "files/lib"),
+                        str(steam), "0", "0", "0", str(proton_dir / "files/share/default_pfx"))
+        (compat / "config_info").write_text(
+            "\n".join(line.replace("\\", "/") for line in record_lines) + "\n", encoding="utf-8")
+        epic_install = home / "Games/Elite Epic"
+        epic_game = epic_install / PRODUCT
+        epic_game.mkdir(parents=True)
+        (epic_game / "EliteDangerous64.exe").write_bytes(b"game")
+        epic_prefix = home / "prefixes/epic"
+        (epic_prefix / "drive_c").mkdir(parents=True)
+        (epic_prefix / "dosdevices").mkdir()
+        for reg in ("system.reg", "user.reg"):
+            (epic_prefix / reg).write_bytes(b"reg")
+        wine = home / "runners/wine"
+        wine.parent.mkdir(parents=True)
+        wine.write_bytes(b"wine")
+        wine.chmod(0o755)
+        if os.name != "nt":
+            (compat / "pfx/dosdevices/z:").symlink_to("/", target_is_directory=True)
+            (epic_prefix / "dosdevices/z:").symlink_to("/", target_is_directory=True)
+        base_env = {"HOME": str(home), "PATH": str(root / "nobin")}
+        orig_win = globals()["windows_path"]
+        orig_pfx = globals()["prefix_windows_path"]
+        if os.name == "nt":
+            globals()["windows_path"] = lambda p, _c: "Z:\\" + str(p)
+            globals()["prefix_windows_path"] = lambda p, _c: "Z:\\" + str(p)
+        try:
+            _, steam_env, _ = build_plan(parse("--store", "steam"), script=script, home=home,
+                                         environ=base_env, pci_root=hybrid_intel)
+            assert steam_env["__NV_PRIME_RENDER_OFFLOAD"] == "1"
+            assert steam_env["__GLX_VENDOR_LIBRARY_NAME"] == "nvidia"
+            for suppressed_env in (
+                dict(base_env, ED_UP_NO_PRIME="1"),
+                dict(base_env, __NV_PRIME_RENDER_OFFLOAD="0"),
+                dict(base_env, DXVK_FILTER_DEVICE_NAME="Intel"),
+            ):
+                _, res_env, _ = build_plan(parse("--store", "steam"), script=script, home=home,
+                                           environ=suppressed_env, pci_root=hybrid_intel)
+                assert res_env.get("__NV_PRIME_RENDER_OFFLOAD") == suppressed_env.get("__NV_PRIME_RENDER_OFFLOAD")
+                assert res_env.get("__GLX_VENDOR_LIBRARY_NAME") == suppressed_env.get("__GLX_VENDOR_LIBRARY_NAME")
+            _, nouv_env, _ = build_plan(parse("--store", "steam"), script=script, home=home,
+                                        environ=base_env, pci_root=nouveau_pci)
+            assert "__NV_PRIME_RENDER_OFFLOAD" not in nouv_env and "__GLX_VENDOR_LIBRARY_NAME" not in nouv_env
+
+            # --dry-run and real run() notices + non-Linux guard + no writes on --dry-run.
+            before = set(root.rglob("*"))
+            out, err = io.StringIO(), io.StringIO()
+            with redirect_stdout(out), redirect_stderr(err):
+                assert run(parse("--store", "steam", "--dry-run"), script=script, home=home,
+                           environ=base_env, platform="linux", geteuid=lambda: 1000, pci_root=hybrid_intel) == 0
+            assert set(root.rglob("*")) == before, "PRIME dry-run wrote files"
+            assert "__NV_PRIME_RENDER_OFFLOAD=1" in out.getvalue()
+            assert "__GLX_VENDOR_LIBRARY_NAME=nvidia" in out.getvalue()
+            assert "note: " + PRIME_OFFLOAD_NOTICE in out.getvalue()
+            assert err.getvalue() == ""
+            win_out = io.StringIO()
+            with redirect_stdout(win_out):
+                assert run(parse("--store", "steam", "--dry-run"), script=script, home=home,
+                           environ=base_env, platform="win32", geteuid=lambda: 1000, pci_root=hybrid_intel) == 0
+            assert "__NV_PRIME_RENDER_OFFLOAD" not in win_out.getvalue() and "note:" not in win_out.getvalue()
+            launched = []
+
+            def fake_launch(command, *, env, check):
+                launched.append((command, env))
+                return subprocess.CompletedProcess(command, 0)
+
+            err = io.StringIO()
+            with redirect_stderr(err):
+                assert run(parse("--store", "steam"), script=script, home=home, environ=base_env,
+                           launch=fake_launch, platform="linux", geteuid=lambda: 1000, pci_root=hybrid_intel) == 0
+            assert "EDVR: " + PRIME_OFFLOAD_NOTICE in err.getvalue()
+            assert launched[-1][1]["__NV_PRIME_RENDER_OFFLOAD"] == "1"
+            assert launched[-1][1]["__GLX_VENDOR_LIBRARY_NAME"] == "nvidia"
+            err = io.StringIO()
+            with redirect_stderr(err):
+                assert run(parse("--store", "steam"), script=script, home=home,
+                           environ=dict(base_env, ED_UP_NO_PRIME="1"),
+                           launch=fake_launch, platform="linux", geteuid=lambda: 1000, pci_root=hybrid_intel) == 0
+            assert err.getvalue() == ""
+            assert "__NV_PRIME_RENDER_OFFLOAD" not in launched[-1][1]
+
+            # Native Epic route propagates PRIME offload and honors ED_UP_NO_PRIME.
+            epic_args = ("--store", "epic", "--game-dir", str(epic_game),
+                         "--prefix", str(epic_prefix), "--wine", str(wine))
+            _, epic_env, _ = build_plan(parse(*epic_args), script=script, home=home,
+                                        environ=base_env, pci_root=hybrid_intel)
+            assert epic_env["__NV_PRIME_RENDER_OFFLOAD"] == "1"
+            assert epic_env["__GLX_VENDOR_LIBRARY_NAME"] == "nvidia"
+            epic_out = io.StringIO()
+            with redirect_stdout(epic_out):
+                assert run(parse(*epic_args, "--dry-run"), script=script, home=home, environ=base_env,
+                           platform="linux", geteuid=lambda: 1000, pci_root=hybrid_intel) == 0
+            assert "__NV_PRIME_RENDER_OFFLOAD=1" in epic_out.getvalue()
+            assert "note: " + PRIME_OFFLOAD_NOTICE in epic_out.getvalue()
+            _, epic_optout, _ = build_plan(parse(*epic_args), script=script, home=home,
+                                           environ=dict(base_env, ED_UP_NO_PRIME="1"), pci_root=hybrid_intel)
+            assert "__NV_PRIME_RENDER_OFFLOAD" not in epic_optout
+        finally:
+            globals()["windows_path"] = orig_win
+            globals()["prefix_windows_path"] = orig_pfx
+
+        # Flatpak Steam and Flatpak Epic routes + Flatpak overrides (Linux).
+        if os.name == "nt":
+            return
+        flatpak_bin = root / "bin/flatpak"
+        flatpak_bin.parent.mkdir()
+        flatpak_bin.write_bytes(b"fixture")
+        flatpak_bin.chmod(0o700)
+        fp_install = home / ".local/share/flatpak"
+        fp_env = {"HOME": str(home), "PATH": str(flatpak_bin.parent),
+                  "FLATPAK_USER_DIR": str(fp_install), "FLATPAK_SYSTEM_DIR": str(root / "sys-flatpak"),
+                  "FLATPAK_CONFIG_DIR": str(root / "fp-config")}
+        # Flatpak Steam deployment
+        steam_id = "com.valvesoftware.Steam"
+        fp_steam = home / ".var/app" / steam_id / ".local/share/Steam"
+        fp_steam_apps = fp_steam / "steamapps"
+        fp_game = fp_steam_apps / "common/Elite Dangerous" / PRODUCT
+        fp_game.mkdir(parents=True)
+        (fp_game / "EliteDangerous64.exe").write_bytes(b"game")
+        (fp_steam_apps / "appmanifest_359320.acf").write_text(
+            '"AppState" { "appid" "359320" "installdir" "Elite Dangerous" }', encoding="utf-8")
+        (fp_steam_apps / "libraryfolders.vdf").write_text('"libraryfolders" { }', encoding="utf-8")
+        fp_compat = fp_steam_apps / "compatdata/359320"
+        (fp_compat / "pfx/drive_c").mkdir(parents=True)
+        (fp_compat / "pfx/dosdevices").mkdir()
+        (fp_compat / "pfx/dosdevices/z:").symlink_to("/", target_is_directory=True)
+        fp_proton = fp_steam_apps / "common/Proton - Experimental"
+        fp_proton.mkdir(parents=True)
+        (fp_proton / "proton").write_bytes(b"proton")
+        (fp_proton / "toolmanifest.vdf").write_text('"manifest" { "version" "2" }', encoding="utf-8")
+        (fp_compat / "config_info").write_text(
+            "\n".join(("11.0-1", str(fp_proton / "files/share/fonts"), str(fp_proton / "files/lib"),
+                       str(fp_steam), "0", "0", "0", str(fp_proton / "files/share/default_pfx"))) + "\n",
+            encoding="utf-8")
+        steam_app = fp_install / "app" / steam_id / "x86_64/stable/commit1"
+        (steam_app / "files").mkdir(parents=True)
+        (steam_app / "metadata").write_text("[Application]\nname=" + steam_id + "\n", encoding="utf-8")
+        (fp_install / "app" / steam_id / "x86_64/stable/active").symlink_to("commit1", target_is_directory=True)
+        (fp_install / "app" / steam_id / "current").symlink_to("x86_64/stable", target_is_directory=True)
+        fp_steam_args = ("--store", "steam", "--steam-dir", str(fp_steam))
+        cmd, host_env, _ = build_plan(parse(*fp_steam_args), script=script, home=home,
+                                      environ=fp_env, pci_root=hybrid_intel)
+        assert "--env=__NV_PRIME_RENDER_OFFLOAD=1" in cmd, cmd
+        assert "--env=__GLX_VENDOR_LIBRARY_NAME=nvidia" in cmd, cmd
+        assert host_env == fp_env, "PRIME vars leaked into host flatpak process"
+        fp_out = io.StringIO()
+        with redirect_stdout(fp_out):
+            assert run(parse(*fp_steam_args, "--dry-run"), script=script, home=home,
+                       environ=fp_env, platform="linux", geteuid=lambda: 1000, pci_root=hybrid_intel) == 0
+        assert "note: " + PRIME_OFFLOAD_NOTICE in fp_out.getvalue()
+        # Host ED_UP_NO_PRIME=1 or player PRIME env suppresses Flatpak Steam PRIME injection.
+        for host_override in (
+            dict(fp_env, ED_UP_NO_PRIME="1"),
+            dict(fp_env, __NV_PRIME_RENDER_OFFLOAD="1", __GLX_VENDOR_LIBRARY_NAME="nvidia"),
+            dict(fp_env, DXVK_FILTER_DEVICE_NAME="NVIDIA"),
+        ):
+            optout_cmd, _, _ = build_plan(parse(*fp_steam_args), script=script, home=home,
+                                          environ=host_override, pci_root=hybrid_intel)
+            assert not any(w.startswith("--env=__NV_PRIME_RENDER_OFFLOAD=") for w in optout_cmd), host_override
+            assert not any(w.startswith("--env=__GLX_VENDOR_LIBRARY_NAME=") for w in optout_cmd), host_override
+        # Flatpak overrides suppress auto-PRIME; per-app ED_UP_NO_PRIME=0 re-enables it.
+        overrides = fp_install / "overrides"
+        overrides.mkdir()
+        steam_override = overrides / steam_id
+        for text in (
+            "[Environment]\n__NV_PRIME_RENDER_OFFLOAD=0\n",
+            "[Environment]\nDXVK_FILTER_DEVICE_NAME=Intel\n",
+            "[Environment]\nED_UP_NO_PRIME=1\n",
+            "[Context]\nunset-environment=__NV_PRIME_RENDER_OFFLOAD;\n",
+        ):
+            steam_override.write_text(text, encoding="utf-8")
+            ov_cmd, _, _ = build_plan(parse(*fp_steam_args), script=script, home=home,
+                                      environ=fp_env, pci_root=hybrid_intel)
+            assert not any(w.startswith("--env=__NV_PRIME_RENDER_OFFLOAD=") for w in ov_cmd), (text, ov_cmd)
+            assert not any(w.startswith("--env=__GLX_VENDOR_LIBRARY_NAME=") for w in ov_cmd), (text, ov_cmd)
+        (overrides / "global").write_text("[Environment]\nED_UP_NO_PRIME=1\n", encoding="utf-8")
+        steam_override.write_text("[Environment]\nED_UP_NO_PRIME=0\n", encoding="utf-8")
+        reenabled, _, _ = build_plan(parse(*fp_steam_args), script=script, home=home,
+                                     environ=fp_env, pci_root=hybrid_intel)
+        assert "--env=__NV_PRIME_RENDER_OFFLOAD=1" in reenabled
+        assert "--env=__GLX_VENDOR_LIBRARY_NAME=nvidia" in reenabled
+        (overrides / "global").unlink()
+        steam_override.unlink()
+
+        # Flatpak Epic (Heroic non-lookup /app/bin/wine AND UMU lookup)
+        heroic_id = "com.heroicgameslauncher.hgl"
+        heroic_cfg = home / ".var/app" / heroic_id / "config/heroic"
+        (heroic_cfg / "legendaryConfig/legendary").mkdir(parents=True)
+        (heroic_cfg / "legendaryConfig/legendary/installed.json").write_text(
+            json.dumps({"ELITE": {"title": "Elite Dangerous", "install_path": str(epic_install)}}),
+            encoding="utf-8")
+        (heroic_cfg / "GamesConfig").mkdir()
+        heroic_game_cfg = heroic_cfg / "GamesConfig/ELITE.json"
+        heroic_game_cfg.write_text(json.dumps({"ELITE": {
+            "winePrefix": str(epic_prefix),
+            "wineVersion": {"bin": "/app/bin/wine", "name": "Wine", "type": "wine"},
+            "disableUMU": True,
+        }}), encoding="utf-8")
+        heroic_deploy = fp_install / "app" / heroic_id / "current/active"
+        heroic_wine = heroic_deploy / "files/bin/wine"
+        heroic_wine.parent.mkdir(parents=True)
+        heroic_wine.write_bytes(b"wine")
+        (heroic_deploy / "metadata").write_text("[Environment]\nPATH=/app/bin:/usr/bin\n", encoding="utf-8")
+        h_cmd, h_env, _ = build_plan(parse("--store", "epic"), script=script, home=home,
+                                     environ=fp_env, pci_root=hybrid_intel)
+        assert "--env=__NV_PRIME_RENDER_OFFLOAD=1" in h_cmd, h_cmd
+        assert "--env=__GLX_VENDOR_LIBRARY_NAME=nvidia" in h_cmd, h_cmd
+        assert h_env == fp_env, "Epic PRIME vars leaked into host flatpak process"
+        heroic_override = overrides / heroic_id
+        heroic_override.write_text("[Environment]\nED_UP_NO_PRIME=1\n", encoding="utf-8")
+        h_sup, _, _ = build_plan(parse("--store", "epic"), script=script, home=home,
+                                 environ=fp_env, pci_root=hybrid_intel)
+        assert not any(w.startswith("--env=__NV_PRIME_RENDER_OFFLOAD=") for w in h_sup)
+        heroic_override.unlink()
+        # Switch Flatpak Heroic to UMU (sandbox lookup path).
+        epic_compat = home / "prefixes/epic-umu"
+        (epic_compat / "pfx/drive_c").mkdir(parents=True)
+        (epic_compat / "pfx/dosdevices").mkdir()
+        (epic_compat / "pfx/dosdevices/z:").symlink_to("/", target_is_directory=True)
+        for reg in ("system.reg", "user.reg"):
+            (epic_compat / "pfx" / reg).write_bytes(b"reg")
+        heroic_umu = heroic_deploy / "files/bin/umu-run"
+        heroic_umu.write_bytes(b"umu")
+        heroic_game_cfg.write_text(json.dumps({"ELITE": {
+            "winePrefix": str(epic_compat),
+            "wineVersion": {"bin": str(proton_dir / "proton"), "name": "Proton", "type": "proton"},
+            "disableUMU": False,
+        }}), encoding="utf-8")
+        u_cmd, u_env, _ = build_plan(parse("--store", "epic"), script=script, home=home,
+                                     environ=fp_env, pci_root=hybrid_intel)
+        assert "--env=__NV_PRIME_RENDER_OFFLOAD=1" in u_cmd, u_cmd
+        assert "--env=__GLX_VENDOR_LIBRARY_NAME=nvidia" in u_cmd, u_cmd
+        assert u_env == fp_env
+        heroic_override.write_text("[Context]\nunset-environment=__NV_PRIME_RENDER_OFFLOAD;\n", encoding="utf-8")
+        u_sup, _, _ = build_plan(parse("--store", "epic"), script=script, home=home,
+                                 environ=fp_env, pci_root=hybrid_intel)
+        assert not any(w.startswith("--env=__NV_PRIME_RENDER_OFFLOAD=") for w in u_sup)
+        heroic_override.unlink()
 
 
 def desktop_launch_error(message):

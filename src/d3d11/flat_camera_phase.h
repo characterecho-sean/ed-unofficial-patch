@@ -26,7 +26,7 @@ namespace edvr {
 // ---------------------------------------------------------------------------
 // Row provenance.
 //
-// The scene CB rows b1[270..275] the flat runtime captures are the game's own
+// The scene CB rows b1[269..274] the flat runtime captures are the game's own
 // upload. Under the injector the game derived them from a jittered frustum, so
 // rows 0..3 carry the raster phase; the resolver's contract is unjittered rows
 // (flat_mono_resolve.h) evaluated at the unjittered screen coordinate. The
@@ -551,7 +551,7 @@ struct FlatCameraCensusEntry {
     uint32_t kind = 0;
     uint64_t calls = 0, injected = 0;
 };
-constexpr uint32_t kFlatCameraKnownCallers[4] = {0x594F13, 0x594FAB, 0x5950E1, 0x58DF73};
+constexpr uint32_t kFlatCameraKnownCallers[4] = {0x597733, 0x5977CB, 0x597901, 0x590743};
 
 class FlatCameraCensus {
 public:
@@ -652,7 +652,7 @@ inline int flatCameraFormatCensus(char* out, size_t size, const FlatCameraCensus
         put("%s0x%llx:%u:%llu:%llu", rank ? " " : "", (unsigned long long)c.at(best).camera,
             c.at(best).kind, (unsigned long long)c.at(best).calls, (unsigned long long)c.at(best).injected);
     }
-    // The callers are labelled by their build-334925 offsets (log arguments of snprintf itself, which put() would hide).
+    // The callers are labelled by their build-337337 offsets (log arguments of snprintf itself, which put() would hide).
     if (n < size) {
         const int w = std::snprintf(out + n, size - n, "] callers=[+0x%X=%llu,+0x%X=%llu,+0x%X=%llu,+0x%X=%llu,other=%llu]",
             kFlatCameraKnownCallers[0], (unsigned long long)c.callerCount(0),

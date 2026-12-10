@@ -409,7 +409,7 @@ void refresh(Model& m, View& v, uint32_t caller, bool toneNow, bool inject = fal
     ++g_hot.calls;
 }
 
-// ---- a WARP device and a scene constant buffer of 336 float4s, rows 270..273 being the eye camera's rows ----
+// ---- a WARP device and a scene constant buffer of 335 float4s (build 337337), rows 269..272 being the eye camera's rows ----
 struct Gpu {
     ComPtr<ID3D11Device> device;
     ComPtr<ID3D11DeviceContext> context;
@@ -421,10 +421,10 @@ struct Gpu {
         if (!create) return;
         D3D_FEATURE_LEVEL level{};
         if (FAILED(create(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0, D3D11_SDK_VERSION, &device, &level, &context))) return;
-        cpu.resize(336 * 4);
+        cpu.resize(335 * 4);
         for (size_t i = 0; i < cpu.size(); ++i) cpu[i] = 100.0f + static_cast<float>(i) * 0.25f;
         D3D11_BUFFER_DESC bd{};
-        bd.ByteWidth = 336 * 16;
+        bd.ByteWidth = 335 * 16;
         bd.Usage = D3D11_USAGE_DEFAULT;
         bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
         D3D11_SUBRESOURCE_DATA init{cpu.data(), 0, 0};
@@ -438,12 +438,12 @@ struct Gpu {
         if (FAILED(device->CreateBuffer(&tinyDesc, &init2, &tiny))) return;
         ok = true;
     }
-    // The eye camera's rows into rows 270..273, composed by the DECOMPILE-CITED composer (FUN_140596990's model), not by the
+    // The eye camera's rows into rows 269..272, composed by the DECOMPILE-CITED composer (FUN_140596990's model), not by the
     // census's own function: the census recomputes the same rows from the camera it saw, and the two must agree.
     void setEyeRows(Model& eye) {
         float rows[16];
         c2derive::composeSceneCb(eye.cam, rows);
-        std::memcpy(&cpu[270 * 4], rows, sizeof(rows));
+        std::memcpy(&cpu[269 * 4], rows, sizeof(rows));
         context->UpdateSubresource(scene.Get(), 0, nullptr, cpu.data(), 0, 0);
     }
     void bindScene() { ID3D11Buffer* b = scene.Get(); context->VSSetConstantBuffers(1, 1, &b); }
@@ -537,13 +537,13 @@ int driveFrame(int n, Gpu& gpu) {
         g_eyeR.bound(-kEyeBound + 3.0e-7f, -0.05f + 3.0e-7f);
     }
     int calls = 0;
-    const uint32_t callers[3] = {0x594F13, 0x594FAB, 0x5950E1};
+    const uint32_t callers[3] = {0x597733, 0x5977CB, 0x597901};
     for (int i = 0; i < 36; ++i) { refresh(g_world, g_viewWorld, callers[i % 3], false, inject, 0); ++calls; }
-    for (int i = 0; i < 6; ++i) { refresh(g_weapon, g_viewWeapon, 0x594F13, false, inject, 1); ++calls; }
-    for (int i = 0; i < 2; ++i) { refresh(g_ui, g_viewUi, 0x58DF73, false); ++calls; }
+    for (int i = 0; i < 6; ++i) { refresh(g_weapon, g_viewWeapon, 0x597733, false, inject, 1); ++calls; }
+    for (int i = 0; i < 2; ++i) { refresh(g_ui, g_viewUi, 0x590743, false); ++calls; }
     for (int i = 0; i < 2; ++i) {
-        refresh(g_eyeL, g_viewEyeL, 0x5950E1, true);
-        refresh(g_eyeR, g_viewEyeR, 0x5950E1, true);
+        refresh(g_eyeL, g_viewEyeL, 0x597901, true);
+        refresh(g_eyeR, g_viewEyeR, 0x597901, true);
         calls += 2;
     }
     stub::progressTone = true;   // the tone was drawn before the eye composite
@@ -593,7 +593,7 @@ WindowSums sumWindows(const std::string& log) {
 // Two episodes through the real glue, with the key on and the WARP device behind the join's readbacks:
 //   - the KEY-ON episode, aboard (the journal says not on foot, GuiFocus 0): frame 31 records ALL its calls (the first-three rule would record none of an aboard frame), and at its
 //     draws the join finds the screen's depth and each eye's: signatures per (depth, vertex shader, pixel shader), the depth write read from the bound state, the b1 size, and the
-//     rows 270..273 read back for the first signature of each depth and matched to the calls that composed them; the temporal pass's rows (stubbed) are matched to the calls' view axes;
+//     rows 269..272 read back for the first signature of each depth and matched to the calls that composed them; the temporal pass's rows (stubbed) are matched to the calls' view axes;
 //   - an episode armed by the journal flipping to on foot (frame 41, sampled at 71) while a GuiFocus change and a naming flip arrive after it (both counted and skipped), sampled
 //     with the naming held and the screen's depth drawn into.
 // And the contract around them: the per-draw hook is null except in a sampled frame, a depth view is resolved once a frame, nothing allocates (the observer's halves, the join's
@@ -644,16 +644,16 @@ int runEpisodes(Gpu& gpu) {
             ++joinDraws;
         }
     };
-    const uint32_t callers[3] = {0x594F13, 0x594FAB, 0x5950E1};
+    const uint32_t callers[3] = {0x597733, 0x5977CB, 0x597901};
     auto frame = [&](int k, bool named) {
         stub::progressDraw = 0;
         drawNo = 0;
         g_world.turn(0.35f + 0.004f * static_cast<float>(k));
         g_eyeL.turn(0.02f * static_cast<float>(k));
         g_eyeR.turn(0.02f * static_cast<float>(k));
-        for (int i = 0; i < 2; ++i) refresh(g_ui, g_viewUi, 0x58DF73, false);
+        for (int i = 0; i < 2; ++i) refresh(g_ui, g_viewUi, 0x590743, false);
         for (int i = 0; i < 4; ++i) refresh(g_world, g_viewWorld, callers[i % 3], false);
-        for (int i = 0; i < 2; ++i) { refresh(g_eyeL, g_viewEyeL, 0x5950E1, true); refresh(g_eyeR, g_viewEyeR, 0x5950E1, true); }
+        for (int i = 0; i < 2; ++i) { refresh(g_eyeL, g_viewEyeL, 0x597901, true); refresh(g_eyeR, g_viewEyeR, 0x597901, true); }
         // The pass chose the left eye's view axes this frame (the stub), from the block bound at the first scene draw.
         stub::chosenValid = true;
         stub::chosenBound = true;
@@ -705,12 +705,12 @@ int runEpisodes(Gpu& gpu) {
     check(!log.empty(), "the glue wrote the episodes' log");
     const std::string head3 = bodyOf(lineWith(log, "vr camera census: episode frame=31 "));
     check(head3 == "vr camera census: episode frame=31 n=3/10 trigger=key-on armed=1 foot=no gui=0 named=0 phase=- calls=10 recorded=10 printed=10 kinds=1:2,3:4,5:4 "
-                   "callers=+0x5950E1:5,+0x58DF73:2,+0x594F13:2,+0x594FAB:1",
+                   "callers=+0x597901:5,+0x590743:2,+0x597733:2,+0x5977CB:1",
           "EPISODE 3 (the key-on one, aboard): frame 31, armed at frame 1, the journal says not on foot, GuiFocus 0, all 10 calls recorded and tallied by kind and caller");
     if (head3.empty()) std::printf("  note  %s\n", censusLinesOnly(log).c_str());
     const std::string head4 = bodyOf(lineWith(log, "vr camera census: episode frame=71 "));
     check(head4 == "vr camera census: episode frame=71 n=4/10 trigger=foot:no>yes armed=41 foot=yes gui=6 named=1 phase=- calls=10 recorded=10 printed=10 kinds=1:2,3:4,5:4 "
-                   "callers=+0x5950E1:5,+0x58DF73:2,+0x594F13:2,+0x594FAB:1",
+                   "callers=+0x597901:5,+0x590743:2,+0x597733:2,+0x5977CB:1",
           "EPISODE 4: armed by the journal's flip (foot:no>yes) at frame 41, sampled at 71 with the journal on foot, GuiFocus 6 and the naming held");
     check(occurrences(log, "vr camera census: episode frame=") == 2 && occurrences(log, "vr camera census: sequence frame=") == 0,
           "exactly two episodes printed, and no first-three sequence (all three were printed before): the episodes' frames are not spent twice");
@@ -728,10 +728,10 @@ int runEpisodes(Gpu& gpu) {
         // The join of episode 3: four signatures in the order their first draws came (the shadow map's draws joined nothing).
         const std::string s1 = lineWith(log, "vr camera census: join ep=3 sig=1 "), s2 = lineWith(log, "vr camera census: join ep=3 sig=2 "),
                           s3 = lineWith(log, "vr camera census: join ep=3 sig=3 "), s4 = lineWith(log, "vr camera census: join ep=3 sig=4 ");
-        check(has(s1, "depth=eye eye=0 size=2620x2533 draw=21 draws=30 vs=0xA1 ps=0xB1 dw=yes b1=" + b1 + " first=0 bytes=5376 rows=read match=7,9") &&
-                  has(s2, "depth=eye eye=0 size=2620x2533 draw=51 draws=5 vs=0xC1 ps=0xB1 dw=no b1=" + b1 + " first=0 bytes=5376 rows=- why=skip") &&
-                  has(s3, "depth=eye eye=1 size=2620x2533 draw=56 draws=30 vs=0xA1 ps=0xB1 dw=yes b1=" + b1 + " first=0 bytes=5376 rows=read match=8,10") &&
-                  has(s4, "depth=screen eye=- size=5040x2835 draw=86 draws=10 vs=0xD1 ps=0xE1 dw=yes b1=" + b1 + " first=0 bytes=5376 rows=read match=3,4,5,6"),
+        check(has(s1, "depth=eye eye=0 size=2620x2533 draw=21 draws=30 vs=0xA1 ps=0xB1 dw=yes b1=" + b1 + " first=0 bytes=5360 rows=read match=7,9") &&
+                  has(s2, "depth=eye eye=0 size=2620x2533 draw=51 draws=5 vs=0xC1 ps=0xB1 dw=no b1=" + b1 + " first=0 bytes=5360 rows=- why=skip") &&
+                  has(s3, "depth=eye eye=1 size=2620x2533 draw=56 draws=30 vs=0xA1 ps=0xB1 dw=yes b1=" + b1 + " first=0 bytes=5360 rows=read match=8,10") &&
+                  has(s4, "depth=screen eye=- size=5040x2835 draw=86 draws=10 vs=0xD1 ps=0xE1 dw=yes b1=" + b1 + " first=0 bytes=5360 rows=read match=3,4,5,6"),
               "EPISODE 3's join: the left eye's depth (draws 21-50, writes depth, rows matched to the left eye's kind-5 calls 7 and 9), a second shader pair into it (5 draws, no depth "
               "write, no readback), the right eye's (matched to 8 and 10) and the screen's depth (matched to the world camera's four calls): the rows were read from the GPU and equal what "
               "each camera's calls composed");
@@ -782,8 +782,8 @@ int runEpisodes(Gpu& gpu) {
                   has(eps, "join: 4 signature(s); the per-draw hook was handed 95 draw(s), 75 of them into a screen- or eye-sized depth, 4 depth view(s) resolved"),
               "...its calls by kind and caller, and its four join signatures with the draws the hook was handed");
         check(has(eps, "eye 0 2620x2533: first draw 21 (30 draw(s)), vs 0xA1 ps 0xB1, depth write yes, b1 " + hexOf(reinterpret_cast<uintptr_t>(gpu.scene.Get()), true)) &&
-                  has(eps, "rows 270..273 equal the composed rows of: camera " + eyeL + " (kind 5) caller +0x5950E1, 2 call(s) n=7/9, view " + hexOf(g_viewEyeL.ptr(), true) + ", tone after") &&
-                  has(eps, "rows 270..273 equal the composed rows of: camera " + eyeR + " (kind 5) caller +0x5950E1, 2 call(s) n=8/10") &&
+                  has(eps, "rows 270..273 equal the composed rows of: camera " + eyeL + " (kind 5) caller +0x597901, 2 call(s) n=7/9, view " + hexOf(g_viewEyeL.ptr(), true) + ", tone after") &&
+                  has(eps, "rows 270..273 equal the composed rows of: camera " + eyeR + " (kind 5) caller +0x597901, 2 call(s) n=8/10") &&
                   has(eps, "screen 5040x2835: first draw 86 (10 draw(s)), vs 0xD1 ps 0xE1, depth write yes") &&
                   has(eps, "rows 270..273 equal the composed rows of: camera " + world + " (kind 3)") && has(eps, "depth write no") && has(eps, "rows not read (skip)"),
               "the reader joins each depth's first draw to the camera whose calls composed its rows: the left eye's depth to the left eye's kind-5 calls, the right eye's to the right's, the screen's to "
@@ -910,7 +910,7 @@ int run() {
     gpu.unbind();
     for (int f = 5; f <= 7; ++f) frame(f);
     frame(8);         // the first frame with a phase: sampled, and its eye draws find no b1 bound
-    gpu.bindTiny();   // frame 9: a b1 too small to hold rows 270..273
+    gpu.bindTiny();   // frame 9: a b1 too small to hold rows 269..272
     frame(9);
     gpu.bindScene();  // frames 10 and 11: the real scene buffer; frame 12 is past the eight-draw budget
     for (int f = 10; f <= 12; ++f) frame(f);
@@ -977,7 +977,7 @@ int run() {
     std::atomic<uint64_t> otherAllocs{~0ull};
     std::thread other([&] {
         const uint64_t a0 = t_allocs;
-        for (int i = 0; i < 7; ++i) stub::observer->offThread(g_world.ptr(), 0x594F13, 3, true, GetCurrentThreadId());
+        for (int i = 0; i < 7; ++i) stub::observer->offThread(g_world.ptr(), 0x597733, 3, true, GetCurrentThreadId());
         otherAllocs.store(t_allocs - a0);
     });
     other.join();
@@ -1003,7 +1003,7 @@ int run() {
     }
     {   // a call that arrives while the gate is shut goes straight through the game's body
         const uint64_t callsBefore = g_hot.calls;
-        refresh(g_world, g_viewWorld, 0x594F13, false);
+        refresh(g_world, g_viewWorld, 0x597733, false);
         check(g_hot.calls == callsBefore, "a refresh call with the observer detached is not observed");
     }
     Config::get().set("advanced.vr_camera_census", "on");
@@ -1084,11 +1084,11 @@ int run() {
     {
         // The eye camera's call lines name the view it was refreshed with and carry its composed rows. (" draw=" is what a
         // call line has after the caller and the camera line does not: the camera line has " thread=owner".)
-        const std::string eyeLine = lineWith(log, "camera=" + hexOf(g_eyeL.ptr(), false) + " kind=5 caller=+0x5950E1 draw=");
+        const std::string eyeLine = lineWith(log, "camera=" + hexOf(g_eyeL.ptr(), false) + " kind=5 caller=+0x597901 draw=");
         check(has(eyeLine, ": call frame=") && has(eyeLine, "tone=after inj=0 role=- ") && has(eyeLine, "view=" + hexOf(g_viewEyeL.ptr(), false)) && has(eyeLine, "rows=[") &&
               !has(eyeLine, "rows=-"),
               "a call line for an eye camera says kind=5 tone=after, is never injected, names that camera's view, and carries the 16 composed rows");
-        const std::string worldLine = lineWith(log, "camera=" + hexOf(g_world.ptr(), false) + " kind=3 caller=+0x594F13 draw=");
+        const std::string worldLine = lineWith(log, "camera=" + hexOf(g_world.ptr(), false) + " kind=3 caller=+0x597733 draw=");
         check(has(worldLine, ": call frame=") && has(worldLine, "tone=before inj=1 role=scene ") && has(worldLine, "view=" + hexOf(g_viewWorld.ptr(), false)),
               "...and one for the world camera says tone=before, injected, scene, and names the world view");
     }
@@ -1104,7 +1104,7 @@ int run() {
                 const std::string l = lineWith(log, key);
                 const char* why = f == 8 ? "why=no-b1" : f == 9 ? "why=b1-too-small" : nullptr;
                 if (why) lines = lines && has(l, why) && has(l, "rows=- meas=-");
-                else lines = lines && has(l, "bytes=5376") && has(l, " first=0 ") && has(l, " meas=(") && !has(l, "why=");
+                else lines = lines && has(l, "bytes=5360") && has(l, " first=0 ") && has(l, " meas=(") && !has(l, "why=");
             }
         }
         check(lines, "frames 8-11, both eyes, and only those, each line carrying its frame's phase: an unbound b1, a too-small b1 (named), then two frames of real rows and a measure");
@@ -1121,7 +1121,7 @@ int run() {
         check(none && occurrences(log, "why=no-b1") == 2,
               "no eye line for the ship frames, the flip frame, the warm-up frames 5-7 (their eye draws found no b1: a sampled frame would have logged 'why=no-b1') or the frame past the budget");
     }
-    check(occurrences(log, "vr camera census: other-thread tid=") == 1 && has(lineWith(log, "vr camera census: other-thread tid="), "caller=+0x594F13 calls=7"),
+    check(occurrences(log, "vr camera census: other-thread tid=") == 1 && has(lineWith(log, "vr camera census: other-thread tid="), "caller=+0x597733 calls=7"),
           "the seven calls on another thread are reported once, with their count");
     check(occurrences(log, "vr world route 5s: key=auto") == 1 && occurrences(log, "vr world route inject 5s: inj-scene=180 inj-fp=30 ") == 1,
           "the world route's two 5 s lines the script wrote through the log are there, back to back");
@@ -1183,7 +1183,7 @@ int run() {
               "...and the joins that could not be made say why: no b1, a too-small b1, and no sequence logged for frame 11");
         check(has(lineWith(report, "(C) place in the frame:"), "every refresh of a world-side camera precedes every refresh of an eye camera in 3 of 3 logged sequence(s)"),
               "(C) the world's refreshes precede the eyes' in all three logged sequences");
-        check(has(lineWith(report, "(D) caller:"), "+0x5950E1") && has(lineWith(report, "(D) caller:"), "the caller alone does not separate them") &&
+        check(has(lineWith(report, "(D) caller:"), "+0x597901") && has(lineWith(report, "(D) caller:"), "the caller alone does not separate them") &&
                   !has(report, "not enough calls logged to say"),
               "(D) the caller is shared with the world camera, so it does not separate them, and nothing says 'not enough calls'");
         check(has(lineWith(report, "(F) view"), "no view is shared: the view separates them"),

@@ -53,8 +53,8 @@ namespace lt = lifecycle_tests;
 namespace sct = skin_clone_tests;
 namespace sjw = skin_join_world;
 
-constexpr uint64_t kPairVs = 0xD99AFDC250D19A3Full, kPairPs = 0xE86271E464CCDC1Dull;    // a skinned family and its E-exporting pixel shader
-constexpr uint64_t kPlainVs = 0x61AE8EB05FDC18DDull, kPlainPs = 0xFC43E42710010343ull;  // another skinned family, a pixel shader that exports no E
+constexpr uint64_t kPairVs = 0x3A1F9455F5460BC6ull, kPairPs = 0xBDEC75BB5FD84820ull;    // a skinned family and its E-exporting pixel shader
+constexpr uint64_t kPlainVs = 0xFABC4C3582ECC7D8ull, kPlainPs = 0x4351BB298DD54DB0ull;  // another skinned family, a pixel shader that exports no E
 
 // What the draw bound, read from the context between the engine's call and the game's draw.
 struct Seen {
@@ -195,12 +195,12 @@ struct Fixture {
         for (int eye = 0; eye < 2; ++eye) {
             auto& r = rows[eye];
             std::fill(r.begin(), r.end(), 0.0f);
-            r[270 * 4 + 0] = 0.4f;
-            r[271 * 4 + 1] = 0.4f;
-            r[273 * 4 + 2] = 0.5f;
-            r[273 * 4 + 3] = 1.0f;
-            r[273 * 4 + 0] = eye ? 0.01f : 0.0f;   // the eyes' own offsets
-            std::memcpy(&r[275 * 4], state.pos, 12);
+            r[269 * 4 + 0] = 0.4f;
+            r[270 * 4 + 1] = 0.4f;
+            r[272 * 4 + 2] = 0.5f;
+            r[272 * 4 + 3] = 1.0f;
+            r[272 * 4 + 0] = eye ? 0.01f : 0.0f;   // the eyes' own offsets
+            std::memcpy(&r[274 * 4], state.pos, 12);
         }
     }
 

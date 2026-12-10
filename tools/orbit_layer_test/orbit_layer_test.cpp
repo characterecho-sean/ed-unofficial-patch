@@ -1,11 +1,11 @@
 // The orbit lines in the HDR layer, on the real dump (docs/ui-layer-2026-09-23.md, "2026-10-07: orbit lines, supercruise bars and space dust in
-// the layer"). The game's own vertex shader (vs C7FA0C0F5DD49180, tools/orbital_width_test/fixtures) through the PRODUCTION patched copy, cache,
+// the layer"). The game's own vertex shader (vs 922068CF3AB866A7, tools/orbital_width_test/fixtures) through the PRODUCTION patched copy, cache,
 // constants and binding (orbital_width_patch.h), the PRODUCTION depth-stencil seed (ui_layer_seed.h) and the PRODUCTION map and sizes
 // (ui_layer_math.h, ui_sizing_math.h), on WARP, over one draw of a field dump and the crop of the eye's own SceneZ beneath it:
 //
 //   tools/orbit_layer_test/fixtures/orbit_050020_29722_312.bin  (EDVROL01, made by tools/layer_fixtures.py orbit from the Frontier install's
 //   edup_logs/pool/drawstate_050020.bin and aux_050020_29722.bin, frame 29722 ordinal 312, and eyes/eye_050020_SceneZ.bin): the draw's VS b1
-//   (333 rows), vertex buffer 0 (8194 strip vertices), vertex buffer 1 (6 instances: the orange orbit w 2.0, five cyan rings w 1.5) and the
+//   (332 rows), vertex buffer 0 (8194 strip vertices), vertex buffer 1 (6 instances: the orange orbit w 2.0, five cyan rings w 1.5) and the
 //   826 x 630 crop at (1190, 700) of the 2016 x 1949 eye's depth and stencil: 94% sky (depth 0, stencil 5), the cockpit and the planet's near
 //   edge (stencil 0x10, 0x90, 0x95, depth 0.008..0.015), a far body (0x15, depth ~1e-7) and 6659 stencil-5 pixels with depth 0.003..0.006 at
 //   the bottom edge. The crop times 2.5 is whole (2065 x 1575), so the layer's own 2.5 x map (5040 x 4873 for a 2016 x 1949 render at
@@ -95,6 +95,10 @@ struct Orbit {
     std::vector<float> depth;
 };
 
+// The fixture's b1 is in the game build 337337 layout: it was converted once from its build 334925 capture (333 rows) by moving every
+// row >= 222 down one row, which drops old row 221. 337337 removed one row somewhere in old rows 211..221 and the removed row's content
+// is not recoverable, so new rows 211..220 may hold a neighbour's value; the orbit VS (922068CF3AB866A7) reads only cb1[269..272], 274,
+// 276..278 and 331 (old 270..273, 275, 277..279, 332), so nothing the rig draws or checks reads a row in that window.
 static Orbit loadOrbit(const char* path) {
     const auto b = readBytes(path);
     check(b.size() > 8 + 44 && !std::memcmp(b.data(), "EDVROL01", 8), "the orbit fixture is readable and EDVROL01");
@@ -620,15 +624,15 @@ int main(int argc, char** argv) {
         }
 
         // ---- the inputs
-        const auto gameVs = readBytes("tools/orbital_width_test/fixtures/vs_C7FA0C0F5DD49180.dxbc");
+        const auto gameVs = readBytes("tools/orbital_width_test/fixtures/vs_922068CF3AB866A7.dxbc");
         check(gameVs.size() == kBytes, "the game's shader fixture is 2412 bytes");
         const Orbit o = loadOrbit("tools/orbit_layer_test/fixtures/orbit_050020_29722_312.bin");
-        check(o.rows == 333 && o.verts == 8194 && o.inst == 6 && o.per == 15 && o.targetW == 2016 && o.targetH == 1949 && o.cropX == 1190 && o.cropY == 700 && o.cropW == 826 &&
+        check(o.rows == 332 && o.verts == 8194 && o.inst == 6 && o.per == 15 && o.targetW == 2016 && o.targetH == 1949 && o.cropX == 1190 && o.cropY == 700 && o.cropW == 826 &&
                   o.cropH == 630,
-              "the orbit fixture is the captured draw's shape: 333 rows, 8194 vertices, 6 instances, the 2016x1949 eye, the 826x630 crop at (1190, 700)");
-        check(o.cb1[332 * 4] == 2016.0f && o.cb1[332 * 4 + 1] == 1949.0f && std::fabs(o.cb1[332 * 4 + 2] - 1.0f / 2016.0f) < 1e-9f &&
-                  std::fabs(o.cb1[332 * 4 + 3] - 1.0f / 1949.0f) < 1e-9f,
-              "cb1[332] is (2016, 1949, 1/2016, 1/1949)");
+              "the orbit fixture is the captured draw's shape: 332 rows, 8194 vertices, 6 instances, the 2016x1949 eye, the 826x630 crop at (1190, 700)");
+        check(o.cb1[331 * 4] == 2016.0f && o.cb1[331 * 4 + 1] == 1949.0f && std::fabs(o.cb1[331 * 4 + 2] - 1.0f / 2016.0f) < 1e-9f &&
+                  std::fabs(o.cb1[331 * 4 + 3] - 1.0f / 1949.0f) < 1e-9f,
+              "cb1[331] is (2016, 1949, 1/2016, 1/1949)");
         const double halfWidth[6] = {2.0, 1.5, 1.5, 1.5, 1.5, 1.5};
         for (unsigned i = 0; i < 6; ++i) check(o.vb1[i * 15 + 3] == float(halfWidth[i]), "the instances' half-widths are 2.0 and five of 1.5");
         for (unsigned i = 0; i < 3; ++i) check(o.vb1[i * 15 + 14] > 1.0f / 255.0f, "the first three instances' colour alpha passes the shader's alpha test");

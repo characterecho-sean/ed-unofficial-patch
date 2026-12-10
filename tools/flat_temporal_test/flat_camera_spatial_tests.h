@@ -1,6 +1,6 @@
 #pragma once
 // The Full System Scanner's zoom (docs/design-flat-ui-quality-2026-10-05.md, 2026-10-22). When the scanner zooms onto a body the game adds
-// its reveal composite (VS 953C8123AD8DC13B, PS A473A867BDDBC342) as a second camera-bearing writer of the scene HDR, bound to the same b1
+// its reveal composite (VS 953C8123AD8DC13B, PS 7D42770E56151593) as a second camera-bearing writer of the scene HDR, bound to the same b1
 // as the deferred lighting pass whose witness camera is the HDR's reference, and the camera rows it binds differ from the reference by one
 // float ulp in a few words. flatRuntimeSameCamera is an exact compare, so the HDR went bad (hdr-camera-changed) and the copy was refused
 // (conflicting-hdr-target-or-camera) on a frame the map-temporal-off treatment would have recovered spatially: no temporal resolve, no
@@ -34,7 +34,7 @@ using laser_scene_tone_test::token;
 using laser_scene_tone_test::draw;
 
 constexpr uint64_t kFrame = 9001;
-constexpr uint64_t kRevealVs = 0x953C8123AD8DC13Bull, kRevealPs = 0xA473A867BDDBC342ull;
+constexpr uint64_t kRevealVs = 0x953C8123AD8DC13Bull, kRevealPs = 0x7D42770E56151593ull;
 // Frame 9201's donor camera and the lighting pass's CB2 rows (flat_deferred_camera_tests.h), a camera the deferred proof certifies.
 inline const uint32_t kDonor[24] = {0xBF06B496,0xBFBAA737,0,0xB6C74B8F,0xBF695104,0x3F578757,0,0xB76E7C54,0x3786E4D9,0xB65DE5B1,0,0xBF800000,0,0,0x3CCCCCCD,0,0xB6C74B8F,0xB76E7C54,0xBF800000,0,0xC0D2CE6F,0x40FD9541,0xC1F57045,0};
 inline const uint32_t kCb2[28] = {0xBF06B496,0xBF695104,0x3786E4D9,0x407068BF,0xBFBAA737,0x3F578757,0xB65DE5B1,0xC18239A7,0,0,0,0x3CCCCCCD,0xB6C74B8F,0xB76E7C54,0xBF800000,0xC1F5701E,0xBF7341C8,0x3F83AAA6,0x80000000,0xBD20A25A,0xBFD2AAA5,0xBF18091D,0,0x3F8F5723,0x37F398F1,0x361C872D,0,0xBF800084};
@@ -90,7 +90,7 @@ inline Run run(const Options& o) {
         const bool known = flatHdrCouldConsume(*r.hdrFrame, d.key);
         flatHdrObserveDraw(*r.hdrFrame, d.key, p.sequence, known ? srv : nullptr, known);
     };
-    auto pool = sized(draw(token(0x1000), 23, token(0x2000), token(0x2001), 0xBFE51414CC3024B4ull, 0xDB79AE788E049DFDull), sceneW, sceneH);
+    auto pool = sized(draw(token(0x1000), 23, token(0x2000), token(0x2001), 0x1393C4A69E90B3F7ull, 0x0082491602416C98ull), sceneW, sceneH);
     pool.supported = true; pool.key.kind = kFlatContractPool;
     laser_scene_tone_test::camera(pool, p.frame, 1);
     std::memcpy(pool.camera, kDonor, sizeof(pool.camera)); pool.key.cameraHash = flatCameraHash(pool.camera);

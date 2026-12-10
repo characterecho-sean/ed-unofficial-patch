@@ -74,6 +74,8 @@ const char* flatHudPathBackOffUnchanged(ID3D11DeviceContext* ctx);
 const char* toggleClearsBothStandDowns();
 const char* hudLostLinesAreBoundedPerEpisode(ID3D11DeviceContext* ctx);
 const char* toneSlotsDescribeTheReadTextures(ID3D11DeviceContext* ctx);
+const char* vrLayerStandDownBacksOffAndRearms(ID3D11DeviceContext* ctx);
+const char* rippleBackOffAndRearms(ID3D11DeviceContext* ctx);
 }  // namespace devtest
 }  // namespace edvr
 
@@ -369,6 +371,8 @@ int main(int argc, char** argv) {
     steps(devtest::toggleClearsBothStandDowns(), "a live change of fix.ui_quality clears the weapons stand-down and the HDR HUD path's, with their back-offs");
     steps(devtest::hudLostLinesAreBoundedPerEpisode(ctxB.Get()), "the lost-HUD instrument prints 24 lines an episode and a re-arm starts the next episode");
     steps(devtest::toneSlotsDescribeTheReadTextures(ctxB.Get()), "the lost-HUD instrument describes each texture the unmatched tonemap-shaped draw read, and reads nothing with no lines left or in flat");
+    steps(devtest::vrLayerStandDownBacksOffAndRearms(ctxB.Get()), "VR: transient layer standDown backs off 2 s then 4 s and re-arms at frame boundary while keeping permanent safety fences");
+    steps(devtest::rippleBackOffAndRearms(ctxB.Get()), "shield ripple: transient stand-downs back off 2 s then 4 s, reset R1 on re-arm, and clear on fix.ui_quality toggle");
 
     uiLayerShutdown();
     std::printf("ui_layer_device_test: %u checks, %u failures\n", g_checks, g_fails);

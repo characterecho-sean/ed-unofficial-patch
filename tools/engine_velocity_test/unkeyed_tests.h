@@ -17,7 +17,7 @@ inline void run(const Context& c) {
     using edvr::engine_velocity_unkeyed::Table;
     using edvr::engine_velocity_unkeyed::kCapacity;
     static_assert(kCapacity == 4, "the census names four pairs, the rest are counted");
-    constexpr uint64_t vsA = 0x66DE2CADB1F4AE6Bull, vsB = 0xAACFDCF2FB9AD809ull;
+    constexpr uint64_t vsA = 0xA89938EF767C26BEull, vsB = 0xB2652AC486875E77ull;
     constexpr uint64_t psA = 0x00000000000000A1ull, psB = 0x00000000000000B2ull;
     char text[600];
 
@@ -41,8 +41,8 @@ inline void run(const Context& c) {
     t.format(text, sizeof(text), true);
     c.check(std::strcmp(text,
                 "flat engine motion unkeyed 5s: live=1 binds=9 distinct=3 overflow=0 pairs=["
-                "vs_66DE2CADB1F4AE6B/ps_00000000000000B2:5 vs_66DE2CADB1F4AE6B/ps_00000000000000A1:3 "
-                "vs_AACFDCF2FB9AD809/ps_00000000000000A1:1]") == 0,
+                "vs_A89938EF767C26BE/ps_00000000000000B2:5 vs_A89938EF767C26BE/ps_00000000000000A1:3 "
+                "vs_B2652AC486875E77/ps_00000000000000A1:1]") == 0,
             "U2 the line names the pairs busiest first, the vertex shader beside each pixel shader");
 
     // Capacity: the first four are named, every later distinct pair is counted only.

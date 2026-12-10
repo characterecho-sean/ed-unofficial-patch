@@ -79,7 +79,7 @@ bool nativeTemporalOmissionCounters(uint64_t* skipped, uint64_t* historyKept, ui
 // The camera capture for the `camera` motion source. Every write of the
 // game's big scene-constants block passes through here (the Unmap tee
 // that already feeds the transition-flash tap and the sun-glare fix); the rows
-// at float 932 are the true view matrix (measured, sunglare_fix.cpp) and
+// at float 928 are the true view matrix (measured, sunglare_fix.cpp) and
 // are kept pending. The frame's FIRST eye-sized draw latches the pending
 // rows as this frame's camera -- the last scene write before the first
 // eye draw is that eye's view, and the first eye each frame is the same
@@ -111,13 +111,13 @@ void temporalPassNoteDraw(ID3D11DeviceContext* ctx);
 void temporalPassNoteOmSet(unsigned colours);
 // This frame's rows become last frame's; called at the frame boundary.
 void temporalPassFrameBoundary();
-// The rows the pass CHOSE for the frame in progress (chooseCameraRows' pick: float 932 of the scene block, three 3x4 rows), for the VR camera census's episodes
+// The rows the pass CHOSE for the frame in progress (chooseCameraRows' pick: float 928 of the scene block, three 3x4 rows), for the VR camera census's episodes
 // (vr_camera_census_core.h: it matches them to the calls' view axes). Side-effect free: nothing is chosen, latched or counted by asking. False when no rows stand --
 // the pass is not wanted, or the frame has not treated yet (the choice is made at the first treat) or chose none; `rows` is then untouched. `bound` says the chosen
 // write was the block bound at the scene's first draw. Valid at any boundary that runs before temporalPassFrameBoundary (the census's does); render thread.
 bool temporalPassChosenRows(float rows[12], bool* bound);
 // F52 (TEMPORARY, the native on-foot marker arc; docs\design-native-onfoot-vr-2026-10-13.md): this eye's camera rows as the pass's provenance
-// latched them in its current frame (temporalPassNoteRigidDraw: the scene block's view rows, float 932, view->world [R | c], three float4 rows,
+// latched them in its current frame (temporalPassNoteRigidDraw: the scene block's view rows, float 928, view->world [R | c], three float4 rows,
 // in the VS b1 of the eye's first recognised scene draw). False when the pass is not wanted, or the eye has no such draw with valid rows this
 // frame; `resource` (identity only) is that b1, `vsHash` that draw's vertex shader. Side-effect free; render thread.
 bool temporalPassEyeRows(int eye, float rows[12], const void** resource, uint64_t* vsHash);

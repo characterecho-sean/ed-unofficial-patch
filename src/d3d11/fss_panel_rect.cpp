@@ -273,7 +273,7 @@ void fssPanelRectOnComposite(ID3D11DeviceContext* ctx, uint32_t ordinal,
             ID3D11Buffer* cb1 = nullptr;
             ctx->VSGetConstantBuffers(1, 1, &cb1);
             if (cb1) {
-                g_stCb1 = stageRange(ctx, dev, cb1, 268u * 16u, 144);
+                g_stCb1 = stageRange(ctx, dev, cb1, 267u * 16u, 144);
                 cb1->Release();
             }
             queued = queued && g_stCb1 != nullptr;

@@ -51,7 +51,7 @@ When the prefix record is missing or stale, point the script at the Proton you u
 
 `--steam-dir`, or the variable `STEAM_DIR`, selects a Steam folder in a nonstandard place. `--game-dir` selects one product folder when several are installed.
 
-Headset software under Proton is your own setup. This package places ED-UP's files and leaves Elite's launch options as they are. On hybrid-GPU laptops (integrated GPU + NVIDIA discrete GPU), if Elite or ED-UP picks the integrated GPU under Proton, launch with `__NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia` (or set `DXVK_FILTER_DEVICE_NAME`).
+Headset software under Proton is your own setup. This package places ED-UP's files and leaves Elite's launch options as they are. On hybrid-GPU laptops (an integrated GPU plus an NVIDIA discrete GPU bound to the `nvidia` driver), the Linux launcher sets `__NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia` automatically so ED-UP sees the NVIDIA GPU (set `ED_UP_NO_PRIME=1` to disable, or set your own PRIME / `DXVK_FILTER_DEVICE_NAME` variables). On Steam, Elite itself still uses Steam's launch options, so keep `__NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia %command%` there if the game picks the integrated GPU.
 
 ## Repair, uninstall, and logs
 

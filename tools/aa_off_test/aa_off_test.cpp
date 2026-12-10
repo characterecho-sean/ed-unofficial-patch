@@ -31,6 +31,9 @@ static_assert(edvr::kFrameSpanSlots * 2u <= edvr::DisjointClock::kLeases,
               "the frame span's timestamps fit the disjoint clock's lease budget");
 
 #include <atomic>
+#include <chrono>
+#include <functional>
+#include <thread>
 #include <cmath>
 #include <cstdint>
 #include <cctype>
@@ -126,6 +129,22 @@ static std::string slurpFile(const char* path) {
     std::ifstream in(path, std::ios::binary);
     return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
 }
+// Is `line` (compared with its indentation and line end trimmed) one of text's lines between from and to? A line that is
+// commented out does not match.
+static bool codeLineBetween(const std::string& text, size_t from, size_t to, const std::string& line) {
+    if (from == std::string::npos || to == std::string::npos || from >= to) return false;
+    for (size_t at = from; at < to;) {
+        size_t eol = text.find('\n', at);
+        if (eol == std::string::npos || eol > to) eol = to;
+        std::string code = text.substr(at, eol - at);
+        const size_t first = code.find_first_not_of(" \t");
+        const size_t last = code.find_last_not_of(" \t\r");
+        code = first == std::string::npos ? std::string() : code.substr(first, last - first + 1);
+        if (code == line) return true;
+        at = eol + 1;
+    }
+    return false;
+}
 static size_t countOf(const std::string& text, const std::string& needle) {
     size_t n = 0;
     for (size_t at = text.find(needle); at != std::string::npos; at = text.find(needle, at + needle.size())) ++n;
@@ -159,6 +178,26 @@ void testMarkerFixWiring() {
     check(countOf(n, "g_fix.pending = true;") == 2 && countOf(n, "g_nativeOnFootMarkerFixPending.store(true, std::memory_order_relaxed);") == 2 &&
               countOf(n, "g_fix.pending = false;") == 2 && countOf(n, "g_nativeOnFootMarkerFixPending.store(false, std::memory_order_relaxed);") == 3,
           "marker bind wiring: every write of the pending decision mirrors the flag the fast path reads (two sets, two clears, and the shutdown's)");
+}
+
+// The marker probe's Map tee reads a watched buffer's description from the buffer, never from hookedMap's MapMemo: the memo keys it by address and
+// keeps it, so a buffer the game re-creates at a freed address would arrive with the old buffer's size (on 337337 the marker composite's instance
+// stream, 557,056 bytes, arrived as 21,400). Red before 8df99496: the tee took bufferDescKnown/bufferBytes/bufferStride from the memo.
+void testMarkerProbeMapDesc() {
+    const std::string v = slurpFile("src/d3d11/vscreen.cpp"), n = slurpFile("src/d3d11/native_on_foot.cpp"), h = slurpFile("src/d3d11/native_on_foot.h");
+    check(!v.empty() && !n.empty() && !h.empty(), "probe map desc: vscreen.cpp, native_on_foot.cpp and native_on_foot.h open (run from the repository root)");
+    check(countOf(h, "void nativeOnFootMarkerProbeMap(ID3D11Resource* resource, void* data, int mapType);") == 1 &&
+              countOf(v, "nativeOnFootMarkerProbeMap(res, mapped->pData, static_cast<int>(type));") == 1 && countOf(v, "knownBuf") == 0,
+          "probe map desc: the tee takes the resource, its data and the map type only; hookedMap passes no memoised description");
+    const std::string sig = "void nativeOnFootMarkerProbeMap(ID3D11Resource* res, void* data, int mapType) {";
+    const size_t at = n.find(sig), lambda = at == std::string::npos ? at : n.find("auto ensureDesc = [&] {", at), body = lambda == std::string::npos ? lambda : n.find("\n    };", lambda);
+    const std::string head = lambda == std::string::npos ? std::string() : n.substr(at, lambda - at);
+    const std::string desc = body == std::string::npos ? std::string() : n.substr(lambda, body - lambda);
+    check(countOf(n, sig) == 1 && countOf(head, "bool descQueried = false;") == 1 && countOf(head, "byteWidth = 0;") == 1 && countOf(head, "stride = 0;") == 1,
+          "probe map desc: the tee starts with no description, so every watched branch asks for one");
+    check(countOf(desc, "res->GetType(&dim);") == 1 && countOf(desc, "->GetDesc(&d);") == 1 && countOf(desc, "byteWidth = d.ByteWidth;") == 1 &&
+              countOf(desc, "stride = d.StructureByteStride;") == 1,
+          "probe map desc: ensureDesc reads GetType and GetDesc from the resource itself");
 }
 
 // Cut B: the bind records. Only AA off with engine velocity closed skips VsSrv33 and Blend.
@@ -551,6 +590,163 @@ void testMapMemo() {
     check(distinct64 == 64u && distinct256 >= 200u, "mapMemo: Fibonacci hash spreads stride-64 addresses without 64-slot wrap thrash");
 }
 
+// The memo's address is not an identity (draw_fast_path.h, MapMemoEntry): a buffer destroyed and re-created at the same address
+// must be described afresh at its next Map. The 337337 flight's numbers: a slot memoised at 21,400 bytes, the instance stream
+// re-created there at 655,360. mapMemoLookup is the function hookedMap calls; mapMemoForget is what the create hooks call.
+void testMapMemoForget() {
+    using namespace edvr;
+    static MapMemoEntry table[kMapMemoSlots];
+    uint32_t describedBytes = 21400u, describedStride = 0u;
+    int describes = 0;
+    const auto describe = [&](void*, uint32_t* bytes, uint32_t* stride) { ++describes; *bytes = describedBytes; *stride = describedStride; };
+    void* const a = reinterpret_cast<void*>(uintptr_t(0x2A7F0040u));
+    const MapMemoEntry& first = mapMemoLookup(table, a, describe);
+    check(describes == 1 && first.byteWidth == 21400u, "mapMemo forget: a first Map of an address asks the resource");
+    describedBytes = 999u;
+    const MapMemoEntry& hit = mapMemoLookup(table, a, describe);
+    check(describes == 1 && hit.byteWidth == 21400u, "mapMemo forget: a second Map of the same live resource is a hit (no COM call)");
+    // the game destroys that buffer and creates the instance stream at the same address
+    describedBytes = 655360u; describedStride = 64u;
+    mapMemoForget(table, a);
+    const MapMemoEntry& fresh = mapMemoLookup(table, a, describe);
+    check(describes == 2 && fresh.byteWidth == 655360u && fresh.stride == 64u,
+          "mapMemo forget: a create at a memoised address makes the next Map re-read the new buffer's ByteWidth and stride (was the destroyed buffer's 21,400)");
+    // a create at another address sharing the slot leaves the slot's own entry alone
+    void* b = nullptr;
+    for (uintptr_t i = 1; i < (1u << 20) && !b; ++i) {
+        void* const candidate = reinterpret_cast<void*>(uintptr_t(0x2A7F0040u) + i * 64u);
+        if (mapMemoIndex(candidate) == mapMemoIndex(a)) b = candidate;
+    }
+    check(b != nullptr, "mapMemo forget: found an address sharing the slot");
+    mapMemoForget(table, b);
+    mapMemoForget(table, nullptr);
+    const MapMemoEntry& kept = mapMemoLookup(table, a, describe);
+    check(describes == 2 && kept.byteWidth == 655360u, "mapMemo forget: a create at another address in the slot, or a null create, keeps the slot's entry");
+    // a texture (describe leaves both 0) re-created as a buffer at its address
+    void* const t = reinterpret_cast<void*>(uintptr_t(0x3B000080u));
+    describedBytes = 0u; describedStride = 0u;
+    mapMemoLookup(table, t, [&](void*, uint32_t*, uint32_t*) { ++describes; });
+    mapMemoForget(table, t);
+    describedBytes = 5360u;
+    const MapMemoEntry& asBuffer = mapMemoLookup(table, t, describe);
+    check(describes == 4 && asBuffer.byteWidth == 5360u, "mapMemo forget: a buffer created where a texture was memoised is a buffer at its next Map");
+    // and the reverse: a texture created where a buffer was memoised (a holds 655,360 and stride 64). mapBufferDesc leaves
+    // both outputs untouched for a texture, so the lookup must clear them itself before it asks.
+    mapMemoForget(table, a);
+    const MapMemoEntry& asTexture = mapMemoLookup(table, a, [&](void*, uint32_t*, uint32_t*) { ++describes; });
+    check(describes == 5 && asTexture.byteWidth == 0u && asTexture.stride == 0u,
+          "mapMemo forget: a texture created where a buffer was memoised clears both byteWidth and stride");
+    // a null resource never reads a slot: a forgotten slot holds null with the forgotten resource's sizes still in it
+    void* z = nullptr;
+    for (uintptr_t i = 1; i < (1u << 24) && !z; ++i) {
+        void* const candidate = reinterpret_cast<void*>(i * 64u);
+        if (mapMemoIndex(candidate) == mapMemoIndex(nullptr)) z = candidate;
+    }
+    check(z != nullptr, "mapMemo forget: found an address sharing the null pointer's slot");
+    describedBytes = 4096u; describedStride = 16u;
+    mapMemoLookup(table, z, describe);
+    mapMemoForget(table, z);
+    const int before = describes;
+    const MapMemoEntry& none = mapMemoLookup(table, nullptr, describe);
+    check(describes == before && none.byteWidth == 0u && none.stride == 0u,
+          "mapMemo forget: a null lookup returns an empty entry, not the forgotten resource's sizes in the null pointer's slot");
+}
+
+// The same pair across threads ("a read interleaved with a write"): two creator threads each re-create their own address, the
+// two sharing one slot, while the Map thread fills the slot. Per round each creator changes its resource's size, forgets the
+// address and publishes the round (release), as the game hands a new pointer on; the Map thread looks each address up once
+// its round is published (acquire). The rounds alternate which address the Map thread asks first, so the slot always holds an
+// address its creator is about to re-create: without the forget that lookup is a stale hit. The other creator's forget runs
+// meanwhile against the same slot, so a forget clearing an entry it does not own would show too (as a miss, counted).
+void testMapMemoForgetThreads() {
+    using namespace edvr;
+    static MapMemoEntry table[kMapMemoSlots];
+    struct Creator {
+        void* addr = nullptr;
+        uint32_t base = 0;
+        std::atomic<uint32_t> size{0};
+        std::atomic<uint32_t> published{0};
+    };
+    Creator c[2];
+    c[0].addr = reinterpret_cast<void*>(uintptr_t(0x4C000040u));
+    for (uintptr_t i = 1; i < (1u << 20) && !c[1].addr; ++i) {
+        void* const candidate = reinterpret_cast<void*>(uintptr_t(0x4C000040u) + i * 64u);
+        if (mapMemoIndex(candidate) == mapMemoIndex(c[0].addr)) c[1].addr = candidate;
+    }
+    check(c[1].addr != nullptr, "mapMemo threads: found two addresses sharing one slot");
+    if (!c[1].addr) return;
+    c[0].base = 100000u;
+    c[1].base = 900000u;
+    constexpr uint32_t kRounds = 4000;
+    std::atomic<uint32_t> consumed{0};
+    std::atomic<bool> abandon{false};
+    const auto creator = [&](Creator& me) {
+        for (uint32_t r = 1; r <= kRounds; ++r) {
+            while (consumed.load(std::memory_order_acquire) < r - 1) {
+                if (abandon.load(std::memory_order_relaxed)) return;
+                std::this_thread::yield();
+            }
+            me.size.store(me.base + r, std::memory_order_relaxed);   // the game's new resource at the same address
+            mapMemoForget(table, me.addr);
+            me.published.store(r, std::memory_order_release);
+        }
+    };
+    std::thread t0(creator, std::ref(c[0])), t1(creator, std::ref(c[1]));
+    uint32_t stale = 0, describes = 0, lookups = 0;
+    const auto describe = [&](void* res, uint32_t* bytes, uint32_t*) {
+        ++describes;
+        *bytes = (res == c[0].addr ? c[0] : c[1]).size.load(std::memory_order_relaxed);
+    };
+    const auto started = std::chrono::steady_clock::now();
+    bool timedOut = false;
+    for (uint32_t r = 1; r <= kRounds && !timedOut; ++r) {
+        for (int k = 0; k < 2 && !timedOut; ++k) {
+            Creator& who = c[(r + k) & 1];   // round 1 asks c[1] then c[0]; each round starts with the address the slot holds
+            while (who.published.load(std::memory_order_acquire) < r) {
+                if (std::chrono::steady_clock::now() - started > std::chrono::seconds(20)) { timedOut = true; break; }
+                std::this_thread::yield();
+            }
+            if (timedOut) break;
+            ++lookups;
+            if (mapMemoLookup(table, who.addr, describe).byteWidth != who.base + r) ++stale;
+        }
+        consumed.store(r, std::memory_order_release);
+    }
+    if (timedOut) abandon.store(true, std::memory_order_relaxed);
+    t0.join();
+    t1.join();
+    check(!timedOut && lookups == 2 * kRounds, "mapMemo threads: every round ran (no hang)");
+    check(stale == 0, "mapMemo threads: no lookup across 4000 rounds of re-creates on two colliding addresses read a destroyed resource's size");
+    check(describes == lookups, "mapMemo threads: every lookup after a re-create asked the resource (the slot never kept a re-created address)");
+}
+
+// The forget's wiring, by a scan of the sources: every create hook that can hand back a mappable resource (CreateBuffer,
+// CreateTexture1D, CreateTexture3D through hookedDevCreate; CreateTexture2D through its own hook) forgets the address, and
+// hookedMap reads the memo through mapMemoLookup over the one static table vScreenMapMemoForget clears.
+void testMapMemoForgetWiring() {
+    const std::string d = slurpFile("src/d3d11/device_hook.cpp"), v = slurpFile("src/d3d11/vscreen.cpp");
+    check(!d.empty() && !v.empty(), "mapMemo wiring: device_hook.cpp and vscreen.cpp open (run from the repository root)");
+    const std::string forget = "if (SUCCEEDED(hr) && out && *out) vScreenMapMemoForget(*out);";
+    check(countOf(d, forget) == 2, "mapMemo wiring: two create hooks forget the new resource's address");
+    // Each forget is a code line (not commented out) inside its own hook, after the real create and before the hook's
+    // `if (self == g_state->device)`: it runs for every device's creates, not only ours.
+    const size_t dev = d.find("HRESULT STDMETHODCALLTYPE hookedDevCreate(");
+    const size_t devCall = dev == std::string::npos ? dev : d.find("const HRESULT hr = g_state->realDevCreate[Slot](", dev);
+    const size_t devOurs = devCall == std::string::npos ? devCall : d.find("if (self == g_state->device)", devCall);
+    check(codeLineBetween(d, devCall, devOurs, "if constexpr (Slot == kDevCreateBuffer || Slot == kDevCreateTexture1D || Slot == kDevCreateTexture3D) {") &&
+              codeLineBetween(d, devCall, devOurs, forget),
+          "mapMemo wiring: hookedDevCreate forgets a new buffer's, 1D and 3D texture's address, for every device, before its own-device branch");
+    const size_t tex = d.find("HRESULT STDMETHODCALLTYPE hookedCreateTexture2D(");
+    const size_t texCall = tex == std::string::npos ? tex : d.find("const HRESULT hr = createTexture2DForwarded(", tex);
+    const size_t texOurs = texCall == std::string::npos ? texCall : d.find("if (self == g_state->device)", texCall);
+    check(codeLineBetween(d, texCall, texOurs, forget),
+          "mapMemo wiring: hookedCreateTexture2D forgets a new 2D texture's address, for every device, before its own-device branch");
+    check(countOf(v, "mapMemoLookup(g_mapMemo, res,") == 1 &&
+              countOf(v, "void vScreenMapMemoForget(const void* res) { mapMemoForget(g_mapMemo, res); }") == 1 &&
+              countOf(v, "MapMemoEntry g_mapMemo[kMapMemoSlots];") == 1,
+          "mapMemo wiring: hookedMap looks up, and vScreenMapMemoForget clears, the one static table");
+}
+
 int main(int argc, char** argv) {
     if (argc == 2 && std::strcmp(argv[1], "--dry-run") == 0) {
         std::puts("aa_off_test: dry run, nothing written");
@@ -563,6 +759,7 @@ int main(int argc, char** argv) {
     testFastPathTable();
     testMarkerFixBind();
     testMarkerFixWiring();
+    testMarkerProbeMapDesc();
     testBindShadows();
     testThunkModel();
     testBindToggle();
@@ -577,6 +774,9 @@ int main(int argc, char** argv) {
     testVsMayWant();
     testDrawCallFlags();
     testMapMemo();
+    testMapMemoForget();
+    testMapMemoForgetThreads();
+    testMapMemoForgetWiring();
     std::printf("aa_off_test: %d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }

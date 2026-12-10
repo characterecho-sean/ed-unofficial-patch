@@ -102,7 +102,7 @@ static std::vector<LegacyContract> coreLegacyContracts() {
         {"ui_depth_holo_ps", "main", "ps_5_0", nullptr, 0x5F77A92009D3B66Cull},
         {"ui_depth_smoke_ps", "main", "ps_5_0", nullptr, 0xC85041994740A190ull},
         {"ui_depth_sprite_ps", "main", "ps_5_0", nullptr, 0x6C9C1A2DEE91E117ull},
-        {"ring_coverage_ps", "main", "ps_5_0", nullptr, 0xF5BF48ECBB489351ull},
+        {"ring_coverage_ps", "main", "ps_5_0", nullptr, 0x363E275FE110001Cull},
         {"orbital_coverage_ps", "main", "ps_5_0", nullptr, 0x8BF4DF22F42F0472ull},
         {"ui_depth_holo_unlit_ps", "main", "ps_5_0", nullptr, 0xBF9BF9DF94D733DBull},
         {"ui_depth_holo_resolve_vs", "main", "vs_5_0", nullptr, 0x20645D8AD5F63813ull},
@@ -112,7 +112,7 @@ static std::vector<LegacyContract> coreLegacyContracts() {
         // which the rig holds this one to byte for byte). Was 0xB1BF8BF2F8942B44.
         {"ui_depth_holo_near_light_cs", "main", "cs_5_0", nullptr, 0x8F6D7BD410192BF8ull},
         {"ui_depth_holo_marker_reticle_ps", "main", "ps_5_0", nullptr, 0x6EE982850EC312BBull},
-        {"orbital coverage", "main", "vs_5_0", nullptr, 0xE791DFD3733D1EBAull},
+        {"orbital coverage", "main", "vs_5_0", nullptr, 0x3C8A77AC71035546ull},
         {"ui_depth_corona_ps", "main", "ps_5_0", nullptr, 0x0372DA1389F36CE0ull},
         {"night exterior", "main", "cs_5_0", nullptr, 0x28453D6A0BAB0138ull},
         // Re-pinned 2026-10-08 on purpose: the character rule (an uncovered stencil texel beyond kFirstPersonReachDepth is a world
@@ -128,7 +128,7 @@ static std::vector<LegacyContract> coreLegacyContracts() {
         // hash's rounds; engineStaleStampKind compares the recovered stamp's age instead of walking 64 frames). This shader calls it, from
         // sourceEngine's kind-3 branch, so its code changes too; the kinds are exact (math_tests holds the closed form to the loop on WARP).
         // Was 0x9224DE94476EDB91.
-        {"screen motion", "main", "ps_5_0", nullptr, 0x2E25008DC3CE207Full},
+        {"screen motion", "main", "ps_5_0", nullptr, 0x104C9C9950F240E9ull},
         {"weapon motion", "main", "vs_5_0", nullptr, 0x7232767DAC4ADBD4ull},
         {"weapon motion", "main", "ps_5_0", nullptr, 0xF948E51A2E036952ull},
         {"weapon identity", "main", "cs_5_0", nullptr, 0x10E05DE79500471Dull},

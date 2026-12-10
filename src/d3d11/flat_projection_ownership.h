@@ -28,7 +28,7 @@ enum class FlatProjectionOwnershipKind : uint8_t {
 
 struct FlatProjectionOwnershipInput {
     const void* referenceBuffer = nullptr; // selected current scene VS b1
-    const unsigned char* referenceCamera = nullptr; // b1[270..275], raw 96 bytes
+    const unsigned char* referenceCamera = nullptr; // b1[269..274], raw 96 bytes
     size_t referenceBytes = 0;
     bool currentReference = false;
     const void* candidateBuffer = nullptr;

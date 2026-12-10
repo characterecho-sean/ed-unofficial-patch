@@ -35,6 +35,7 @@
 #include "engine_motion_cpu.h"   // the CPU instrument: the draw side, apply, the tees and the lazy patches are timed here
 #include "exposure_fix.h"   // lookupShaderHash: the PS shadow probe reads the registry
 #include "flat_compute_readback.h"
+#include "flat_domain_depth_route.h"
 #include "flat_issue_epoch.h"
 #include "flat_query_cut.h"   // the flat bracket's kept answers, and the sampled check of each
 #include "kinematic_eval_hook.h"
@@ -84,32 +85,32 @@ std::atomic<const ID3D11Resource*> watch[kWatchSlots] = {};
 // another mod (EDHM's 3Dmigoto) replaces: its hash is not here.
 //
 // The station (eye run 143416, docs/kinematic-motion-injection-2026-09-19.md
-// "The station"): ps_CB429E043DBB2506 (vs_DE54, 108 station instances a frame)
-// and ps_451A82D4DD1BA254 (vs_61AE) drew station parts stock, so their pixels
+// "The station"): ps_8777A914179151A3 (vs_DE54, 108 station instances a frame)
+// and ps_46B412B3CF0A542B (vs_61AE) drew station parts stock, so their pixels
 // kept the camera term while the station turned; both keyed, each proven by
 // the corpus identity harness (o0..o3 and depth bit-identical). Not keyed:
-// ps_B7D50283329322C3 (vs_EB52 -- the commander's legs, records 2 m away;
+// ps_D6EF0CB9E2044EFF (vs_EB52 -- the commander's legs, records 2 m away;
 // decided).
 //
 // Flight 6 (153446: the shader dump armed at a station, the "Flight 6" entry):
-// vs_436193B352A2897E, the station's biggest pool shader (547 of its 1193
-// instances a frame, 143416) with its only pixel shader ps_16940F576006BE65;
-// vs_889A5279E68F0672 with ps_B46E52A1E0B2F39C (the station) and
-// ps_EBA95E15B0A66102 -- each pair through the corpus identity harness
+// vs_6879A569958A0AB7, the station's biggest pool shader (547 of its 1193
+// instances a frame, 143416) with its only pixel shader ps_CE275087FB9FAA53;
+// vs_E2DA11C67C3A1DE1 with ps_867C016BF07CFF5F (the station) and
+// ps_47AB9706D0F817FA -- each pair through the corpus identity harness
 // (40,960 texels, 0 mismatches; MRT6 8192 checked, 0 bad). DE54/91F8 is now
 // flat-only: its SV_IsFrontFace occupies the register formerly assumed for
 // PS position. A separate rasterizer input passes the actual VS draw gate.
 // DE54/A607 remains unqualified and unkeyed.
 //
 // Eye run 055427 (2026-09-26, parked at the port, the "close range" entry):
-// vs_61AE's stock pixel shader ps_4504BC268E109C31 drew hull parts all
+// vs_61AE's stock pixel shader ps_3EC912B4E2509CC2 drew hull parts all
 // session, and the two big rotating families drew NOTHING through their keyed
 // pairs at this range -- vs_4361 through ps_51EE1F922FD220B0, vs_889A through
-// ps_D31DCAFA7C05CB47, both stock -- so most of the hull kept the camera term
+// ps_D058BF44A4CAFD22, both stock -- so most of the hull kept the camera term
 // while it moved. All three keyed: ps_4504 from the 09-06 dump, ps_51EE and
 // ps_D31D dumped by the 2026-09-27 shader-dump flight at the port; each
 // pair through the corpus identity harness (40,960 texels, 0 mismatches;
-// MRT6 8192 checked, 0 bad). ps_BBDE4E71FB78528A (vs_66DE) keyed from the
+// MRT6 8192 checked, 0 bad). ps_A67821C901672FE2 (vs_66DE) keyed from the
 // 15:46 session's dumps the same day. Provenance correction, 2026-09-28:
 // ps_BA58469C3D6120A7 is the exact EDVR patch of ps_4375B72964F386CD,
 // not another stock variant. Its occupied slot is our existing export.
@@ -266,13 +267,16 @@ constexpr size_t kBlendCap = 64;
 // --- The watched sources --------------------------------------------------------
 // Per watch slot (eye0 pool, eye0 scene, eye1 pool, eye1 scene, source pool,
 // source scene): the writes seen since the slot was assigned, and for the
-// scene constants the registers 270..275 the last Unmap left.
-constexpr unsigned kRowsFirst = 270, kRowsBytes = 6 * 16;
+// scene constants the registers 269..274 the last Unmap left.
+constexpr unsigned kRowsFirst = 269, kRowsBytes = 6 * 16;   // the camera rows 269..274 (270..275 on build 334925)
 // The freshness stamp (2026-09-25): the engine-motion shaders read
 // EN[276].x (SEN[276].x on foot) as the present-frame clock the emit folded
 // into each marker, uint bits. Our scene-constants copies are sized to hold
-// it even where the game's own buffer stops at row 275.
+// it even where the game's own buffer stops at row 274 (275 on build 334925).
 constexpr unsigned kStampFloat4 = 276, kStampBytes = (kStampFloat4 + 1) * 16;
+// The source-free frame's cell: the camera rows through the stamp's row, copied in one region.
+constexpr unsigned kCellBytes = (kStampFloat4 - kRowsFirst + 1) * 16;
+static_assert(kStampFloat4 >= kRowsFirst + 6, "the stamp row lies after the six camera rows");
 struct WatchInfo {
     const ID3D11Resource* resource = nullptr;
     void* mapped = nullptr;
@@ -345,7 +349,7 @@ struct Eye {
     uint32_t sceneFrame[2] = {~0u, ~0u};
     UINT sceneBytes = 0;
     Ptr<ID3D11Buffer> stampCell;         // 16 bytes: the frame stamp's carrier into scene[slot]
-    Ptr<ID3D11Buffer> rowsCell;          // rows 270..275 and the stamp: the source-free frame's scene constants (engineVelocityPrepareSourceFree)
+    Ptr<ID3D11Buffer> rowsCell;          // rows 269..274 and the stamp: the source-free frame's scene constants (engineVelocityPrepareSourceFree)
     uint32_t frame = ~0u;                // the present frame this eye's data belongs to
     uint32_t rtvGen = 0, dsvGen = 0;     // the pass binding MRT6 was added to
     bool bindingStale = false;           // an internal flat restore removed MRT6 without a game generation
@@ -375,6 +379,7 @@ struct FlatMarkerPlane {
     Ptr<ID3D11RenderTargetView> rtv;
     Ptr<ID3D11ShaderResourceView> srv;
     DXGI_FORMAT format=DXGI_FORMAT_UNKNOWN;
+    uint32_t width=0, height=0;
     uint32_t frame=~0u;
     bool hasPositiveOddWrite=false;
 };
@@ -409,10 +414,11 @@ static_assert(kEngineVelocitySourceEye == 2 && kWatchSlots == 6, "one watch pair
 // frame it did (~0u: never). A pool draw into this depth is the source pass
 // while the naming is at most two frames old.
 Ptr<ID3D11Texture2D> g_sourceDepth;
+uint32_t g_sourceWidth = 0, g_sourceHeight = 0;
 uint32_t g_sourceNoted = ~0u;
 // The source camera (flight 5, 2026-09-23 140351): the scene constants the
 // naming draw reads (screen_motion's terrain/scene draw, the camera its own
-// camera term uses) and their rows 270..275 as the watch last saw them
+// camera term uses) and their rows 269..274 as the watch last saw them
 // written, for the present frame of that naming. The source's pool draws are
 // held to it draw by draw: a handful drawn under other rows (the same as the
 // world's standing still, different walking) no longer drop the frame.
@@ -431,6 +437,8 @@ const char* const kSourceDeclineNames[kSourceDeclineCount] = {
 uint32_t g_sourceDeclineFrame = ~0u;   // the present frame whose first decline was counted
 
 std::atomic<uint32_t> g_frame{0};
+std::atomic<uint32_t> g_prevFrame{0};   // present clock before the latest engineVelocityNotePresentFrame() tick
+std::atomic<uint64_t> g_flatOutputExtent{0};   // packed (width << 32) | height from flatRuntimePresent
 
 // --- The emit side (job threads) ---------------------------------------------
 std::unique_ptr<emit::Table> g_table;
@@ -505,7 +513,7 @@ struct DrawStats {
     // binding or a cb1 write; a draw repeating the last one's state runs as
     // it did): checks held to the naming's camera, checks declined by reason
     // and (another camera) by family, the frames with a decline, which rows
-    // the other cameras changed (270..272, 273, 274, 275) and the largest
+    // the other cameras changed (269..271, 272, 273, 274) and the largest
     // camera-position distance among them (m);
     // namings whose rows the watch had not seen; the source's own
     // invalidations by reason (they share g_draw.invalid with the eyes).
@@ -586,15 +594,15 @@ void pollCaptures(ID3D11DeviceContext* ctx) {
 }
 
 // --- The build-keyed engine side ----------------------------------------------
-// FUN_143699C00's first 32 bytes (the dictionary lookup the bracket calls) and
-// FUN_144315A20's append sequence at 0x144315DA5 (the node count at +0x18,
+// FUN_143707960's first 32 bytes (the dictionary lookup the bracket calls) and
+// FUN_1443A0620's append sequence at 0x1443A09A5 (the node count at +0x18,
 // the mask store at +0xAA0+i*8, the owner count at +0x2A4): the layout the
-// bracket's reads and writes rest on, in the hash-verified exe (334925).
-constexpr uintptr_t kLookupRva = 0x3699C00u;
+// bracket's reads and writes rest on, in the hash-verified exe (337337).
+constexpr uintptr_t kLookupRva = 0x3707960u;
 constexpr uint8_t kLookupPrologue[32] = {
     0x48, 0x89, 0x5C, 0x24, 0x10, 0x48, 0x89, 0x6C, 0x24, 0x18, 0x56, 0x57, 0x41, 0x56, 0x48, 0x83,
     0xEC, 0x40, 0x8B, 0x42, 0x18, 0x48, 0x8B, 0xDA, 0x33, 0xD2, 0x4C, 0x8B, 0xF1, 0x48, 0xF7, 0x71};
-constexpr uintptr_t kAppendRva = 0x4315DA5u;
+constexpr uintptr_t kAppendRva = 0x43A09A5u;
 constexpr uint8_t kAppendBytes[23] = {
     0x48, 0x8B, 0x42, 0x18,                                // mov rax,[rdx+18h]      the node's count
     0x4C, 0x89, 0xBC, 0xC2, 0xA0, 0x0A, 0x00, 0x00,        // mov [rdx+rax*8+0AA0h],r15  the record's mask
@@ -603,26 +611,26 @@ constexpr uint8_t kAppendBytes[23] = {
 
 // The field witnesses (issue 124, docs\design-game-update-signatures-2026-10-25.md, 2026-10-25 round 2): the producer's own instructions
 // that carry, unmasked, the layout the secondary path writes (an item's +0x124 previous position, +0x138 previous rotation, +0x120
-// marker) and the fields it follows to find the item. In FUN_144315A20: the frame (0x4315A29: rbp = rsp+0x100 once 0x4315A31 subtracts
-// 0x1C8), the local item at rsp+0x60 built by the item constructor (the call at 0x4315A5C), its pose at +0x10 (0x4315AA6) and +0x08
-// (0x4315AC8), its second pose block at +0x124 (0x4315AAC, rbp+0x84) and +0x138 (0x4315AD4, rbp+0x98), the record's pose at +0x170
-// (0x4315A6D) and +0x17C (0x4315A7C) and key at +0x250 (0x4315CA3), the owner's dictionary at +0x260 (0x4315CBA) and count at +0x2A4
-// (0x4315DB5), the entry's list at +0x28 (0x4315CCA) with its tail at +0x30 (0x4315CD3), the node's count at +0x18 (0x4315CD7), and the
-// copy of the local into the node's records at +0x20, 0x150 bytes each (0x4315D14, 0x4315D22, 0x4315D27). The marker's dword is one no
-// game code here writes: the item constructor FUN_144C86090 stores +0x118 (0x4C861D6) and then +0x124 (0x4C861F4), nothing between.
+// marker) and the fields it follows to find the item. In FUN_1443A0620: the frame (0x43A0629: rbp = rsp+0x100 once 0x43A0631 subtracts
+// 0x1C8), the local item at rsp+0x60 built by the item constructor (the call at 0x43A065C), its pose at +0x10 (0x43A06A6) and +0x08
+// (0x43A06C8), its second pose block at +0x124 (0x43A06AC, rbp+0x84) and +0x138 (0x43A06D4, rbp+0x98), the record's pose at +0x170
+// (0x43A066D) and +0x17C (0x43A067C) and key at +0x250 (0x43A08A3), the owner's dictionary at +0x260 (0x43A08BA) and count at +0x2A4
+// (0x43A09B5), the entry's list at +0x28 (0x43A08CA) with its tail at +0x30 (0x43A08D3), the node's count at +0x18 (0x43A08D7), and the
+// copy of the local into the node's records at +0x20, 0x150 bytes each (0x43A0914, 0x43A0922, 0x43A0927). The marker's dword is one no
+// game code here writes: the item constructor FUN_144D337B0 stores +0x118 (0x4D338F6) and then +0x124 (0x4D33914), nothing between.
 // On an unknown build every one must be found, and the producer's call must reach the constructor found, or engine motion stands down.
-constexpr uint32_t kItemCtorCallRva = 0x4315A5Cu;
-constexpr uint32_t kItemCtorRva = 0x4C86090u;
-constexpr uint32_t kEngineWitnessRvas[20] = {0x4315A29u, 0x4315A31u, kItemCtorCallRva, 0x4315A6Du, 0x4315A7Cu, 0x4315AA6u, 0x4315AACu,
-                                             0x4315AC8u, 0x4315AD4u, 0x4315CA3u, 0x4315CBAu, 0x4315CCAu, 0x4315CD3u, 0x4315CD7u,
-                                             0x4315D14u, 0x4315D22u, 0x4315D27u, 0x4315DB5u, 0x4C861D6u, 0x4C861F4u};
+constexpr uint32_t kItemCtorCallRva = 0x43A065Cu;
+constexpr uint32_t kItemCtorRva = 0x4D337B0u;
+constexpr uint32_t kEngineWitnessRvas[20] = {0x43A0629u, 0x43A0631u, kItemCtorCallRva, 0x43A066Du, 0x43A067Cu, 0x43A06A6u, 0x43A06ACu,
+                                             0x43A06C8u, 0x43A06D4u, 0x43A08A3u, 0x43A08BAu, 0x43A08CAu, 0x43A08D3u, 0x43A08D7u,
+                                             0x43A0914u, 0x43A0922u, 0x43A0927u, 0x43A09B5u, 0x4D338F6u, 0x4D33914u};
 std::atomic<bool> g_unknownBuildNoted{false};   // the unknown build's "found by signature" line, once per session
 
 // The dictionary lookup's first 32 bytes, as the emit bracket needs them (read at `at`, the running build's copy of kLookupRva): the pin's, or the bytes EDVR's own
 // record-writer hook leaves there (object_record_writer_hook.cpp). That hook replaces the first five bytes with a jump to its relay and leaves the eleven after them; an
 // eye-dump object classification installs it and it stays for the life of the process (a capture only gates it), and it relays to the game's lookup with the registers it was
 // given, so a call through g_lookup still reaches the game's function. Every configure reads this again: an AA off and on re-runs it with the hook in place, and a pin-only
-// compare then stood the feature down for good ("lookup mismatch at RVA 0x3699C00", flight edvr_gfx_20261028_073013). Null: usable; else the reason.
+// compare then stood the feature down for good ("lookup mismatch at RVA 0x3707960", flight edvr_gfx_20261028_073013). Null: usable; else the reason.
 const char* lookupPrologueWhy(uintptr_t at) noexcept {
     uint8_t got[sizeof(kLookupPrologue)] = {};
     __try {
@@ -632,20 +640,20 @@ const char* lookupPrologueWhy(uintptr_t at) noexcept {
     }
     if (gamePinMatches(static_cast<uint32_t>(kLookupRva), got, kLookupPrologue, sizeof(kLookupPrologue))) return nullptr;
     if (objectRecordWriterHookMatches(at)) return nullptr;
-    return "lookup mismatch at RVA 0x3699C00";
+    return "lookup mismatch at RVA 0x3707960";
 }
 
 #ifndef EDVR_ENGINE_VELOCITY_RIG
 const char* verifyEngine(uintptr_t base) noexcept {
-    if (!gameBuildIdentity(nullptr, nullptr)) return "not build 334925 (no PE header)";
-    // Both in the running build: build 334925, themselves; an unknown build, found by signature (0: not found).
+    if (!gameBuildIdentity(nullptr, nullptr)) return "not build 337337 (no PE header)";
+    // Both in the running build: build 337337, themselves; an unknown build, found by signature (0: not found).
     const uintptr_t lookup = gameRva(static_cast<uint32_t>(kLookupRva)), append = gameRva(static_cast<uint32_t>(kAppendRva));
     if (!lookup || !append)
-        return "an unknown build, and the dictionary lookup or the append sequence (0x3699C00, 0x4315DA5 in build 334925) was not found by signature";
+        return "an unknown build, and the dictionary lookup or the append sequence (0x3707960, 0x43A09A5 in build 337337) was not found by signature";
     uint32_t missing = 0;
     if (!gameRvasFound(kEngineWitnessRvas, sizeof(kEngineWitnessRvas) / sizeof(kEngineWitnessRvas[0]), &missing)) {
         static char why[160];
-        std::snprintf(why, sizeof(why), "an unknown build, and the record layout's field witness 0x%X (in build 334925) was not found by signature",
+        std::snprintf(why, sizeof(why), "an unknown build, and the record layout's field witness 0x%X (in build 337337) was not found by signature",
                       missing);
         return why;
     }
@@ -668,12 +676,12 @@ const char* verifyEngine(uintptr_t base) noexcept {
         uint8_t got[sizeof(kAppendBytes)] = {};
         std::memcpy(got, reinterpret_cast<const void*>(base + append), sizeof(kAppendBytes));
         if (!gamePinMatches(static_cast<uint32_t>(kAppendRva), got, kAppendBytes, sizeof(kAppendBytes)))
-            return "append sequence mismatch at RVA 0x4315DA5";
+            return "append sequence mismatch at RVA 0x43A09A5";
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return "engine image unreadable";
     }
     if (!gameBuildKnown() && !g_unknownBuildNoted.exchange(true))
-        Log::get().note("engine motion: the dictionary lookup (0x3699C00 in build 334925) and the append sequence (0x4315DA5) were found by "
+        Log::get().note("engine motion: the dictionary lookup (0x3707960 in build 337337) and the append sequence (0x43A09A5) were found by "
                         "signature on %s at 0x%llX and 0x%llX; the record fields it writes are witnessed.", gameBuildText(),
                         static_cast<unsigned long long>(lookup), static_cast<unsigned long long>(append));
     return nullptr;
@@ -1440,6 +1448,8 @@ FlatMarkerPlane* flatMarkerPlane(ID3D11DeviceContext* ctx, ID3D11Texture2D* dept
         }
         plane->depth=depth;
         plane->format=fmt;
+        plane->width=dd.Width;
+        plane->height=dd.Height;
     } else if(needProvenance && plane->format!=DXGI_FORMAT_R32G32B32A32_FLOAT) {
         Ptr<ID3D11Device> dev;ctx->GetDevice(&dev);
         D3D11_TEXTURE2D_DESC d{};
@@ -1747,7 +1757,7 @@ bool snapshot(ID3D11DeviceContext* ctx, Eye& e, int eye, uint32_t frame) {
 // A later substituted draw of the same eye-frame: its sources must be the
 // snapshot's -- the same view (or one over the same buffer and elements), the
 // same constant buffer, the pool not replaced (a NO_OVERWRITE append leaves
-// every earlier record alone: the copy is refreshed), and registers 270..275
+// every earlier record alone: the copy is refreshed), and registers 269..274
 // unchanged since the snapshot (the game re-maps cb1 three to five times an
 // eye pass, capture 043720, and those rows stay put; the other eye's rows go
 // through the same buffer between the eyes' passes, which is why this is
@@ -1810,7 +1820,7 @@ void checkSources(ID3D11DeviceContext* ctx, Eye& e, int eye) {
 // The source camera rule (flight 5, 2026-09-23 140351). The eyes' rule above
 // holds an eye-frame to its first draw's rows; the on-foot source is drawn by
 // more than one camera -- every source frame of that flight's walk was dropped
-// after two runs of vs_AACF draws, the first substituted, whose rows 270..275
+// after two runs of vs_AACF draws, the first substituted, whose rows 269..274
 // matched the world's standing still and not walking -- so a source pool draw
 // is held to the NAMING's camera instead (engineVelocityNoteSource: the
 // scene constants the terrain/scene draw read this present frame, the camera
@@ -1837,9 +1847,9 @@ bool sourceCameraHolds(ID3D11DeviceContext* ctx, int f, uint32_t frame) {
         else if (std::memcmp(ws.rows, c.rows, kRowsBytes) != 0) {
             why = kOtherCamera;
             ++g_draw.sourceDeclinedFamily[f];
-            // Which rows the other camera changed: 270..272 (the clip rows'
-            // xyz: rotation and projection), 273 (the near plane and the
-            // jitter), 274 (the view axis), 275 (the camera position).
+            // Which rows the other camera changed: 269..271 (the clip rows'
+            // xyz: rotation and projection), 272 (the near plane and the
+            // jitter), 273 (the view axis), 274 (the camera position).
             float a[24], b[24];
             std::memcpy(a, ws.rows, kRowsBytes);
             std::memcpy(b, c.rows, kRowsBytes);
@@ -2076,7 +2086,7 @@ void slowPath(ID3D11DeviceContext* ctx, bool rtv0Eye) {
     // (SV_Position.z less a per-material offset) that is not the scene's and the compose's exact test calls the base surface's pixel stale: no history,
     // the camera term. Guarded in the flat profile's on-foot source pass since 2026-10; in the VR profile's eye passes since 2026-11-02 (the ship hull's
     // stale-slot streaks: under motion the stale pixels' camera term is 18 to 200 px off the joined hull's, docs/kinematic-motion-injection-2026-09-19.md).
-    const bool overlayDraw = vsHash == 0xBBE58E40FE88EC80ull && psHash == 0xDB3E8D20CF53FBC0ull;
+    const bool overlayDraw = vsHash == 0x4B621C3D293A069Cull && psHash == 0x2CB80C50F6800E89ull;
     const bool overlayPair = overlayDraw && ((sourcePass && runtimeFlatProfile()) || (eyePass && !runtimeFlatProfile()));
     // A different pool producer can change MRT6's substrate. Other scene
     // draws cannot write our private target; their depth writes remain guarded
@@ -2645,7 +2655,7 @@ void summaryLocked(uint64_t now, ID3D11DeviceContext* ctx) {
             Log::get().note("%s", lockLine);
         }
     }
-    Log::get().note("engine motion: emit (%s) over %.0f s, %.0f frames: FUN_144315A20 calls %llu (%llu appended, %llu pool "
+    Log::get().note("engine motion: emit (%s) over %.0f s, %.0f frames: FUN_1443A0620 calls %llu (%llu appended, %llu pool "
                     "records in all); pool records joined %llu (with motion %llu), masked %llu; masked for: first seen %llu, "
                     "gap %llu, reused pointer %llu, pose changed within one frame %llu, previous frame not certified %llu, "
                     "this call unproven %llu, table full %llu; same-frame repeats %llu; pose disagreements %llu (must be 0), "
@@ -2926,7 +2936,9 @@ void clearLocked() {
     releasePrimaryPoolsLocked();
     for (auto& e : g_eyes) e = Eye{};
     g_sourceDepth.Reset();
+    g_sourceWidth = g_sourceHeight = 0;
     g_sourceNoted = ~0u;
+    g_flatOutputExtent.store(0, std::memory_order_release);
     g_sourceCamera = SourceCamera{};
     g_sourceDeclineFrame = ~0u;
     for (auto& w : watch) w.store(nullptr);
@@ -3189,13 +3201,13 @@ void engineVelocityConfigure(bool on) {
         kinematicEvalSetClearObserver(&observeDictionaryClear);
     }
     refreshEmitStatus(true);
-    Log::get().note("engine motion: primary rigid producer 42B6D50 %s; canonical collection-record history, "
+    Log::get().note("engine motion: primary rigid producer 4341940 %s; canonical collection-record history, "
                     "unit-scale unskinned records only; unsupported records remain native.",kinematicEvalPrimaryEmitStatus());
     g_windowStartMs = nowMs();
     live.store(true, std::memory_order_release);
     if (!g_emitLive.load(std::memory_order_acquire)) { logStoodDown(); return; }
     armSkinLocked();
-    Log::get().note("engine motion: engine-record velocity live (with fix.temporal_aa): FUN_144315A20's records carry "
+    Log::get().note("engine motion: engine-record velocity live (with fix.temporal_aa): FUN_1443A0620's records carry "
                     "their previous engine pose when it is continuous and proven; the pool families' own draws write the "
                     "pool slot and depth at MRT6 under an unblended state; the temporal pass takes exact record motion "
                     "there, masks rig records it cannot follow, and keeps the camera term elsewhere. Per-30 s lines "
@@ -3863,13 +3875,18 @@ void psShadowProbeSampled(ID3D11DeviceContext* ctx) {
 } // namespace engine_velocity_detail
 
 void engineVelocityNotePresentFrame(uint32_t presentFrame) noexcept {
-    g_frame.store(presentFrame, std::memory_order_release);
+    const uint32_t prev = g_frame.exchange(presentFrame, std::memory_order_acq_rel);
+    g_prevFrame.store(prev, std::memory_order_release);
     flatOriginWitnessFrameBoundary(presentFrame,flatOriginCaptureEnabled() && runtimeFlatProfile(),g_emitLive.load(std::memory_order_acquire));
+}
+
+void engineVelocityNoteFlatOutputExtent(uint32_t width, uint32_t height) noexcept {
+    g_flatOutputExtent.store((static_cast<uint64_t>(width) << 32) | height, std::memory_order_release);
 }
 
 uint32_t engineVelocityPresentClock() noexcept { return g_frame.load(std::memory_order_acquire); }
 
-void engineVelocityFrameBoundary(ID3D11DeviceContext* ctx) {
+void engineVelocityFrameBoundary(ID3D11DeviceContext* ctx, bool clockAlreadyAdvanced) {
     // Runs while live, and once more after a stand-down that left EDVR state
     // bound: configure(false) may come from the config thread, which must not
     // touch the context, so the owner thread puts the game's back.
@@ -3942,8 +3959,52 @@ void engineVelocityFrameBoundary(ID3D11DeviceContext* ctx) {
         source = Eye{};
         for (unsigned i = 4; i < kWatchSlots; ++i) { watch[i].store(nullptr); g_watchInfo[i] = WatchInfo{}; }
         g_sourceDepth.Reset();
+        g_sourceWidth = g_sourceHeight = 0;
         g_sourceNoted = ~0u;
         g_sourceCamera = SourceCamera{};
+    }
+    // Evict flat marker planes (and any aliased source-eye reference) whose depth has gone untouched past
+    // kSourceIdleFrames or no longer matches the active scene depth's size past the grace window (e.g. after a
+    // supersampling change), while exempting the current native output extent so intermittent native-size depths
+    // at SS != 1.0x do not churn. When `clockAlreadyAdvanced` is true (production Present order in device_hook.cpp),
+    // engineVelocityNotePresentFrame() already advanced g_frame to the upcoming frame, so the frame whose draws just
+    // finished is g_prevFrame.
+    {
+        const uint32_t frame = clockAlreadyAdvanced ? g_prevFrame.load(std::memory_order_acquire) : frameNow();
+        const uint32_t activeW = (g_sourceDepth && frame >= g_sourceNoted && frame - g_sourceNoted <= 2u) ? g_sourceWidth : 0u;
+        const uint32_t activeH = (g_sourceDepth && frame >= g_sourceNoted && frame - g_sourceNoted <= 2u) ? g_sourceHeight : 0u;
+        const uint64_t packedOut = g_flatOutputExtent.load(std::memory_order_acquire);
+        const uint32_t outputW = static_cast<uint32_t>(packedOut >> 32);
+        const uint32_t outputH = static_cast<uint32_t>(packedOut & 0xFFFFFFFFu);
+        if (runtimeFlatProfile() && source.depth &&
+            flatDepthSlotEvictReason(frame, source.frame, source.width, source.height, activeW, activeH,
+                                     outputW, outputH, kSourceIdleFrames,
+                                     kFlatDepthSlotSizeMismatchGraceFrames) == FlatDepthEvictReason::SizeMismatch) {
+            source = Eye{};
+            for (unsigned w = 4; w < kWatchSlots; ++w) { watch[w].store(nullptr); g_watchInfo[w] = WatchInfo{}; }
+        }
+        for (std::size_t i = 0; i < g_flatMarkerPlanes.size(); ++i) {
+            FlatMarkerPlane& plane = g_flatMarkerPlanes[i];
+            if (!plane.depth) continue;
+            const FlatDepthEvictReason why = flatDepthSlotEvictReason(
+                frame, plane.frame, plane.width, plane.height, activeW, activeH,
+                outputW, outputH, kSourceIdleFrames, kFlatDepthSlotSizeMismatchGraceFrames);
+            if (why == FlatDepthEvictReason::None) continue;
+            const uint32_t age = frame > plane.frame ? frame - plane.frame : 0u;
+            const double mb = double(plane.width) * plane.height *
+                              (plane.format == DXGI_FORMAT_R32G32B32A32_FLOAT ? 16.0 : 8.0) / 1e6;
+            Log::get().note(
+                "engine motion: flat marker plane evicted slot %u depth %p (%ux%u, %.1f MB) at present frame %u (%s; age %u, active %ux%u).",
+                static_cast<unsigned>(i), static_cast<const void*>(plane.depth.Get()),
+                plane.width, plane.height, mb, frame,
+                why == FlatDepthEvictReason::Idle ? "idle" : "size-mismatch",
+                age, activeW, activeH);
+            if (source.depth.Get() == plane.depth.Get()) {
+                source = Eye{};
+                for (unsigned w = 4; w < kWatchSlots; ++w) { watch[w].store(nullptr); g_watchInfo[w] = WatchInfo{}; }
+            }
+            plane = FlatMarkerPlane{};
+        }
     }
     refreshEmitStatus(false);
     // Gaps that land together in one frame are a clock or a scene event, not
@@ -4043,7 +4104,13 @@ void engineVelocityNoteSource(ID3D11Texture2D* sourceDepth, ID3D11Buffer* sceneC
                               EngineVelocitySourceSignal signal) {
     if (!live.load(std::memory_order_acquire) || !sourceDepth) return;
     std::lock_guard<std::recursive_mutex> lock(g_mutex);
-    if (g_sourceDepth.Get() != sourceDepth) g_sourceDepth = sourceDepth;
+    if (g_sourceDepth.Get() != sourceDepth) {
+        g_sourceDepth = sourceDepth;
+        D3D11_TEXTURE2D_DESC d{};
+        sourceDepth->GetDesc(&d);
+        g_sourceWidth = d.Width;
+        g_sourceHeight = d.Height;
+    }
     g_sourceNoted = frameNow();
     // The source camera for this present frame: the naming draw's scene
     // constants and their rows as last written (the watch's source-scene
@@ -4125,7 +4192,7 @@ bool engineVelocityPrepareSourceFree(ID3D11DeviceContext* ctx, ID3D11Texture2D* 
         }
         e.poolBytes = emit::kItemBytes;
     }
-    // The scene constants: rows 270..275 and the stamp in one 112-byte cell, copied into this frame's buffer.
+    // The scene constants: rows 269..274 and the stamp (row 276) in one 128-byte cell, copied into this frame's buffer.
     const unsigned slot = frame & 1u;
     if (!e.scene[slot] || e.sceneBytes != sceneBytes) {
         for (auto& b : e.scene) b.Reset();
@@ -4142,15 +4209,17 @@ bool engineVelocityPrepareSourceFree(ID3D11DeviceContext* ctx, ID3D11Texture2D* 
     }
     if (!e.rowsCell) {
         D3D11_BUFFER_DESC cd{};
-        cd.ByteWidth = kRowsBytes + 16; cd.Usage = D3D11_USAGE_DEFAULT;
+        cd.ByteWidth = kCellBytes; cd.Usage = D3D11_USAGE_DEFAULT;
         if (FAILED(dev->CreateBuffer(&cd, nullptr, &e.rowsCell))) { ++g_draw.createFailed; invalidate(e, kCreate); return false; }
     }
-    uint8_t cell[kRowsBytes + 16] = {};
+    // The cell runs from the camera's first row to the stamp's row, so the stamp lands at kStampFloat4 wherever the camera
+    // rows sit (on 334925 they ended right below it; on 337337 one row, zero in these buffers, lies between).
+    uint8_t cell[kCellBytes] = {};
     std::memcpy(cell, rows, kRowsBytes);
     const uint32_t stamp[4] = {frame, 0, 0, 0};
-    std::memcpy(cell + kRowsBytes, stamp, sizeof(stamp));
+    std::memcpy(cell + (kStampFloat4 - kRowsFirst) * 16u, stamp, sizeof(stamp));
     ctx->UpdateSubresource(e.rowsCell.Get(), 0, nullptr, cell, 0, 0);
-    const D3D11_BOX box{0, 0, 0, kRowsBytes + 16, 1, 1};
+    const D3D11_BOX box{0, 0, 0, kCellBytes, 1, 1};
     ctx->CopySubresourceRegion(e.scene[slot].Get(), 0, kRowsFirst * 16u, 0, 0, e.rowsCell.Get(), 0, &box);
     engineVelocityNoteStateCalls(2);
     e.sceneFrame[slot] = frame;
@@ -4159,6 +4228,8 @@ bool engineVelocityPrepareSourceFree(ID3D11DeviceContext* ctx, ID3D11Texture2D* 
     // The views need an eye-frame that was written; the source stays named for as long as source-free frames come.
     e.written = true;
     g_sourceDepth = sceneDepth;
+    g_sourceWidth = e.width;
+    g_sourceHeight = e.height;
     g_sourceNoted = frame;
     if (g_draw.sourceFreeFrames++ == 0)
         Log::get().note("engine motion: source-free views at present frame %u (%ux%u): no pool draw this frame, so the slot target holds no "

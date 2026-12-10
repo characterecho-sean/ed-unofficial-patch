@@ -10,25 +10,25 @@
 
 namespace edvr {
 namespace {
-// Build 334925's RVAs. Every one goes through the signature resolver (src\common\game_build.h): unchanged on that build, the address
+// Build 337337's RVAs. Every one goes through the signature resolver (src\common\game_build.h): unchanged on that build, the address
 // found by signature (or the same offset in the function found) on another, where the probe stands down unless all of kNeeded are found.
-constexpr uint32_t kManagementReturn=0x4350F76u;
-constexpr uint32_t kWriterReturns[]={0x369FAF1u,0x42B6F0Fu,0x42B7AF6u,0x4315CCAu,0x434FDA9u};
-constexpr uint32_t kOwnershipDirectReturn=0x431DE72u;
-constexpr uint32_t kOwnershipVirtualReturn=0x431DE7Fu;
-constexpr uint32_t kOwnershipDirectTarget=0x43245A0u;
-constexpr uint32_t kOwnershipOpcodeWindowRva=0x431DE60u;
+constexpr uint32_t kManagementReturn=0x43DBB96u;
+constexpr uint32_t kWriterReturns[]={0x370D751u,0x4341AFFu,0x43426F5u,0x43A08CAu,0x43DA9C9u};
+constexpr uint32_t kOwnershipDirectReturn=0x43A8A72u;
+constexpr uint32_t kOwnershipVirtualReturn=0x43A8A7Fu;
+constexpr uint32_t kOwnershipDirectTarget=0x43AF1A0u;
+constexpr uint32_t kOwnershipOpcodeWindowRva=0x43A8A60u;
 constexpr size_t kOwnershipOpcodeWindowBytes=40;
 struct Callsite {uint32_t call;uint8_t bytes[5];};
 constexpr Callsite kCalls[]={
-    {0x369FAECu,{0xE8,0x0F,0xA1,0xFF,0xFF}},
-    {0x42B6F0Au,{0xE8,0xF1,0x2C,0x3E,0xFF}},
-    {0x42B7AF1u,{0xE8,0x0A,0x21,0x3E,0xFF}},
-    {0x4315CC5u,{0xE8,0x36,0x3F,0x38,0xFF}},
-    {0x434FDA4u,{0xE8,0x57,0x9E,0x34,0xFF}},
-    {0x4350F71u,{0xE8,0x8A,0x8C,0x34,0xFF}},
-    // The outer 42B7040 call preserves R12 for the primary writer recipe.
-    {0x42B7463u,{0xE8,0xE8,0xF8,0xFF,0xFF}},
+    {0x370D74Cu,{0xE8,0x0F,0xA2,0xFF,0xFF}},
+    {0x4341AFAu,{0xE8,0x61,0x5E,0x3C,0xFF}},
+    {0x43426F0u,{0xE8,0x6B,0x52,0x3C,0xFF}},
+    {0x43A08C5u,{0xE8,0x96,0x70,0x36,0xFF}},
+    {0x43DA9C4u,{0xE8,0x97,0xCF,0x32,0xFF}},
+    {0x43DBB91u,{0xE8,0xCA,0xBD,0x32,0xFF}},
+    // The outer 4341C20 call preserves R12 for the primary writer recipe.
+    {0x434204Fu,{0xE8,0xEC,0xF8,0xFF,0xFF}},
 };
 // Every address the probe binds, all found or the probe stands down.
 constexpr uint32_t kNeeded[]={uint32_t(ObjectRecordWriterProbe::kLookupRva),kManagementReturn,
@@ -62,7 +62,7 @@ bool add(uintptr_t value,uintptr_t amount,uintptr_t& out) noexcept {
 }
 void jsonAddress(std::ostringstream& j,uint64_t value){j<<"\"0x"<<std::hex<<value<<std::dec<<'\"';}
 bool ownershipWriter(uint64_t rva) noexcept {
-    return rva==gameRva(0x42B6F0Fu)||rva==gameRva(0x42B7AF6u)||rva==gameRva(0x4315CCAu);
+    return rva==gameRva(0x4341AFFu)||rva==gameRva(0x43426F5u)||rva==gameRva(0x43A08CAu);
 }
 // The image's size, for the module-relative tests (the resolver's identity read).
 uintptr_t imageSize() noexcept {uint32_t size=0;gameBuildIdentity(nullptr,&size);return size;}
@@ -84,10 +84,10 @@ void ObjectRecordWriterProbe::clearLocked() {
 
 bool ObjectRecordWriterProbe::validateExecutableBaseLocked(uintptr_t imageBase) noexcept {
     imageBase_=imageBase;
-    // The identity is the resolver's: build 334925 binds every address unchanged; another build only when all of kNeeded were found.
+    // The identity is the resolver's: build 337337 binds every address unchanged; another build only when all of kNeeded were found.
     uint32_t missing=0;
     if(!gameBuildIdentity(nullptr,nullptr)||!gameRvasFound(kNeeded,std::size(kNeeded),&missing)) {
-        if(missing)Log::get().note("object classification: CPU record-writer probe refused: %s, and 0x%X (an address it needs in build 334925) "
+        if(missing)Log::get().note("object classification: CPU record-writer probe refused: %s, and 0x%X (an address it needs in build 337337) "
                                    "was not found by signature; the record-writer and ownership capture stands down.",gameBuildText(),missing);
         hookStatus_=HookStatus::IdentityMismatch;return false;
     }
@@ -97,14 +97,14 @@ bool ObjectRecordWriterProbe::validateExecutableBaseLocked(uintptr_t imageBase) 
        (!gamePinMatches(uint32_t(kLookupRva),prologue.data(),kLookupPrologue,prologue.size()) &&
         !objectRecordWriterHookMatches(imageBase_+lookup))) {
         if(!gameBuildKnown())Log::get().note("object classification: CPU record-writer probe refused: %s: the record-writer lookup was found by "
-                                             "signature at 0x%llX, but its prologue is not build 334925's outside the masked fields; the "
+                                             "signature at 0x%llX, but its prologue is not build 337337's outside the masked fields; the "
                                              "record-writer and ownership capture stands down.",gameBuildText(),static_cast<unsigned long long>(lookup));
         hookStatus_=HookStatus::OpcodeMismatch;return false;
     }
     for(const auto& c:kCalls) {
         uint8_t got[5]{};if(!guardedRead(imageBase_+gameRva(c.call),got,sizeof(got))||!gamePinMatches(c.call,got,c.bytes,sizeof(got))) {
             if(!gameBuildKnown())Log::get().note("object classification: CPU record-writer probe refused: %s: the lookup call at 0x%X in build "
-                                                 "334925 was found by signature at 0x%llX, but its bytes are not that build's outside the masked "
+                                                 "337337 was found by signature at 0x%llX, but its bytes are not that build's outside the masked "
                                                  "fields; the record-writer and ownership capture stands down.",gameBuildText(),c.call,
                                                  static_cast<unsigned long long>(gameRva(c.call)));
             hookStatus_=HookStatus::OpcodeMismatch;return false;
@@ -113,7 +113,7 @@ bool ObjectRecordWriterProbe::validateExecutableBaseLocked(uintptr_t imageBase) 
     std::array<uint8_t,kOwnershipOpcodeWindowBytes> ownershipWindow{};
     ownershipOpcodesValid_=guardedRead(imageBase_+gameRva(kOwnershipOpcodeWindowRva),ownershipWindow.data(),ownershipWindow.size())&&
         ownershipOpcodeWindowMatches(gameRva(kOwnershipOpcodeWindowRva),ownershipWindow.data(),ownershipWindow.size());
-    if(!gameBuildKnown())Log::get().note("object classification: CPU record-writer probe: the record-writer lookup (0x3699C00 in build 334925) "
+    if(!gameBuildKnown())Log::get().note("object classification: CPU record-writer probe: the record-writer lookup (0x3707960 in build 337337) "
                                          "and its call sites were found by signature on %s, the lookup at 0x%llX; ownership opcodes %s.",
                                          gameBuildText(),static_cast<unsigned long long>(lookup),ownershipOpcodesValid_?"matched":"MISMATCHED");
     return true;
@@ -282,11 +282,11 @@ ObjectRecordWriterProbe::Pending ObjectRecordWriterProbe::beginLookupRvaForTest(
 ObjectRecordWriterProbe::Pending ObjectRecordWriterProbe::beginRvaLocked(
     uint64_t rva,uintptr_t callerRsp,uintptr_t dictionary,uintptr_t key,const CONTEXT& c,
     const OwnershipCandidate* ownership) {
-    // rva is the running build's (gameRva: build 334925's own RVAs there).
+    // rva is the running build's (gameRva: build 337337's own RVAs there).
     if(rva==gameRva(kManagementReturn)){++summary_.declinedManagement;return {};}
     bool known=false;for(size_t i=0;i<std::size(kWriterReturns);++i)known=known||rva==gameRva(kWriterReturns[i]);if(!known){++summary_.declinedUnknown;return {};}
     ++summary_.observed;
-    NativeWeaponUiSubmitIdentity uiSubmit{};const bool uiCandidate=rva==gameRva(0x434FDA9u);
+    NativeWeaponUiSubmitIdentity uiSubmit{};const bool uiCandidate=rva==gameRva(0x43DA9C9u);
     const bool uiMatched=uiCandidate&&nativeOnFootWeaponUiCurrentSubmit(uintptr_t(c.Rdi),&uiSubmit);
     if(uiCandidate){++summary_.uiJoinAttempted;if(uiMatched)++summary_.uiJoinMatched;else ++summary_.uiJoinUnmatched;}
     const size_t genericLimit=kRecordCap-kUiRecordReserve;
@@ -300,20 +300,20 @@ ObjectRecordWriterProbe::Pending ObjectRecordWriterProbe::beginRvaLocked(
     r.observedFrame=frame_.load(std::memory_order_relaxed);r.key=key;
     uintptr_t owner=0,record=0;bool contextOk=subtract(dictionary,0x260,owner);r.owner=owner;
     size_t builderBytes=0,objectBytes=0;
-    if(rva==gameRva(0x369FAF1u)){r.writer="direct_369faf1";contextOk=add(callerRsp,0x50,record)&&contextOk;}
-    else if(rva==gameRva(0x42B6F0Fu)) {
-        r.writer="primary_42b6f0f";uintptr_t builder=0;
+    if(rva==gameRva(0x370D751u)){r.writer="direct_370d751";contextOk=add(callerRsp,0x50,record)&&contextOk;}
+    else if(rva==gameRva(0x4341AFFu)) {
+        r.writer="primary_4341aff";uintptr_t builder=0;
         contextOk=add(callerRsp,0x30,record)&&subtract(key,0x40,builder)&&contextOk;
         r.builder=builder;r.object=uintptr_t(c.R12);builderBytes=0x60;objectBytes=kContextBytes;
     }
-    else if(rva==gameRva(0x42B7AF6u)) {
-        r.writer="inline_42b7af6";contextOk=add(uintptr_t(c.Rbp),0x1C0,record)&&contextOk;uintptr_t objectAt=0;
+    else if(rva==gameRva(0x43426F5u)) {
+        r.writer="inline_43426f5";contextOk=add(uintptr_t(c.Rbp),0x1F0,record)&&contextOk;uintptr_t objectAt=0;
         if(subtract(uintptr_t(c.Rbp),0x68,objectAt))contextOk=guardedRead(objectAt,&r.object,sizeof(r.object))&&contextOk;else contextOk=false;
         objectBytes=kContextBytes;
     }
-    else if(rva==gameRva(0x4315CCAu)){r.writer="direct_4315cca";contextOk=add(callerRsp,0x60,record)&&contextOk;}
-    else if(rva==gameRva(0x434FDA9u)){
-        r.writer="helper_434fda9";record=uintptr_t(c.Rbx);r.object=uintptr_t(c.Rdi);objectBytes=0x1A0;
+    else if(rva==gameRva(0x43A08CAu)){r.writer="direct_43a08ca";contextOk=add(callerRsp,0x60,record)&&contextOk;}
+    else if(rva==gameRva(0x43DA9C9u)){
+        r.writer="helper_43da9c9";record=uintptr_t(c.Rbx);r.object=uintptr_t(c.Rdi);objectBytes=0x1A0;
         r.uiJoinStatus=uiMatched?"matched_instance_tls":"unmatched_instance_tls";r.uiSubmit=uiSubmit;
         {LARGE_INTEGER qpc{};if(QueryPerformanceCounter(&qpc))r.uiCaptureQpc=uint64_t(qpc.QuadPart);}
     }
@@ -377,12 +377,12 @@ void ObjectRecordWriterProbe::captureOwnershipLocked(Record& r,const OwnershipCa
     }
     Ownership o;o.firstSequence=r.sequence;o.observedFrame=r.observedFrame;o.threadId=r.threadId;
     o.unwindDepth=candidate.depth;o.ancestorReturnOffset=candidate.returnOffset;
-    if(candidate.returnOffset==gameRva(kOwnershipDirectReturn))o.branch="direct_43245A0";
+    if(candidate.returnOffset==gameRva(kOwnershipDirectReturn))o.branch="direct_43AF1A0";
     else if(candidate.returnOffset==gameRva(kOwnershipVirtualReturn))o.branch="virtual_50";
     else {r.ownershipStatus="ancestor_missing";++ownershipSummary_.ancestorMissing;retainAncestorTraceLocked(r,candidate);return;}
     o.writerOwner=r.owner;o.outer=uintptr_t(candidate.context.Rdi);o.collectionOwner=uintptr_t(candidate.context.Rbx);
     uintptr_t tupleCollection=0;
-    if(!add(uintptr_t(o.outer),0x348,tupleCollection)||!guardedRead(tupleCollection,&tupleCollection,sizeof(tupleCollection))) {
+    if(!add(uintptr_t(o.outer),0x370,tupleCollection)||!guardedRead(tupleCollection,&tupleCollection,sizeof(tupleCollection))) {
         r.ownershipStatus="tuple_read_fault";++ownershipSummary_.tupleReadFault;return;
     }
     if(tupleCollection!=o.collectionOwner){r.ownershipStatus="tuple_mismatch";++ownershipSummary_.tupleMismatch;return;}
@@ -391,7 +391,7 @@ void ObjectRecordWriterProbe::captureOwnershipLocked(Record& r,const OwnershipCa
         r.ownershipStatus="registry_read_fault";++ownershipSummary_.registryReadFault;return;
     }
     uintptr_t contextRegistryAt=0,contextRegistry=0;
-    if(r.returnOffset==gameRva(0x42B6F0Fu)||r.returnOffset==gameRva(0x42B7AF6u)) {
+    if(r.returnOffset==gameRva(0x4341AFFu)||r.returnOffset==gameRva(0x43426F5u)) {
         o.writerRelation="inline_registry_plus_78";o.context=r.object;
         uintptr_t expectedRegistry=0;
         if(!subtract(uintptr_t(r.owner),0x78,expectedRegistry)||!add(uintptr_t(o.context),0x30,contextRegistryAt)||
@@ -399,7 +399,7 @@ void ObjectRecordWriterProbe::captureOwnershipLocked(Record& r,const OwnershipCa
             r.ownershipStatus="registry_read_fault";++ownershipSummary_.registryReadFault;return;
         }
         if(expectedRegistry!=o.registry||contextRegistry!=o.registry){r.ownershipStatus="registry_mismatch";++ownershipSummary_.registryMismatch;return;}
-    } else if(r.returnOffset==gameRva(0x4315CCAu)) {
+    } else if(r.returnOffset==gameRva(0x43A08CAu)) {
         o.writerRelation="direct_collection_plus_300";uintptr_t expectedCollection=0;
         if(!subtract(uintptr_t(r.owner),0x300,expectedCollection)||expectedCollection!=o.collectionOwner) {
             r.ownershipStatus="tuple_mismatch";++ownershipSummary_.tupleMismatch;return;
@@ -469,7 +469,7 @@ void ObjectRecordWriterProbe::captureOwnershipLocked(Record& r,const OwnershipCa
     const bool parentApplicable=o.parentStatus=="available";
     o.parentPrefix=captureLocked(uintptr_t(o.parent),kOpaquePrefixBytes,parentApplicable,true);
     auto bytesEqual=[&](const Snapshot& s,size_t at,const void* value,size_t bytes){return s.status!="available"||(at+bytes<=s.data.size()&&std::memcmp(s.data.data()+at,value,bytes)==0);};
-    bool stable=bytesEqual(o.outerSnapshot,0x348,&o.collectionOwner,sizeof(o.collectionOwner))&&
+    bool stable=bytesEqual(o.outerSnapshot,0x370,&o.collectionOwner,sizeof(o.collectionOwner))&&
         bytesEqual(o.outerSnapshot,0x20,&o.gameObject,sizeof(o.gameObject))&&bytesEqual(o.outerSnapshot,0x50,&o.descriptor,sizeof(o.descriptor))&&
         bytesEqual(o.outerSnapshot,0x180,&o.provider,sizeof(o.provider))&&bytesEqual(o.outerSnapshot,0x1B8,&o.parentToken,sizeof(o.parentToken))&&
         bytesEqual(o.outerSnapshot,0x1C0,&o.parent,sizeof(o.parent))&&bytesEqual(o.collectionSnapshot,0x2E0,&o.registry,sizeof(o.registry))&&

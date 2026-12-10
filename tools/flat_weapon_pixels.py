@@ -246,7 +246,7 @@ def _read_manifest(path):
         raise CaptureError("build identity is empty")
     if data["status"] == "complete" and data["reason"]:
         raise CaptureError("complete capture has a failure reason")
-    for key, wanted in (("vs", "025B4B9FF54622ED"), ("ps", "46F92DC71BF8DFA5")):
+    for key, wanted in (("vs", "D82FF0374080640D"), ("ps", "46F92DC71BF8DFA5")):
         if ident(data.get(key), key) != wanted:
             raise CaptureError(f"unexpected {key}: capture is not the exact weapon pair")
     ident(data.get("camera_hash"), "camera_hash")
@@ -666,7 +666,7 @@ def self_test():
                      (bytes(color1), bytes((4, 4, 0, 4, 0, 0))),
                      (bytes(color1), bytes((0, 4, 0, 4, 0, 0))))
         data = {"schema": 1, "build": "fixture-test", "frame": 7, "status": "complete", "reason": "",
-                "vs": "025B4B9FF54622ED", "ps": "46F92DC71BF8DFA5",
+                "vs": "D82FF0374080640D", "ps": "46F92DC71BF8DFA5",
                 "camera_hash": "1234567890ABCDEF", "reference_camera_hash": "0000000000001234",
                 "camera_rows": [[0.0]*4 for _ in range(6)],
                 "reference_camera_rows": [[0.0]*4 for _ in range(6)],

@@ -498,7 +498,7 @@ inline int flatOffscreenTests() {
                     {&runtime, "if(!s.projectionFrames || FlatCameraProbe::pairIndex(k.vs,k.ps)==kFlatCameraProbePairCount)return 0;", "captureCameraConflict returns at once outside the F10 audit"},
                     {&runtime, "if(!s.projectionFrames || k.vs!=kHdrCopyVs || k.ps!=kHdrCopyPs) return;", "captureCopyProvenance returns at once outside the F10 audit"},
                     {&runtime, "if(!s.projectionFrames || !c.armed || c.exhausted())return;", "captureHdrProjectionDraw returns at once outside the F10 audit"},
-                    {&runtime, "if(s.weaponFootprint.active() && k.vs==0x025B4B9FF54622EDull &&", "the weapon footprint acts only while armed"},
+                    {&runtime, "if(s.weaponFootprint.active() && k.vs==0xD82FF0374080640Dull &&", "the weapon footprint acts only while armed"},
                     {&runtime, "if(d.supported && k.camera && k.depth && k.kind==kFlatContractPool && k.format==23 && weaponMotionFamilyVs(k.vs) &&", "the first-person cohort is a supported format-23 pool draw"},
                     {&runtime, "k.format==26 && k.color && k.depth && k.dsv && k.camera &&", "the overlay candidate is a format-26 draw with colour, depth and camera"},
                     {&runtime, "if(k.depth && overlaySuffixActive.load(std::memory_order_relaxed))", "the effective-depth query needs an active overlay suffix"},

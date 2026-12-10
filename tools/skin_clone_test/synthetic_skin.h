@@ -9,10 +9,12 @@
 //   * a skin loop of up to four bones over the palette at t38 (stride 48: three float4 rows, translation in .w),
 //     bone bytes in C.x and weight bytes in C.y, taken only when the base is nonzero;
 //   * the record's rotation applied by the game's quaternion formula, the scale, the position minus the camera
-//     (cb1[275]), added;
+//     (cb1[274]), added;
 //   * an optional displacement block under cb2 that moves the position after the pose chain, and the clip-space
-//     position as three multiplies and an add against cb1[270..273];
+//     position as three multiplies and an add against cb1[269..272];
 //   * `precise` throughout, so no multiply-add is fused (the game's chain is marked the same way).
+// The rows are the build 337337 layout of b1 (each row from 222 up one lower than on 334925, where the camera was
+// cb1[275] and the clip rows cb1[270..273]).
 // Variant bits change the shape the way the five real shaders differ among themselves: a displacement block, a
 // second vertex-data branch, a different register for the position.
 #include <cstring>
@@ -27,7 +29,7 @@ struct Variant {
     bool sqrtInChain = false;    // an opcode the clone does not know, inside the cloned range
     bool relativeCb = false;     // a constant buffer read with a computed index inside the cloned range
     bool occupied = false;       // a resource at t109 already
-    bool noMatrix = false;       // no multiplies against cb1[270..272]
+    bool noMatrix = false;       // no multiplies against cb1[269..271]
 };
 
 inline std::string vertexSource(const Variant& v) {
@@ -37,7 +39,7 @@ struct Rec { uint4 head; float4 pos; uint4 pad[19]; };
 struct Row { float4 r0; float4 r1; float4 r2; };
 StructuredBuffer<Rec> Pool : register(t33);
 StructuredBuffer<Row> Pal : register(t38);
-cbuffer Scene : register(b1) { float4 S[276]; };
+cbuffer Scene : register(b1) { float4 S[275]; };
 cbuffer Mat : register(b2) { float4 M[8]; };
 StructuredBuffer<Row> Extra : register(t109);
 struct VIn {
@@ -87,7 +89,7 @@ SQRTLINE
 )HLSL";
     if (displacement) s += R"HLSL(
  [branch] if (M[3].w != 0.0) {
-  precise float3 world = rel + S[275].xyz;
+  precise float3 world = rel + S[274].xyz;
   precise float d = dot(world, M[6].xyz) - M[6].w;
   rel = rel + rot * (saturate(d * 0.1 + 0.5) * 0.05);   // inside the linear part of the saturate for the test positions
  }
@@ -104,10 +106,10 @@ MATRIXLINES
     };
     replace("SQRTLINE", v.sqrtInChain ? " local = local * sqrt(1.0 + local.x * local.x);\n" : "");
     replace("POSELINE", v.noPose ? "float3(1.0, 2.0, 3.0)" : "Pool[idx].pos.xyz");
-    replace("CAMERA", v.relativeCb ? "S[260 + (i.c.z & 15u)].xyz" : "S[275].xyz");
+    replace("CAMERA", v.relativeCb ? "S[259 + (i.c.z & 15u)].xyz" : "S[274].xyz");
     replace("EXTRA", v.occupied ? "Extra[idx].r0" : "float4(0, 0, 0, 0)");
     replace("MATRIXLINES", v.noMatrix ? " o.clip = float4(rel, 1.0);\n"
-                                      : " precise float4 clip = rel.x * S[270] + rel.y * S[271];\n precise float4 clip2 = rel.z * S[272];\n clip = clip + clip2;\n o.clip = clip + S[273];\n");
+                                      : " precise float4 clip = rel.x * S[269] + rel.y * S[270];\n precise float4 clip2 = rel.z * S[271];\n clip = clip + clip2;\n o.clip = clip + S[272];\n");
     return s;
 }
 inline std::string vertexSource(bool displacement) {

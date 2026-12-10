@@ -16,7 +16,7 @@ namespace edvr {
 constexpr char kHoloMotionBuild[] = R"HLSL(
 struct Record { uint4 key[8]; float4 clip[3]; float4 map[3]; float4 meta; };
 cbuffer Model : register(b0) { float4 model[8]; }
-cbuffer Scene : register(b1) { float4 scene[276]; }
+cbuffer Scene : register(b1) { float4 scene[275]; }
 cbuffer Material : register(b2) { float4 material[4]; }
 cbuffer Draw : register(b3) { uint4 info; uint4 mesh[4]; float4 limits; }
 StructuredBuffer<Record> Previous : register(t0);
@@ -51,7 +51,7 @@ float3 turn(float4 q, float3 v) {
         float3 scale,pos; float4 q;
         if(info.z==2) {
             uint at=id.x*60;
-            pos=asfloat(Instance.Load3(at))-scene[275].xyz;
+            pos=asfloat(Instance.Load3(at))-scene[274].xyz;
             q=asfloat(Instance.Load4(at+16)); scale=asfloat(Instance.Load3(at+32));
             n.key[4]=Instance.Load4(at+16); n.key[5]=uint4(Instance.Load3(at+32),Instance.Load(at+12));
             // Geometry lies at local Z=0. A comparable unused Z axis avoids
@@ -69,12 +69,12 @@ float3 turn(float4 q, float3 v) {
             scale=asfloat(p.data[0].y);
             uint2 packed=p.data[0].zw;
             q=float4(packed.x&65535,packed.x>>16,packed.y&65535,packed.y>>16)*(2.0/65535.0)-1;
-            pos=asfloat(p.data[1].xyz)-scene[275].xyz;
+            pos=asfloat(p.data[1].xyz)-scene[274].xyz;
         }
         float3 x=turn(q,float3(scale.x,0,0)),y=turn(q,float3(0,scale.y,0)),z=turn(q,float3(0,0,scale.z));
         [unroll] for(uint r=0;r<3;++r) {
             uint row=r==2?3:r;
-            float4 c=info.z==2 ? float4(scene[270][row],scene[271][row],scene[272][row],scene[273][row]) : model[r==2?7:4+r];
+            float4 c=info.z==2 ? float4(scene[269][row],scene[270][row],scene[271][row],scene[272][row]) : model[r==2?7:4+r];
             n.clip[r]=float4(dot(c.xyz,x),dot(c.xyz,y),dot(c.xyz,z),dot(c,float4(pos,1)));
         }
         valid=valid && all(isfinite(scale)) && all(abs(scale)>1e-8) && all(isfinite(pos)) && abs(dot(q,q)-1)<.002;
@@ -684,7 +684,7 @@ const char kScreenDepthHlsl[] = EDVR_UI_CHANGE_INPUT
     "    return floorAndStrength.w;\n"
     "}\n";
 
-// The in-world screens' coverage (world_screen_coverage.h, F105): the stand-ins for PS EBA95E15B0A66102, the G-buffer
+// The in-world screens' coverage (world_screen_coverage.h, F105): the stand-ins for PS 47AB9706D0F817FA, the G-buffer
 // shader that draws a terminal's interface as the emissive term of a lit surface. Their input signature is the game
 // shader's, element for element (names, registers, masks, types), so whatever vertex stage feeds the game's shader
 // feeds them; the private UI depth rig holds the signature to the game's. Both mark every pixel the screen covers in
@@ -1107,10 +1107,10 @@ Texture2D<float4> WeaponMotion:register(t12);
 Texture2D<float2> SourceSlots:register(t13);
 StructuredBuffer<EnginePoolRecord> SourcePool:register(t14);
 Texture2D<float4> SourceSkin:register(t15);   // bound when engine.w != 0: the VR on-foot source's target 7 (F2): xyz a skinned character's previous - current position in cm, w 1 valid / 0 none
-cbuffer SourceNow:register(b2){float4 src[276];}
-cbuffer SourceBefore:register(b3){float4 old[276];}
+cbuffer SourceNow:register(b2){float4 src[275];}
+cbuffer SourceBefore:register(b3){float4 old[275];}
 cbuffer ScreenBefore:register(b4){float4 model[12];}
-cbuffer EyeBefore:register(b5){float4 eye[274];}
+cbuffer EyeBefore:register(b5){float4 eye[273];}
 cbuffer Settings:register(b6){float4 shape;float4 extent;float4 engine;}
 cbuffer EngineSourceNow:register(b7){float4 SEN[277];}   // SEN[276].x: the frame stamp, as EN's
 cbuffer EngineSourceBefore:register(b8){float4 SEB[276];}
@@ -1146,8 +1146,8 @@ uint sourceEngine(int2 q,float2 uv,float z,out float2 prev) {
         const float4 sk=SourceSkin.Load(int3(q,0));
         if(!(sk.w>0.5) || !all(isfinite(sk.xyz)))return 2u;
         float4 before;
-        if(!engineReprojectRowsE(r,true,sk.xyz*0.01,uv*float2(2,-2)+float2(-1,1),z,SEN[270],SEN[271],SEN[272],SEN[273],SEN[275].xyz,
-                                 SEB[270],SEB[271],SEB[272],SEB[273],SEB[275].xyz,before))return 2u;
+        if(!engineReprojectRowsE(r,true,sk.xyz*0.01,uv*float2(2,-2)+float2(-1,1),z,SEN[269],SEN[270],SEN[271],SEN[272],SEN[274].xyz,
+                                 SEB[269],SEB[270],SEB[271],SEB[272],SEB[274].xyz,before))return 2u;
         prev=before.xy/before.w*float2(.5,-.5)+.5;
         if(all(isfinite(prev)))return 7u;
         prev=uv;
@@ -1161,8 +1161,8 @@ uint sourceEngine(int2 q,float2 uv,float z,out float2 prev) {
     // term stands, counted separately (kind 6).
     if(r.data[18].x!=(0x7FC0ED01u^engineMarkerHash(r,token)))return 6u;
     float4 before;
-    if(!engineReprojectRows(r,uv*float2(2,-2)+float2(-1,1),z,SEN[270],SEN[271],SEN[272],SEN[273],SEN[275].xyz,
-                            SEB[270],SEB[271],SEB[272],SEB[273],SEB[275].xyz,before))
+    if(!engineReprojectRows(r,uv*float2(2,-2)+float2(-1,1),z,SEN[269],SEN[270],SEN[271],SEN[272],SEN[274].xyz,
+                            SEB[269],SEB[270],SEB[271],SEB[272],SEB[274].xyz,before))
         return engineRecordMoved(r)?2u:0u;
     prev=before.xy/before.w*float2(.5,-.5)+.5;
     if(all(isfinite(prev)))return 1u;
@@ -1213,21 +1213,21 @@ float4 main(float2 uv:__USER_VERTEX_M_TEXCOORD0,float4 pos:SV_Position):SV_Targe
         prev=carried;
         if(any(prev<0) || any(prev>1))return tagged(float4(0,0,z,2),sk);
     } else {
-    float3 a=float3(src[270].x,src[271].x,src[272].x);
-    float3 b=float3(src[270].y,src[271].y,src[272].y);
-    float3 c=float3(src[270].w,src[271].w,src[272].w);
+    float3 a=float3(src[269].x,src[270].x,src[271].x);
+    float3 b=float3(src[269].y,src[270].y,src[271].y);
+    float3 c=float3(src[269].w,src[270].w,src[271].w);
     float3 ca=cross(b,c),cb=cross(c,a),cc=cross(a,b);float det=dot(a,ca);
     // Known source projection is infinite reversed Z (0.025/W). Reject a
     // changed shader encoding, singular camera or discontinuous origin.
-    if(abs(det)<1e-8 || !isfinite(det) || src[273].z<=0 ||
-       any(abs(float3(src[270].z,src[271].z,src[272].z))>1e-8))return 0;
-    float iz=z/src[273].z;
-    float3 rhs=float3(uv*float2(2,-2)+float2(-1,1),1)-src[273].xyw*iz;
+    if(abs(det)<1e-8 || !isfinite(det) || src[272].z<=0 ||
+       any(abs(float3(src[269].z,src[270].z,src[271].z))>1e-8))return 0;
+    float iz=z/src[272].z;
+    float3 rhs=float3(uv*float2(2,-2)+float2(-1,1),1)-src[272].xyw*iz;
     float3 position=(ca*rhs.x+cb*rhs.y+cc*rhs.z)/det;
-    float3 delta=src[275].xyz-old[275].xyz;
+    float3 delta=src[274].xyz-old[274].xyz;
     if(any(abs(delta)>50) || !all(isfinite(delta)))return 0;
     position+=delta*iz;
-    float4 before=position.x*old[270]+position.y*old[271]+position.z*old[272]+iz*old[273];
+    float4 before=position.x*old[269]+position.y*old[270]+position.z*old[271]+iz*old[272];
     if(before.w<=0 || !all(isfinite(before)))return 0;
     prev=before.xy/before.w*float2(.5,-.5)+.5;
     // Leaving the source image is disocclusion, not an extrapolated panel.
@@ -1246,7 +1246,7 @@ float4 main(float2 uv:__USER_VERTEX_M_TEXCOORD0,float4 pos:SV_Position):SV_Targe
     }
     float4 local=float4(x*size.x,(1-prev.y*2)*size.y,zz+shape.w,1);
     float3 world=float3(dot(model[9],local),dot(model[10],local),dot(model[11],local));
-    float4 clip=world.x*eye[270]+world.y*eye[271]+world.z*eye[272]+eye[273];
+    float4 clip=world.x*eye[269]+world.y*eye[270]+world.z*eye[271]+eye[272];
     if(clip.w<=0 || !all(isfinite(clip)))return 0;
     float2 previous=(clip.xy/clip.w*float2(.5,-.5)+.5)*extent.xy;
     // UI is already composited into the source image. Its visible current

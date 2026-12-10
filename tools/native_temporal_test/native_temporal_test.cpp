@@ -193,7 +193,7 @@ HRESULT treat(EdvrNativeTemporalTable& t,uint64_t seq,unsigned eye,ID3D11Texture
 // moment, otherwise treat) -> the frame boundary that owes the verdict -> the first resumed treat. Linked: glitch_frame.cpp,
 // transition_flash_eye_base.cpp, frame_flag.cpp, native_temporal.cpp. Not linked: the game hooks (the consume is fed a
 // synthetic mailbox through transitionFlashEyeBaseConsumeForTest) and native_frame.cpp's latch, which the step below mirrors.
-float g_glueCbHead[1344], g_glueCbWorld[1344];   // 5376-byte scene CBs: row 275 head-only / a world-space eye
+float g_glueCbHead[1340], g_glueCbWorld[1340];   // 5360-byte scene CBs (5376 on build 334925): row 274 head-only / a world-space eye
 const float kGlueReset[16] = {1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,0};
 const float kGlueRefilled[16] = {1,0,0,0, 0,1,0,0, 0,0,1,0, 5,0,0,1};
 struct GlueRig {
@@ -206,8 +206,8 @@ void glueStep(GlueRig& r,bool consumeReset,unsigned headFills,unsigned worldFill
   ++r.seq;auto f=frame(r.gen,r.seq);begin(*r.t,f);edvr::clearGlitchFrame();
   edvr::transitionFlashEyeBaseConsumeForTest(1,kGlueReset);   // the mode-1 peek: carries no information
   edvr::transitionFlashEyeBaseConsumeForTest(2,consumeReset?kGlueReset:kGlueRefilled);
-  for(unsigned i=0;i<worldFills;++i)edvr::glitchFrameObserve(g_glueCbWorld,5376,reinterpret_cast<const void*>(0x7001));
-  for(unsigned i=0;i<headFills;++i)edvr::glitchFrameObserve(g_glueCbHead,5376,reinterpret_cast<const void*>(0x7002));
+  for(unsigned i=0;i<worldFills;++i)edvr::glitchFrameObserve(g_glueCbWorld,5360,reinterpret_cast<const void*>(0x7001));
+  for(unsigned i=0;i<headFills;++i)edvr::glitchFrameObserve(g_glueCbHead,5360,reinterpret_cast<const void*>(0x7002));
   const bool marked=edvr::glitchFrameMarked();const uint32_t verdict=edvr::jumpVerdictPacked();   // latchSubmit, once per frame
   if(marked)++r.marks;
   for(unsigned eye=0;eye<2;++eye){
@@ -225,8 +225,8 @@ GlueNums glueNums(){
 }
 void glue(EdvrNativeTemporalTable& t,ID3D11Texture2D* source,uint64_t gen,uint64_t seq0){
   std::memset(g_glueCbHead,0,sizeof(g_glueCbHead));std::memset(g_glueCbWorld,0,sizeof(g_glueCbWorld));
-  g_glueCbHead[1100]=0.05f;g_glueCbHead[1101]=-0.016f;g_glueCbHead[1102]=0.016f;      // the bad frame's row 275 (flight 060955)
-  g_glueCbWorld[1100]=6.119f;g_glueCbWorld[1101]=-3.432f;g_glueCbWorld[1102]=11.511f; // an ordinary eye origin
+  g_glueCbHead[1096]=0.05f;g_glueCbHead[1097]=-0.016f;g_glueCbHead[1098]=0.016f;      // the bad frame's row 274 (row 275 in flight 060955, build 334925)
+  g_glueCbWorld[1096]=6.119f;g_glueCbWorld[1097]=-3.432f;g_glueCbWorld[1098]=11.511f; // an ordinary eye origin
   // A stale "off" line from an older edup.ini, kept in the config the whole case: the setting is gone, so every hold
   // below runs with it present and must not care. (The install path's own no-key check is the last block.)
   edvr::Config::get().set("fix.transition_flash","0");
@@ -305,7 +305,7 @@ void glue(EdvrNativeTemporalTable& t,ID3D11Texture2D* source,uint64_t gen,uint64
     edvr::transitionFlashEyeBaseArmForTest();
   }
   { // The install path reads no setting: the hold is always on in the VR profile. Run for real (the test process is not
-    // build 334925 and the consumer is not found by signature, so nothing is hooked; what is asserted is that install RAN).
+    // build 337337 and the consumer is not found by signature, so nothing is hooked; what is asserted is that install RAN).
     edvr::transitionFlashEyeBaseResetForTest();
     check(!edvr::transitionFlashEyeBaseInstallAttemptedForTest(),"glue: install: the reset leaves a process that never installed");
     edvr::Config::get().set("fix.transition_flash","0");

@@ -1,5 +1,5 @@
 // fix.ui_quality's orbit lines (src/d3d11/orbital_width.h, orbital_width_patch.h; docs/ui-layer-2026-09-23.md, "2026-10-06:
-// the orbit lines"). The game's own vertex shader (vs C7FA0C0F5DD49180, saved from the Frontier install, 2412 bytes) and the
+// the orbit lines"). The game's own vertex shader (vs 922068CF3AB866A7, saved from the Frontier install, 2412 bytes) and the
 // production copy of it with the half-width scaled run on WARP over a captured draw's constants and vertex streams, and the
 // strip they draw is measured:
 //
@@ -22,9 +22,9 @@
 // edit a copy and must trip the pin.
 //
 // FIXTURES (tools/orbital_width_test/fixtures; game assets, kept as the other rigs keep theirs):
-//   vs_C7FA0C0F5DD49180.dxbc       edup_logs/shaders of the Frontier install, FNV-1a 64 C7FA0C0F5DD49180
+//   vs_922068CF3AB866A7.dxbc       edup_logs/shaders of the Frontier install, FNV-1a 64 922068CF3AB866A7
 //   draw_180540_23650.bin          the draw of frame 23650, ordinal 346 of the 2026-10-06 18:05:40 eye run (the file layout is
-//                                  in the scratch script that made it, summarised at loadDraw): VS b1 rows 0..332, vertex
+//                                  in the scratch script that made it, summarised at loadDraw): VS b1 rows 0..331, vertex
 //                                  buffer 0 (8194 x float4), vertex buffer 1 (5 instances x 15 floats), the 2016x1949 target.
 //                                  Instance 0 is the orange orbit (w 2.0, 12 pairs on screen), 1 a ring off screen (w 1.5),
 //                                  2..4 rings (w 1.5, about 2000 pairs on screen each).
@@ -86,14 +86,18 @@ struct Draw {
     std::vector<float> cb1, vb0, vb1;
 };
 
-// EDVROW01, then u32 version(1), cb1 rows (333), vertices (8194), instances (5), floats per instance (15), target width,
+// EDVROW01, then u32 version(1), cb1 rows (332), vertices (8194), instances (5), floats per instance (15), target width,
 // target height; then cb1 (rows x 4 floats), vb0 (vertices x 4 floats), vb1 (instances x 15 floats).
+// The cb1 is in the game build 337337 layout: it was converted once from its build 334925 capture (333 rows) by moving every row >= 222
+// down one row, which drops old row 221. 337337 removed one row somewhere in old rows 211..221 and the removed row's content is not
+// recoverable, so new rows 211..220 may hold a neighbour's value; the VS (922068CF3AB866A7) reads only cb1[269..272], 274, 276..278 and
+// 331 (old 270..273, 275, 277..279, 332), so nothing the rig draws or checks reads a row in that window.
 static Draw loadDraw(const char* path) {
     const auto bytes = readBytes(path);
     check(bytes.size() > 8 + 7 * 4 && !std::memcmp(bytes.data(), "EDVROW01", 8), "the draw fixture is readable and EDVROW01");
     uint32_t h[7];
     std::memcpy(h, bytes.data() + 8, sizeof(h));
-    check(h[0] == 1 && h[1] == 333 && h[2] == 8194 && h[3] == 5 && h[4] == 15, "the draw fixture's header is the captured draw's shape");
+    check(h[0] == 1 && h[1] == 332 && h[2] == 8194 && h[3] == 5 && h[4] == 15, "the draw fixture's header is the captured draw's shape");
     Draw d;
     d.vertices = h[2];
     d.instances = h[3];
@@ -382,7 +386,7 @@ static void editCases(const std::vector<BYTE>& game) {
     // The container: the checksum is the game's, the edit's is fresh; wrong sizes and bytes are the bytecode's mismatch.
     std::vector<BYTE> out;
     const uint64_t hash = hashOf(game.data(), game.size());
-    check(hash == kVs, "the fixture hashes to the game's shader (FNV-1a 64 C7FA0C0F5DD49180)");
+    check(hash == kVs, "the fixture hashes to the game's shader (FNV-1a 64 922068CF3AB866A7)");
     Result r = patch(game.data(), game.size(), hash, out);
     check(r.ok() && out.size() == game.size() + 8, "the container patches: one declaration added, two tokens fewer in the instruction, 8 bytes in all");
     auto reparsed = edvr::dxbc_container::parseContainer(out.data(), out.size(), kProgramType);
@@ -864,12 +868,12 @@ int main(int argc, char** argv) {
                 std::printf("adapter: %ls (vendor=%04X device=%04X)\n", desc.Description, desc.VendorId, desc.DeviceId);
         }
 
-        const auto game = readBytes("tools/orbital_width_test/fixtures/vs_C7FA0C0F5DD49180.dxbc");
+        const auto game = readBytes("tools/orbital_width_test/fixtures/vs_922068CF3AB866A7.dxbc");
         check(game.size() == kBytes, "the game's shader fixture is 2412 bytes");
         const Draw draw = loadDraw("tools/orbital_width_test/fixtures/draw_180540_23650.bin");
-        check(draw.width == 2016 && draw.height == 1949 && draw.cb1[332 * 4] == 2016.0f && draw.cb1[332 * 4 + 1] == 1949.0f &&
-                  std::fabs(draw.cb1[332 * 4 + 2] - 1.0f / 2016.0f) < 1e-9f && std::fabs(draw.cb1[332 * 4 + 3] - 1.0f / 1949.0f) < 1e-9f,
-              "cb1[332] is (2016, 1949, 1/2016, 1/1949), as in all 38 captured draws");
+        check(draw.width == 2016 && draw.height == 1949 && draw.cb1[331 * 4] == 2016.0f && draw.cb1[331 * 4 + 1] == 1949.0f &&
+                  std::fabs(draw.cb1[331 * 4 + 2] - 1.0f / 2016.0f) < 1e-9f && std::fabs(draw.cb1[331 * 4 + 3] - 1.0f / 1949.0f) < 1e-9f,
+              "cb1[331] is (2016, 1949, 1/2016, 1/1949), as in all 38 captured draws");
 
         editCases(game);
         constantsCases();

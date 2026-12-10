@@ -74,14 +74,14 @@ int      g_sign = 1;              // +1 or -1: which way z goes. See below.
 // THE GAIN, and why the bend needs one at all.
 //
 // The composite's vertex shader, disassembled 2026-08-23 from the blob the
-// game creates (vs_5C36AF051B98B9F1, the only one carrying a SIZE input):
+// game creates (vs_354FFA688F456FB6, the only one carrying a SIZE input):
 //
 //     mul r0.xy, v0.xyxx, v2.xyxx      POSITION.xy * SIZE.xy
 //     mov r0.z,  v0.z                  POSITION.z, and nothing else
 //
 // x and y are scaled to the panel's model size by a per-draw SIZE input. z
 // is passed through raw. Everything after that is an honest projective
-// transform -- cb0[9..11] to world, cb1[270..273] to clip -- so z does reach
+// transform -- cb0[9..11] to world, cb1[269..272] to clip -- so z does reach
 // the screen, which is what the field probe measured.
 //
 // But it reaches it in the WRONG UNITS. A bend of 0.44 local units at

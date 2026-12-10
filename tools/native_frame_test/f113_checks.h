@@ -1,6 +1,6 @@
 // F113 checks (native on-foot VR): each eye's scene rows whenever the world is drawn. Header only, run by native_frame_test (run113).
-// The sources from the F57 row census (the F98 flight and a tester's): the depth prepass (VS F516BF0201303B87, PS B40B0462256E31C2) and the terrain patch
-// (VS ACE405F428C17EF6, no PS) carried the eye's main scene content in every frame both drew; VS 53211E8C072CD02E carried another camera.
+// The sources from the F57 row census (the F98 flight and a tester's): the depth prepass (VS A084ED9D2DBAC4CE, PS B40B0462256E31C2) and the terrain patch
+// (VS C57D51F9B5CAC21F, no PS) carried the eye's main scene content in every frame both drew; VS 53211E8C072CD02E carried another camera.
 #pragma once
 
 #include "../../src/d3d11/native_on_foot_f100.h"
@@ -17,13 +17,13 @@ namespace f100 = edvr::nofoot::f100;
 template <class Check>
 inline void run113(Check&& check) {
     {   // the sources: the prepass pair and the terrain patch without a pixel shader; not their shaders with another partner, not the other camera, not a mesh
-        const bool prepass = f113::rowSourceOf(0xF516BF0201303B87ull, 0xB40B0462256E31C2ull) == f113::kFromPrepass;
-        const bool terrain = f113::rowSourceOf(0xACE405F428C17EF6ull, 0) == f113::kFromTerrain;
-        const bool notOther = f113::rowSourceOf(0xF516BF0201303B87ull, 0x1234ull) == f113::kRowSources &&
-                              f113::rowSourceOf(0xACE405F428C17EF6ull, 0x43E5E6EB67AC751Bull) == f113::kRowSources &&
+        const bool prepass = f113::rowSourceOf(0xA084ED9D2DBAC4CEull, 0xB40B0462256E31C2ull) == f113::kFromPrepass;
+        const bool terrain = f113::rowSourceOf(0xC57D51F9B5CAC21Full, 0) == f113::kFromTerrain;
+        const bool notOther = f113::rowSourceOf(0xA084ED9D2DBAC4CEull, 0x1234ull) == f113::kRowSources &&
+                              f113::rowSourceOf(0xC57D51F9B5CAC21Full, 0xE36CA776858F585Dull) == f113::kRowSources &&
                               f113::rowSourceOf(0x53211E8C072CD02Eull, 0x7EAC71963E66C5FEull) == f113::kRowSources &&
-                              f113::rowSourceOf(0xEB5234DB6ADB491Dull, 0xCB9F297EFF264251ull) == f113::kRowSources;
-        const bool vsTest = f113::rowSourceVs(0xF516BF0201303B87ull) && f113::rowSourceVs(0xACE405F428C17EF6ull) && !f113::rowSourceVs(0x53211E8C072CD02Eull);
+                              f113::rowSourceOf(0x2778CA603B194DB9ull, 0xBDF925F20369FAA1ull) == f113::kRowSources;
+        const bool vsTest = f113::rowSourceVs(0xA084ED9D2DBAC4CEull) && f113::rowSourceVs(0xC57D51F9B5CAC21Full) && !f113::rowSourceVs(0x53211E8C072CD02Eull);
         check(prepass && terrain && notOther && vsTest,
               "F113: the row sources are the depth prepass pair and the terrain patch with no pixel shader; another partner, the other camera's shader and a mesh are not");
     }

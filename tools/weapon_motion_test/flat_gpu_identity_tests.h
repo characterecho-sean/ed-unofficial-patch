@@ -61,15 +61,19 @@ void flatGpuIdentityTests(ID3D11DeviceContext* ctx,ID3D11ShaderResourceView* own
         return pixels;
     };
     // A class-1 sample's motion is the real previous original-VS output against this one: x in pixels is
-    // (previous mouse - this mouse) * width / 2 * canonical depth / clip, y is zero (the pose moves in x only).
-    auto motionIsReal=[&](const std::vector<float>& pixels,Pose before,Pose after,const char* what) {
-        unsigned seen=0;bool exact=true;
+    // (previous mouse - this mouse) * width / 2 * canonical depth / clip, y is zero (the pose moves in x only). motionCounts returns how many
+    // class-1 samples carry exactly that motion of (before, after), and sets `all` to how many there are.
+    const auto motionCounts=[&](const std::vector<float>& pixels,Pose before,Pose after,unsigned& all) {
+        unsigned carry=0;all=0;
         for(unsigned p=0;p<width*height;++p)if(pixels[4*p+3]==1) {
-            ++seen;
-            exact=exact && std::fabs(pixels[4*p]-(before.mouse-after.mouse)*width*.5f*pixels[4*p+2]/before.clip)<1.f/256 &&
-                   std::fabs(pixels[4*p+1])<1.f/256;
+            ++all;
+            if(std::fabs(pixels[4*p]-(before.mouse-after.mouse)*width*.5f*pixels[4*p+2]/before.clip)<1.f/256 && std::fabs(pixels[4*p+1])<1.f/256)++carry;
         }
-        check(seen>2000 && exact,what);
+        return carry;
+    };
+    auto motionIsReal=[&](const std::vector<float>& pixels,Pose before,Pose after,const char* what) {
+        unsigned seen=0;const unsigned exact=motionCounts(pixels,before,after,seen);
+        check(seen>2000 && exact==seen,what);
     };
     // The two pool rows hold one identity while the test needs two slots to share it: row 1 takes row 0's two identity words. Put back after.
     const unsigned rowOneWords[2]={poolData[84],poolData[91]};
@@ -147,14 +151,88 @@ void flatGpuIdentityTests(ID3D11DeviceContext* ctx,ID3D11ShaderResourceView* own
         capture(motion,oldPose,1,1400);capture(motion,different,1,1400,2);
         capture(motion,nowPose,1,1401);output(motion,1401,2,"different duplicate GPU poses reject history rather than choosing a pose",false,false,7);
     }
+    // Every raster call clears the owner plane, so only the last one is visible to the map: to read draw k's samples, draw k's marker is drawn again
+    // after the frame's captures (a marker only, nothing is captured), with its own writer token, and the map is read. The captures, and so the
+    // priors and the ordinals, are the frame's.
     {
-        // Content cannot tell two draws of one geometry and one identity apart, and the slot no longer can: swapped slots with different poses
-        // are ambiguous, not paired by their old slot.
+        // Content cannot tell two draws of one geometry and one identity apart, and the slot no longer can. The game draws a key in the same order
+        // every frame, so the k-th draw takes the k-th draw of the frame before (flatForegroundOrdinalPrior, flat_foreground_ordinal.h): each keeps the motion of
+        // its own prior, whatever slot it is in. The pairing needs the key's draw count steady, which two draws then two draws is.
         shareIdentity();
         FlatForegroundMotion motion;Pose different=oldPose;different.mouse+=.07f;Pose differentNow=nowPose;differentNow.mouse+=.07f;
-        capture(motion,oldPose,0,1450);capture(motion,different,1,1450,2);
-        capture(motion,differentNow,0,1451);capture(motion,nowPose,1,1451,2);
-        output(motion,1451,2,"two draws of one geometry with swapped slots and different poses reject: no pose is chosen, no slot breaks the tie",false,false,7);
+        const Pose before[2]={oldPose,different},after[2]={differentNow,nowPose};
+        for(unsigned k=0;k<2;++k)capture(motion,before[k],k,1450,1+k);
+        for(unsigned k=0;k<2;++k)capture(motion,after[k],k,1451,1+k);
+        for(unsigned k=0;k<2;++k) {
+            raster(after[k],k,1+k,0);
+            const std::string label="two draws of one geometry and one identity, drawn in the same order, pair by their draw order: draw "+std::to_string(k);
+            auto pixels=output(motion,1451,1,label.c_str());
+            unsigned all=0;const unsigned own=motionCounts(pixels,before[k],after[k],all),other=motionCounts(pixels,before[1-k],after[k],all);
+            check(own==all && other==0,(label+", with the real motion of the prior of its own ordinal and not of the other").c_str());
+        }
+        check(motion.stats().ordinalCountChanged==0 && motion.stats().ordinalPaired>=2,"both draws were paired by ordinal and no count changed");
+        restoreRows();
+    }
+    {
+        // Three draws of one key and one identity, then two: the count is not steady, so nothing is paired and the identity match decides, as it
+        // always did.
+        shareIdentity();
+        Pose before[3],after[3];
+        for(unsigned k=0;k<3;++k){before[k]=oldPose;before[k].mouse+=.02f*k;after[k]=nowPose;after[k].mouse+=.02f*k;}
+        FlatForegroundMotion changed;
+        for(unsigned k=0;k<3;++k)capture(changed,before[k],k&1,1470,1+k);
+        for(unsigned k=0;k<2;++k)capture(changed,after[k],k&1,1471,1+k);
+        output(changed,1471,2,"three draws and then two of one key: the count changed, so nothing is paired and the draws stay ambiguous",false,false,7);
+        check(changed.stats().ordinalPaired==0 && changed.stats().ordinalCountChanged==2,"the count change is counted for both draws and none is paired");
+        restoreRows();
+    }
+    {
+        // THE LOOP'S SNAP (flat_foreground_ordinal.h, the claw's one-prong glitch). A ring of identical parts drawn one by one, whose spin loops: on
+        // the snap frame the draw of ordinal k sits where ordinal k+1 sat the frame before (or k-1, the other way round), so its pair by ordinal is
+        // one spacing away and bends its triangle, where the neighbour's prior only translates it. Each draw's shape (a shear: the near and the far
+        // vertices move apart) stands for its place on the ring; five draws, so the window of four prior records is the cyclic one and the last
+        // ordinal sees the first. The ring then only translates, fast: every draw keeps its own ordinal's prior. The sibling pass is on here: with no
+        // draw to receive a sibling's motion it runs only to count ordinal-shifted, and the map must draw as it does without it.
+        shareIdentity();
+        FlatForegroundMotion::RigSiblingPass counting(true);
+        constexpr unsigned n=5;
+        const float shear[n]={0,.45f,.9f,.15f,.6f};
+        const float step=nowPose.mouse-oldPose.mouse;
+        const auto shaped=[&](unsigned k){Pose p=oldPose;p.mouse+=.02f*k;p.nearBone=shear[k];p.farBone=-shear[k];return p;};
+        for(int direction=1;direction>=-1;direction-=2) {
+            FlatForegroundMotion motion;Pose before[n],after[n];unsigned from[n];
+            for(unsigned k=0;k<n;++k)before[k]=shaped(k);
+            for(unsigned k=0;k<n;++k){from[k]=(k+n+direction)%n;after[k]=before[from[k]];after[k].mouse+=step;}
+            for(unsigned k=0;k<n;++k)capture(motion,before[k],k&1,direction>0?2000u:2100u,1+k);
+            for(unsigned k=0;k<n;++k)capture(motion,after[k],k&1,direction>0?2001u:2101u,1+k);
+            for(unsigned k=0;k<n;++k) {
+                raster(after[k],k&1,1+k,0);
+                const std::string label=std::string("on the snap frame (draw k sits where ordinal k")+(direction>0?"+1":"-1")+" sat) draw "+std::to_string(k);
+                auto pixels=output(motion,direction>0?2001u:2101u,1,label.c_str());
+                unsigned all=0;const unsigned taken=motionCounts(pixels,before[from[k]],after[k],all),own=motionCounts(pixels,before[k],after[k],all);
+                check(taken==all && own==0,(label+" takes the translation of the neighbour's prior, not the spacing of its own ordinal's").c_str());
+            }
+            check(motion.stats().ordinalCountChanged==0 && motion.stats().ordinalPaired>=n,"all five draws were paired by ordinal, the snap included");
+            motion.pollSibling(ctx,direction>0?2001u:2101u,true);
+            check(motion.stats().ordinalShifted==n && motion.stats().siblingFrames==0,
+                  "the snap is read back: ordinal-shifted counts all five draws, and the run that counted them engaged no sibling");
+        }
+        {
+            FlatForegroundMotion motion;Pose before[n],after[n];
+            for(unsigned k=0;k<n;++k){before[k]=shaped(k);after[k]=before[k];after[k].mouse+=3*step;}
+            for(unsigned k=0;k<n;++k)capture(motion,before[k],k&1,2010,1+k);
+            for(unsigned k=0;k<n;++k)capture(motion,after[k],k&1,2011,1+k);
+            for(unsigned k=0;k<n;++k) {
+                raster(after[k],k&1,1+k,0);
+                const std::string label="a ring that only translates, fast, keeps each draw's own ordinal: draw "+std::to_string(k);
+                auto pixels=output(motion,2011,1,label.c_str());
+                unsigned all=0;const unsigned own=motionCounts(pixels,before[k],after[k],all);
+                unsigned neighbour=0;for(unsigned j=0;j<n;++j)if(j!=k)neighbour+=motionCounts(pixels,before[j],after[k],all);
+                check(own==all && neighbour==0,(label+", no neighbour's prior taken").c_str());
+            }
+            motion.pollSibling(ctx,2011,true);
+            check(motion.stats().ordinalShifted==0 && motion.stats().siblingFrames==0,"a ring that only translates reads back no shifted draw");
+        }
         restoreRows();
     }
     {

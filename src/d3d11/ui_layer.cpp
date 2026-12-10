@@ -138,6 +138,7 @@ bool g_rippleNoted = false;
 bool g_temporal = false;   // a temporal mode is on (the layer's door exists)
 constexpr bool g_jitterAsShipped = true;  // the eye jitter is always as shipped
 bool g_stoodDown = false;
+bool g_eyeStoodDown = false;      // F30: the eye check stood the layer down (re-armed on the next native mode edge)
 bool g_crispStoodDown = false;  // the HDR HUD path alone (a failure of its own); the LDR take stays
 std::string g_keyText = "?";
 bool g_keyNoted = false;
@@ -206,10 +207,12 @@ void flatBackOff(const char* what, const char* why) {
     if (runtimeFlatProfile() && std::strcmp(what, "the HDR HUD path") == 0) flatUiTrailReport();
 }
 
-// VR's HDR HUD path and the sharp weapons layer (both profiles) back off on timers of their own, each re-armed at the frame boundary
-// (uiLayerFrameBoundary) and by a live change of fix.ui_quality. The flat layer's single timer above is unchanged.
-uint64_t g_crispBackOffUntilMs = 0, g_weaponsBackOffUntilMs = 0;
-uint32_t g_crispBackOffNo = 0, g_weaponsBackOffNo = 0;   // the session's back-off count when each began (the re-arm line quotes it)
+// VR's HDR HUD path, the sharp weapons layer, the VR layer itself, and the shield ripple back off on timers of their own,
+// each re-armed at the frame boundary (uiLayerFrameBoundary) and by a live change of fix.ui_quality.
+// The flat layer's single timer above is unchanged.
+uint64_t g_crispBackOffUntilMs = 0, g_weaponsBackOffUntilMs = 0, g_layerBackOffUntilMs = 0, g_rippleBackOffUntilMs = 0;
+uint32_t g_crispBackOffNo = 0, g_weaponsBackOffNo = 0, g_layerBackOffNo = 0, g_rippleBackOffNo = 0;   // the session's back-off count when each began (the re-arm line quotes it)
+bool g_ripplePermanent = false;   // true only for a permanent device-capability refusal (no R32G32_FLOAT filtering)
 // The HUD-layer lost-content instrument (noteHudLost, VR only): up to kHudLostLines lines an episode, a new episode at each re-arm of the HDR HUD path, and
 // no more than kHudLostEpisodes episodes a session (so a path that never recovers cannot fill the log).
 constexpr uint32_t kHudLostLines = 24, kHudLostEpisodes = 4;
@@ -276,14 +279,27 @@ struct RippleShared {
 };
 RippleShared g_rip;
 
-void rippleStandDown(const char* why) {
+void rippleStandDown(const char* why, bool permanent = false) {
     if (g_rippleStoodDown) return;
     g_rippleStoodDown = true;
     ++g_rip.standDowns;
     refreshLive();
-    Log::get().note("shield ripple: stands down for the rest of the session -- %s. The game's 820E draw stays in the scene as it always was (the rest of the "
-                    "layer is unaffected). It stays down until the game is restarted.",
-                    why ? why : "a refusal");
+    if (permanent) {
+        g_ripplePermanent = true;
+        g_rippleBackOffUntilMs = 0;
+        Log::get().note("shield ripple: stands down for this device -- %s. The game's 820E draw stays in the scene as it always was (the rest of the "
+                        "layer is unaffected).",
+                        why ? why : "a refusal");
+        return;
+    }
+    const uint64_t now = backOffNowMs();
+    const uint64_t ms = backOffAdvance(now);
+    g_rippleBackOffUntilMs = now + ms;
+    g_rippleBackOffNo = g_flatBackOffs;
+    Log::get().note("shield ripple: stands down for %llu s (back-off %u this session) -- %s. The game's 820E draw stays in the scene as it always was (the rest of the "
+                    "layer is unaffected). It re-arms by itself after the back-off, and a failure in a row backs off longer (2 s, 4, 8, 16, then 30 s); "
+                    "turning fix.ui_quality off and on re-arms it at once.",
+                    static_cast<unsigned long long>(ms / 1000), g_flatBackOffs, why ? why : "a refusal");
 }
 
 void standDown(const char* why) {
@@ -297,18 +313,34 @@ void standDown(const char* why) {
                         "back whichever of the two is still ED-UP's (the saved original references are retained "
                         "until then) and lifts the suppression. The layer itself stays stood down for the "
                         "session.", why ? why : "a restoration fault");
-        g_flatBackOffUntilMs = 0;  // untrusted shader state: the flat profile does not re-arm from this one either
+        g_flatBackOffUntilMs = 0;  // untrusted shader state: never re-arms on a timer
+        g_layerBackOffUntilMs = 0;
+        return;
+    }
+    if (g_eyeStoodDown) {
+        // F30: swapped-eye stand-down stays down until a native render-mode edge or fix.ui_quality toggle.
+        g_layerBackOffUntilMs = 0;
+        Log::get().note(
+            "ui quality: the layer stands down until the next native render-mode change -- %s. The UI goes into "
+            "the game's frame as before (and gets the UI depth and reactive mask again); the "
+            "panels stay as they are. Turning fix.ui_quality off and on re-arms it at once.",
+            why ? why : "a refusal");
         return;
     }
     if (runtimeFlatProfile()) {
         flatBackOff("the layer", why);
         return;
     }
+    const uint64_t now = backOffNowMs();
+    const uint64_t ms = backOffAdvance(now);
+    g_layerBackOffUntilMs = now + ms;
+    g_layerBackOffNo = g_flatBackOffs;
     Log::get().note(
-        "ui quality: the layer stands down for the rest of the session -- %s. The UI goes into "
+        "ui quality: the layer stands down for %llu s (back-off %u this session) -- %s. The UI goes into "
         "the game's frame as before (and gets the UI depth and reactive mask again); the "
-        "panels stay as they are. Turning fix.ui_quality off and on re-arms it.",
-        why ? why : "a refusal");
+        "panels stay as they are. It re-arms by itself after the back-off, and a failure in a row backs off longer "
+        "(2 s, 4, 8, 16, then 30 s); turning fix.ui_quality off and on re-arms it at once.",
+        static_cast<unsigned long long>(ms / 1000), g_flatBackOffs, why ? why : "a refusal");
 }
 
 // ------------------------------------------------- the flat profile's mono adapter (flat_ui_layer.cpp)
@@ -4695,8 +4727,8 @@ void logTotals(double seconds) {
     // draws -- the ones it turned away never reach a decision above.
     {
         std::string census;
-        static const char* const kProbeName[2] = {"menu panel composite (vs A888D51024D9798E)",
-                                                  "loading screen composite (vs 4EF6DDB075A927FA)"};
+        static const char* const kProbeName[2] = {"menu panel composite (vs F8B8F9BD03EE64A5)",
+                                                  "loading screen composite (vs E262B84818F23EF6)"};
         const UiLayerFamily kProbeFamily[2] = {UiLayerFamily::kPanel, UiLayerFamily::kLoader};
         for (int k = 0; k < 2; ++k) {
             uint64_t total = 0;
@@ -4825,12 +4857,20 @@ void uiLayerConfigure(Config& cfg) {
     const bool changed = !g_keyNoted || text != g_keyText || target != g_target ||
                          temporal != g_temporal;
     // A live change of the key re-arms a stood-down layer, every half of it
-    // (the LDR take's, the HDR HUD path's and the weapons layer's, with the back-offs they were waiting out): the player asked.
+    // (the LDR take's, the HDR HUD path's, the weapons layer's and a transient shield ripple stand-down,
+    // with the back-offs they were waiting out): the player asked.
     if (g_keyNoted && (text != g_keyText || target != g_target)) {
         g_stoodDown = false;
+        g_eyeStoodDown = false;
         g_crispStoodDown = false;
         g_weaponsStoodDown = false;
-        g_crispBackOffUntilMs = g_weaponsBackOffUntilMs = 0;
+        g_flatBackOffUntilMs = g_crispBackOffUntilMs = g_weaponsBackOffUntilMs = g_layerBackOffUntilMs = 0;
+        if (!g_ripplePermanent) {
+            g_rippleStoodDown = false;
+            g_rippleBackOffUntilMs = 0;
+            if (g_rip.check == 3) g_rip.check = 0;
+            if (!g_rip.cs) g_rip.csTried = false;
+        }
         for (Eye& e : g_eye) { e.hdrMissStreak = 0; e.wMissStreak = 0; }
     }
     g_keyText = text;
@@ -6141,7 +6181,7 @@ bool rippleBuildShared(ID3D11DeviceContext* ctx, uint32_t tw, uint32_t th) {
     if (g_rip.rampW != tw || g_rip.rampH != th || !g_rip.rampTex) {
         UINT support = 0;
         if (FAILED(dev->CheckFormatSupport(DXGI_FORMAT_R32G32_FLOAT, &support)) || !(support & D3D11_FORMAT_SUPPORT_SHADER_SAMPLE)) {
-            rippleStandDown("this GPU does not filter R32G32_FLOAT, which the UV ramp needs");
+            rippleStandDown("this GPU does not filter R32G32_FLOAT, which the UV ramp needs", /*permanent=*/true);
             return false;
         }
         std::vector<float> texels(static_cast<size_t>(tw) * th * 2);
@@ -8029,7 +8069,6 @@ bool uiLayerDoorFromPass(uint32_t eye) {
 uint32_t g_eyeEdgeSeen = 0;             // nativeOnFootEdges() at the last composite
 uint32_t g_eyeSinceRearm = 1u << 30;    // composites since the last re-arm (huge: none in force)
 uint32_t g_eyeSwapStreak = 0;           // consecutive swapped composites (F30: at every composite, re-arm or not)
-bool g_eyeStoodDown = false;            // F30: the eye check stood the layer down (the frame boundary re-arms it on the next native mode edge)
 uint32_t g_eyeRearmSeen = 0;            // F30: g_nativeModeEdges at the last frame boundary
 constexpr uint32_t kEyeRearmWindow = 2000, kEyeSwapPersist = 30;
 ID3D11Texture2D* uiLayerComposite(uint64_t sequence, uint32_t eye, ID3D11Texture2D* frame,
@@ -8258,8 +8297,10 @@ void uiLayerFrameBoundary(ID3D11DeviceContext* ctx) {
                         "again from the next frame behind a proven tonemap.",
                         g_flatBackOffs);
     }
-    // VR's HDR HUD path and the weapons layer (both profiles) lift their back-offs here, one line each. Nothing is read unless a timer is set.
-    if ((g_crispBackOffUntilMs || g_weaponsBackOffUntilMs) && !detail::g_uiLayerIssueBlocked) {
+    // VR's HDR HUD path, the weapons layer (both profiles), the VR layer itself, and the shield ripple lift their
+    // back-offs here, one line each. Nothing is read unless a timer is set.
+    if ((g_crispBackOffUntilMs || g_weaponsBackOffUntilMs || g_layerBackOffUntilMs || g_rippleBackOffUntilMs) &&
+        !detail::g_uiLayerIssueBlocked) {
         const uint64_t now = backOffNowMs();
         if (g_crispBackOffUntilMs && now >= g_crispBackOffUntilMs) {
             g_crispBackOffUntilMs = 0;
@@ -8277,6 +8318,22 @@ void uiLayerFrameBoundary(ID3D11DeviceContext* ctx) {
             refreshLive();
             Log::get().note("sharp weapons: re-armed after its back-off (back-off %u this session); the weapons fire is taken "
                             "again from the next frame.", g_weaponsBackOffNo);
+        }
+        if (g_layerBackOffUntilMs && now >= g_layerBackOffUntilMs && !g_eyeStoodDown) {
+            g_layerBackOffUntilMs = 0;
+            g_stoodDown = false;
+            refreshLive();
+            Log::get().note("ui quality: the layer re-armed after its back-off (back-off %u this session); the UI is taken "
+                            "again from the next frame.", g_layerBackOffNo);
+        }
+        if (g_rippleBackOffUntilMs && now >= g_rippleBackOffUntilMs && !g_ripplePermanent) {
+            g_rippleBackOffUntilMs = 0;
+            g_rippleStoodDown = false;
+            if (g_rip.check == 3) g_rip.check = 0;
+            if (!g_rip.cs) g_rip.csTried = false;
+            refreshLive();
+            Log::get().note("shield ripple: re-armed after its back-off (back-off %u this session); the 820E draw is taken "
+                            "again from the next frame.", g_rippleBackOffNo);
         }
     }
     // F30: the eye check's stand-down is re-armed on the next native render-mode edge (the setter's count), logged. A stand-down by
@@ -8633,6 +8690,11 @@ void uiLayerDeviceReset() {
     g_draw = Draw{};
     g_crispSave = CrispToneSave{};
     g_dsvMemo = DsvResolveMemo{};  // the old device's views are gone; nothing resolved through them is kept
+    g_rippleStoodDown = false;
+    g_ripplePermanent = false;
+    g_rippleBackOffUntilMs = 0;
+    g_rip.check = 0;
+    refreshLive();
     detail::g_uiLayerRedirecting = false;
     detail::g_uiLayerWatching = false;
 }

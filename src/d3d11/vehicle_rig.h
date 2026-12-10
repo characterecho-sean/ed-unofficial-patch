@@ -1,8 +1,8 @@
-// The player vehicle's rigs, and the vehicle frame they supply. It hooks ICameraTargetShip::SetTarget (0x1096640 in build 334925, found by signature), learns the player's ship and cockpit
+// The player vehicle's rigs, and the vehicle frame they supply. It hooks ICameraTargetShip::SetTarget (0x10C15E0 in build 337337, found by signature), learns the player's ship and cockpit
 // IKinematicRig interfaces, re-reads each rig's record array from the game's own data every few ms, and takes the pose of the cockpit rig's root record at the emit (the vehicle frame the flat
 // resolve uses, vehicle_frame.h). It writes nothing into the game and changes no draw, state or shader. The pure half is vehicle_rig_core.h.
 //
-// Both profiles install it. A build that is not 334925, or whose signatures or data addresses do not resolve, installs nothing and says why in one line (see vehicle_rig.cpp for the lines it writes).
+// Both profiles install it. A build that is not 337337, or whose signatures or data addresses do not resolve, installs nothing and says why in one line (see vehicle_rig.cpp for the lines it writes).
 #pragma once
 
 #include <atomic>

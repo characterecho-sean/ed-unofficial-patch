@@ -22,7 +22,7 @@ for final-DLL hardware validation. The compatibility checks cover Bigscreen
 Beyond followed by Steam Frame with matching source and binary hashes. There
 is no new runtime benchmark for the review fixes. A
 successful mode readback and ordinary frame timings are not input-latency
-measurements. Engine hooks support game build 334925 using its exact PE
+measurements. Engine hooks support game build 337337 using its exact PE
 identity and entry, callsite and scheduler-protocol pins. Other builds leave
 Reflex unavailable; this does not extend the existing address resolver.
 

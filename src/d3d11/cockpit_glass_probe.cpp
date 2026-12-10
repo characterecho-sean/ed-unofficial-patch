@@ -399,8 +399,8 @@ void logLightLists(uint32_t sample, const uint8_t* t0, UINT t0Bytes, const uint8
         Log::get().note("glass probe: sample %u light lists not read: the frame block was not read back whole", sample);
         return;
     }
-    const uint32_t nx = u32At(cb, 228 * 16), ny = u32At(cb, 228 * 16 + 4), ns = u32At(cb, 228 * 16 + 8), tile = u32At(cb, 228 * 16 + 12);
-    const float scale = f32At(cb, 227 * 16 + 8), bias = f32At(cb, 227 * 16 + 12);
+    const uint32_t nx = u32At(cb, 227 * 16), ny = u32At(cb, 227 * 16 + 4), ns = u32At(cb, 227 * 16 + 8), tile = u32At(cb, 227 * 16 + 12);
+    const float scale = f32At(cb, 226 * 16 + 8), bias = f32At(cb, 226 * 16 + 12);
     const int lo = sliceOfDepth(kGlassNearM, scale, bias, ns), hi = sliceOfDepth(kGlassFarM, scale, bias, ns);
     const uint64_t grid = static_cast<uint64_t>(nx) * ny * ns;
     Log::get().note("glass probe: sample %u light lists: grid %ux%ux%u (%llu clusters), tile %u, t0 copy %u bytes holds %u of them, t2 copy %u bytes; slices at 0.5, 1, 2, 4, 8 m: %d %d %d %d %d", sample, nx, ny, ns,
@@ -418,8 +418,8 @@ void logLightLists(uint32_t sample, const uint8_t* t0, UINT t0Bytes, const uint8
         Log::get().note("glass probe: sample %u list %s: %u clusters hold any, %u ids, %u distinct lights, at most %u in a cluster, %u past capacity, %u ids past the table; clusters by slice:%s", sample, kLightLists[l].name,
                         c.clusters, c.ids, c.distinct, c.most, c.overCapacity, c.idsPast, n ? slices : " none");
         if (l != kListPoint && l != kListSpot) continue;
-        // The records offsets: cb1[249].zw for a point, cb1[250].zw for a spot.
-        const uint32_t reg = l == kListPoint ? 249u : 250u;
+        // The records offsets: cb1[248].zw for a point, cb1[249].zw for a spot.
+        const uint32_t reg = l == kListPoint ? 248u : 249u;   // 249 and 250 on build 334925
         const uint32_t a = u32At(cb, reg * 16 + 8), b = u32At(cb, reg * 16 + 12);
         for (uint32_t i = 0; i < idCount; ++i) {
             LightRecord r;

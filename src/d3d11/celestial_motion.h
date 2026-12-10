@@ -6,7 +6,7 @@
 namespace edvr {
 // Planet patch motion (docs/terrain-motion-dispatch-cost-2026-09-17.md, 2026-10-06 "the design").
 //
-// A body near range is drawn as cube-sphere surface patches (VS 72BDD292154158AD, the colour pass), and each patch's
+// A body near range is drawn as cube-sphere surface patches (VS E409CC47AB266661, the colour pass), and each patch's
 // constants say where the body is that frame. In supercruise the camera rows carry the ship's turn but not its
 // translation, so the world path gives a planet the camera's motion alone and DLSS blurs it on approach. This module
 // reads the patch constants on the CPU -- no GPU copy, no reissue, no extra draw -- takes one rigid motion per body
@@ -26,7 +26,7 @@ extern bool g_celestialLive;
 extern bool g_celestialAnyWatched;
 }  // namespace detail
 
-constexpr uint64_t kCelestialPatchVs = 0x72BDD292154158ADull;   // the colour pass; its PS is 76849D64AC657DB9
+constexpr uint64_t kCelestialPatchVs = 0xE409CC47AB266661ull;   // the colour pass; its PS is 88D0953403630544
 
 // The draw path's own first test, one load. Live = configured on (fix.temporal_aa in the VR build), not stood down, and the
 // supercruise gate open (below).

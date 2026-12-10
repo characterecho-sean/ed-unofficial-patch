@@ -22,7 +22,7 @@ inline int flatLoopOutputGpuTests(ID3D11Device* device,ID3D11DeviceContext* cont
     {
         auto ring=std::make_unique<edvr::FlatTraceRing>();
         edvr::FlatRuntimePrefix prefix{};
-        edvr::FlatRuntimeDraw observation{};observation.key.vs=0x7F9B650EC1A1E570ull;observation.key.ps=0xCBB1A87D6023B2A8ull;
+        edvr::FlatRuntimeDraw observation{};observation.key.vs=0x2C1D8DF41A7FDC64ull;observation.key.ps=0x48F3AD6ADC3C0BCDull;
         std::vector<std::pair<uint64_t,uint32_t>> expected;
         for(uint64_t frame:{49882ull,49883ull}) {
             prefix.frame=frame;prefix.sequence=0;
@@ -55,7 +55,7 @@ inline int flatLoopOutputGpuTests(ID3D11Device* device,ID3D11DeviceContext* cont
             });
         check(parsed&&markers==1&&joined==expected&&expected[0].second==3&&expected[1].second==1,
               "real reducer and ring serialization join packet frame/q/shaders across interleaved capture and frame reset");
-        check(observation.key.sequence==0&&observation.key.vs==0x7F9B650EC1A1E570ull&&observation.key.ps==0xCBB1A87D6023B2A8ull,
+        check(observation.key.sequence==0&&observation.key.vs==0x2C1D8DF41A7FDC64ull&&observation.key.ps==0x48F3AD6ADC3C0BCDull,
               "reducing and serializing correlation leaves the original observation unchanged");
     }
     auto compile=[&](const char* source,const char* profile){ComPtr<ID3DBlob> code,error;
@@ -63,11 +63,11 @@ inline int flatLoopOutputGpuTests(ID3D11Device* device,ID3D11DeviceContext* cont
         if(FAILED(hr)&&error)std::printf("loop-output shader: %s\n",static_cast<const char*>(error->GetBufferPointer()));
         check(SUCCEEDED(hr),"fixture compiles");return code;};
     std::vector<BYTE> captured(66988);FILE* file=nullptr;
-    const auto opened=fopen_s(&file,"tools/flat_mono_resolve_test/fixtures/ps_CBB1A87D6023B2A8.dxbc","rb");
+    const auto opened=fopen_s(&file,"tools/flat_mono_resolve_test/fixtures/ps_48F3AD6ADC3C0BCD.dxbc","rb");
     const bool read=opened==0&&file&&std::fread(captured.data(),1,captured.size(),file)==captured.size()&&std::fgetc(file)==EOF;
     if(file)std::fclose(file);check(read,"captured plasma creation bytes read exactly");
     uint64_t hash=1469598103934665603ull;for(auto byte:captured){hash^=byte;hash*=1099511628211ull;}
-    check(read&&hash==0xCBB1A87D6023B2A8ull,"captured plasma fixture has exact EDVR hash");
+    check(read&&hash==0x48F3AD6ADC3C0BCDull,"captured plasma fixture has exact EDVR hash");
     std::vector<BYTE> normal,replay;std::string why;
     check(read&&edvr::flatOverlayPatchPs(captured.data(),captured.size(),normal,why),"captured nested-loop plasma qualifies generically");
     if(!normal.empty())check(edvr::flatOverlayCoverageFromPatchedPs(normal.data(),normal.size(),replay,why),"captured plasma replay derives without another unsupported opcode");

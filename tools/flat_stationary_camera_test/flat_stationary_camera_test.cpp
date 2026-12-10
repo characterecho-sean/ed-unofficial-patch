@@ -49,7 +49,7 @@ constexpr uintptr_t kNestedName = 0x29000000, kNestedFirst = 0x30000000;
 constexpr uintptr_t kPlacedRecord = 0x31000000, kProvider = 0x32000000;
 constexpr uintptr_t kConfig = 0x33000000, kOverride = 0x34000000, kTarget = 0x35000000;
 
-// The decoder's addresses (Game). Build 334925: base + kGameRvas, what the glue's gameRva returns there. g_moved stands in for an
+// The decoder's addresses (Game). Build 337337: base + kGameRvas, what the glue's gameRva returns there. g_moved stands in for an
 // unknown build, where the resolver found each address elsewhere (entry i moved by (i + 1) * 0x40; one RVA, one address).
 bool g_moved = false;
 uintptr_t A(uint32_t rva) {
@@ -65,14 +65,14 @@ Game gameAt() {
 
 Memory fixture() {
     Memory m;
-    m.put(kC, A(0x5189070));
-    m.put(kC + 0x10, A(0x5189078));
+    m.put(kC, A(0x5239630));
+    m.put(kC + 0x10, A(0x5239638));
     m.put(kC + 0x30, kB);
     m.put(kC + 0x40, kB + 0xB8);
     m.put(kC + 0x58, uint64_t{1});
     m.put(kC + 0x60, kRoster);
     m.put(kC + 0x68, uint32_t{0});
-    m.put(kB, A(0x5189370));
+    m.put(kB, A(0x5239930));
     m.put(kB + 0x20, kName);
     for (unsigned i = 0; i < 11; ++i) m.put(kB + 0x28 + 8*i, i == 10 ? kC : uintptr_t{0});
     m.put(kName, uint64_t{8});
@@ -85,8 +85,8 @@ Memory fixture() {
     m.putBytes(kC + 0x70 + 0x40, poseData, sizeof(poseData));
     m.put(kRoster, kActivity);
     m.put(kActivity, kVtable);
-    m.put(kVtable + 0x20, A(0x8BEA20));
-    m.put(kVtable + 0x28, A(0x5294E0));
+    m.put(kVtable + 0x20, A(0x8C1900));
+    m.put(kVtable + 0x28, A(0x52A5C0));
     m.put(kActivity - 4, uint8_t{1});
     m.put(kActivity + 8, kActivityName);
     m.put(kActivity - 0x20, kBase + 0x12345);
@@ -100,12 +100,12 @@ Memory nestedFixture(float weight) {
     Memory m = fixture();
     const uintptr_t nestedActivity = kNestedStack + 0x98;
     m.put(kRoster, nestedActivity);
-    m.put(nestedActivity, A(0x5189A90));
-    m.put(A(0x5189A90) + 0x20, A(0x108BE80));
-    m.put(A(0x5189A90) + 0x28, A(0x108BA2C));
+    m.put(nestedActivity, A(0x523A050));
+    m.put(A(0x523A050) + 0x20, A(0x10B6E20));
+    m.put(A(0x523A050) + 0x28, A(0x10B69CC));
     m.put(nestedActivity - 0xA0, kNestedConfig);
     m.put(kNestedConfig + 0x34, weight);
-    m.put(kNestedStack, A(0x5189A18));
+    m.put(kNestedStack, A(0x5239FD8));
     m.put(kNestedStack + 0x20, kNestedName);
     m.put(kNestedStack + 0x1B8, kC);
     m.put(kNestedName, uint64_t{10});
@@ -116,8 +116,8 @@ Memory nestedFixture(float weight) {
     for (unsigned i = 0; i < 11; ++i) {
         const uintptr_t child = kNestedFirst + 0x1000 * i;
         m.put(kNestedStack + 0x28 + 8 * i, child);
-        m.put(child, A(0x5189070));
-        m.put(child + 0x10, A(0x5189078));
+        m.put(child, A(0x5239630));
+        m.put(child + 0x10, A(0x5239638));
         m.put(child + 0x30, kNestedStack);
         m.put(child + 0x40, i ? kNestedFirst + 0x1000 * (i - 1) + 0x70 : kB + 0xB8);
         m.put(child + 0x58, uint64_t{0});
@@ -132,24 +132,24 @@ Memory nestedFixture(float weight) {
 Memory placedFixture() {
     Memory m = fixture();
     const uintptr_t object = kActivity - 0x20;
-    const uintptr_t placedVtable = A(0x518CF88);
+    const uintptr_t placedVtable = A(0x523D548);
     m.put(kActivity, placedVtable);
-    m.put(object, A(0x518CF18));
-    m.put(placedVtable + 0x20, A(0x8BEA20));
-    m.put(placedVtable + 0x28, A(0x5294E0));
+    m.put(object, A(0x523D4D8));
+    m.put(placedVtable + 0x20, A(0x8C1900));
+    m.put(placedVtable + 0x28, A(0x52A5C0));
     m.put(object + 0x1E8, kPlacedRecord);
     m.put(kPlacedRecord + 8, kTarget);
     m.put(kPlacedRecord + 0x10, kProvider);
-    m.put(kProvider, A(0x530E500)); // class is observed, semantics unknown
-    m.put(A(0x530E500) + 0x20, A(0x5294E0));
+    m.put(kProvider, A(0x53C0D30)); // class is observed, semantics unknown
+    m.put(A(0x53C0D30) + 0x20, A(0x52A5C0));
     m.put(kTarget + 0xC0, int32_t{8});
     m.put(object + 0x10, kConfig);
     m.put(kConfig + 0x14, int32_t{1});
     m.put(kConfig + 0x18, int32_t{0});
     m.put(object + 0x188, int32_t{-1});
     m.put(object + 0x190, kOverride);
-    m.put(kOverride, A(0x53584E8));
-    m.put(A(0x53584E8) + 0x70, kBase + 0x123456);
+    m.put(kOverride, A(0x540C068));
+    m.put(A(0x540C068) + 0x70, kBase + 0x123456);
     float matrix[16]{};
     matrix[0] = matrix[5] = matrix[10] = matrix[15] = 1.0f;
     matrix[12] = 10.0f;
@@ -434,7 +434,7 @@ bool testCapture() {
         activeResult->stages[0].inactiveNestedOmitted != 0) return false;
 
     Memory unknown = nestedFixture(1.0f);
-    unknown.put(A(0x5189A90) + 0x20, kBase + 0x123456);
+    unknown.put(A(0x523A050) + 0x20, kBase + 0x123456);
     auto unknownResult = std::make_unique<Snapshot>(); unknownResult->source = kC + 0x70;
     capture(&Memory::read, &unknown, gameAt(), *unknownResult);
     if (!unknownResult->complete || unknownResult->stageCount != 12 ||
@@ -475,8 +475,8 @@ bool testPlaced() {
     if (!s->complete || s->placedSeen != 1 || s->placedCount != 1 || s->placedOverflow) return false;
     const PlacedDetail& d = s->placed[0];
     if (!d.identityComplete || !d.providerPresent || !d.providerKnown || !d.overridePresent ||
-        d.provider != kProvider || d.providerVtable != A(0x530E500) ||
-        d.providerFn != A(0x5294E0) || d.overrideFn != kBase + 0x123456 ||
+        d.provider != kProvider || d.providerVtable != A(0x53C0D30) ||
+        d.providerFn != A(0x52A5C0) || d.overrideFn != kBase + 0x123456 ||
         d.targetRef != kTarget || !d.targetStateRead || d.targetState != 8 ||
         !d.validatorKnown || !d.valid5 || !d.valid8 || !d.overrideEligible || !d.poseStable ||
         !d.localRead || !d.cacheRead || !d.finalRead ||
@@ -613,10 +613,10 @@ bool testPlaced() {
 
 // The resolved addresses (issue 124): the glue arms only when every one was found, and the decoder compares with what it is given.
 bool testResolved() {
-    // Build 334925: every address is base + its table RVA.
+    // Build 337337: every address is base + its table RVA.
     const Game known = gameAt();
-    if (!known.found() || known.at[kChildVtable] != kBase + 0x5189070 || known.at[kStackVtable] != kBase + 0x5189370 ||
-        known.at[kPlacedProviders + 15] != kBase + 0xF8E0A0) return false;
+    if (!known.found() || known.at[kChildVtable] != kBase + 0x5239630 || known.at[kStackVtable] != kBase + 0x5239930 ||
+        known.at[kPlacedProviders + 15] != kBase + 0xFB7AE0) return false;
     // Not found: any one address the resolver did not find (0) keeps the capture from arming.
     for (unsigned i = 0; i < kGameAddresses; ++i) {
         Game g = known; g.at[i] = 0;
@@ -639,7 +639,7 @@ bool testResolved() {
         s->complete && s->placedCount == 1 && s->placed[0].identityComplete && s->placed[0].providerKnown &&
         s->placed[0].overrideEligible && t->complete && t->stageCount == 12 &&
         !u->complete && std::strcmp(u->failure, "source-child-guard") == 0 &&
-        rva(kBase + 0x281D259, kBase, 0x6200000) == 0x281D259 && rva(kBase + 0x6200000, kBase, 0x6200000) == 0 &&
+        rva(kBase + 0x2862F19, kBase, 0x6200000) == 0x2862F19 && rva(kBase + 0x6200000, kBase, 0x6200000) == 0 &&
         rva(kBase - 1, kBase, 0x6200000) == 0;
 }
 

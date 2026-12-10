@@ -4,7 +4,7 @@
 // without the cockpit HUD (HOLD) or with it (FOLLOW: XeSS-FG interpolates it with the cockpit). Menus drawn after the output copy are in neither.
 //
 // WHAT IS MEASURED. The camera's orientation in the ship: M = S^T B, where B's columns are the camera's right, up and forward in the world (from the
-// view-projection rows b1[270..273]) and S's columns are the cockpit rig root's axes in the world (its quaternion, vehicle_frame.h). The angle
+// view-projection rows b1[269..272]) and S's columns are the cockpit rig root's axes in the world (its quaternion, vehicle_frame.h). The angle
 // between this frame's M and last frame's is how far the view turned inside the ship. A ship turning under a still view leaves M unchanged.
 //
 // This half is pure (no Windows, no D3D): tools\xess_fg_hud_motion_test drives it. The glue is xess_fg.cpp. The design and the flights behind the

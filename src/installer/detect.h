@@ -21,12 +21,66 @@
 namespace edvr::installer {
 
 struct GameInstall {
-    std::wstring dir;        // the folder holding EliteDangerous64.exe
-    std::wstring openvrDir;  // the folder holding the game's openvr_api.dll; empty if not found
-    std::wstring source;     // "Steam", "Epic", "Frontier launcher", "Folder you chose"
-    std::wstring product;    // the Products\ folder name, e.g. elite-dangerous-odyssey-64
-    bool odyssey = false;    // Odyssey rather than the Horizons build
+    std::wstring dir;                     // the folder holding EliteDangerous64.exe
+    std::wstring openvrDir;               // the folder holding the game's openvr_api.dll; empty if not found
+    std::wstring source;                  // "Steam", "Epic", "Frontier launcher", "Folder you chose"
+    std::wstring product;                 // the Products\ folder name, e.g. elite-dangerous-odyssey-64
+    bool odyssey = false;                 // Odyssey rather than the Horizons build
+    std::string version;                  // VersionInfo.txt "Version", or empty if absent/unreadable
+    unsigned long long exeWriteTime = 0;  // EliteDangerous64.exe last-write FILETIME (100ns ticks), 0 if unreadable
 };
+
+// Parsed fields from <productDir>\VersionInfo.txt (JSON, optional UTF-8 BOM).
+// Direct launch requires complete() ("Version", "executable", and "name" all
+// present as strings), matching Frontier's Product.readVersionInfo; steamaware
+// defaults to true and offline defaults to false.
+struct ProductVersionInfo {
+    std::string name;
+    std::string version;
+    std::string executable;
+    bool hasName = false;
+    bool hasVersion = false;
+    bool hasExecutable = false;
+    bool steamAware = true;
+    bool offline = false;
+
+    bool complete() const { return hasName && hasVersion && hasExecutable; }
+};
+
+// Reads <productDir>\VersionInfo.txt. Returns true when it is a valid JSON
+// object containing at least one recognised string field ("Version", "name", or "executable").
+bool readProductVersionInfo(const std::wstring& productDir, ProductVersionInfo* out);
+
+// Parses a dotted numeric game version ("4.2.3.0" or "2026.10.23.334925") into
+// 2 to 4 non-negative integer parts.
+bool parseGameVersion(const std::string& text, std::vector<long long>* parts);
+
+// Deterministic ranking order for discovered installs: Odyssey before
+// non-Odyssey, readable VersionInfo.txt version before missing/unreadable,
+// higher version before lower, newer EliteDangerous64.exe write time before older.
+bool installRanksBefore(const GameInstall& a, const GameInstall& b);
+void rankInstalls(std::vector<GameInstall>* installs);
+
+// Discover, deduplicate, filter, and rank product folders under `root` (or
+// `root` itself when it holds EliteDangerous64.exe). `isLegacyExe` defaults to
+// eliteExeIsLegacy when null. When `keepLegacyWhenOnly` is true and only legacy
+// builds exist, those legacy builds are returned ranked so Browse can reach the
+// planner's legacy refusal.
+std::vector<GameInstall> findInstallsUnder(const std::wstring& root,
+                                           const std::wstring& source = std::wstring(),
+                                           bool (*isLegacyExe)(const std::wstring&) = nullptr,
+                                           bool keepLegacyWhenOnly = false);
+
+// Pick the highest-ranked product folder under `root` (or `root` itself),
+// filtering legacy builds when a supported product is present. Empty when none is found.
+std::wstring selectProductDir(const std::wstring& root,
+                              bool (*isLegacyExe)(const std::wstring&) = nullptr);
+
+// Other non-legacy product folders in the same parent Products\ folder as
+// `gameDir`, ranked best-first. Empty when `gameDir` is not directly under a
+// Products\ folder or has no non-legacy siblings.
+std::vector<GameInstall> siblingProductInstalls(const std::wstring& gameDir,
+                                                bool (*isLegacyExe)(const std::wstring&) = nullptr);
 
 // Every supported install this machine can be shown to have, Odyssey first.
 // Confirmed by the executable, deduplicated by path. Legacy installs are left out,
@@ -62,7 +116,8 @@ std::vector<std::wstring> frontierLauncherRoots();
 bool gameDirLooksRight(const std::wstring& dir);
 
 // Build the record for a folder the user picked. `dir` may be the game folder
-// itself or a launcher root above it; the first confirmed product is used.
+// itself or a launcher root above it; the highest-ranked confirmed product is
+// used (filtering out legacy builds when a supported product is present).
 // A matching store record supplies its source; otherwise `source` is kept.
 bool describeDir(const std::wstring& dir, const std::wstring& source, GameInstall* out);
 

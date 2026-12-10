@@ -318,8 +318,8 @@ inline int flatDrawCaptureGpuTests(ID3D11Device* device,ID3D11DeviceContext* con
                     context->VSSetShader(decal?decalVs.Get():underlayVs.Get(),nullptr,0);
                     context->PSSetShader(decal?decalPs.Get():underlayPs.Get(),nullptr,0);
                     ck(motion.before(context,1,'D',3,0,0,0,
-                        decal?0xBBE58E40FE88EC80ull:0x66DE2CADB1F4AE6Bull,
-                        decal?0xDB3E8D20CF53FBC0ull:0x864F1F949851B8DEull,
+                        decal?0x4B621C3D293A069Cull:0xA89938EF767C26BEull,
+                        decal?0x2CB80C50F6800E89ull:0x4C6ECE5D2FCDA820ull,
                         decal?decalVs.Get():underlayVs.Get(),decal?decalPs.Get():underlayPs.Get(),true),
                         "native motion draw recorded before substitution");
                     context->OMSetRenderTargets(7,scene,nativeDsv.Get());

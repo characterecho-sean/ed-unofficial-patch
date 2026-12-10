@@ -2,7 +2,7 @@
 // (tools\visor_axis_test) and remlok_fix.cpp run the very functions and format strings the headset does. Journal: the arc doc, 2026-10-25, F121.
 //
 // THE DEFECT (measured in the dumps of edvr_gfx_20261025_113157, eye dumps 113657139001 and 113736427002). One game draw does every helmet-glass effect
-// on foot: VS B553BB479B7C0B97 / PS 68ABCB9FEF6CA66C, a fullscreen triangle per eye in the HDR scene pass. It draws the RemLok edge lines, the visor's
+// on foot: VS B553BB479B7C0B97 / PS 4699FD1D4843BE5C, a fullscreen triangle per eye in the HDR scene pass. It draws the RemLok edge lines, the visor's
 // condensation and curvature and the breath fog, all in the IMAGE's uv: the fog is a disc at uv (0.5, 0.75), the same pixels in both eyes. On a
 // symmetric frustum that is a veil at infinity. On the Pimax Crystal Super the frustum is off axis (projection m02 -/+0.1784, tangents outer 1.255,
 // inner 0.875): each eye's straight-ahead sits 0.1784 NDC (360 px of 4032) toward the nose of its image centre, so identical pixels are two directions
@@ -24,7 +24,7 @@ namespace edvr {
 namespace visoraxis {
 
 constexpr uint64_t kVisorVsHash = 0xB553BB479B7C0B97ull;   // the game's visor vertex shader (content hash of its bytecode)
-constexpr uint64_t kVisorPsHash = 0x68ABCB9FEF6CA66Cull;   // the pixel shader whose visor frame the shift is designed for
+constexpr uint64_t kVisorPsHash = 0x4699FD1D4843BE5Cull;   // the pixel shader whose visor frame the shift is designed for
 constexpr float kMaxAxisNdc = 0.6f;                         // a headset whose axis is further from the centre than this is not one this was written for
 constexpr float kZeroShift = 1.0e-4f;                       // below this the frustum is symmetric: no shift to bind
 
@@ -76,7 +76,7 @@ inline const char* refusalText(Refusal r) noexcept {
     switch (r) {
         case Refusal::kNoEye: return "the draw's eye is not known (the eye filing has no entry for the bound target)";
         case Refusal::kNoTangents: return "the headset's eye tangents are not published (or not ones this was written for)";
-        case Refusal::kOtherPs: return "the bound pixel shader is not 68ABCB9FEF6CA66C, the one the visor frame shift was designed for";
+        case Refusal::kOtherPs: return "the bound pixel shader is not 4699FD1D4843BE5C, the one the visor frame shift was designed for";
         case Refusal::kNoShader: return "the replacement vertex shader or its constant buffer could not be made";
         case Refusal::kOneEye: return "the eye filing is not trusted: the visor draws do not arrive as one draw per eye on two targets, or the filing disagrees with the eyes' submitted targets";
         default: return "?";

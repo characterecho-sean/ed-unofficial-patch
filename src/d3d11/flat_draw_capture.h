@@ -166,7 +166,7 @@ class FlatDrawCapture {
         else {p.reason="t33-not-buffer-view";++f.motionRefusals;return;}
         if(!p.bytes||p.bytes>4u*1024*1024||p.stride!=336||
            (uint64_t(p.first)+p.elements)*p.stride>p.bytes){p.reason="t33-range-or-size";++f.motionRefusals;return;}
-        const unsigned family=d.vs==0x66DE2CADB1F4AE6Bull?0:1;
+        const unsigned family=d.vs==0xA89938EF767C26BEull?0:1;
         const unsigned quotaBefore=f.admission.poolQuotaSkipped[family];
         if(!f.admission.considerPool(family)){
             p.status="skipped";p.reason=f.admission.poolQuotaSkipped[family]>quotaBefore?"pool-quota-skip":"pool-stratified-skip";
@@ -444,8 +444,8 @@ public:
     void motionBefore(ID3D11DeviceContext* ctx,bool expectedEngineSlot,bool sourceCandidate=false) {
         if(!active()||!ctx||current_->draws.empty())return;
         Frame& f=*current_;Draw& d=f.draws.back();if(!d.before)return;
-        const bool targetPair=(d.vs==0x66DE2CADB1F4AE6Bull&&d.ps==0x864F1F949851B8DEull)||
-                              (d.vs==0xBBE58E40FE88EC80ull&&d.ps==0xDB3E8D20CF53FBC0ull);
+        const bool targetPair=(d.vs==0xA89938EF767C26BEull&&d.ps==0x4C6ECE5D2FCDA820ull)||
+                              (d.vs==0x4B621C3D293A069Cull&&d.ps==0x2CB80C50F6800E89ull);
         if(!targetPair)return; // Bound diagnostic: the underlay and decal only.
         d.motionCandidate=sourceCandidate;
         if(sourceCandidate&&!expectedEngineSlot){d.motionStatus="producer-declined";++f.motionRefusals;return;}

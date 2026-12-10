@@ -265,10 +265,10 @@ inline int flatNoCandidateTests() {
                "an empty identity window prints every verdict at zero");
 
         HistoryClass miss; miss.gap = HistoryGap::OffsetShift; miss.diff = kDiffStart | kDiffBase; miss.hasNearest = true; miss.nearest = key(9, 3, 4); miss.age = 0;
-        flatNoCandidateExampleLine(line, sizeof(line), 1234, miss, key(9, 0), true, 0xDE545DC8EE4FBB87ull, 0xE46E3E4832B2FDB0ull);
+        flatNoCandidateExampleLine(line, sizeof(line), 1234, miss, key(9, 0), true, 0x01BC4D64051EFDEFull, 0x3505920C4AF897A7ull);
         const std::string ex(line);
         expect(ex.rfind("flat foreground no-candidate example: frame=1234 pattern=offset-shift rescued=1 ", 0) == 0 &&
-               ex.find("VS=DE545DC8EE4FBB87 PS=E46E3E4832B2FDB0") != std::string::npos && ex.find("count=9 start=0 base=0 vb-offset=0 stride=32 ib-offset=0 format=57") != std::string::npos &&
+               ex.find("VS=01BC4D64051EFDEF PS=3505920C4AF897A7") != std::string::npos && ex.find("count=9 start=0 base=0 vb-offset=0 stride=32 ib-offset=0 format=57") != std::string::npos &&
                ex.find("nearest the frame before:") != std::string::npos && ex.find("count=9 start=3 base=4") != std::string::npos &&
                ex.find("differs: start,base") != std::string::npos,
                "the example line carries the pattern, the draw's shaders, its whole key, the nearest entry's key and what differs");

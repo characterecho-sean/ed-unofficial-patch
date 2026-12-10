@@ -749,3 +749,12 @@ msgstr ""
 
 msgid "Could not open the settings folder. You can open this path in your file manager:"
 msgstr ""
+
+msgid "Other product"
+msgstr ""
+
+msgid "looks newer; check which folder your launcher starts"
+msgstr ""
+
+msgid "also sits in Products\\"
+msgstr ""

@@ -33,21 +33,21 @@ namespace edvr {
 // all -- eye dump eye_135907, frame 17847: the radar star icon over sky
 // carried the sky's motion at 0% AA depth coverage.
 constexpr uint64_t kHoloIconCore     = 0xF8D8A92E96419901ull;
-constexpr uint64_t kHoloCoronaFamily = 0xD1281DF454A153ADull;
+constexpr uint64_t kHoloCoronaFamily = 0x1F148B1E2B0E3584ull;
 constexpr uint64_t kHoloIconStalkA   = 0xDF3503CD07F9B10Cull;
 constexpr uint64_t kHoloIconStalkB   = 0x5453D19B6D362364ull;
-// The target hologram's sphere (two premultiplied quads, ps EA02FAC2BD6C643C
-// and E95634B0F61D218F) and the radar's five contact-marker families --
+// The target hologram's sphere (two premultiplied quads, ps F98A4172A82672DD
+// and E6E29EE4A860F7BE) and the radar's five contact-marker families --
 // flight 20260924_155636, eye dump eye_155832: unlisted, the target sphere
 // carried the sky's motion at (-3.9,-6.1) px/frame rolling, and the contact
 // bars (pool\draws_155832.bin, frame 8548, right after the two stalks in each
 // eye's cockpit section) read 0% contribution.
-constexpr uint64_t kHoloTargetSphere = 0x5559BD94B6852E83ull;
+constexpr uint64_t kHoloTargetSphere = 0x8F0406C30FE7F2DCull;
 constexpr uint64_t kHoloContactA     = 0xA2C2D5510BF1926Dull;
 constexpr uint64_t kHoloContactB     = 0x9B34C331902DC1EDull;
 constexpr uint64_t kHoloContactC     = 0x9611A454527F7FEBull;
 constexpr uint64_t kHoloContactD     = 0xB932058F26B76691ull;
-constexpr uint64_t kHoloContactE     = 0x94D5C556DFD6D705ull;
+constexpr uint64_t kHoloContactE     = 0x65A104DD004F56B8ull;
 // The target reticle's three 3D triangles (72 non-indexed vertices, three
 // prisms -- pool\draws_163515.bin, frame 27528, right after the canopy):
 // a WORLD MARKER, not a cockpit family. It tracks the targeted ship, which
@@ -58,7 +58,7 @@ constexpr uint64_t kHoloWorldMarkerReticle = 0x71DD8B8B09060A81ull;
 
 // The cockpit's holo-panel family (panel_upscale.h, removed 2026-09-29). Moved
 // here from ui_depth.cpp so vs_may_want.h can name it.
-constexpr uint64_t kHoloPanel = 0x81216C77F90DEDD6ull;
+constexpr uint64_t kHoloPanel = 0x9A80F437CC6C9D3Cull;
 
 // The built-in cockpit list: the ten short-range panel/icon/hologram
 // families above.
@@ -79,7 +79,7 @@ constexpr uint32_t kHoloWorldMarkerCount = static_cast<uint32_t>(sizeof(kHoloWor
 // list (holoBuildFamilyList in ui_depth.cpp), and the crisp take refuses it the same way: it is not one
 // of the take's eight uiHoloGenericHash matches, so a canopy draw names no
 // family and stays stock.
-constexpr uint64_t kHoloCanopy = 0x8C091FFD08644E02ull;
+constexpr uint64_t kHoloCanopy = 0x9B5E70DC18A70C28ull;
 
 // ---------------------------------------------------------------------
 // THE CRISP TAKE's list. The take (ui_layer_math.h's uiLayerFamilyFor,
@@ -90,7 +90,7 @@ constexpr uint64_t kHoloCanopy = 0x8C091FFD08644E02ull;
 //
 // PAIR-GATED: the target hologram's sphere (kHoloTargetSphere, R1 of
 // reviews/crisp-hud-phase3-review-2026-09-28.md). Only its two verified
-// premultiplied-quad PSes (EA02FAC2BD6C643C, E95634B0F61D218F)
+// premultiplied-quad PSes (F98A4172A82672DD, E6E29EE4A860F7BE)
 // integer-Load scene depth at the SV_Position pixel (ftoi + ld ... t1);
 // the take's viewport remap to the larger HUD layer breaks that addressing
 // (WARP-reproduced: 84% of the controlled image gone at the flight's 2.5x

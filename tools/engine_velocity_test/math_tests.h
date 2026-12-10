@@ -60,13 +60,13 @@ inline Q decode(const uint16_t l[4]) {   // exactly as the VS: float(lane) * (1/
     return {double(float(l[0]) * s - 1.0f), double(float(l[1]) * s - 1.0f), double(float(l[2]) * s - 1.0f), double(float(l[3]) * s - 1.0f)};
 }
 
-// A camera: clip rows 270..273 and origin 275 as the game fills cb1. The
+// A camera: clip rows 269..272 and origin 274 as the game fills cb1. The
 // array holds a 277th float4: the freshness stamp the compose's EN[276].x
 // reads (the present-frame clock at the emission, as uint bits).
 inline constexpr uint32_t kStampFrame = 4242;   // the rigs' token; the emit's g_frame in production
 struct Camera {
     double rot[3][3];   // view = rot * (world - origin) + t
-    V3 t;               // t.z must be 0: the game's rows have 273.w == 0
+    V3 t;               // t.z must be 0: the game's rows have 272.w == 0
     V3 origin;
     double fx, fy, nearZ, jx, jy;
     std::array<float, 277 * 4> rows(uint32_t token = kStampFrame) const {
@@ -78,12 +78,12 @@ struct Camera {
             out[2] = 0.0f;
             out[3] = float(w);
         };
-        for (int c = 0; c < 3; ++c) clipLin({rot[0][c], rot[1][c], rot[2][c]}, &cb[(270 + c) * 4]);
-        clipLin(t, &cb[273 * 4]);
-        cb[273 * 4 + 2] = float(nearZ);
-        cb[275 * 4 + 0] = float(origin.x);
-        cb[275 * 4 + 1] = float(origin.y);
-        cb[275 * 4 + 2] = float(origin.z);
+        for (int c = 0; c < 3; ++c) clipLin({rot[0][c], rot[1][c], rot[2][c]}, &cb[(269 + c) * 4]);
+        clipLin(t, &cb[272 * 4]);
+        cb[272 * 4 + 2] = float(nearZ);
+        cb[274 * 4 + 0] = float(origin.x);
+        cb[274 * 4 + 1] = float(origin.y);
+        cb[274 * 4 + 2] = float(origin.z);
         uint32_t stamp = token;
         std::memcpy(&cb[276 * 4], &stamp, 4);
         return cb;
@@ -92,7 +92,7 @@ struct Camera {
     // in double, as the GPU would multiply them.
     static void clip(const std::array<float, 277 * 4>& cb, V3 rel, double out[4]) {
         for (int k = 0; k < 4; ++k)
-            out[k] = rel.x * cb[270 * 4 + k] + rel.y * cb[271 * 4 + k] + rel.z * cb[272 * 4 + k] + cb[273 * 4 + k];
+            out[k] = rel.x * cb[269 * 4 + k] + rel.y * cb[270 * 4 + k] + rel.z * cb[271 * 4 + k] + cb[272 * 4 + k];
     }
 };
 
@@ -351,13 +351,13 @@ RWStructuredBuffer<float4> Out : register(u0);
     auto addPoint = [&](uint32_t slot, V3 pos, const uint16_t q[4], float scale, V3 posPrev, const uint16_t qPrev[4],
                         float scalePrev, V3 v, uint32_t kind, const char* what) {
         const V3 relNow = add(sub({double(float(pos.x)), double(float(pos.y)), double(float(pos.z))},
-                                  {double(nowRows[275 * 4]), double(nowRows[275 * 4 + 1]), double(nowRows[275 * 4 + 2])}),
+                                  {double(nowRows[274 * 4]), double(nowRows[274 * 4 + 1]), double(nowRows[274 * 4 + 2])}),
                               mul(turn(decode(q), v), scale));
         double c[4];
         Camera::clip(nowRows, relNow, c);
         Case k{{float(c[0] / c[3]), float(c[1] / c[3])}, float(c[2] / c[3]), slot};
         const V3 relPrev = add(sub({double(float(posPrev.x)), double(float(posPrev.y)), double(float(posPrev.z))},
-                                   {double(beforeRows[275 * 4]), double(beforeRows[275 * 4 + 1]), double(beforeRows[275 * 4 + 2])}),
+                                   {double(beforeRows[274 * 4]), double(beforeRows[274 * 4 + 1]), double(beforeRows[274 * 4 + 2])}),
                                mul(turn(decode(qPrev), v), scalePrev));
         double b[4];
         Camera::clip(beforeRows, relPrev, b);
@@ -436,7 +436,7 @@ RWStructuredBuffer<float4> Out : register(u0);
     constants(nowRows, &nowCb);
     constants(beforeRows, &beforeCb);
     auto foreign = nowRows;
-    foreign[270 * 4 + 2] = 0.5f;   // a projection whose clip z is not constant
+    foreign[269 * 4 + 2] = 0.5f;   // a projection whose clip z is not constant
     ComPtr<ID3D11Buffer> foreignCb;
     constants(foreign, &foreignCb);
 

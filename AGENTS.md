@@ -20,9 +20,9 @@ Read the matching guide before acting on its branch:
 |---|---|
 | Every diff or review | [CODING_STANDARDS.md](CODING_STANDARDS.md) — self-review and PR review bar (proven claims, one owner, shared state, every route, game addresses) |
 | Game-build retargeting, draws, cameras | [GLOSSARY.md](GLOSSARY.md) — canonical domain terms |
-| Fork PRs and contributor workflow | [CONTRIBUTING.md](CONTRIBUTING.md) — PR scope, validation reporting, flight notes |
+| Pull requests, new branches, contributor workflow | [CONTRIBUTING.md](CONTRIBUTING.md) — `<type>/<area>/<slug>` branch names, PR scope, validation reporting, flight notes |
 | Building from source, SDK fetchers, CI artifacts | [docs/building.md](docs/building.md) — prerequisites, `fetch_*.py`, local build, Actions downloads |
-| `tools\`, builds, installs, logs, worktrees, Linux/CI | [.agents/build-and-tools.md](.agents/build-and-tools.md) — sanctioned `tools\` table, `--compile-only` Proton flights, `build.bat --wait-lock`, compile cache, `--dll-only`, Actions validation |
+| `tools\`, builds, installs, logs, worktrees, merged branches, Linux/CI | [.agents/build-and-tools.md](.agents/build-and-tools.md) — sanctioned `tools\` table, branch rename & post-merge deletion, `--compile-only` Proton flights, `build.bat --wait-lock`, compile cache, `--dll-only`, Actions validation |
 | Bugs, rendering, `src\`, `.ini` configs, `docs\` | [.agents/diagnosis-and-config.md](.agents/diagnosis-and-config.md) — flight diagnosis, `## Status` docs, `edup.ini`/`edup-flat.ini`, C++ gotchas (`near`/`far`, instruments), issue tracking |
 | Any session on Sean's Windows machine (shell, Git, releases, `analysis\`) | [.agents/maintainer.md](.agents/maintainer.md) — Windows PowerShell 5.1 shell, `development`/`main` Git flow, release signing & `## Thanks` credits, private `analysis\` handover |
 
@@ -64,6 +64,14 @@ Read the matching guide before acting on its branch:
   opening the pull request, or stack them and say so in each description.
   Pull requests target `development`; open them as drafts until they are
   ready for review, since a draft runs no CI.
+- **Name new PR branches `<type>/<area>/<slug>` and delete them after merge.**
+  Choose `<type>` and `<area>` from [CONTRIBUTING.md](CONTRIBUTING.md); rename
+  any harness- or provider-prefixed branch to `<type>/<area>/<slug>`
+  (`git branch -m`) before pushing, unless your environment requires that
+  branch name; then say so in the PR description. Once a branch merges into
+  `development`, remove its worktree and delete the merged local and remote
+  branch unless the environment reuses or recreates it
+  ([.agents/build-and-tools.md](.agents/build-and-tools.md)).
 
 ## Agent material
 

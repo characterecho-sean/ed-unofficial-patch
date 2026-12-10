@@ -5,8 +5,8 @@
 //
 //   THE CENSUS TUPLE. Frame 1 of that census holds 244 draw rows, every one into a 2016x1949 target: 120 into the R10G10B10A2 g-buffer, 110 into
 //   the lit R11G11B10 HDR target, 8 into the 8-bit post-tonemap target. Three of them, two eyes each, are the supercruise draws: rows #145/#194
-//   (vs 9BFC7FD232328391 / ps DBF1725726018F52, the space dust: 1800 vertices, additive ONE/ONE, depth GEQUAL no write, stencil ALWAYS/REPLACE
-//   under mask 0x40), the supercruise bars (vs A47A3315FFF5E2E4 / ps 869FFF43E875906E) and the orbit lines (vs C7FA0C0F5DD49180 / ps
+//   (vs 72A645B0F8726E57 / ps DBF1725726018F52, the space dust: 1800 vertices, additive ONE/ONE, depth GEQUAL no write, stencil ALWAYS/REPLACE
+//   under mask 0x40), the supercruise bars (vs A47A3315FFF5E2E4 / ps 869FFF43E875906E) and the orbit lines (vs 922068CF3AB866A7 / ps
 //   6EEF165A350DA30F). The rows' own columns (ds, st, so, bm, bl, the target ids) are turned into the facts the DLL gathers, and the family rule
 //   and the decision run on each: the dust rows are named the space dust and are kRedirect; one-token mutants of the row -- the pixel shader the
 //   flat route pairs the vertex shader with, the blend operation MIN, an 8-bit target, a depth state the layer cannot reproduce, a late tonemap --
@@ -190,7 +190,7 @@ static UiLayerFamily frozenFamilyFor(const UiFamilyFacts& f, int set) {
               : (set >= 2 && f.vs == kUiVsSpaceDust && f.ps == kUiPsSpaceDust)             ? UiLayerFamily::kSpaceDust
               : (set >= 2 && f.vs == kVsNormalSpaceDust && f.ps == kPsNormalSpaceDust)     ? UiLayerFamily::kNormalSpaceDust
               : (uiHoloGenericHash(f.vs) ||
-                 (f.vs == kHoloTargetSphere && (f.ps == 0xEA02FAC2BD6C643Cull || f.ps == 0xE95634B0F61D218Full)))
+                 (f.vs == kHoloTargetSphere && (f.ps == 0xF98A4172A82672DDull || f.ps == 0xE6E29EE4A860F7BEull)))
                   ? UiLayerFamily::kHoloGeneric : UiLayerFamily::kNone;
     } else if (f.excluded) {
     } else if (f.panelSized) {

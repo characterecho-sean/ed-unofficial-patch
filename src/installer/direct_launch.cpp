@@ -6,7 +6,6 @@
 #include "launcher_core.h"
 
 #include <cctype>
-#include <cstdlib>
 
 #include <windows.h>
 #include <shellapi.h>
@@ -21,54 +20,6 @@
 
 namespace edvr::installer {
 namespace {
-
-struct VersionInfo {
-    std::string version;
-    std::string executable;
-    bool steamAware = true;
-    bool offline = false;
-};
-
-// Product.readVersionInfo: "Version", "executable" and "name" must be there; steamaware defaults to
-// true and offline to false.
-bool readVersionInfo(const std::wstring& productDir, VersionInfo* out) {
-    std::string bytes;
-    if (!readFileBytes(joinPath(productDir, L"VersionInfo.txt"), &bytes, 1u << 20, nullptr)) return false;
-    if (bytes.compare(0, 3, "\xEF\xBB\xBF") == 0) bytes.erase(0, 3);
-    JsonValue json;
-    if (!parseJson(bytes, &json, nullptr) || !json.isObject()) return false;
-    const JsonValue* version = json.findNoCase("Version");
-    const JsonValue* exe = json.findNoCase("executable");
-    const JsonValue* name = json.findNoCase("name");
-    if (!version || !version->isString() || !exe || !exe->isString() || !name || !name->isString()) return false;
-    out->version = version->text;
-    out->executable = exe->text;
-    // This file writes booleans as strings as well: its useWatchDog64 is "true".
-    const JsonValue* aware = json.findNoCase("steamaware");
-    if (aware && aware->type == JsonValue::Type::Bool) out->steamAware = aware->boolean;
-    else if (aware && aware->isString()) out->steamAware = aware->text != "false";
-    const JsonValue* offline = json.findNoCase("offline");
-    out->offline = offline && offline->type == JsonValue::Type::Bool && offline->boolean;
-    return true;
-}
-
-// "4.2.3.0" as numbers. System.Version takes two to four of them.
-bool parseVersion(const std::string& text, std::vector<long long>* parts) {
-    parts->clear();
-    size_t start = 0;
-    for (;;) {
-        const size_t end = text.find('.', start);
-        const std::string piece = text.substr(start, end == std::string::npos ? std::string::npos : end - start);
-        if (piece.empty() || piece.size() > 9) return false;
-        for (char c : piece) {
-            if (c < '0' || c > '9') return false;
-        }
-        parts->push_back(std::atol(piece.c_str()));
-        if (end == std::string::npos) break;
-        start = end + 1;
-    }
-    return parts->size() >= 2 && parts->size() <= 4;
-}
 
 std::string lastFolder(const std::wstring& path) {
     std::wstring trimmed = path;
@@ -313,7 +264,7 @@ const Purchase* chooseProduct(const std::vector<Purchase>& items, const std::str
 
 bool sameGameVersion(const std::string& a, const std::string& b) {
     std::vector<long long> x, y;
-    return parseVersion(a, &x) && parseVersion(b, &y) && x == y;
+    return parseGameVersion(a, &x) && parseGameVersion(b, &y) && x == y;
 }
 
 std::string directCommandLine(bool online, const std::string& machineToken, const std::string& authToken,
@@ -362,10 +313,12 @@ DirectPlan planDirectLaunch(const DirectEnv& env, const DirectRequest& request) 
 
     // 1. The product folder.
     say("Reading the game's version...");
-    VersionInfo info;
-    if (!readVersionInfo(request.productDir, &info)) return fallback(plan, "Elite's VersionInfo.txt could not be read from its folder");
+    ProductVersionInfo info;
+    if (!readProductVersionInfo(request.productDir, &info) || !info.complete())
+        return fallback(plan, "Elite's VersionInfo.txt could not be read from its folder");
     std::vector<long long> localParts;
-    if (!parseVersion(info.version, &localParts)) return fallback(plan, "Elite's VersionInfo.txt has a version the launcher cannot read");
+    if (!parseGameVersion(info.version, &localParts))
+        return fallback(plan, "Elite's VersionInfo.txt has a version the launcher cannot read");
     const std::wstring exe = joinPath(request.productDir, widenUtf8(info.executable));
     if (!fileExists(exe)) return fallback(plan, "Elite's program was not found in its folder");
 
@@ -438,7 +391,8 @@ DirectPlan planDirectLaunch(const DirectEnv& env, const DirectRequest& request) 
     if (installer.outcome != ApiOutcome::Ok) return fallback(plan, reasonFor(installer, !request.frontier));
     plan.detail += "Version on disk: " + info.version + ", Frontier's: " + remoteVersion + "\r\n";
     std::vector<long long> remoteParts;
-    if (!parseVersion(remoteVersion, &remoteParts)) return fallback(plan, "Frontier named a game version the launcher cannot read");
+    if (!parseGameVersion(remoteVersion, &remoteParts))
+        return fallback(plan, "Frontier named a game version the launcher cannot read");
     if (!sameGameVersion(info.version, remoteVersion))
         return fallback(plan, "The game needs patching (installed " + info.version + ", current " + remoteVersion + ")");
 
@@ -558,29 +512,9 @@ bool readEosClient(const std::wstring& path, std::string* clientId, std::string*
     return false;
 }
 
-std::wstring productDirUnder(const std::wstring& installDir) {
-    const std::wstring products = joinPath(installDir, L"Products");
-    std::wstring fallback;
-    WIN32_FIND_DATAW fd{};
-    HANDLE h = FindFirstFileW(joinPath(products, L"*").c_str(), &fd);
-    if (h == INVALID_HANDLE_VALUE) return std::wstring();
-    do {
-        if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) continue;
-        const std::wstring name = fd.cFileName;
-        if (name == L"." || name == L"..") continue;
-        const std::wstring dir = joinPath(products, name);
-        if (!fileExists(joinPath(dir, L"EliteDangerous64.exe"))) continue;
-        if (name.find(L"odyssey") != std::wstring::npos) {
-            FindClose(h);
-            return dir;
-        }
-        if (fallback.empty()) fallback = dir;
-    } while (FindNextFileW(h, &fd));
-    FindClose(h);
-    return fallback;
-}
-
 }  // namespace
+
+std::wstring productDirUnder(const std::wstring& installDir) { return selectProductDir(installDir); }
 
 std::string formEncode(const std::string& text) {
     static const char hex[] = "0123456789ABCDEF";
@@ -632,8 +566,8 @@ bool startGameFromEpicCommand(const std::wstring& installDir, const std::wstring
         return fail("Epic's sign-in reply carried no token, so the game was not started.");
 
     const std::wstring productDir = productDirUnder(installDir);
-    VersionInfo info;
-    if (productDir.empty() || !readVersionInfo(productDir, &info))
+    ProductVersionInfo info;
+    if (productDir.empty() || !readProductVersionInfo(productDir, &info) || !info.complete())
         return fail("Elite's program was not found in its folder, so the game was not started.");
     const std::wstring exe = joinPath(productDir, widenUtf8(info.executable));
     std::string machineId, machineError;

@@ -22,11 +22,11 @@ namespace edvr {
 namespace nofoot {
 namespace f111 {
 
-// ---- the build's addresses (334925) ----
-constexpr uintptr_t kUpdateRva = 0x454F520, kUpdateSlotRva = 0x55DC7F0;     // the controller's update (its vtable +0x08)
-constexpr uintptr_t kPlaceRva = 0x4559C50, kPlaceSlotRva = 0x55DC7F8;       // the controller's placement on one panel (its vtable +0x10)
-constexpr uintptr_t kRayHitRva = 0x452B6A0, kRayHitSlotRva = 0x55DC6C0;     // the panel's ray against its triangles (panel vtable +0x178)
-constexpr uintptr_t kWindowRva = 0x4541A20, kWindowSlotRva = 0x55DC6E0;     // the panel's cursor window, the 2D mode (panel vtable +0x198)
+// ---- the build's addresses (337337) ----
+constexpr uintptr_t kUpdateRva = 0x45DD160, kUpdateSlotRva = 0x5694DA0;     // the controller's update (its vtable +0x08)
+constexpr uintptr_t kPlaceRva = 0x45E78F0, kPlaceSlotRva = 0x5694DA8;       // the controller's placement on one panel (its vtable +0x10)
+constexpr uintptr_t kRayHitRva = 0x45B8CE0, kRayHitSlotRva = 0x5694C70;     // the panel's ray against its triangles (panel vtable +0x178)
+constexpr uintptr_t kWindowRva = 0x45CF3E0, kWindowSlotRva = 0x5694C90;     // the panel's cursor window, the 2D mode (panel vtable +0x198)
 constexpr size_t kStolen = 5;
 // push rsi; push rdi; push r12; sub rsp,0xD0; movaps [rsp+0x90],xmm8
 constexpr uint8_t kUpdatePrologue[21] = {0x40, 0x56, 0x57, 0x41, 0x54, 0x48, 0x81, 0xEC, 0xD0, 0x00, 0x00, 0x00,

@@ -97,13 +97,15 @@ void inputTokens() {
           "foreign, nested, and unowned input never borrow a token");
 }
 void supportedIdentity() {
-    constexpr uint32_t stamp=0x6ADA8048,image=0x640C000;
+    constexpr uint32_t stamp=0x6B18149D,image=0x64DC000;
     check(engine_detail::supportedBuildIdentity(true,stamp,image,stamp,image),
           "exact supported known game identity admits the pinned engine hooks");
     check(!engine_detail::supportedBuildIdentity(false,stamp,image,stamp,image),
           "an unknown build cannot admit even an equal caller-supplied identity");
     check(!engine_detail::supportedBuildIdentity(true,stamp+1,image,stamp,image),
           "a future globally known game build does not inherit this layout admission");
+    check(!engine_detail::supportedBuildIdentity(true,0x6ADA8048,0x640C000,stamp,image),
+          "the previous game build does not inherit the new layout admission");
     check(!engine_detail::supportedBuildIdentity(true,stamp,image+1,stamp,image),
           "image size mismatch refuses the engine boundary before address resolution");
     check(!engine_detail::supportedBuildIdentity(true,0,image,stamp,image)&&

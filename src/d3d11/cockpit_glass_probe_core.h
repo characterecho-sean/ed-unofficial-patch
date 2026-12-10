@@ -18,12 +18,12 @@ struct CanopyShader {
     const char* name;
 };
 constexpr CanopyShader kCanopyPs[9] = {
-    {0x70F56E2EB7032E1Aull, "intact q0-1"}, {0x3EAF4DB5B3E21089ull, "intact q2"}, {0x4E4FF61E8A08FC7Eull, "intact q3"},
+    {0xF36532A719856B86ull, "intact q0-1"}, {0x3EAF4DB5B3E21089ull, "intact q2"}, {0x17D38FAC3280DC85ull, "intact q3"},
     {0xF90EA0D834A8B44Eull, "ice q0-1"},    {0x4BF640EED290C885ull, "ice q2"},    {0x7F770D61DEA7CD30ull, "ice q3"},
     {0x3B4EDBBAF1BA87BFull, "condensation q0-1"}, {0x2A4B54153FBF97EEull, "condensation q2"}, {0x42747CC92CF844C4ull, "condensation q3"},
 };
 constexpr CanopyShader kCanopyVs[3] = {
-    {0x8C091FFD08644E02ull, "intact"}, {0x63C6E375A08C78AAull, "ice"}, {0x3245BAA85513D01Bull, "condensation"},
+    {0x9B5E70DC18A70C28ull, "intact"}, {0x63C6E375A08C78AAull, "ice"}, {0x3245BAA85513D01Bull, "condensation"},
 };
 constexpr int kCanopyPsCount = 9;
 constexpr int kCanopyVsCount = 3;
@@ -40,14 +40,14 @@ inline int canopyVsIndex(uint64_t h) {
 }
 
 // The frame block's registers the port reads (PS b1; register = ((id - 0x222) / 2) / 16, analysis\decomp\
-// verify_20261103_cockpit_glass_live_mapping.txt): glass scalars 55-56, exposure 61, HDR scaling 90, light count 245, minimum ambient 248,
-// ambient colour 257, moment-shadow resolve 261, camera 275-279, directional lights and shadow cascades 290-326.
+// verify_20261103_cockpit_glass_live_mapping.txt): glass scalars 55-56, exposure 61, HDR scaling 90, light count 244, minimum ambient 247,
+// ambient colour 256, moment-shadow resolve 260, camera 274-278, directional lights and shadow cascades 289-325.
 struct RegSpan {
     uint16_t first, count;
 };
-// 227-228 are the light clusters' depth mapping and grid; 249-254 the byte offsets of the light records in t2 (docs\cockpit-glass-legacy-port.md, "Station lights").
-constexpr RegSpan kCb1Spans[] = {{55, 2}, {61, 1}, {90, 1}, {227, 2}, {245, 1}, {248, 7}, {257, 1}, {261, 1}, {275, 5}, {290, 37}};
-constexpr uint32_t kCb1Regs = 327;   // the copy reads registers 0..326 of the bound range
+// 226-227 are the light clusters' depth mapping and grid; 248-253 the byte offsets of the light records in t2 (docs\cockpit-glass-legacy-port.md, "Station lights").
+constexpr RegSpan kCb1Spans[] = {{55, 2}, {61, 1}, {90, 1}, {226, 2}, {244, 1}, {247, 7}, {256, 1}, {260, 1}, {274, 5}, {289, 37}};   // build 337337 (rows >= 222 one lower than 334925)
+constexpr uint32_t kCb1Regs = 326;   // the copy reads registers 0..325 of the bound range (327 on build 334925)
 constexpr uint32_t kCb2Regs = 18;    // the material block, all of it
 constexpr uint32_t kLightBytes = 192;   // t1: four 48-byte directional lights
 
@@ -136,7 +136,7 @@ inline uint32_t clustersHeld(uint32_t nx, uint32_t ny, uint32_t ns, size_t bytes
     return static_cast<uint32_t>(grid < have ? grid : have);
 }
 
-// The slice a view depth falls in, as the shaders work it out from cb1[227].zw. -1 for a depth with no slice (not positive, or no slices).
+// The slice a view depth falls in, as the shaders work it out from cb1[226].zw. -1 for a depth with no slice (not positive, or no slices).
 inline int sliceOfDepth(float z, float scale, float bias, uint32_t ns) {
     if (!(z > 0.0f) || ns == 0) return -1;
     const int s = static_cast<int>(std::log(z) * scale + bias);
@@ -198,7 +198,7 @@ inline ListCensus censusList(const uint8_t* t0, size_t bytes, uint32_t nx, uint3
     return out;
 }
 
-// One light's record in t2, as the shaders unpack it. `a` and `b` are the record bases: cb1[249].zw for a point, cb1[250].zw for a spot. False when the record is past the buffer.
+// One light's record in t2, as the shaders unpack it. `a` and `b` are the record bases: cb1[248].zw for a point, cb1[249].zw for a spot. False when the record is past the buffer.
 struct LightRecord {
     float x = 0, y = 0, z = 0, radius = 0, intensity = 0, r = 0, g = 0, b = 0, sourceRadius = 0, cosOuter = 0, cosInner = 0;
     int shadow = -1, cookie = -1;   // -1 is none

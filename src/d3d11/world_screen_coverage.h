@@ -5,9 +5,9 @@
 // begin() and end().
 //
 // WHY. The game draws a terminal's interface as the EMISSIVE term of a lit surface in its G-buffer pass: VS
-// 889A5279E68F0672 with PS EBA95E15B0A66102, four colour targets, the interface sampled from a texture array at t2.
+// E2DA11C67C3A1DE1 with PS 47AB9706D0F817FA, four colour targets, the interface sampled from a texture array at t2.
 // That is a surface, not a composite into the eye, so the UI layer cannot take it, and ui depth had no coverage
-// stand-in for it (the flight log's "ui depth: a new interface family -- vs 889A5279E68F0672 ps EBA95E15B0A66102 ...
+// stand-in for it (the flight log's "ui depth: a new interface family -- vs E2DA11C67C3A1DE1 ps 47AB9706D0F817FA ...
 // left alone -- this composite still swims"). Its pixels were never in the coverage mask, so the UI resolve -- the pass
 // that holds interface pixels to the current frame after DLSS, because the transformer presets ignore the bias mask --
 // never touched them, and DLSS alone reconstructed one-pixel interface text under the jitter. It does not manage it:
@@ -55,8 +55,8 @@
 
 namespace edvr {
 
-constexpr uint64_t kWorldScreenVs = 0x889A5279E68F0672ull;
-constexpr uint64_t kWorldScreenPs = 0xEBA95E15B0A66102ull;
+constexpr uint64_t kWorldScreenVs = 0xE2DA11C67C3A1DE1ull;
+constexpr uint64_t kWorldScreenPs = 0x47AB9706D0F817FAull;
 // The values the stand-ins write, as the 8-bit masks hold them: the coverage mask's attached stroke, the same with bit 2
 // on an edit's first frame (F108), the edit mask's mark (F105's held rule writes it everywhere), and the census state.
 // The rig reads them back.

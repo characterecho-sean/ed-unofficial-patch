@@ -77,7 +77,7 @@ inline Offset offset(double headPitchRad, double aimPitchRad) noexcept {
 inline void seatedOf(double forwardM, double upM, double out[3]) noexcept {
     const double body[3] = {0.0, upM, forwardM};
     seatedFromBody(body, 0.0, out);
-    for (int i = 0; i < 3; ++i) out[i] += 0.0;   // -0 becomes +0
+    for (int i = 0; i < 3; ++i) if (out[i] == 0.0) out[i] = 0.0;   // -0 becomes +0
 }
 
 // Why the virtual neck is not applied, in the order the tick asks; kOn is applied.

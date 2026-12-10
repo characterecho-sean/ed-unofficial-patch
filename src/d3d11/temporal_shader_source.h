@@ -160,8 +160,8 @@ bool engineRecordMoved(EnginePoolRecord r) {
 }
 // The surface point under ndc at raw depth zr, carried by the record's own
 // engine motion (current pose -> the previous pose EDVR wrote) and projected
-// by last frame's clip rows. n0..n3 and nCam are this frame's rows 270..273
-// and 275 of the scene constants the pool draw read, b0..b3 and bCam last
+// by last frame's clip rows. n0..n3 and nCam are this frame's rows 269..272
+// and 274 of the scene constants the pool draw read, b0..b3 and bCam last
 // frame's. False when either frame's rows are not the pool families'
 // encoding (constant clip z, zero z column) or are degenerate.
 // skinned (F2, the second skin): the record is a skinned character's and its own motion is NOT the two pose blocks' (it has none): the vertex
@@ -276,13 +276,13 @@ cbuffer EngineNow : register(b1) { float4 EN[277]; };
 cbuffer EngineBefore : register(b2) { float4 EB[276]; };
 // The eye path: this eye's own scene constants, this frame's and last.
 bool engineReproject(EnginePoolRecord r, float2 ndc, float zr, out float4 before) {
-    return engineReprojectRows(r, ndc, zr, EN[270], EN[271], EN[272], EN[273], EN[275].xyz,
-                               EB[270], EB[271], EB[272], EB[273], EB[275].xyz, before);
+    return engineReprojectRows(r, ndc, zr, EN[269], EN[270], EN[271], EN[272], EN[274].xyz,
+                               EB[269], EB[270], EB[271], EB[272], EB[274].xyz, before);
 }
 // F2: a skinned record's own motion, centimetres in, from the pixel's target-7 texel (see engineReprojectRowsE).
 bool engineReprojectSkinned(EnginePoolRecord r, float3 skinCm, float2 ndc, float zr, out float4 before) {
-    return engineReprojectRowsE(r, true, skinCm * 0.01, ndc, zr, EN[270], EN[271], EN[272], EN[273], EN[275].xyz,
-                                EB[270], EB[271], EB[272], EB[273], EB[275].xyz, before);
+    return engineReprojectRowsE(r, true, skinCm * 0.01, ndc, zr, EN[269], EN[270], EN[271], EN[272], EN[274].xyz,
+                                EB[269], EB[270], EB[271], EB[272], EB[274].xyz, before);
 }
 // ENGINE_MOTION_HLSL_END
 )HLSL"

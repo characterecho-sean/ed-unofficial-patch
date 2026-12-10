@@ -1016,7 +1016,7 @@ void caseT6() {
 }
 
 // ---- T7: Elite's Bloom, for the Star glow hint ----------------------------------------------------------------------------------------
-// The files as the game writes them, with BloomQuality (the real stock values: Low 0, Mid 1, High 2, Ultra 3, every VR preset 0; read from build 334925's OptionDefaults).
+// The files as the game writes them, with BloomQuality (the real stock values: Low 0, Mid 1, High 2, Ultra 3, every VR preset 0; read from build 337337's OptionDefaults).
 std::string bloomCustomXml(const char* value, const char* eol = "\r\n", const char* indent = "\t", bool withTag = true) {
     const std::string e = eol, i = indent;
     std::string out = std::string("<?xml version=\"1.0\" encoding=\"UTF-8\" ?>") + e + "<Root PresetName=\"Custom\" MajorVersion=\"4\" MinorVersion=\"4\">" + e;

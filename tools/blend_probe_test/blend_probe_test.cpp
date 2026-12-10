@@ -133,7 +133,7 @@ Row sampleRow() {
     r.gameFrame = 123456;
     r.ordinal = 412;
     r.eye = 0;
-    r.vs = 0x94D5C556DFD6D705ull;
+    r.vs = 0x65A104DD004F56B8ull;
     r.ps = 0x912477AEF6958379ull;
     r.drawKind = 'N';
     r.count = 6;
@@ -201,7 +201,7 @@ void testRow() {
     const int n = formatRow(b, sizeof(b), r);
     check(n > 0 && static_cast<size_t>(n) == std::strlen(b), "a row formats and reports its length");
     check(std::strncmp(b, "blend probe row:", 16) == 0, "a row starts with its prefix");
-    check(std::strstr(b, "vs=94D5C556DFD6D705") != nullptr && std::strstr(b, "ps=912477AEF6958379") != nullptr, "hashes are 16 hex digits");
+    check(std::strstr(b, "vs=65A104DD004F56B8") != nullptr && std::strstr(b, "ps=912477AEF6958379") != nullptr, "hashes are 16 hex digits");
     check(std::strstr(b, "cov=1234") != nullptr, "covered pixels");
     check(std::strstr(b, "blend=[SRC_ALPHA,ONE,ADD/ONE,ONE,ADD wm=F]") != nullptr, "the blend string");
     check(std::strstr(b, "depth=[test LESS_EQUAL write 0]") != nullptr, "the depth string");
@@ -536,7 +536,7 @@ void testFlatText() {
     PixelDelta p = samplePixel();
     const int n = formatFlatRow(b, sizeof(b), sampleRow(), p);
     check(n > 0 && static_cast<size_t>(n) == std::strlen(b), "a flat row formats and reports its length");
-    const char* prefix = "blend probe row: profile=flat f=1 gf=123456 #412 vs=94D5C556DFD6D705";
+    const char* prefix = "blend probe row: profile=flat f=1 gf=123456 #412 vs=65A104DD004F56B8";
     check(std::strncmp(b, prefix, std::strlen(prefix)) == 0, "a flat row's prefix names the profile, slot, frame, ordinal and hash");
     check(std::strstr(b, "cov=1234 at=1248,702 px=[1,1,1>1.5,1,1] dpx=[+0.5,+0,+0]") != nullptr, "the covered pixels, then the centre pixel's change");
     check(std::strstr(b, "verdict=") == nullptr, "a flat row has none of the VR routes");

@@ -265,7 +265,7 @@ public:
                     d.ByteWidth%d.StructureByteStride || !view->Buffer.NumElements ||
                     uint64_t(view->Buffer.FirstElement)+view->Buffer.NumElements>d.ByteWidth/d.StructureByteStride)return false;
                 item.hasView=true;item.view=*view;
-            } else if(!(d.BindFlags&D3D11_BIND_CONSTANT_BUFFER) || d.ByteWidth<276*16 || d.ByteWidth%16)return false;
+            } else if(!(d.BindFlags&D3D11_BIND_CONSTANT_BUFFER) || d.ByteWidth<275*16 || d.ByteWidth%16)return false;
             item.isBuffer=true;item.name=name;bytes+=d.ByteWidth;sources[used_++]=buffer;return true;
         };
         for(unsigned i=0;i<6;++i)if(!addTexture(names_[i],textures[i])) {stop(hdr?"failed-hdr-source-format-or-grid":"failed-source-format");return;}

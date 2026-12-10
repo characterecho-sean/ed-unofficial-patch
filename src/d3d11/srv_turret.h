@@ -26,20 +26,20 @@
 // to it: with the eighth key at open (experimental.srv_turret_hud_scissor, the default) a bound draw's scissor rectangles are the whole render target while it is issued and the game's are put back exactly
 // after (srv_turret_hud_binding.h Scissor), refused draws and a boundary settle covering a restore that failed. The Scorpion's own hologram (vs 5559BD94, signature H) also needs the draw's vertex constants: its pixel shader
 // divides an interpolant the vertex shader makes from the WORLD position by the fragment's view depth, so the geometry shader moves that interpolant too, by the camera's right, up and forward
-// vectors (rows 277 to 279 of the draw's vertex constants, which the module binds at GS slot 1 for that signature and gives back). (The
-// reticle's sprite, vs E508648660A352B2, is not a panel: an earlier build targeted it, at about 500 m, and moved nothing. The flight HUD's vectors, vs B7790CBFC6554097, are not in
+// vectors (rows 276 to 278 of the draw's vertex constants, which the module binds at GS slot 1 for that signature and gives back). (The
+// reticle's sprite, vs 1A6EE8FA9FE4F7B6, is not a panel: an earlier build targeted it, at about 500 m, and moved nothing. The flight HUD's vectors, vs B7790CBFC6554097, are not in
 // the pass.)
 //
 // THE RADAR IN THE GAME (experimental.srv_turret_radar_anchor: camera, on, reversed or off; srv_radar_anchor.h). The radar disc is a picture the game draws of its terrain schematic (vs 4EDE4BC9,
 // and vs 5B0068AF for the Scorpion icon) from the live camera, shown by the hologram billboard vs 5559BD94 (family 7, ps EA02FAC2). At the stock turret camera the schematic's volume lies about 0.44 m
 // behind the eye, so the game's own visibility gate leaves the picture empty. The key picks how the radar is moved in the game itself, and the frame tick (anchorTick) arms the hook its mode needs:
-//   * camera (the default): a hook on the schematic slot's update (0x36BF3C0) gives the radar's slots the scene camera moved back by the radar forward key along the turret's forward u. The radar's own
+//   * camera (the default): a hook on the schematic slot's update (0x372CBC0) gives the radar's slots the scene camera moved back by the radar forward key along the turret's forward u. The radar's own
 //     picture billboards (family 7 on a texture the frame's radar writers drew into: srvTurretRadarWriterDraw, billboardKind) then go through the regular radar path of part 2, moved forward along the seat
 //     with the rest of the radar; every other 5559BD94 draw is the game's own (cameraLeaves).
-//   * on, reversed: a hook on the radar's placement setter (0x38563A0) adds the radar forward key along u (reversed: against it) to the placement, or (0, 0, s * F) in the anchor's axes when there is no u. While the
+//   * on, reversed: a hook on the radar's placement setter (0x38D3F30) adds the radar forward key along u (reversed: against it) to the placement, or (0, 0, s * F) in the anchor's axes when there is no u. While the
 //     last setter call left our offset in the placement the draw path leaves the two 5559BD94 billboard families to the game (anchorLeaves), so the picture the game now frames is not moved a second time.
 //   * off: the game's own radar.
-// u is the turret's forward from the live camera's right, up and forward (rows 277 to 279 of the scene camera block): read on the CPU when the game writes the block (the Unmap tee,
+// u is the turret's forward from the live camera's right, up and forward (rows 276 to 278 of the scene camera block): read on the CPU when the game writes the block (the Unmap tee,
 // srvTurretNoteCameraWrite, kept by buffer with the host frame), else copied to a staging ring and read back at the frame boundary without stalling (anchorDirSample, anchorDirBoundary).
 //
 // WHAT THE LOG SHOWS (a flight in the turret view must tell "never ran" from "ran"):
@@ -75,7 +75,7 @@
 //   "srv turret radar camera: 10 s: slot calls N, radar slots M (terrain A .., terrain B .., icon A .., icon B .., other ..), moved N (direction turret .., camera forward ..), faults N; hook thread T,
 //     camera writes on thread U[ -- NO radar slot in these 10 s: ...| -- the slot hook is not armed (...)]"   every 10 s in which camera mode was on with the view.
 //   On and reversed (the setter hook):
-//   "srv turret radar anchor: setter hook armed: EliteDangerous64.exe+0x38563A0 (...) at 0x.., stolen=N bytes, prologue 18/18 bytes verified, relay at 0x.." or "... setter hook stood down: <why>; nothing was
+//   "srv turret radar anchor: setter hook armed: EliteDangerous64.exe+0x38D3F30 (...) at 0x.., stolen=N bytes, prologue 18/18 bytes verified, relay at 0x.." or "... setter hook stood down: <why>; nothing was
 //     patched"   once, the first time the view is on with the key at on or reversed;
 //   "srv turret radar anchor: placement moved at frame F: the game's (x,y,z) + (dx,dy,dz) -> (x,y,z) in the anchor's axes (key K), caller EliteDangerous64.exe+0x.., obj 0x..; the 5559BD94 billboards are left to the game"
 //     each stay's first add;
@@ -113,7 +113,7 @@ inline bool srvTurretWatchOnly() { return detail::g_srvTurretWatchOnly.load(std:
 inline bool srvTurretRadarWritersOn() { return detail::g_srvTurretRadarWritersOn.load(std::memory_order_relaxed); }
 void srvTurretRadarWriterDraw(ID3D11DeviceContext* ctx, uint64_t vs);
 
-// The live camera's right, up and forward (rows 277..279 of the 5376-byte scene camera block) read on the CPU when the game writes them, for the turret's direction.
+// The live camera's right, up and forward (rows 276..278 of the 5360-byte scene camera block) read on the CPU when the game writes them, for the turret's direction.
 // vscreen.cpp hookedUnmap, the scene camera block's branch, before the real Unmap, while wanted (one relaxed load otherwise); srvTurretHudBegin looks the eye-0 draw's VS b1 buffer up in
 // what this kept, so u needs no GPU readback. Owner context's thread.
 inline bool srvTurretWantsCameraRows() { return detail::g_srvTurretCameraRowsWanted.load(std::memory_order_relaxed); }

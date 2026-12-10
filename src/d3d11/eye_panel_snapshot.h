@@ -313,7 +313,7 @@ class EyePanelSnapshot {
         draw.blobs.push_back(std::move(b));
     }
 public:
-    static constexpr uint64_t kVs=0x81216C77F90DEDD6ull,kPs=0xA2965EC2931A39C8ull;
+    static constexpr uint64_t kVs=0x9A80F437CC6C9D3Cull,kPs=0xA2965EC2931A39C8ull;
     uint32_t declined=0,failures=0,ignoredOtherEye=0,ignoredOtherFrame=0;
     uint64_t bytes=0;
     uint32_t count() const { return uint32_t(draws_.size()); }
@@ -421,7 +421,7 @@ public:
             sampledTexture(ctx,dev.Get(),q.Get(),b);draw.blobs.push_back(std::move(b));
         }
         ID3D11Buffer* cbRaw[3]{};ctx->VSGetConstantBuffers(0,3,cbRaw);
-        const uint32_t minimums[3]={12*16,276*16,4*16};
+        const uint32_t minimums[3]={12*16,275*16,4*16};
         for(uint32_t i=0;i<3;++i) {
             Ptr<ID3D11Buffer> q;q.Attach(cbRaw[i]);Blob b;b.name="vs_b"+std::to_string(i);
             constant(ctx,dev.Get(),q.Get(),minimums[i],b);draw.blobs.push_back(std::move(b));
@@ -429,7 +429,7 @@ public:
         ID3D11Buffer* psCb[2]{};ctx->PSGetConstantBuffers(1,2,psCb);
         for(uint32_t i=0;i<2;++i) {
             Ptr<ID3D11Buffer> q;q.Attach(psCb[i]);Blob b;b.name="ps_b"+std::to_string(i+1);
-            constant(ctx,dev.Get(),q.Get(),i?13*16:327*16,b);draw.blobs.push_back(std::move(b));
+            constant(ctx,dev.Get(),q.Get(),i?13*16:326*16,b);draw.blobs.push_back(std::move(b));
         }
         for(uint32_t i=0;i<2;++i) {
             Ptr<ID3D11ShaderResourceView> q;ctx->VSGetShaderResources(i?38:33,1,&q);

@@ -65,6 +65,7 @@
 #include "flat_vertex_set_tests.h"
 #include "flat_source_free_tests.h"
 #include "flat_sibling_policy_tests.h"
+#include "flat_ordinal_pairing_tests.h"
 #include "flat_shadow_model_tests.h"
 #include "flat_log_line_tests.h"
 #include "flat_history_depth_tests.h"
@@ -323,13 +324,13 @@ void testSparseCameraRows() {
     for (uint32_t i = 0; i < kFlatCameraBytes; ++i)
         source[kFlatCameraOffset + i] = static_cast<unsigned char>(i + 1);
     unsigned char rows[kFlatCameraBytes] = {};
-    check(kFlatCameraOffset == 4320 && sizeof(source) == 4416,
-          "camera registers 270..275 have exact 4320..4415 byte range");
-    check(!flatCaptureCameraRows(rows, source, 4415) && rows[0] == 0,
+    check(kFlatCameraOffset == 4304 && sizeof(source) == 4400,
+          "camera registers 269..274 have exact 4304..4399 byte range");
+    check(!flatCaptureCameraRows(rows, source, 4399) && rows[0] == 0,
           "one byte short cannot produce camera rows");
-    check(!flatCaptureCameraRows(rows, nullptr, 4416), "null CPU source rejected");
-    check(flatCaptureCameraRows(rows, source, 4416) && rows[0] == 1 && rows[95] == 96,
-          "exact 4416-byte complete write captures entire sparse range");
+    check(!flatCaptureCameraRows(rows, nullptr, 4400), "null CPU source rejected");
+    check(flatCaptureCameraRows(rows, source, 4400) && rows[0] == 1 && rows[95] == 96,
+          "exact 4400-byte complete write captures entire sparse range");
     check(flatCameraAvailability(false, false, 0, 0, 12, 80) == kFlatCameraMissingBuffer,
           "unobserved buffer is distinct from known missing rows");
     check(flatCameraAvailability(true, false, 12, 70, 12, 80) == kFlatCameraInvalidWrite,
@@ -569,25 +570,25 @@ struct MonoFixture {
             rows[5][0] = -90.3799591f; rows[5][1] = -.570732951f; rows[5][2] = 40.5745583f;
         }
         fill(world[0], kFlatContractPool, 0x2300, 23, full ? 644 : 238, full ? 649 : 243, 6,
-            0xEB5234DB6ADB491Dull, 0x3434972DB5336AA4ull, full ? 643 : 237, full ? 643 : 237);
+            0x2778CA603B194DB9ull, 0x4237767EC21C819Full, full ? 643 : 237, full ? 643 : 237);
         fill(world[1], kFlatContractPool, 0x2300, 23, full ? 670 : 264, full ? 670 : 264, 1,
-            0xDE545DC8EE4FBB87ull, 0xE46E3E4832B2FDB0ull, full ? 666 : 260, full ? 666 : 260);
+            0x01BC4D64051EFDEFull, 0x3505920C4AF897A7ull, full ? 666 : 260, full ? 666 : 260);
         fill(world[2], kFlatContractPool, 0x2300, 23, full ? 674 : 269, full ? 679 : 278, 3,
-            0x66DE2CADB1F4AE6Bull, 0x864F1F949851B8DEull, full ? 666 : 260, full ? 676 : 272);
+            0xA89938EF767C26BEull, 0x4C6ECE5D2FCDA820ull, full ? 666 : 260, full ? 676 : 272);
         fill(world[3], kFlatContractPool, 0x2300, 23, full ? 675 : 271, full ? 680 : 280, 3,
-            0x61AE8EB05FDC18DDull, 0xFC43E42710010343ull, full ? 666 : 260, full ? 676 : 272);
+            0xFABC4C3582ECC7D8ull, 0x4351BB298DD54DB0ull, full ? 666 : 260, full ? 676 : 272);
         fill(world[4], kFlatContractPool, 0x2300, 23, full ? 681 : 281, full ? 681 : 281, 1,
-            0xAACFDCF2FB9AD809ull, 0xCF534B32F491561Aull, full ? 676 : 272, full ? 676 : 272);
+            0xB2652AC486875E77ull, 0xBE4D858CA791CEC9ull, full ? 676 : 272, full ? 676 : 272);
         fill(world[5], kFlatContractPool, 0x2300, 23, full ? 691 : 295, full ? 693 : 297, 2,
-            0x5B4D8E894EEDA8B4ull, 0x4375B72964F386CDull, full ? 689 : 293, full ? 692 : 296);
+            0x28D1B2FD91879AA8ull, 0x4375B72964F386CDull, full ? 689 : 293, full ? 692 : 296);
         fill(world[6], kFlatContractPool, 0x2300, 23, full ? 706 : 310, full ? 710 : 314, 5,
-            0xBBE58E40FE88EC80ull, 0xDB3E8D20CF53FBC0ull, full ? 702 : 306, full ? 702 : 306);
+            0x4B621C3D293A069Cull, 0x2CB80C50F6800E89ull, full ? 702 : 306, full ? 702 : 306);
         fill(world[7], kFlatContractPool, 0x2300, 23, full ? 652 : 246, full ? 656 : 250, 4,
-            0xEB5234DB6ADB491Dull, 0xB7D50283329322C3ull, full ? 651 : 245, full ? 654 : 248);
+            0x2778CA603B194DB9ull, 0xD6EF0CB9E2044EFFull, full ? 651 : 245, full ? 654 : 248);
         fill(world[8], kFlatContractPool, 0x2300, 23, full ? 673 : 267, full ? 673 : 267, 1,
-            0xDE545DC8EE4FBB87ull, 0x91F8937EDA723663ull, full ? 666 : 260, full ? 666 : 260);
+            0x01BC4D64051EFDEFull, 0x5DB94CE9F5F9596Full, full ? 666 : 260, full ? 666 : 260);
         fill(world[9], kFlatContractScreen, 0x2600, 26, full ? 917 : 491, full ? 919 : 493, 3,
-            0x81216C77F90DEDD6ull, 0xA2965EC2931A39C8ull, full ? 916 : 490, full ? 916 : 490);
+            0x9A80F437CC6C9D3Cull, 0xA2965EC2931A39C8ull, full ? 916 : 490, full ? 916 : 490);
         // Nine additional HDR records without scene constants remain allowed.
         for (uint32_t i = 10; i < 19; ++i) {
             const uint32_t q = (full ? 735u : 339u) + i - 10;
@@ -600,9 +601,9 @@ struct MonoFixture {
         fill(world[14], kFlatContractScreen, 0x2600, 26, full ? 772 : 376, full ? 772 : 376, 1,
             0xF8FA801F2CB1E27Cull, 0x84965D3C050FB01Bull, 0, 0, false);
         fill(world[19], kFlatContractScreen, 0x2600, 26, full ? 775 : 379, full ? 775 : 379, 1,
-            0x68DDDEF04D9894AFull, 0x06332CA168B6DA63ull, full ? 774 : 378, full ? 774 : 378);
+            0x31CB1843F539317Aull, 0x06332CA168B6DA63ull, full ? 774 : 378, full ? 774 : 378);
         fill(world[20], kFlatContractScreen, 0x2600, 26, full ? 776 : 380, full ? 776 : 380, 1,
-            0xF7A6E916F14A3B1Aull, 0x06332CA168B6DA63ull, full ? 774 : 378, full ? 774 : 378);
+            0xA939F527831BDC9Bull, 0x06332CA168B6DA63ull, full ? 774 : 378, full ? 774 : 378);
         world[14].key.viewport[5] = world[19].key.viewport[5] = world[20].key.viewport[5] = 0;
         world[14].firstCount = world[14].lastCount = 6;
         world[19].firstCount = world[19].lastCount = world[20].firstCount = world[20].lastCount = 12;
@@ -622,7 +623,7 @@ struct MonoFixture {
         handoff[1].key.viewport[2] = 1280; handoff[1].key.viewport[3] = 720;
         handoff[1].firstCount = handoff[1].lastCount = full ? 4 : 3;
         fill(handoff[2], kFlatContractOutput, 0xF000, 28, full ? 946 : 520, full ? 946 : 520, 1,
-            0xA888D51024D9798Eull, 0x015EF9349EC097E8ull, full ? 943 : 517, full ? 943 : 517);
+            0xF8B8F9BD03EE64A5ull, 0x015EF9349EC097E8ull, full ? 943 : 517, full ? 943 : 517);
         handoff[2].key.depth = token(0xDD00); handoff[2].key.dsv = token(0xDD01);
         handoff[2].key.width = handoff[2].key.depthWidth = 1280;
         handoff[2].key.height = handoff[2].key.depthHeight = 720;
@@ -848,9 +849,9 @@ void testMonoFrameSelection() {
         f.world[21].key.color = MonoFixture::token(0x2700); f.world[21].first = f.world[21].last = 514;
         f.world[21].draws = 1; }, FlatMonoReason::BrokenLineage,
         "an intervening write to tone output breaks the observed handoff");
-    check(!engine_velocity_family::supportedPair(0xEB5234DB6ADB491Dull, 0xB7D50283329322C3ull) &&
-          !engine_velocity_family::supportedPair(0xDE545DC8EE4FBB87ull, 0xE364F5637AB0261Cull) &&
-          engine_velocity_family::supportedPair(0xDE545DC8EE4FBB87ull, 0x91F8937EDA723663ull),
+    check(!engine_velocity_family::supportedPair(0x2778CA603B194DB9ull, 0xD6EF0CB9E2044EFFull) &&
+          !engine_velocity_family::supportedPair(0x01BC4D64051EFDEFull, 0xE364F5637AB0261Cull) &&
+          engine_velocity_family::supportedPair(0x01BC4D64051EFDEFull, 0x5DB94CE9F5F9596Full),
           "flat metadata admits PS91 but keeps unqualified captured pairs excluded");
 
     // Section 104, the training mission's turned-left view: a scene with no draw of a supported pair is refused with
@@ -1103,7 +1104,7 @@ void flatRuntimePrefixTests() {
         weapon.camera[20] ^= 1; weapon.key.cameraHash = flatCameraHash(weapon.camera);
         weapon.key.writeEpoch = weaponWitness->frame;
         weapon.key.writeSeq = weaponWitness->sequence + 1;
-        weapon.key.vs = 0x88DCF1164C640EC3ull; weapon.key.ps = 0x494506A63091DF8Cull;
+        weapon.key.vs = 0x69791899DF4B9F7Eull; weapon.key.ps = 0x494506A63091DF8Cull;
         flatRuntimeObserve(*weaponWitness, weapon);
         FlatRuntimeDraw toneAfter{}; toneAfter.key = fixture.handoff[0].key;
         std::memcpy(toneAfter.camera, fixture.handoff[0].camera, sizeof(toneAfter.camera));
@@ -1392,7 +1393,7 @@ static void flatRuntimeInheritedCopyTests(bool dof) {
         FlatContractRecord prior{};
         if (scenario == PriorDestinationWrite || scenario == PriorDestinationBad || scenario == PriorAndSourceBad) {
             fixture.fill(prior, kFlatContractScreen, 0x2600, 26, 499, 499, 1,
-                0x81216C77F90DEDD6ull, 0xA2965EC2931A39C8ull, 498, 498);
+                0x9A80F437CC6C9D3Cull, 0xA2965EC2931A39C8ull, 498, 498);
             if (scenario == PriorDestinationBad || scenario == PriorAndSourceBad) prior.key.viewport[0] = 1;
         }
         struct Event { const FlatContractRecord* r; uint32_t q; } events[200]{};
@@ -2180,10 +2181,10 @@ int flatTraceMigrate(const char* dirPath) {
 // flat_runtime.cpp passes per draw. A null table replays the recorded decisions.
 // ---------------------------------------------------------------------------
 namespace {
-constexpr uint64_t kHullVs = 0x66DE2CADB1F4AE6Bull, kHullPs = 0x235567BE2840B3EDull;
+constexpr uint64_t kHullVs = 0xA89938EF767C26BEull, kHullPs = 0x61A9C0A713B726A2ull;
 // The control: today's table without the hull pair, and without the pairs keyed since the Krait trace was recorded that it draws
 // (EDHM's AACFDCF2/CAD1F585, keyed 2026-11-16, #230), so it is the table the recording was made under, less the pair under test.
-constexpr uint64_t kEdhmAacfVs = 0xAACFDCF2FB9AD809ull, kEdhmAacfPs = 0xCAD1F585EDDC5641ull;
+constexpr uint64_t kEdhmAacfVs = 0xB2652AC486875E77ull, kEdhmAacfPs = 0x19F93A94D2792964ull;
 bool tableWithoutHullPair(uint64_t vs, uint64_t ps) {
     return !(vs == kHullVs && ps == kHullPs) && !(vs == kEdhmAacfVs && ps == kEdhmAacfPs) &&
         edvr::engine_velocity_family::supportedPair(vs, ps);
@@ -2203,6 +2204,258 @@ struct RekeyFrame {
     // supported flag agrees and flatContractKind still gives another kind.
     uint32_t grew = 0, dropped = 0, kindDiffers = 0;
 };
+// Game build 334925's shader hashes and their 337337 ones (.agents/build-337337/shader_map.txt, old new; docs/build-337337.md).
+// The corpus was recorded on 334925 and converted with --trace-remap (below) at the retarget, so its draws carry the 337337
+// hashes; the re-key still asks the table under traceHash so a trace recorded on 334925 and not yet converted keys the same.
+constexpr uint64_t kTraceHashTo337337[][2] = {
+    {0x0146ABCC53240479ull, 0x72B92CF7CB0182D0ull},
+    {0x06AA136E4D58CBA2ull, 0x3E405053C3FF29DDull},
+    {0x0A298DE7DF833A46ull, 0x27C00040F754630Bull},
+    {0x0D617929FED842F0ull, 0x4627DE2364DDE981ull},
+    {0x0DF03E64DF9DBEF1ull, 0x634A942BBE49F2BDull},
+    {0x318693134643131Aull, 0x432C0E037063CB72ull},
+    {0x3507358D373C79C3ull, 0xD520BCB07C31F89Eull},
+    {0x361CD4B7FF213A01ull, 0x7A0059C9974D8403ull},
+    {0x4BDE4DBF88C2BA27ull, 0x801966BC89187690ull},
+    {0x4E4FF61E8A08FC7Eull, 0x17D38FAC3280DC85ull},
+    {0x63B1524A9F805A4Cull, 0xAC7319C2ADC03F66ull},
+    {0x66DE2CADB1F4AE6Bull, 0xA89938EF767C26BEull},
+    {0x6FD4C38BA927C8C7ull, 0x73DCE520EC5A6DDFull},
+    {0x7268762D11A610F2ull, 0xA63F538442BEB4F0ull},
+    {0x72BDD292154158ADull, 0xE409CC47AB266661ull},
+    {0x76849D64AC657DB9ull, 0x88D0953403630544ull},
+    {0x84F6596FAF22CCFAull, 0x89DD0A0BC175604Aull},
+    {0x94D5C556DFD6D705ull, 0x65A104DD004F56B8ull},
+    {0x98397963AAEC45D3ull, 0xB38FE3C0DB06E947ull},
+    {0x9AEC596A2B036EA6ull, 0x479789D0AA4876DFull},
+    {0x9F4BBCFCD3B68BC9ull, 0x5FE3BC280DFEFE15ull},
+    {0xA888D51024D9798Eull, 0xF8B8F9BD03EE64A5ull},
+    {0xAACFDCF2FB9AD809ull, 0xB2652AC486875E77ull},
+    {0xACE405F428C17EF6ull, 0xC57D51F9B5CAC21Full},
+    {0xAFBCD3ADB9092F78ull, 0x655BAD446020636Cull},
+    {0xB018D143700AB803ull, 0x96E5335E27592314ull},
+    {0xB7650788F5DB6714ull, 0x468BCDFA2B539B40ull},
+    {0xB7D50283329322C3ull, 0xD6EF0CB9E2044EFFull},
+    {0xBA16062A2EB66F1Full, 0xD25C297596B6A0D6ull},
+    {0xBBAD1CA808E1E292ull, 0x8176C9726939E516ull},
+    {0xBBDE4E71FB78528Aull, 0xA67821C901672FE2ull},
+    {0xC4B4B334B26E81A9ull, 0xB232077D472397FDull},
+    {0xC7FA0C0F5DD49180ull, 0x922068CF3AB866A7ull},
+    {0xCAD1F585EDDC5641ull, 0x19F93A94D2792964ull},
+    {0xCBB1A87D6023B2A8ull, 0x48F3AD6ADC3C0BCDull},
+    {0xCF534B32F491561Aull, 0xBE4D858CA791CEC9ull},
+    {0xCFCA8FFC6B058630ull, 0x29A981F1A8AC3462ull},
+    {0xD8FCE3CEA16B9B51ull, 0x3217EC31A43D73ACull},
+    {0xDC603C35BBE74B31ull, 0x03D864AE0E759465ull},
+    {0xDE545DC8EE4FBB87ull, 0x01BC4D64051EFDEFull},
+    {0xE46E3E4832B2FDB0ull, 0x3505920C4AF897A7ull},
+    {0xE95634B0F61D218Full, 0xE6E29EE4A860F7BEull},
+    {0xEA02FAC2BD6C643Cull, 0xF98A4172A82672DDull},
+    {0xEB5234DB6ADB491Dull, 0x2778CA603B194DB9ull},
+    {0xEC8132B90115EB9Full, 0x716F2BF29B7231D3ull},
+    {0xF0BAE053476F8730ull, 0x34E6C6448C83257Cull},
+    {0xF1670378EE92F1E1ull, 0x812B39C4590E5C01ull},
+    {0xF516BF0201303B87ull, 0xA084ED9D2DBAC4CEull},
+    {0x1E1E004BD5442A7Aull, 0x17CF91951A23D316ull},
+    {0x8591A46B10497299ull, 0x2330ACA259E63141ull},
+    {0xA17504A2627767F2ull, 0x249A9F129BD0A4E9ull},
+    {0xDB3E8D20CF53FBC0ull, 0x2CB80C50F6800E89ull},
+    {0xE23C45251B7ECDFEull, 0x35CF635E6F1042DDull},
+    {0x4504BC268E109C31ull, 0x3EC912B4E2509CC2ull},
+    {0x3434972DB5336AA4ull, 0x4237767EC21C819Full},
+    {0xFC43E42710010343ull, 0x4351BB298DD54DB0ull},
+    {0x9ABF60B4B51F2C1Full, 0x43A738A9467F9CB6ull},
+    {0x864F1F949851B8DEull, 0x4C6ECE5D2FCDA820ull},
+    {0xBF0CE0DA543D491Full, 0x518F0A13A60E2818ull},
+    {0xF10792B40AE3ED42ull, 0x5302E343D5A66EADull},
+    {0x627FEC646836683Full, 0x5A87AD6A0E752E0Aull},
+    {0x235567BE2840B3EDull, 0x61A9C0A713B726A2ull},
+    {0xAE3D10F3D40D688Cull, 0x6D0AA6D0845EFA92ull},
+    {0x2C3ADCD2FCD47298ull, 0x6F6C07795D7C8ACCull},
+    {0xBD59C4EF0DA3B1E2ull, 0x85238AB973FAF4F2ull},
+    {0x4411D5EF62CDC66Aull, 0x85924DC8A6074C7Cull},
+    {0xFD77C2EBFFAC7D9Cull, 0x8DE1C67BA66D0A1Full},
+    {0x4DBE9258D3C4D3DAull, 0x9FA2623BAFB4585Full},
+    {0xEFDF9BCB97E166A1ull, 0xADF1E5599CBFA24Eull},
+    {0xE86271E464CCDC1Dull, 0xBDEC75BB5FD84820ull},
+    {0xCB9F297EFF264251ull, 0xBDF925F20369FAA1ull},
+    {0xCF4ECC0397199145ull, 0xC502C634EE9AFDFDull},
+    {0xAD050E528C0E8B17ull, 0xEC45FFADDCCA40E1ull},
+    {0x5B4D8E894EEDA8B4ull, 0x28D1B2FD91879AA8ull},
+    {0x4A0748B67A27F71Eull, 0x36BA73EB9B415820ull},
+    {0xD99AFDC250D19A3Full, 0x3A1F9455F5460BC6ull},
+    {0xBBE58E40FE88EC80ull, 0x4B621C3D293A069Cull},
+    {0xEB787F983BC1F5A3ull, 0x4F5EDD992B016C8Dull},
+    {0xF512712C40D93C12ull, 0x546345D9FD8EFEC5ull},
+    {0x39CC20727A27FD17ull, 0x546890AFBE934D6Full},
+    {0xC171BD0C4B585221ull, 0x64082DBBD59D476Eull},
+    {0x6D2158CFE759A3BEull, 0x6E0FF482B7C2FCE6ull},
+    {0x5DA53D8B0133341Eull, 0x78851FEC3D9213EDull},
+    {0x3D05E7CF11AC9BEEull, 0x7C7D221D48456CFEull},
+    {0x95D01BA609BF7500ull, 0x8B44D9063A1E8A39ull},
+    {0xC2208C162D010083ull, 0x8C40A543ABE88D40ull},
+    {0x114AF608F86D9ED8ull, 0x9431170286419DBAull},
+    {0x78F5F08D02EE38CCull, 0xAD5A48A68F9E6C6Eull},
+    {0xCFC9094F7EEE21E2ull, 0xB27B964808BA7FEDull},
+    {0x01DA82F8D0EA0C99ull, 0xBE0937494FCBFB31ull},
+    {0x46546443FD3C3F88ull, 0xC0A4BB02264120C5ull},
+    {0x359BF8FF5CFAA4C3ull, 0xD18F501A6F2A6CF1ull},
+    {0x33A5025C48FC8259ull, 0xDB14AF2F2F33D220ull},
+    {0x4EF6DDB075A927FAull, 0xE262B84818F23EF6ull},
+    {0x617C6E44A034E0C2ull, 0xF5096E66B0E96BB4ull},
+    {0xA4A19FAF8D08E1D6ull, 0xF7D1124819FB0569ull},
+    {0x61AE8EB05FDC18DDull, 0xFABC4C3582ECC7D8ull},
+    {0x025B4B9FF54622EDull, 0xD82FF0374080640Dull},
+    {0x03B17F89B31C4788ull, 0x4C0B48DA485FD229ull},
+    {0x042056C6AC779D4Eull, 0x6DDBAE35CE149FB6ull},
+    {0x067CBE05E7EF7F32ull, 0xB71DF948F4B82D89ull},
+    {0x0B5981F2AEF7D80Aull, 0x3D65AFC3F6AB048Aull},
+    {0x0B71713BCDE4B6C0ull, 0x98C38D157B844847ull},
+    {0x0C4E76889907B963ull, 0x1A31088E387124E7ull},
+    {0x12382D2EA45E9632ull, 0xF576B509683F05FCull},
+    {0x124D7F3F649138D4ull, 0xCCA13AFCA326AE80ull},
+    {0x13B224F056C39D85ull, 0xEB18B00A332BD15Aull},
+    {0x174E8D76363BE337ull, 0xE4CC5ED18EE4BDCFull},
+    {0x19F70CE80DA3242Bull, 0xE6DB93C0029BF73Bull},
+    {0x1C5062229AA40CE4ull, 0x39E6FABB3E793583ull},
+    {0x203DF51758AADC4Dull, 0xB83C108DD3EECC4Bull},
+    {0x2376A8D9AA874372ull, 0xB96F0248A2C17B85ull},
+    {0x2519C9050946D545ull, 0xAB7D6E15743E6F8Cull},
+    {0x2684F02B9B0BB0DEull, 0xA0857BBD1D4191AAull},
+    {0x26EA0826BD6824E6ull, 0xE41F460D0349AF68ull},
+    {0x26FC402B1274EE7Bull, 0x1B7E16923ECBAB2Full},
+    {0x2B3F53DDA00256E2ull, 0x319EF4363FD82C16ull},
+    {0x2BAE3742FEB916D9ull, 0x785E3419173BCDBDull},
+    {0x2BB766C168B450A2ull, 0xB4B0617F15AC05C7ull},
+    {0x2CECEC3065EF0D4Aull, 0x0465548F9DE478A3ull},
+    {0x3028E7C6E0E097F9ull, 0xAB0532E54BDDCBEDull},
+    {0x33DFFE4870508698ull, 0xEA5221804457099Full},
+    {0x34CCFAAB1EAD90BEull, 0xB5B01D7783BD5783ull},
+    {0x3530A6FD15EDE145ull, 0x8EEE713148717129ull},
+    {0x3789CA2062E196FBull, 0xA80A924286B9BEB2ull},
+    {0x41152F82C6E8BE1Full, 0xA06033D8A3015744ull},
+    {0x41DDAD26FE2034A7ull, 0xFFBB944B34245482ull},
+    {0x42AC0CACC9CDF72Bull, 0xD3DFF7ED9AD76FB3ull},
+    {0x44C290CC444D1EBEull, 0x789A1FF276CBA64Eull},
+    {0x451A82D4DD1BA254ull, 0x46B412B3CF0A542Bull},
+    {0x4888F2B05460FA9Bull, 0xB72DAB5653AB1636ull},
+    {0x50A516DA6DFE2A7Cull, 0x944BDEB58BDCDF10ull},
+    {0x5559BD94B6852E83ull, 0x8F0406C30FE7F2DCull},
+    {0x5B0068AF5630F96Bull, 0x11828D7A3FFACCD2ull},
+    {0x5C1D8EF529324A22ull, 0xADDFAD4A6ABE2A97ull},
+    {0x5E417E9DF2E7F9E6ull, 0x3424B5F5874AD629ull},
+    {0x5EAFFCD01B97D0C4ull, 0x4A82105E63EEBC33ull},
+    {0x68ABCB9FEF6CA66Cull, 0x4699FD1D4843BE5Cull},
+    {0x68DDDEF04D9894AFull, 0x31CB1843F539317Aull},
+    {0x6D8886012A4C6785ull, 0xB0F72470A44A40D8ull},
+    {0x6DB587D29F43A9A6ull, 0xFCA0A99B141D833Aull},
+    {0x702C3974A260DE14ull, 0x1B17001A2C27BEBFull},
+    {0x70F56E2EB7032E1Aull, 0xF36532A719856B86ull},
+    {0x7B0DC42D383F694Cull, 0xB959D660CFF69FDFull},
+    {0x7F9B650EC1A1E570ull, 0x2C1D8DF41A7FDC64ull},
+    {0x8106B439CD518CFCull, 0xF9434D535D23F270ull},
+    {0x81216C77F90DEDD6ull, 0x9A80F437CC6C9D3Cull},
+    {0x8134D09E3462E904ull, 0x13803C81BC6CFF56ull},
+    {0x820E5C131B99361Dull, 0xBA25E5C3C5001497ull},
+    {0x8717694A527EC745ull, 0x4E79695C65405FF5ull},
+    {0x87FCE198053AA4B9ull, 0x08833A899C67111Cull},
+    {0x889A5279E68F0672ull, 0xE2DA11C67C3A1DE1ull},
+    {0x88DCF1164C640EC3ull, 0x69791899DF4B9F7Eull},
+    {0x899165B9EE284E74ull, 0xF7B16C89F0D913D5ull},
+    {0x8B589D25B2A0ADDCull, 0x67AE6A496923EFE7ull},
+    {0x8C091FFD08644E02ull, 0x9B5E70DC18A70C28ull},
+    {0x91F8937EDA723663ull, 0x5DB94CE9F5F9596Full},
+    {0x939D01F28D1FEEA8ull, 0x128798F964672DC3ull},
+    {0x94676B1FD0DF150Full, 0xEBA3FAA76D616AB6ull},
+    {0x94EA991C3A03DBD9ull, 0x1C3DBDA36EC6E5C0ull},
+    {0x989E043933A369ABull, 0x73947D5C6720B7D4ull},
+    {0x99B41C87E45319E6ull, 0x53B07FFDC5F0794Dull},
+    {0x9BFC7FD232328391ull, 0x72A645B0F8726E57ull},
+    {0xA1CE8A95F0D23260ull, 0x6B38CC31B29EB074ull},
+    {0xA473A867BDDBC342ull, 0x7D42770E56151593ull},
+    {0xA4D03619D631B186ull, 0x59A23EE4E4F29063ull},
+    {0xA5E2331517988BD8ull, 0x2ACC4632020CDEC1ull},
+    {0xA6070F9DD1CFB601ull, 0x57FE400BE913432Bull},
+    {0xA6A39338C06E03A1ull, 0x2046C2F60892FFB1ull},
+    {0xA90825082F36756Eull, 0xCCEFE0DF627878D7ull},
+    {0xA9975F91040B0BCDull, 0xEC3AF8F78AC926EFull},
+    {0xABF539A8C5CCC1B7ull, 0x97FDA0D073F21306ull},
+    {0xAFFEF0187F1EBC9Full, 0x7835A7781B08D616ull},
+    {0xB10B032BDFD46700ull, 0x40A7736ED56EF38Full},
+    {0xB12F7A618E1BDE98ull, 0x2943865EDBA6E60Dull},
+    {0xB43A856E285815E3ull, 0x212A6C03B44A14F0ull},
+    {0xB46E52A1E0B2F39Cull, 0x867C016BF07CFF5Full},
+    {0xBFE51414CC3024B4ull, 0x1393C4A69E90B3F7ull},
+    {0xC31238331D8AC3D4ull, 0x9B1195D037242B7Aull},
+    {0xC4835018A5128866ull, 0xC2CF2B4AFEF9C352ull},
+    {0xC53F124D7D591509ull, 0x56D0BD460CE63F9Eull},
+    {0xC6CD9AEBDEA803EEull, 0xD8C206D4FCE5546Dull},
+    {0xCB429E043DBB2506ull, 0x8777A914179151A3ull},
+    {0xCE844D87026C684Cull, 0xD18C4A0170526CEDull},
+    {0xD005EBB14A22EA0Eull, 0x680412EBDED19709ull},
+    {0xD1281DF454A153ADull, 0x1F148B1E2B0E3584ull},
+    {0xD31DCAFA7C05CB47ull, 0xD058BF44A4CAFD22ull},
+    {0xD95905C18B7FAD93ull, 0x0A190932D6A6975Bull},
+    {0xDB79AE788E049DFDull, 0x0082491602416C98ull},
+    {0xE508648660A352B2ull, 0x1A6EE8FA9FE4F7B6ull},
+    {0xE92C14AA3E51C743ull, 0x83B49D330B073D9Aull},
+    {0xEB686C4180DFC6A6ull, 0xF824C9CD27C313C0ull},
+    {0xED91F94EC94FA5C2ull, 0x159BB11A8C0FBC9Bull},
+    {0xEFE42AC6142C1815ull, 0x89C7E90B3DD97430ull},
+    {0xF70549D991FF0E9Bull, 0x97078BEF0BABB4E8ull},
+    {0xF7A6E916F14A3B1Aull, 0xA939F527831BDC9Bull},
+    {0x01A029C7DBD48554ull, 0xF082A7D06B1F67DEull},
+    {0x154FB5A453F3D2E9ull, 0x069ABE1B01341B75ull},
+    {0x188A933094FB422Aull, 0x5E17E115A911BF3Aull},
+    {0x25CC28229319DFA8ull, 0x54A18153C0018AF1ull},
+    {0x2BF557356A28AA0Dull, 0x443BD941BA403D81ull},
+    {0x2F924695596C8195ull, 0x27FAD72AF3E0A191ull},
+    {0x3064D7F445192FDDull, 0x9088752DCAD14D45ull},
+    {0x38470D38E07CBDEBull, 0x683FD259D160428Aull},
+    {0x436193B352A2897Eull, 0x6879A569958A0AB7ull},
+    {0x4435F2E50020E7F3ull, 0x07A6C49334B64D81ull},
+    {0x48D45E37C62839E9ull, 0xCD4D7209BD2776EDull},
+    {0x4AEC439CEC7FFDCEull, 0x41237E1DB6480A4Aull},
+    {0x4D24A7A6C2D12733ull, 0xCF53603A63ECE672ull},
+    {0x6041FD2D3D0164E1ull, 0x06DFDD62A0DF8791ull},
+    {0x60D69AB6C65C549Aull, 0x416EFA7992C6D7CAull},
+    {0x637C27B86091BD60ull, 0x212BB86FC85AB518ull},
+    {0x669CC896CA4AA988ull, 0xCCD6DDBE2023964Dull},
+    {0x75D12D8561BA8525ull, 0x955020BEA565271Eull},
+    {0x76ED1E4F8C72C26Eull, 0x545C1F5A01ECFA42ull},
+    {0x8056C9D5F22007F9ull, 0x8498969BB8AE955Bull},
+    {0x87EF79B19297B8C4ull, 0x447F4426B84FDA59ull},
+    {0xA8E4D93B8B294505ull, 0x4F35E78BB85BEEF8ull},
+    {0xB70DF49F678E806Full, 0xAADD5C4EE282FF70ull},
+    {0xBB31244E30265F2Dull, 0xCB13746679DE7928ull},
+    {0xC21E17F391CC04AFull, 0x321C0CDC195E77CFull},
+    {0xCCDB2A91490F8755ull, 0x8F2036A036B24867ull},
+    {0xD56F859BE4781431ull, 0xCFABD28247E7DA9Eull},
+    {0xE308565BF97FDE0Bull, 0x35891B1994DFCB4Aull},
+    {0xE54F2A902E5631F6ull, 0x40E82D7E4A32D1FFull},
+    {0xEBA95E15B0A66102ull, 0x47AB9706D0F817FAull},
+    {0xF1502353BE051A2Dull, 0x3166A05E0D13698Cull},
+    {0x194DD6A677084A74ull, 0x8DC55B20CD9769FAull},
+    {0x5C36AF051B98B9F1ull, 0x354FFA688F456FB6ull},
+    {0x9D800F45B12A6AACull, 0x8CE395239A9E204Bull},
+    {0x057F8E2778A5AAEDull, 0xBDA252C98F57C13Cull},
+    {0x16940F576006BE65ull, 0xCE275087FB9FAA53ull},
+    {0x1AE6AB9A94C0456Eull, 0x4757660E153ACDE9ull},
+    {0x2C3CB8F06C1CA6BCull, 0x5F46DE35B4E97DD1ull},
+    {0x7AA0441EE0E88667ull, 0x98B178C1002F5CBCull},
+    {0x98337732C955AD01ull, 0x95FB5584E10F396Bull},
+    {0x988711D4745DC5C7ull, 0x36534E1FE44A2373ull},
+    {0xEEAAC839A9F09448ull, 0x8E88218C7D01FB3Aull},
+    {0xF786D34B5E118D5Eull, 0x74FE3DE912E6354Dull},
+    {0x3B0B38CD96F53BC1ull, 0xA51D9F0C69EEEBCFull},
+    {0x43E5E6EB67AC751Bull, 0xE36CA776858F585Dull},
+    {0x71DD9863DCFC0986ull, 0x753E92EE407A5E9Aull},
+    {0xCB53257EFE8B1696ull, 0x1DDFB30B70E72A50ull}
+};
+uint64_t traceHash(uint64_t h) {
+    for (const auto& p : kTraceHashTo337337) if (p[0] == h) return p[1];
+    return h;
+}
 bool rekeyReplay(const std::vector<unsigned char>& bytes, bool (*table)(uint64_t, uint64_t),
                  std::vector<RekeyFrame>& out) {
     using namespace edvr;
@@ -2236,14 +2489,14 @@ bool rekeyReplay(const std::vector<unsigned char>& bytes, bool (*table)(uint64_t
             if (table) {
                 const bool recordedSupported = d.supported;
                 const auto recordedKind = d.key.kind;
-                d.supported = table(d.key.vs, d.key.ps);
+                d.supported = table(traceHash(d.key.vs), traceHash(d.key.ps));
                 d.key.kind = flatContractKind(d.supported, d.key.color, d.key.depth, d.key.width, d.key.height,
                                               d.key.format, replay.width, replay.height, d.key.color == replay.output);
                 if (d.supported && !recordedSupported) ++row.grew;
                 else if (!d.supported && recordedSupported) ++row.dropped;
                 else if (d.key.kind != recordedKind) ++row.kindDiffers;
             }
-            if (d.key.vs == kHullVs && d.key.ps == kHullPs) ++row.hullDraws;
+            if (traceHash(d.key.vs) == kHullVs && traceHash(d.key.ps) == kHullPs) ++row.hullDraws;
             if (e.flags & kFlatTraceForeignWork) replay.uncertain = true;
             const bool copy = d.key.vs == flat_mono_detail::kCopyVs &&
                 d.key.ps == flat_mono_detail::kCopyPs && d.key.color == replay.output;
@@ -2260,6 +2513,49 @@ bool readTrace(const std::filesystem::path& path, std::vector<unsigned char>& by
     return bool(file);
 }
 } // namespace
+
+// Build 337337 (docs/build-337337.md): the corpus was recorded on 334925, whose game shader hashes changed. --trace-remap rewrites
+// every saved draw's vertex and pixel shader hash to its 337337 hash (kTraceHashTo337337, .agents/build-337337/shader_map.txt) and
+// then regenerates each frame's stored contract hash with --trace-migrate's replay, so the corpus reads as the same frames drawn
+// on 337337. Run once, at the retarget; the event layout, sizes and every other field are unchanged.
+int flatTraceRemap(const char* dirPath) {
+    using namespace edvr;
+    namespace fs = std::filesystem;
+    uint32_t files = 0, failed = 0, rewritten = 0;
+    for (const auto& entry : fs::directory_iterator(dirPath)) {
+        if (entry.path().extension() != ".bin") continue;
+        std::vector<unsigned char> bytes;
+        if (!readTrace(entry.path(), bytes) || bytes.size() < sizeof(FlatTraceHeader)) { ++failed; continue; }
+        FlatTraceHeader header{};
+        std::memcpy(&header, bytes.data(), sizeof(header));
+        if (std::memcmp(header.magic, "EDVRFTR3", 8) != 0) { std::printf("remap: %s is not EDVRFTR3\n", entry.path().string().c_str()); ++failed; continue; }
+        size_t at = sizeof(FlatTraceHeader);
+        bool ok = true;
+        for (uint32_t f = 0; f < header.frameCount && ok; ++f) {
+            if (bytes.size() - at < sizeof(FlatTraceFrameHeader)) { ok = false; break; }
+            FlatTraceFrameHeader fh{};
+            std::memcpy(&fh, bytes.data() + at, sizeof(fh));
+            at += sizeof(fh);
+            if (!fh.eventCount || fh.eventCount > kFlatTraceEventsPerFrame || bytes.size() - at < fh.eventCount * sizeof(FlatTraceEventV3)) { ok = false; break; }
+            for (uint32_t i = 0; i < fh.eventCount; ++i, at += sizeof(FlatTraceEventV3)) {
+                FlatTraceEventV3 v3{};
+                std::memcpy(&v3, bytes.data() + at, sizeof(v3));
+                const uint64_t vs = traceHash(v3.key.vs), ps = traceHash(v3.key.ps);
+                if (vs != v3.key.vs || ps != v3.key.ps) { v3.key.vs = vs; v3.key.ps = ps; ++rewritten; }
+                std::memcpy(bytes.data() + at, &v3, sizeof(v3));
+            }
+        }
+        if (!ok || at != bytes.size()) { std::printf("remap: %s malformed\n", entry.path().string().c_str()); ++failed; continue; }
+        std::ofstream out(entry.path(), std::ios::binary | std::ios::trunc);
+        out.write(reinterpret_cast<const char*>(bytes.data()), std::streamsize(bytes.size()));
+        if (!out) { ++failed; continue; }
+        ++files;
+    }
+    std::printf("remap: %u file(s), %u draw(s) rewritten, %u failed\n", files, rewritten, failed);
+    if (failed || !files) return 1;
+    return flatTraceMigrate(dirPath);
+}
+
 
 // Diagnostic: one trace file, or every trace in a directory, frame by frame under
 // the recorded decisions, today's table without the hull pair (the control), and
@@ -2320,15 +2616,15 @@ void testHullPairKeying() {
     using engine_velocity_family::familyOfVs;
     // The table, exactly: the hull pair joined, its siblings and the deferred pairs did not.
     check(supportedPair(kHullVs, kHullPs), "the Krait hull pair 66DE2CAD/235567BE is keyed for flat");
-    check(supportedPair(kHullVs, 0x864F1F949851B8DEull) && supportedPair(kHullVs, 0xBBDE4E71FB78528Aull),
+    check(supportedPair(kHullVs, 0x4C6ECE5D2FCDA820ull) && supportedPair(kHullVs, 0xA67821C901672FE2ull),
           "the family's two earlier pixel shaders are still keyed");
-    check(supportedPair(0xAACFDCF2FB9AD809ull, 0xCAD1F585EDDC5641ull),
+    check(supportedPair(0xB2652AC486875E77ull, 0x19F93A94D2792964ull),
           "CAD1F585 (EDHM's build of CF534B32, reads t120) is keyed since 2026-11-16 (#230)");
-    check(!supportedPair(0xBBE58E40FE88EC80ull, 0x7311054AB3AAE1DCull),
+    check(!supportedPair(0x4B621C3D293A069Cull, 0x7311054AB3AAE1DCull),
           "BBE58E40/7311054A (SV_Position input) is left for later: unkeyed");
     check(!supportedPair(kHullVs, 0x818212B5F404C002ull), "a third 66DE2CAD pixel shader stays unkeyed");
     // Flat only: the VR profiles never see it (keyedPs with flat = false).
-    check(keyedPs(familyOfVs(kHullVs), 0x864F1F949851B8DEull, false) &&
+    check(keyedPs(familyOfVs(kHullVs), 0x4C6ECE5D2FCDA820ull, false) &&
           !keyedPs(familyOfVs(kHullVs), kHullPs, false),
           "VR does not key the hull pair: only the flat companion slot holds it");
     // The corpus, re-keyed: the pair may move contracts that hold its draws and nothing else.
@@ -4072,6 +4368,8 @@ int main(int argc, char** argv) {
         return flatTraceCheck(argv[2]);
     if (argc == 3 && std::strcmp(argv[1], "--trace-migrate") == 0)
         return flatTraceMigrate(argv[2]);
+    if (argc == 3 && std::strcmp(argv[1], "--trace-remap") == 0)
+        return flatTraceRemap(argv[2]);
     if (argc == 3 && std::strcmp(argv[1], "--trace-rekey") == 0)
         return flatTraceRekey(argv[2]);
     // The HDR route's own modes (flat_hdr_route_tests.h): what the trigger detector finds in a trace, frame by
@@ -4217,6 +4515,7 @@ int main(int argc, char** argv) {
     failures += flatSourceFreeWiringTests();
     failures += flatSiblingPolicyTests();
     failures += flatSiblingWiringTests();
+    failures += flatOrdinalPairingTests();
     failures += flatShadowModelTests();
     failures += flatShadowAccumulateTests();
     failures += flatShadowWiringTests();

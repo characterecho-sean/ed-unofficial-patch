@@ -144,7 +144,7 @@ uint64_t captureLightPayloadBefore(State& s,const FlatRuntimeDraw& d,char kind,u
         std::memcpy(donor.camera,d.camera,kCameraBytes);
         {
             FlatComputeInternalScope internal;
-            lightBoundCb(s,s.context.Get(),0,1,270,kCameraBytes,donor.original);
+            lightBoundCb(s,s.context.Get(),0,1,269,kCameraBytes,donor.original);
             lightDepth(s,k,donor.depthSurface);
             donor.rangeMatches=donor.original.buffer==donor.b1&&donor.original.bytes==kCameraBytes&&
                 !std::memcmp(donor.original.payload,donor.camera,kCameraBytes);

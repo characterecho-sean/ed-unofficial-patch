@@ -75,6 +75,7 @@ constexpr char kSkinJoinCsHlsl[] = R"HLSL(
 #define SJ_MAX_RANGE_INSTANCES 1024u
 #define SJ_POSE_LIVE 1u
 #define SJ_POSE_CONFLICT 2u
+#define SJ_POSE_CLAIMED 4u
 #define SJ_MM_NOT_IN_RANGE 1u
 #define SJ_MM_HEAD_COUNT 2u
 #define SJ_MM_HEADS 4u
@@ -303,8 +304,8 @@ void poseScatter(uint3 id : SV_DispatchThreadID) {
  if (base == 0u || base >= rows) return;
  uint o; Stats.InterlockedAdd(SJ_STAT_POSE_RECORDS * 4u, 1u, o);
  if (RefValid() && Referenced(id.x)) {
-  PoseOut[base] = p;
-  BaseState.InterlockedOr(base * 4u, SJ_POSE_LIVE, o);
+  uint prev; BaseState.InterlockedOr(base * 4u, SJ_POSE_LIVE, prev);
+  if ((prev & SJ_POSE_LIVE) == 0u) PoseOut[base] = p;
  }
 }
 
@@ -314,7 +315,10 @@ void poseScatterRest(uint3 id : SV_DispatchThreadID) {
  Pose p = Pool[id.x].p;
  uint base = p.a.x;
  if (base == 0u || base >= rows) return;
- if ((BaseState.Load(base * 4u) & SJ_POSE_LIVE) == 0u) PoseOut[base] = p;
+ if ((BaseState.Load(base * 4u) & SJ_POSE_LIVE) == 0u) {
+  uint prev; BaseState.InterlockedOr(base * 4u, SJ_POSE_CLAIMED, prev);
+  if ((prev & (SJ_POSE_LIVE | SJ_POSE_CLAIMED)) == 0u) PoseOut[base] = p;
+ }
 }
 
 [numthreads(64,1,1)]

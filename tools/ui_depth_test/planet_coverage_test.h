@@ -5,7 +5,7 @@ void testPlanetCoverage(ID3D11Device* dev,ID3D11DeviceContext* ctx) {
         D3D11_BUFFER_DESC b{};b.ByteWidth=bytes;b.BindFlags=bind;D3D11_SUBRESOURCE_DATA init{data,0,0};
         ComPtr<ID3D11Buffer> out;hr(dev->CreateBuffer(&b,data?&init:nullptr,&out));return out;
     };
-    float model[32]{},scene[1104]{};model[16]=model[21]=model[30]=1;model[27]=.025f;model[31]=5;
+    float model[32]{},scene[1100]{};model[16]=model[21]=model[30]=1;model[27]=.025f;model[31]=5;
     auto cb0=buffer(sizeof(model),D3D11_BIND_CONSTANT_BUFFER,model),cb1=buffer(sizeof(scene),D3D11_BIND_CONSTANT_BUFFER,scene);
     auto originalInfo=buffer(16,D3D11_BIND_CONSTANT_BUFFER,model);
     float vertices[]={-5,-5,0,5,-5,0,0,5,0};uint16_t indices[]={0,1,2};

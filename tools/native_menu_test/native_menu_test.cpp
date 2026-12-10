@@ -431,7 +431,7 @@ int wmain(int argc, wchar_t** argv) {
                                                                     "HUD quality", "Graphics wrapper", "Keyboard", "Elite settings", "Restart pending", "Last write"};
             edvr::FlatStatusInput in;
             in.version = "v1.2.3-123-gabcdef0";
-            in.gameBuild = "334925";
+            in.gameBuild = "337337";
             in.outW = 3840;
             in.outH = 2160;
             in.refreshHz = 144.0f;

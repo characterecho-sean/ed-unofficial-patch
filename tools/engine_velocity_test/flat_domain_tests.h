@@ -36,9 +36,9 @@ inline void recordedMarkerTests(const lifecycle_tests::Harness& h) {
     };
     struct Recorded {const char* vs;const char* ps;bool pool;};
     for(const auto& record:std::array<Recorded,3>{{
-        {"vs_F516BF0201303B87","ps_B40B0462256E31C2",true},
-        {"vs_318693134643131A","ps_4EBA794D13603735",true},
-        {"vs_72BDD292154158AD","ps_76849D64AC657DB9",false}}}) {
+        {"vs_A084ED9D2DBAC4CE","ps_B40B0462256E31C2",true},
+        {"vs_432C0E037063CB72","ps_4EBA794D13603735",true},
+        {"vs_E409CC47AB266661","ps_88D0953403630544",false}}}) {
         const auto vs=read(record.vs),ps=read(record.ps);h.check(!vs.empty() && !ps.empty(),"recorded flat marker fixture present");
         if(vs.empty() || ps.empty())continue;
         EngineVelocityInputs inputs{};std::string why;

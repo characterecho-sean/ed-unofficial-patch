@@ -24,8 +24,8 @@ inline int flatProjectionViewportTests() {
     // recipes; their full-XY, 0..0 HDR viewport failed qualification.
     const uint64_t pairs[][2]={
         {0xF8FA801F2CB1E27Cull,0x84965D3C050FB01Bull},
-        {0x68DDDEF04D9894AFull,0x06332CA168B6DA63ull},
-        {0xF7A6E916F14A3B1Aull,0x06332CA168B6DA63ull},
+        {0x31CB1843F539317Aull,0x06332CA168B6DA63ull},
+        {0xA939F527831BDC9Bull,0x06332CA168B6DA63ull},
         // Epic 22fe85d2: same owned HDR depth clamp after display change.
         {0xA52ECB960783BB35ull,0x84965D3C050FB01Bull}
     };

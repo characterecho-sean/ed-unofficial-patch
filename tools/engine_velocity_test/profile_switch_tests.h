@@ -96,7 +96,7 @@ inline void run(const lifecycle_tests::Harness& h) {
 
     // W1: a flat-only family, created while VR is active.
     {
-        const int f = familyOfVs(0xBFE51414CC3024B4ull);
+        const int f = familyOfVs(0x1393C4A69E90B3F7ull);
         h.check(f >= 0 && kFamilies[f].flatOnly, "W1: vs_BFE5 is the flat-only family the case needs");
         const size_t vsBefore = engineVelocityRememberedForRig(false), psBefore = engineVelocityRememberedForRig(true);
         const Pair p = create(kFamilies[f].vs, kFamilies[f].ps[0]);
@@ -113,7 +113,7 @@ inline void run(const lifecycle_tests::Harness& h) {
 
     // W2: a VR-only family, created while flat is active.
     {
-        const int f = familyOfVs(0x8B589D25B2A0ADDCull);
+        const int f = familyOfVs(0x67AE6A496923EFE7ull);
         h.check(f >= 0 && kFamilies[f].vrOnly, "W2: vs_8B58 is the VR-only family the case needs");
         const size_t vsBefore = engineVelocityRememberedForRig(false), psBefore = engineVelocityRememberedForRig(true);
         const Pair p = create(kFamilies[f].vs, kFamilies[f].ps[0]);
@@ -130,7 +130,7 @@ inline void run(const lifecycle_tests::Harness& h) {
 
     // W3: a family that runs in both profiles is derived again after a switch, in both directions.
     {
-        const int f = familyOfVs(0x61AE8EB05FDC18DDull);
+        const int f = familyOfVs(0xFABC4C3582ECC7D8ull);
         h.check(f >= 0 && !kFamilies[f].flatOnly && !kFamilies[f].vrOnly && kFamilies[f].skinned,
                 "W3: vs_61AE is a skinned family that runs in both profiles");
         const Pair p = create(kFamilies[f].vs, kFamilies[f].ps[0]);
@@ -155,7 +155,7 @@ inline void run(const lifecycle_tests::Harness& h) {
     // live, and that call is what asks (the flight of 2026-11-04 13:03 had no `second skin is live` line from the switch to the
     // F7 restart 28 s later). Every check's text starts "profile switch W4:" (tools\engine_velocity_test\mutants.py names it).
     {
-        const int f = familyOfVs(0x61AE8EB05FDC18DDull);
+        const int f = familyOfVs(0xFABC4C3582ECC7D8ull);
         h.check(f >= 0 && kFamilies[f].skinned, "profile switch W4: vs_61AE is a skinned family");
         engineVelocityShutdown();   // a new session: the families are underived, the remembered shaders stay
         lifecycle_fake::g_hookArms = 0;

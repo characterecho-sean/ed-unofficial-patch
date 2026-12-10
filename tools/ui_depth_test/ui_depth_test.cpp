@@ -722,7 +722,7 @@ o.pos=float4((p*float2(2,-2)+float2(-1,1))*v.x,abs(v.x),v.x);o.tc0=p;return o;}
         D3D11_INPUT_ELEMENT_DESC elements[]={{"POSTANGENT",0,DXGI_FORMAT_R32G32B32A32_FLOAT,0,0,D3D11_INPUT_PER_VERTEX_DATA,0},{"OSTOWST",0,DXGI_FORMAT_R32G32B32A32_FLOAT,1,0,D3D11_INPUT_PER_INSTANCE_DATA,1},{"OSTOWSR",0,DXGI_FORMAT_R32G32B32A32_FLOAT,1,16,D3D11_INPUT_PER_INSTANCE_DATA,1},{"OSTOWSS",0,DXGI_FORMAT_R32G32B32_FLOAT,1,32,D3D11_INPUT_PER_INSTANCE_DATA,1},{"COLOUR",0,DXGI_FORMAT_R32G32B32A32_FLOAT,1,44,D3D11_INPUT_PER_INSTANCE_DATA,1}};
         ComPtr<ID3D11InputLayout> layout;hr(dev->CreateInputLayout(elements,5,code->GetBufferPointer(),code->GetBufferSize(),&layout));
         auto make=[&](UINT bytes,UINT bind,const void* data){D3D11_BUFFER_DESC desc{};desc.ByteWidth=bytes;desc.BindFlags=bind;D3D11_SUBRESOURCE_DATA init{data,0,0};ComPtr<ID3D11Buffer> b;hr(dev->CreateBuffer(&desc,&init,&b));return b;};
-        float sc[333*4]{};sc[270*4]=sc[271*4+1]=sc[272*4+3]=sc[277*4]=sc[278*4+1]=sc[279*4+2]=1;sc[273*4+2]=.025f;sc[332*4+2]=sc[332*4+3]=.125f;
+        float sc[332*4]{};sc[269*4]=sc[270*4+1]=sc[271*4+3]=sc[276*4]=sc[277*4+1]=sc[278*4+2]=1;sc[272*4+2]=.025f;sc[331*4+2]=sc[331*4+3]=.125f;
         float material[8]{};material[6]=1;UINT orbitalSentinel[4]={91,0,0,0};auto sceneCb=make(sizeof(sc),D3D11_BIND_CONSTANT_BUFFER,sc),materialCb=make(sizeof(material),D3D11_BIND_CONSTANT_BUFFER,material),savedCb=make(sizeof(orbitalSentinel),D3D11_BIND_CONSTANT_BUFFER,orbitalSentinel);
         float vertices[16]={-.5f,0,1,0,-.5f,0,1,0,.5f,0,1,0,.5f,0,1,0},instances[30]{};
         for(int i=0;i<2;++i){float* p=instances+i*15;p[1]=i?.5f:-.5f;p[2]=1;p[3]=1;p[7]=1;p[8]=p[9]=p[10]=p[11]=p[12]=p[13]=p[14]=1;}
@@ -961,8 +961,9 @@ UN[id.xy]=uiEvidence(id.xy);Result[id.xy]=adaptiveUiReactive(id.xy,float2(id.xy)
             check(tracker.lastDecision==UiContent::Decision::kReset&&tracker.lastAge==2,"census: a frame gap on an existing entry is a reset at its real age");
             for(float a:valuesOf(resetFrame))check(a==0,"skipped surface frame resets history");
             double outerMs=0;GpuTimerPoll outerStatus=GpuTimerPoll::Pending;
+            ctx->Flush();
             const auto pollStartedAt=GetTickCount64();
-            const auto deadline=pollStartedAt+1500;
+            const auto deadline=pollStartedAt+5000;
             unsigned polls=0;
             do {
                 ++polls;

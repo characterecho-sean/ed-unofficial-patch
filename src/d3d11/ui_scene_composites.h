@@ -24,9 +24,9 @@
 //
 // KEPT. ui depth calls a draw a composite when a learned interface surface is bound at a pixel
 // slot, whether or not the pixel shader reads it. One such draw is not interface at all: the
-// engine's NULL-OUTPUT QUAD (vs B018D143700AB803 / ps 258B95AC99520C1F), a six-index quad drawn
+// engine's NULL-OUTPUT QUAD (vs 96E5335E27592314 / ps 258B95AC99520C1F), a six-index quad drawn
 // once an eye after the loading screen's composites, and in a cockpit between an eye's two holo
-// quads (vs A888D51024D9798E / ps 015EF9349EC097E8), with the surfaces of the draw before it still
+// quads (vs F8B8F9BD03EE64A5 / ps 015EF9349EC097E8), with the surfaces of the draw before it still
 // bound. Its pixel shader is `mov o0, 0` and reads nothing, its blend is straight alpha (src
 // alpha, inverse src alpha) and its depth and stencil are off in every census of it (Frontier
 // logs 2026-09-06 and 2026-09-16): it changes no pixel, so there is nothing to take, and ui depth
@@ -70,7 +70,7 @@ struct UiSceneKeptPair {
     const char* name;
 };
 inline constexpr UiSceneKeptPair kUiSceneKeptPairs[] = {
-    {0xB018D143700AB803ull, 0x258B95AC99520C1Full, "null-output quad"},
+    {0x96E5335E27592314ull, 0x258B95AC99520C1Full, "null-output quad"},
 };
 constexpr size_t kUiSceneKeptCount = sizeof(kUiSceneKeptPairs) / sizeof(kUiSceneKeptPairs[0]);
 

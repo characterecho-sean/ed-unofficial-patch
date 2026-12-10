@@ -9,7 +9,7 @@
 #include "vr_window_gate.h"  // vrWindowRewriteAllowed: the rewrite's profile gate (VR launch stays rewritten in Passthrough)
 
 #include "../common/code_hook.h"
-#include "../common/game_build.h"  // gameRva, gamePinMatches: build 334925's addresses, or an unknown build's by signature
+#include "../common/game_build.h"  // gameRva, gamePinMatches: build 337337's addresses, or an unknown build's by signature
 #include "../common/log.h"
 #include "../common/runtime_profile.h"  // runtimeScopeIncludesVr, runtimeProfileValue: the per-call rewrite gate
 #include "cross_profile_cost.h"         // the mode request's and the settings copy's cost while flat runs (log only)
@@ -24,20 +24,20 @@
 namespace edvr {
 namespace {
 
-// The mode request (0x7E9E50). Its first eleven bytes, read from build 334925: mov rax,rsp; mov [rax+0x10],rbx; mov [rax+0x18],rsi.
+// The mode request (0x7ECC30). Its first eleven bytes, read from build 337337: mov rax,rsp; mov [rax+0x10],rbx; mov [rax+0x18],rsi.
 // The request is rdx on entry. The function reads these request fields: [+0x08] (a table selector), [+0x10], [+0x18] (a table index),
 // [+0x20] (the kind, a dword), and [+0x24], [+0x25] (flags). [+0x00] is a locked compare-exchange target and is never written here.
-constexpr uint32_t kRequestRva = 0x7E9E50;
+constexpr uint32_t kRequestRva = 0x7ECC30;
 constexpr uint8_t kRequestBytes[11] = {0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x10, 0x48, 0x89, 0x70, 0x18};
 constexpr uintptr_t kReqBlockOff = 0x08;   // the remembered block: request +0x08 .. +0x27 (four qwords)
 constexpr uintptr_t kReqKindOff = 0x20;
 
-// The settings copy W (0x281E650): the block copy into the render context at ctx+0x3428 (ctx = the first argument's +0x1180). Its first
+// The settings copy W (0x2864310): the block copy into the render context at ctx+0x3428 (ctx = the first argument's +0x1180). Its first
 // eleven bytes: mov r11,rsp; push rbx; sub rsp,0x4D0.
-constexpr uint32_t kCopyRva = 0x281E650;
+constexpr uint32_t kCopyRva = 0x2864310;
 constexpr uint8_t kCopyBytes[11] = {0x4C, 0x8B, 0xDC, 0x53, 0x48, 0x81, 0xEC, 0xD0, 0x04, 0x00, 0x00};
 
-// A pinned entry: build 334925's RVA (gameRva places it in the running build) and its first bytes there.
+// A pinned entry: build 337337's RVA (gameRva places it in the running build) and its first bytes there.
 struct PinnedEntry {
     uint32_t rva;
     const uint8_t* bytes;
@@ -46,12 +46,12 @@ struct PinnedEntry {
 constexpr PinnedEntry kRequest = {kRequestRva, kRequestBytes, sizeof(kRequestBytes)};
 constexpr PinnedEntry kCopy = {kCopyRva, kCopyBytes, sizeof(kCopyBytes)};
 // The field witnesses (issue 124, docs\design-game-update-signatures-2026-10-25.md, 2026-10-25 round 2): the game's own instructions
-// that carry, unmasked, the displacements these hooks write or follow. The mode request (rsi = rdx, the request, from 0x7E9E81) reads
+// that carry, unmasked, the displacements these hooks write or follow. The mode request (rsi = rdx, the request, from 0x7ECC61) reads
 // every field of the block the rewrite restores: +0x08, +0x10, +0x18, +0x20 (the kind), +0x24 and +0x25. The copy W reads its render
 // context at the first argument's +0x1180, the settings object at ctx+0x33C8 and the 3D mode at +0x30 of it (vr_ssaa_hold.cpp's copy
 // hold reads the same two). On an unknown build each must be found, or the gate's instruments and both hooks stand down.
-constexpr uint32_t kRequestFieldRvas[6] = {0x7E9EC4, 0x7E9EDF, 0x7E9F1F, 0x7E9E8D, 0x7E9F6B, 0x7E9F72};
-constexpr uint32_t kCopyFieldRvas[3] = {0x281E678, 0x281E67F, 0x281E68D};
+constexpr uint32_t kRequestFieldRvas[6] = {0x7ECCA4, 0x7ECCBF, 0x7ECCFF, 0x7ECC6D, 0x7ECD4B, 0x7ECD52};
+constexpr uint32_t kCopyFieldRvas[3] = {0x2864338, 0x286433F, 0x286434D};
 constexpr uint32_t kEntryRvas[11] = {kRequestRva, kCopyRva,
                                      kRequestFieldRvas[0], kRequestFieldRvas[1], kRequestFieldRvas[2], kRequestFieldRvas[3],
                                      kRequestFieldRvas[4], kRequestFieldRvas[5],
@@ -300,7 +300,7 @@ uint64_t requestReplacement(void* a, void* b, void* c, void* d, void* e, void* f
             for (int i = 0; i < 4 && ok; ++i) ok = readU64(req + kReqBlockOff + 8u * i, &before[i]);
             for (int i = 0; i < 4; ++i) after[i] = g_block[i].load(std::memory_order_acquire);
             // An unknown build: +0x26 and +0x27 are bytes the request's reader is not witnessed reading (kRequestFieldRvas stop at +0x25),
-            // so they keep the request's own value. Build 334925 writes the block whole, as it always has.
+            // so they keep the request's own value. Build 337337 writes the block whole, as it always has.
             if (ok && !gameBuildKnown()) after[3] = (after[3] & 0x0000FFFFFFFFFFFFull) | (before[3] & 0xFFFF000000000000ull);
             for (int i = 0; ok && i < 4; ++i) ok = writeU64(req + kReqBlockOff + 8u * i, after[i]);
             action = ok ? ModeAction::Rewritten : ModeAction::LeftUnreadable;
@@ -412,17 +412,17 @@ bool prepareForward(void* trampoline, void* context) noexcept {
 bool installOne(const uint8_t* base, const PinnedEntry& entry, void* replacement, void** origOut, CodeHook* hook, const char* name) {
     const uintptr_t at = gameRva(entry.rva);
     if (!at) {
-        Log::get().note("vr window: trampoline %s refused: %s, and its entry (0x%X in build 334925) was not found by signature; nothing "
+        Log::get().note("vr window: trampoline %s refused: %s, and its entry (0x%X in build 337337) was not found by signature; nothing "
                         "patched", name, gameBuildText(), entry.rva);
         return false;
     }
     uint8_t got[11] = {};
     if (!readGuardedBytes(base + at, got, entry.len) || !gamePinMatches(entry.rva, got, entry.bytes, entry.len)) {
         if (gameBuildKnown())
-            Log::get().note("vr window: trampoline %s refused: the bytes at 0x%X are not build 334925's; nothing patched", name, entry.rva);
+            Log::get().note("vr window: trampoline %s refused: the bytes at 0x%X are not build 337337's; nothing patched", name, entry.rva);
         else
             Log::get().note("vr window: trampoline %s refused: %s: its entry was found by signature at 0x%llX, but its first bytes are not "
-                            "build 334925's outside the masked fields; nothing patched", name, gameBuildText(),
+                            "build 337337's outside the masked fields; nothing patched", name, gameBuildText(),
                             static_cast<unsigned long long>(at));
         return false;
     }
@@ -439,14 +439,14 @@ bool installOne(const uint8_t* base, const PinnedEntry& entry, void* replacement
         return false;
     }
     if (!gameBuildKnown())
-        Log::get().note("vr window: trampoline %s: its entry (0x%X in build 334925) was found by signature on %s at 0x%llX and is "
+        Log::get().note("vr window: trampoline %s: its entry (0x%X in build 337337) was found by signature on %s at 0x%llX and is "
                         "installed", name, entry.rva, gameBuildText(), static_cast<unsigned long long>(at));
     return true;
 }
 
 }  // namespace
 
-// For vr_ssaa_gate.cpp's build check: whether gameRva finds both entries (always on build 334925); the first it does not in
+// For vr_ssaa_gate.cpp's build check: whether gameRva finds both entries (always on build 337337); the first it does not in
 // *firstMissing.
 bool vrWindowTrampolinesFound(uint32_t* firstMissing) {
     return gameRvasFound(kEntryRvas, sizeof(kEntryRvas) / sizeof(kEntryRvas[0]), firstMissing);
@@ -464,10 +464,10 @@ void vrWindowTrampolinesInstall() {
     g_installTickMs.store(GetTickCount64(), std::memory_order_release);
     refreshUserSize();
     const bool req = installOne(base, kRequest, reinterpret_cast<void*>(&requestReplacement),
-                                reinterpret_cast<void**>(&g_requestOrig), &g_requestHook, "0x7E9E50 (mode request)");
+                                reinterpret_cast<void**>(&g_requestOrig), &g_requestHook, "0x7ECC30 (mode request)");
     const bool copy = installOne(base, kCopy, reinterpret_cast<void*>(&copyReplacement),
-                                 reinterpret_cast<void**>(&g_copyOrig), &g_copyHook, "0x281E650 (settings copy)");
-    Log::get().note("vr window: trampolines: 0x7E9E50 (mode request, window rewrite) %s; 0x281E650 (settings copy, hold) %s; DisplaySettings %ux%u; the display config save is not held (its field layout is not proven)",
+                                 reinterpret_cast<void**>(&g_copyOrig), &g_copyHook, "0x2864310 (settings copy)");
+    Log::get().note("vr window: trampolines: 0x7ECC30 (mode request, window rewrite) %s; 0x2864310 (settings copy, hold) %s; DisplaySettings %ux%u; the display config save is not held (its field layout is not proven)",
                     req ? "installed" : "not installed", copy ? "installed" : "not installed", g_userW.load(), g_userH.load());
 }
 

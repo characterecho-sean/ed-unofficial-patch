@@ -1237,7 +1237,7 @@ inline int flatShadowWiringTests() {
         return ordered(shadowText, {"if(r.valid!=1 || !(r.old.w>0) || !(now.w>0) || !all(isfinite(r.old)))return false;",
                                     "if(!all(isfinite(m)) || any(abs(m)>kMotionLimit))return false;", "x=float4(cur/extentPhase.xy*2-1,m);w=now.w;", "return true;"}) &&
                ordered(donorText, {"if(r.valid!=1 || !(r.old.w>0) || !(now.w>0) || !all(isfinite(r.old)))continue;",
-                                   "if(!all(isfinite(m)) || any(abs(m)>kMotionLimit))continue;", "sum+=float4(m,1,0);"});
+                                   "if(!all(isfinite(m)) || any(abs(m)>kMotionLimit))continue;", "sum+=float4(m,1,float(r.shifted));"});
     };
     expect(!shadowVertex.empty() && bothTake(shadowVertex, donor),
            "the shadow's vertex test is the donor pass's, line for line: the map's decision, the valid-and-finite test, the pixel expression for the motion, the 256 px limit");

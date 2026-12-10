@@ -58,7 +58,31 @@
   estimation or generic pool matching. NPC (Explorer Cam, VR): F1, F2 and the
   one-join-per-frame fix FLOWN OK (F14, 7d0e052e; Sean: "NPCs looked good").
   F15 (E on the first-person panel) FLOWN OK (050026). F16 priced it: clears
-  0.003-0.005, join 0.03, pose 0.03-0.09 ms. NPC hair: last entry, FLOWN OK.
+  0.003-0.005, join 0.03, pose 0.03-0.09 ms. NPC hair: last entry, FLOWN OK. Target 7's current format and sizes: below.
+
+## Skin target 7: current format and sizes
+
+In VR, the eyes and the on-foot source use `DXGI_FORMAT_R32G32B32A32_FLOAT`
+(four 32-bit floats, 16 bytes per pixel) when the second skin is requested.
+The flat profile does not allocate this target. `makeSkinTarget` in
+`src/d3d11/engine_velocity.cpp` creates one mip, one array slice and one sample;
+`ensureSlots` passes the matching depth texture's width and height. Dimensions
+vary with the render setup. The logged size is width x height x 16 / 1,000,000
+MB, a texel-storage estimate rather than measured VRAM use or clear traffic.
+
+| Target and example dimensions | Texel bytes | MB (decimal) |
+|---|---|---|
+| On-foot source, 3808x2142 | 130,507,776 | 130.5 |
+| On-foot source, 3888x2187 | 136,048,896 | 136.0 |
+| One VR eye, 2016x1949 | 62,866,944 | 62.9 |
+
+The [2026-11-05 Holo-Me fix](vr-holo-me-head-flick-2026-11-05.md#the-build)
+promoted every target 7 from half float to float32: half-float rounding lost
+small head motion when E included a moving ship's travel. The October entries
+below record the earlier `R16G16B16A16_FLOAT` format (8 bytes per pixel).
+Their measured 31.4 MB eye and 68.0 MB source allocations, clear timings and
+half-float micro-benchmark remain historical evidence. The current format
+doubles those texel sizes; their timings do not measure the float32 target.
 
 ## Premise
 
@@ -4166,8 +4190,8 @@ Sean approved the plan (analysis\npc_blur\f2\f2_build_plan.md, 2.1-2.7): one fli
 - What it does. The five NPC skinned vertex shaders (D99A, 61AE, 114A, 7B0D, 8B58) get a CLONE of their own skinning chain (dxbc_skin_clone.h):
   the game's instructions up to the position anchor, token for token, temporaries renamed, t38 -> t108 (last frame's palette), the two t33 pose
   loads -> t110 (last frame's pose table, indexed by the joined previous base). E = (clone - original) x 100 cm and a valid flag go to an extra
-  output, and the five keyed pixel shaders export it to target 7 (RT7, R16G16B16A16_FLOAT, one per VR eye, cleared each eye-frame, +62 MB at
-  full size). The compose (temporal_shader_source.h) takes, for a pixel a skinned record owns, previous position = world + (nCam - bCam) + E
+  output, and the five keyed pixel shaders export it to target 7 (RT7, now R32G32B32A32_FLOAT, one per VR eye, cleared each eye-frame, 125.7 MB for
+  both eyes at 2016x1949; the October half-float pair was about 62.9 MB). The compose (temporal_shader_source.h) takes, for a pixel a skinned record owns, previous position = world + (nCam - bCam) + E
   (kind 1); a pixel with no valid E keeps NO history (kind 2: MV the sentinel, MK 1), never a guess. Rigid records never read target 7.
 - Identity (which previous base is whose). The hook (below) gives the game's entry list; JoinCS (skin_join_shader.h) checks it against the chain
   dispatch's own job table every frame (heads, tiling, sums; a disagreement uses the prefix and is counted) and joins each job through its
@@ -4371,7 +4395,7 @@ ruled out: the idle bases as damage, because `unresolved` is 0 and Sean saw no p
 F14's open (1): a skinned character seen through the first-person panel (the VR world route, the resolver's prep) kept the camera term, because target 7 existed for the two eyes only and the on-foot source pass, where the panel's scene is drawn, had none. Sean chose to extend F2 to it before merging to main. The size came in under the estimate; no second resource path and no new camera plumbing were needed (the world route's camera term already came from the source Eye's own scene snapshots EN/EB, rows 270..275, which the joined-record branch has always used).
 
 What changed (every item is VR; the flat profile's views, bindings and shader path are the old ones):
-- engine_velocity.cpp: the source Eye gets its own target 7, R16G16B16A16F at the source depth's size (3808x2142 in the F14 flight, 65.3 MB), beside its slot target; a source draw of the exporting pair writes it; it is cleared at the frame's FIRST skinned draw, not at the frame's start (most frames on foot draw no character); the pose table and the pool scatter run for the source's pool snapshot as for an eye's (`g_skinPoseEye <= kEngineVelocitySourceEye`). `EngineVelocityViews::skin` (new, AddRef'd, released at every call site) is set by `engineVelocitySourceViews` only while a skinned draw wrote it this frame, never by `engineVelocityViews` (the eyes' own view is the compose's `engineVelocitySkinView`), and never in the flat profile.
+- engine_velocity.cpp: the source Eye gets its own target 7, now R32G32B32A32_FLOAT at the source depth's size (3808x2142 in the F14 flight; 130.5 MB at 16 bytes per pixel, rather than the original half-float 65.3 MB), beside its slot target; a source draw of the exporting pair writes it; it is cleared at the frame's FIRST skinned draw, not at the frame's start (most frames on foot draw no character); the pose table and the pool scatter run for the source's pool snapshot as for an eye's (`g_skinPoseEye <= kEngineVelocitySourceEye`). `EngineVelocityViews::skin` (new, AddRef'd, released at every call site) is set by `engineVelocitySourceViews` only while a skinned draw wrote it this frame, never by `engineVelocityViews` (the eyes' own view is the compose's `engineVelocitySkinView`), and never in the flat profile.
 - flat_mono_shader_source.h / flat_mono_resolve.cpp: the prep binds the view at t17 and sets bit 2 (value 4) of `debug.w` only when the frame carries one. A record with a palette base (`data[0].x != 0`) then takes `prev = world + (EN[275] - EB[275]) + E/100` through the shared `engineReprojectRowsE` (skinned) with the SOURCE pass's rows, class 15 `skinned` (accepted, so it gets its own census slot 24, the stripe is 25 counters); a texel with no valid flag or a non-finite E is class `masked` (kind 2: no history, as Explorer Cam). The TAA kernel's three `debug.w != 0` tests are now `(debug.w & 3) != 0`: the first draft shared the constants and would have read bit 2 as "alternate-camera coverage present" and shown every pixel's current colour (the TAA case F of flat_skin_gpu_tests.h failed on it before the fix, and fails again with the fix reverted).
 - fixed_shader_source.h (`kScreenMotionPs`) / screen_motion.cpp: the same branch as the eye-route fallback (t15, `engine.w`), kind 7 counted as joined and in its own slot, painted as joined (17).
 - Logs: `vr world route refusal 5s:` ends `skinned-joined=N`; `skin join: on-foot source target 7 created WxH ...`; the second-skin line ends `on-foot source ... handed ... N times (live M), cleared K times`; the on-foot pixels line says how many joined pixels were a skinned character's. tools\edup_log.py parses and prints `skinned-joined`.
@@ -4386,7 +4410,7 @@ What to look for in the F15 flight (VR, a skinned NPC in view on foot in the fir
 - First person: `skin join: on-foot source target 7 created ...` once; `vr world route refusal 5s: ... skinned-joined=N` with N > 0 while the character is in view (N = 0 with the character in view means the route did not read E; the line before it, the second-skin line, shows whether target 7 was handed out); `masked` in the same line is the skinned pixels with no valid texel. Cost: the second-skin line's `cleared` count and `engine velocity` in-frame ms.
 - Explorer Cam: the F14 lines unchanged (the eyes' views carry no `skin`; `eye-frames with target 7`, `views given`).
 
-Doubts: (1) a non-exporting skinned family's pixel (the FC43 draws) now has valid 0 under the bit, so it is refused where before F15 it took the camera term (Explorer Cam made the same call in L11); (2) the target is allocated whenever the second skin is armed, not only when a character appears (+65 MB on the F14 rig); (3) the 65 MB clear is 3808x2142x8 bytes written on every frame with a skinned draw, not measured; (4) not flown.
+Doubts: (1) a non-exporting skinned family's pixel (the FC43 draws) now has valid 0 under the bit, so it is refused where before F15 it took the camera term (Explorer Cam made the same call in L11); (2) the target is allocated whenever the second skin is armed, not only when a character appears (130.5 MB at the F14 dimensions with the current float32 format); (3) a full target's texel data is 3808x2142x16 = 130,507,776 bytes, but actual clear traffic is not measured; (4) not flown.
 
 ruled out: sharing `debug.w`'s bit pattern with the TAA kernel's tests, because the TAA kernel read any nonzero `debug.w` as alternate-camera coverage and the TAA case F of flat_skin_gpu_tests.h (a hot pixel blended near 111) failed with it.
 

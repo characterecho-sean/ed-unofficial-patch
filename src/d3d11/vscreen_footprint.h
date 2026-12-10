@@ -10,7 +10,7 @@
 //
 // WHAT IT MEASURES. At the 2D screen's composite draw (vs 5C36AF05 ps CFE84157, two draws a frame, one an eye) the four
 // corners of the quad are pushed through the composite vertex shader's own arithmetic (docs/shaders/composite-vs.asm):
-// the quad's four vertices and its per-instance SIZE, the model-to-scene rows cb0[9..11], the clip columns cb1[270..273].
+// the quad's four vertices and its per-instance SIZE, the model-to-scene rows cb0[9..11], the clip columns cb1[269..272].
 // The horizontal NDC extent over two is the fraction of the eye's width the screen spans; times the eye's width in pixels
 // it is the screen's width in eye pixels. Geometry rather than an occlusion query because the query counts AREA (a width
 // follows only by assuming the screen's shape), is clipped where the screen overflows the eye, and needs a GPU timestamp's

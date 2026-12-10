@@ -11,7 +11,7 @@ namespace nofoot {
 namespace pickmesh {
 
 // The pick mesh list (panel +0x460): triangles at +0x18, their count at +0x20; a triangle is 0x60 bytes: three vertices (vec4) at +0x00, +0x10, +0x20
-// in the pick's camera frame, its plane at +0x30, the three uvs (two floats each) at +0x40, +0x48, +0x50 (0x45412E0 writes them, 0x452EC00 reads them).
+// in the pick's camera frame, its plane at +0x30, the three uvs (two floats each) at +0x40, +0x48, +0x50 (0x45CECA0 writes them, 0x45BC220 reads them).
 constexpr uint32_t kOffList = 0x460, kListTris = 0x18, kListCount = 0x20, kTriStride = 0x60;
 
 struct Tri {

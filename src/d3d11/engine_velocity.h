@@ -5,7 +5,7 @@
 // Exact per-pixel motion for the game's rigid movers from the engine's own
 // kinematic records, with no estimation anywhere:
 //
-//  1. EMIT (job threads). FUN_144315A20 builds each kinematic rig record's
+//  1. EMIT (job threads). FUN_1443A0620 builds each kinematic rig record's
 //     0x150-byte pool record -- byte-for-byte the t33 record the vertex shader
 //     reads -- and appends it to the owner's node lists, from which the
 //     engine's copier fills the mapped pool. A bracket on that call (the
@@ -18,7 +18,7 @@
 //     validated pose, masked otherwise (engine_velocity_emit.h has the rules).
 //     The engine's own copy then carries it to the GPU: no slot map, no
 //     matching, no readback of write-combined memory.
-//     Primary rigid 42B6D50 emissions use the same canonical history through
+//     Primary rigid 4341940 emissions use the same canonical history through
 //     an emission sink: native records stay unchanged. Verified CPU list
 //     relocation/upload joins certify only EDVR's private clone for patching.
 //  2. DRAW (render thread). The pool families' pixel shaders are substituted
@@ -29,7 +29,7 @@
 //     exports its slot. Each eye-frame's pool and scene constants are copied
 //     at its first substituted draw, and every later one is checked against
 //     that copy: the same pool view and constant buffer bound, the pool not
-//     rewritten, registers 270..275 of the constants unchanged. A mismatch
+//     rewritten, registers 269..274 of the constants unchanged. A mismatch
 //     drops the eye-frame's engine data (counted); nothing stale is used.
 //  3. COMPOSE (temporal pass, temporal_shader_source.h enginePixel). For a
 //     pixel whose MRT6 depth equals the scene depth: the record's marker says
@@ -241,7 +241,13 @@ void engineVelocityNotePresentFrame(uint32_t presentFrame) noexcept;
 // The present-frame clock the emit folds into its markers and the scene snapshots carry as EN[276].x (the value NotePresentFrame last set). Any thread.
 uint32_t engineVelocityPresentClock() noexcept;
 // The owner thread's frame boundary (vscreen): rotation, the periodic lines.
-void engineVelocityFrameBoundary(ID3D11DeviceContext*);
+// `clockAlreadyAdvanced` is true when engineVelocityNotePresentFrame() already advanced the
+// present clock for the upcoming frame before this boundary ran (production Present order in
+// device_hook.cpp), so the frame whose draws just finished is the previous clock value.
+void engineVelocityFrameBoundary(ID3D11DeviceContext*, bool clockAlreadyAdvanced = false);
+// Flat profile's current swapchain output extent (from flatRuntimePresent), so flat marker-plane
+// eviction exempts native-output-sized depths from size-mismatch churn at SS != 1.0x.
+void engineVelocityNoteFlatOutputExtent(uint32_t width, uint32_t height) noexcept;
 // The flat runtime's per-draw restore before the lazy form below: substituted shaders/blend back, the draw cache reset,
 // and the caller put the game's render targets back. The runtime no longer calls it (engineVelocityFlatEndDraw and
 // engineVelocityFlatFlush do this, and the targets too); the lifecycle rig drives it as its model of a draw that restores
@@ -353,7 +359,7 @@ inline bool engineVelocityDrawSubstituted() noexcept {
 // The temporal pass's inputs for one eye this frame, AddRef'd: the slot
 // target (MRT6, the scene depth's size), the pool snapshot the eye's draws
 // read, and the game's scene constants for this frame and the previous one
-// (registers 270..275 are read). False, with every pointer null, when the eye
+// (registers 269..274 are read). False, with every pointer null, when the eye
 // has no complete engine data this frame -- the compose then keeps the camera
 // term everywhere. gameMark, when set, is the game's OWN target-6 texture,
 // captured this eye-frame at a self-marking pair's draw (kSelfMarking in
@@ -440,7 +446,7 @@ bool engineVelocityPoolFamilyPair(uint64_t vsHash, uint64_t psHash) noexcept;
 bool engineVelocitySourceViews(ID3D11Texture2D* sourceDepth, EngineVelocityViews* out);
 // The source's views for a scene that drew no pool-family draw at all (design section 104: open ground and sky). The views a pool draw's first
 // substitution would have made are made from nothing: the slot target (the flat marker plane, cleared this frame, so no pixel names a record),
-// a one-record pool nothing points into, and the scene constants of `rows` (rows 270..275, the selected camera) with this frame's stamp. The
+// a one-record pool nothing points into, and the scene constants of `rows` (rows 269..274, the selected camera) with this frame's stamp. The
 // previous frame's constants must be the source's own (a sourced frame's, or this call's of the frame before), or the next engineVelocitySourceViews
 // declines as it does after any gap. Keeps the source's depth alive for the frame. False when the engine motion is not live, the depth is not one
 // a slot target fits, or a resource could not be made. Flat profile only; owner thread.
@@ -451,7 +457,7 @@ bool engineVelocityPrepareSourceFree(ID3D11DeviceContext* ctx, ID3D11Texture2D* 
 // Frames prepared from nothing since the module went live, for the 5 s line.
 uint64_t engineVelocitySourceFreeFrames();
 // The VR world route's two reads of the source's naming (vr_world_route.cpp; docs section 82): is `depth` the source depth
-// screen_motion named in THIS present frame, and the source camera's rows 270..275 (the resolver's camera[6][4]: b1's first
+// screen_motion named in THIS present frame, and the source camera's rows 269..274 (the resolver's camera[6][4]: b1's first
 // 96 bytes from row 270) as the watch last saw them written for that naming. False when nothing was named this frame, the
 // depth is another, or the rows were not seen. Pure reads under the module's own lock: no GPU work, no allocation.
 bool engineVelocitySourceIsNamed(const ID3D11Texture2D* depth);
@@ -460,7 +466,7 @@ bool engineVelocitySourceCameraRows(float (&rows)[6][4]);
 // in and the present frame now (the native on-foot frame boundary runs after the present frame has moved on, so it reads them one frame late).
 // False when nothing was named yet or the rows were not seen. A pure read under the module's lock: no GPU work, no allocation.
 bool engineVelocityLastSourceCameraRows(float (&rows)[6][4], uint32_t* frame, uint32_t* frameNow);
-// F45 (TEMPORARY, the native on-foot marker probe): rows 270..275 of `scene` (a scene constants buffer read from constant 0) as the watch last
+// F45 (TEMPORARY, the native on-foot marker probe): rows 269..274 of `scene` (a scene constants buffer read from constant 0) as the watch last
 // saw them written at an Unmap, when a scene watch slot follows that buffer and its rows are known. False otherwise. A pure read under the
 // module's lock: no GPU work, nothing staged.
 bool engineVelocityShadowSceneRows(const ID3D11Buffer* scene, float (&rows)[6][4]);

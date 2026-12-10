@@ -1,8 +1,8 @@
 #pragma once
 // A real triple from a flat field report (v0.22.0-rc.7, 3440x1440 render = output, the HDR route; edvr_gfx_20261109_171205 and its
 // failure snapshot flat_trace_42357.bin): on foot with a tool held, two source records stand on the deferred lighting pass's depth,
-// the world's camera (near 0.025, first VS AACFDCF2FB9AD809 / PS CF534B32F491561A, 360 draws) and the tool's first-person camera
-// (near 0.0675, VS AACFDCF2FB9AD809 / PS CF534B32F491561A, 5 draws), both into SRV0. CB2 rows 10..16 and the phase bits are the log's
+// the world's camera (near 0.025, first VS B2652AC486875E77 / PS BE4D858CA791CEC9, 360 draws) and the tool's first-person camera
+// (near 0.0675, VS B2652AC486875E77 / PS BE4D858CA791CEC9, 5 draws), both into SRV0. CB2 rows 10..16 and the phase bits are the log's
 // `flat deferred failure original bytes` and `witness` lines for the frame; the two cameras are the trace's 96-byte blocks.
 // Generated, not typed: the scratch script read the log line and the trace event bytes.
 namespace deferred_pool_pair {

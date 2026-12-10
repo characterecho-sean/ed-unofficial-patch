@@ -17,7 +17,7 @@
 namespace edvr {
 namespace fssreveal {
 
-constexpr uint64_t kCompVs = 0x953C8123AD8DC13Bull, kCompPs = 0xA473A867BDDBC342ull;   // the reveal composite
+constexpr uint64_t kCompVs = 0x953C8123AD8DC13Bull, kCompPs = 0x7D42770E56151593ull;   // the reveal composite
 constexpr uint64_t kDownVs = 0xDEF19B035D5EDEDCull, kDownPs = 0x831DF02EBA8AE814ull;   // the downsample that makes its t1
 
 struct RevealReplay {

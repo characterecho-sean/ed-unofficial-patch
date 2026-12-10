@@ -70,8 +70,10 @@ inline std::string g_settingsPathUtf8;
 inline std::wstring g_settingsPathWide;
 inline std::string g_gameCommandLineUtf8;
 
-inline void runtimeProfileInitialize(const std::wstring& moduleDir,
-                                     const std::wstring& exeDir) {
+inline LaunchDecision runtimeProfileEvaluate(const std::wstring& moduleDir,
+                                             const std::wstring& exeDir,
+                                             std::wstring* settingsPathOut = nullptr,
+                                             std::string* commandLineOut = nullptr) {
     ScopeRead scope = readInstallDescriptor(moduleDir);
     if (!scope.present && moduleDir != exeDir) scope = readInstallDescriptor(exeDir);
 
@@ -86,8 +88,7 @@ inline void runtimeProfileInitialize(const std::wstring& moduleDir,
     }
     const std::wstring settingsPath = localAppData.empty() ? std::wstring()
         : eliteGraphicsFolderUnder(localAppData) + L"\\Settings.xml";
-    g_settingsPathUtf8 = settingsPath.empty() ? std::string("(LOCALAPPDATA not set)") : runtimeProfileUtf8(settingsPath);
-    g_settingsPathWide = settingsPath;
+    if (settingsPathOut) *settingsPathOut = settingsPath;
     std::string xml;
     const bool haveXml = !settingsPath.empty() && readBoundedFile(settingsPath, 1024 * 1024, xml) == FileState::Read;
     const ModeRead mode = readGameMode(haveXml ? xml.c_str() : nullptr);
@@ -95,10 +96,18 @@ inline void runtimeProfileInitialize(const std::wstring& moduleDir,
     // The raw line is parsed here and never logged: it carries the account's tokens. The log gets the redacted form.
     const std::string commandLine = runtimeProfileUtf8(std::wstring(GetCommandLineW()));
     const VrSwitch cmd = parseVrSwitch(commandLine);
-    g_gameCommandLineUtf8 = redactCommandLine(commandLine);
+    if (commandLineOut) *commandLineOut = redactCommandLine(commandLine);
     // Both switches override Settings.xml in the game (flights 2026-10-12: /steam /vr over a file at 0 went into VR; /steam /novr over
     // a file at 4 stayed flat, no openvr_api.dll load).
-    g_launchDecision = decideLaunch(scope, mode, cmd, /*applyVr=*/true, /*applyNoVr=*/true);
+    return decideLaunch(scope, mode, cmd, /*applyVr=*/true, /*applyNoVr=*/true);
+}
+
+inline void runtimeProfileInitialize(const std::wstring& moduleDir,
+                                     const std::wstring& exeDir) {
+    std::wstring settingsPath;
+    g_launchDecision = runtimeProfileEvaluate(moduleDir, exeDir, &settingsPath, &g_gameCommandLineUtf8);
+    g_settingsPathUtf8 = settingsPath.empty() ? std::string("(LOCALAPPDATA not set)") : runtimeProfileUtf8(settingsPath);
+    g_settingsPathWide = settingsPath;
     g_runtimeProfile = g_launchDecision.active;
 }
 
@@ -117,14 +126,17 @@ inline bool runtimeFeaturesAllowed() {
     const RuntimeProfile p = g_runtimeProfile.load(std::memory_order_relaxed);
     return p != RuntimeProfile::Invalid && p != RuntimeProfile::Passthrough;
 }
-inline const char* runtimeProfileName() {
-    switch (g_runtimeProfile.load(std::memory_order_relaxed)) {
+inline const char* runtimeProfileNameOf(RuntimeProfile p) {
+    switch (p) {
     case RuntimeProfile::LegacyVr: return "legacy-vr";
     case RuntimeProfile::Vr: return "vr";
     case RuntimeProfile::Flat: return "flat";
     case RuntimeProfile::Passthrough: return "passthrough";
     default: return "invalid";
     }
+}
+inline const char* runtimeProfileName() {
+    return runtimeProfileNameOf(g_runtimeProfile.load(std::memory_order_relaxed));
 }
 inline std::string runtimeProfileLogLine() {
     return formatProfileLine(g_launchDecision, runtimeProfileName(), g_settingsPathUtf8);
@@ -175,12 +187,15 @@ inline bool runtimeScopeIncludesVr() {
 //                                 saying so (flight 2026-11-20).
 //   advanced.context_hook_mode -- immediate-context hook override (d3d11_proxy.cpp): read by every profile so flat
 //                                 sessions do not log a false IGNORED warning for "off" and can force shared/live (#254).
+//   advanced.amd_vendor_fix    -- Wine/Proton DXVK vendor unspoof (dxgi_vendor_fix_hook.cpp): hidden key read by every
+//                                 profile so flat and VR AMD sessions both honor an opt-out (default on).
 inline bool runtimeProfileAllowsKey(const char* key) {
     static const char* const kEveryProfileKeys[] = {
         "advanced.real_dll",
         "advanced.game_update_check",
         "advanced.game_vram",
         "advanced.context_hook_mode",
+        "advanced.amd_vendor_fix",
     };
     if (runtimeVrProfile()) return true;
     if (!key) return false;

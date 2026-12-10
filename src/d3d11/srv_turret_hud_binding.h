@@ -9,7 +9,7 @@
 //
 // WHAT IS SWAPPED. (1) The geometry shader: the game binds none for these draws, and the binding declines (kGameHasGs) if it ever does -- a game geometry shader is
 // not ours to replace. (2) The geometry stage's constant buffer slot 0, which the game never binds either: srv_turret_math.h's TurretParams, four registers (the move, the eye's tangents, the anchor and the
-// translation in the eye's space). (3) For signature H only (the Scorpion's hologram), GS slot 1: the draw's own vertex constants (its VS slot 1, the view constants of which rows 277 to 279 are the
+// translation in the eye's space). (3) For signature H only (the Scorpion's hologram), GS slot 1: the draw's own vertex constants (its VS slot 1, the view constants of which rows 276 to 278 are the
 // camera's axes), taken with their range if the game bound one (VSGetConstantBuffers1) and set with the same range when it starts past the first constant (from the first constant the shader reads the same registers either way); the game binds nothing at GS slot 1 and gets that back too.
 #pragma once
 
@@ -28,7 +28,7 @@ namespace srv_turret {
 
 inline constexpr uint32_t kGsSlot = 0;   // the geometry stage's constant buffer slot the shader reads (the game binds none)
 inline constexpr uint32_t kGsGameSlot = 1;   // signature H reads the draw's vertex constants here; the gunner sheet reads the draw's VS b0 (clip rows) here
-inline constexpr uint32_t kGsCamSlot = 2;    // the gunner sheet reads the draw's VS b1 here (cb1[275], the world-rebase origin)
+inline constexpr uint32_t kGsCamSlot = 2;    // the gunner sheet reads the draw's VS b1 here (cb1[274], the world-rebase origin)
 
 // A constant buffer of the draw's own: for signature H the vertex stage's slot kGameCbSlot, for the disc probe a pixel-stage register's buffer; the buffer and the range the game bound it with (first constant and count, in 16-byte constants;
 // ranged is false when the context cannot say, and the whole buffer is meant). A reference is held until drop() or the destructor.
@@ -77,7 +77,7 @@ inline bool readGameCb(ID3D11DeviceContext* c, uint32_t slot, ExtraCb& out, bool
 }
 
 // True when shader register `reg` of this binding is inside the buffer and inside the range the game bound.
-// A reported count past the buffer is clipped to the buffer. The gunner sheet needs VS b0 register 7 and VS b1 register 275.
+// A reported count past the buffer is clipped to the buffer. The gunner sheet needs VS b0 register 7 and VS b1 register 274.
 inline bool cbShowsRegister(const ExtraCb& e, UINT reg) {
     if (!e.buffer) return false;
     D3D11_BUFFER_DESC bd{};

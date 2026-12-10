@@ -198,7 +198,7 @@ inline void run(const lifecycle_tests::Harness& h) {
                 const size_t mark = g_log.size();
                 edvr::engineVelocityConfigure(true);
                 const bool up = lines("engine-record velocity live", mark) == 1 && lines("STOOD DOWN", mark) == 0;
-                const bool down = lines("STOOD DOWN", mark) == 1 && lines("lookup mismatch at RVA 0x3699C00", mark) == 1;
+                const bool down = lines("STOOD DOWN", mark) == 1 && lines("lookup mismatch at RVA 0x3707960", mark) == 1;
                 char text[240];
                 std::snprintf(text, sizeof(text), "pins A5: %s: round %d configures %s", what, round, wantLive ? "live" : "stood down");
                 h.check(wantLive ? up : down, text);

@@ -157,12 +157,15 @@ scene renders at.
 
 The HUD layer goes over the picture after the anti-aliasing, so its slanted
 lines and the edges of its panels can show steps, most at a low UI quality and,
-on a flat screen, below 4K. `fix.hud_antialiasing = on` smooths everything in
-the layer before it is laid over: text, panels, the supercruise bars and the
-dust. It is off by default and works while UI quality and anti-aliasing are
-both on. It costs GPU time and about 10 bytes of video memory for every pixel
-of the layer, per eye in VR: about 160 MB an eye at a 4032x4032 layer, and 37
-MB at 2560x1440 on a flat screen.
+on a flat screen, below 4K. `fix.hud_antialiasing` smooths everything in the
+layer before it is laid over: text, panels, the supercruise bars and the dust.
+It is `off` by default, and works while UI quality and anti-aliasing are both
+on. `light` runs FXAA, the cheaper filter, and costs about 4 bytes of video
+memory for every pixel of the layer, per eye in VR. `sharp` runs SMAA, which
+keeps slanted lines and thin vectors sharper, and costs about 10 bytes for
+every pixel of the layer, per eye in VR: about 160 MB an eye at a 4032x4032
+layer, and 37 MB at 2560x1440 on a flat screen. Both cost GPU time. The older
+words are still read: `on` and `smaa` as `sharp`, and `fxaa` as `light`.
 
 ### Softness
 

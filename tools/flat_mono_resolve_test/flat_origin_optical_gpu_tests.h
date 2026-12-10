@@ -67,10 +67,10 @@ inline int originOpticalGpuTests(ID3D11Device* device,ID3D11DeviceContext* conte
         // first/last stores. Keep the scene rows deliberately unlike the
         // resolver rows to prove which bound buffers the sidecar reads.
         float sceneNow[277][4]{},scenePrev[277][4]{};
-        std::memcpy(sceneNow+270,r.f.camera,sizeof(r.f.camera));
-        std::memcpy(scenePrev+270,r.f.previousCamera,sizeof(r.f.previousCamera));
-        sceneNow[275][0]=123.25f;sceneNow[275][1]=-45.5f;sceneNow[275][2]=678.125f;
-        scenePrev[275][0]=-912.5f;scenePrev[275][1]=34.25f;scenePrev[275][2]=-56.75f;
+        std::memcpy(sceneNow+269,r.f.camera,sizeof(r.f.camera));
+        std::memcpy(scenePrev+269,r.f.previousCamera,sizeof(r.f.previousCamera));
+        sceneNow[274][0]=123.25f;sceneNow[274][1]=-45.5f;sceneNow[274][2]=678.125f;
+        scenePrev[274][0]=-912.5f;scenePrev[274][1]=34.25f;scenePrev[274][2]=-56.75f;
         constexpr uint32_t nowStamp=0x13579BDFu,prevStamp=0x2468ACE0u;
         std::memcpy(&sceneNow[276][0],&nowStamp,4);std::memcpy(&scenePrev[276][0],&prevStamp,4);
         D3D11_BUFFER_DESC sceneDesc{};sceneDesc.ByteWidth=sizeof(sceneNow);

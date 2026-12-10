@@ -22,11 +22,11 @@
 // The constants block is VS b1 float4 REGISTERS [256, 336) -- bytes
 // [4096, 5376), the end clamped to the buffer -- from the pass's FIRST
 // pool-carrying draw (the ledger's own t33==g_pool test). The game's pool
-// VS reads the view-projection from registers cb1[270..273] (the clip
-// matrix's columns: clip = x*c270 + y*c271 + z*c272 + c273 for the record
-// position minus register 275, the eye origin in the record frame;
-// vs_EB5234DB6ADB491D); the 80-register window keeps them with room for a
-// small layout shift. A buffer that stops short of register 275, or a pass
+// VS reads the view-projection from registers cb1[269..272] (the clip
+// matrix's columns: clip = x*c269 + y*c270 + z*c271 + c272 for the record
+// position minus register 274, the eye origin in the record frame;
+// vs_2778CA603B194DB9); the 80-register window keeps them with room for a
+// small layout shift. A buffer that stops short of register 274, or a pass
 // with no pool draw, keeps an explicit zero-float constants block.
 //
 // File version 2 (2026-09-22). Version 1 counted the window in FLOATS,
@@ -202,13 +202,13 @@ class EyeDepthCapture {
 public:
     static constexpr uint32_t kFileVersion = 2;        // 2: register window + const_first_float
     static constexpr uint32_t kConstFirstRegister = 256;   // VS b1 float4 registers from here...
-    static constexpr uint32_t kConstEndRegister = 336;     // ...to here, clamped to the buffer...
-    static constexpr uint32_t kConstNeedRegister = 276;    // ...which must reach register 275
+    static constexpr uint32_t kConstEndRegister = 336;     // ...to here, clamped to the buffer (335 registers on build 337337)...
+    static constexpr uint32_t kConstNeedRegister = 275;    // ...which must reach register 274 (275 on build 334925)
     static constexpr uint32_t kConstFirstByte = kConstFirstRegister * 16;
     static constexpr uint32_t kConstFirstFloat = kConstFirstByte / 4;   // the header's const_first_float
     static constexpr uint32_t kConstMaxBytes = (kConstEndRegister - kConstFirstRegister) * 16;
     // The window [first, end) of a VS b1 buffer ByteWidth bytes long, in
-    // bytes; 0 when the buffer stops short of register 275.
+    // bytes; 0 when the buffer stops short of register 274.
     static uint32_t constWindowEnd(uint32_t byteWidth) {
         uint32_t end = byteWidth & ~15u;
         if (end > kConstEndRegister * 16) end = kConstEndRegister * 16;

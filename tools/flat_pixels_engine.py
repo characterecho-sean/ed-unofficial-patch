@@ -87,8 +87,8 @@ def turn(q, v):
 
 
 def engine_before(r, now, old, raw_uv, depth):
-    n0, n1, n2, n3, nc = now[270], now[271], now[272], now[273], now[275, :3]
-    b0, b1, b2, b3, bc = old[270], old[271], old[272], old[273], old[275, :3]
+    n0, n1, n2, n3, nc = now[269], now[270], now[271], now[272], now[274, :3]
+    b0, b1, b2, b3, bc = old[269], old[270], old[271], old[272], old[274, :3]
     if (n0[2] != 0 or n1[2] != 0 or n2[2] != 0 or n3[3] != 0 or n3[2] <= 0 or
             b0[2] != 0 or b1[2] != 0 or b2[2] != 0 or b3[3] != 0 or depth <= 0):
         return None
@@ -252,11 +252,11 @@ def analyze(meta, rois, unjitter=True, static_scene=None):
         first, count = record["first_element"], record["num_elements"]
         # The engine's scene snapshots are the game's b1 upload too: the same phase as the
         # camera rows, the before-snapshot's being the previous frame's (the shader unjitters
-        # EN[270..273] and EB[270..273] the same way).
+        # EN[269..272] and EB[269..272] the same way).
         scene_now = unjitter_rows(np.memmap(meta["buffers"]["scene_now"][0], mode="r", dtype="<f4").reshape((-1, 4)),
-                                  ndc_now, first=270)
+                                  ndc_now, first=269)
         scene_old = unjitter_rows(np.memmap(meta["buffers"]["scene_previous"][0], mode="r", dtype="<f4").reshape((-1, 4)),
-                                  ndc_old, first=270)
+                                  ndc_old, first=269)
     # The vehicle frame (debug.w value 32; flat, in a vehicle) is NOT replayed. It is the game's cockpit rig root, its pose at this frame's emit and last frame's, and its
     # sphere: none of that is in the capture's planes, and the capture JSON does not carry it (the pose lines are in the log, as vehicle_rig_pose, and the 30 s
     # "flat vehicle frame" line says whether the term ran). A near pixel on the camera term whose captured outcome the camera term does not explain is labelled
@@ -409,10 +409,10 @@ def self_test():
     # present-frame clock in production).
     stamp = 4242
     rows = np.zeros((277, 4), dtype=np.float32)
-    rows[270, 0] = 1
-    rows[271, 1] = -1
-    rows[272, 3] = 1
-    rows[273, 2] = 1
+    rows[269, 0] = 1
+    rows[270, 1] = -1
+    rows[271, 3] = 1
+    rows[272, 2] = 1
     rows[276, 0] = np.uint32(stamp).view(np.float32)
     old = rows.copy()
     r = np.zeros((21, 4), dtype=np.uint32)
@@ -426,7 +426,7 @@ def self_test():
     before = engine_before(r, rows, old, uv, np.float32(.5))
     assert np.linalg.norm(motion_from_before(before, uv, 100, 100)) < .01
     # The object and camera shift together: the object stays put on screen.
-    rows[275, 0] = 1
+    rows[274, 0] = 1
     r[1, 0] = fbits(1)
     r[18, 0] = 0x7FC0ED01 ^ marker_hash_stamped(r, stamp)
     assert moved(r) and record_kind(r, stamp) == "joined"
@@ -457,13 +457,13 @@ def self_test():
     assert record_kind(r, stamp) == "masked" and not stamp_fresh(r, stamp)
     assert stale_stamp_kind(r, stamp + 1) == 2
     # A menu-like rotation carries the surface to a different old pixel.
-    rows[275, 0] = 0
+    rows[274, 0] = 0
     turn_half = round((math.sqrt(.5) + 1) * 32767)
     r[0, 3] = turn_half | (turn_half << 16)
     r[18, 0] = 0x7FC0ED01 ^ marker_hash_stamped(r, stamp)
     before = engine_before(r, rows, old, np.asarray([.6, .5], dtype=np.float32), np.float32(.5))
     assert np.linalg.norm(motion_from_before(before, np.asarray([.6, .5], dtype=np.float32), 100, 100)) > 1
-    camera_now = np.asarray([rows[270], rows[271], rows[272], rows[273],
+    camera_now = np.asarray([rows[269], rows[270], rows[271], rows[272],
                              np.zeros(4, dtype=np.float32), np.zeros(4, dtype=np.float32)])
     camera_old = camera_now.copy()
     camera_now[5, 0] = 1
@@ -491,7 +491,7 @@ def ship_replay_self_test():
     previous = camera.copy()
     previous[5, 0] += np.float32(.4)
     scene = np.zeros((277, 4), dtype=np.float32)
-    scene[270:276] = camera
+    scene[269:275] = camera
     stamp = 91
     scene[276, 0] = np.uint32(stamp).view(np.float32)
     pool = np.zeros((2, 21, 4), dtype=np.uint32)
@@ -563,8 +563,8 @@ def crop_replay_self_test():
     previous[5, 0] += np.float32(.2)
     scene_now = np.zeros((277, 4), dtype=np.float32)
     scene_old = np.zeros((277, 4), dtype=np.float32)
-    scene_now[270:276] = camera
-    scene_old[270:276] = previous
+    scene_now[269:275] = camera
+    scene_old[269:275] = previous
     stamp = 91
     scene_now[276, 0] = np.uint32(stamp).view(np.float32)
     scene_old[276, 0] = np.uint32(stamp).view(np.float32)
@@ -620,7 +620,7 @@ def crop_replay_self_test():
 
 
 def synthetic_camera(rw=2880, rh=1620):
-    """b1[270..275] of an exact still camera: a rotated view, a symmetric perspective (so
+    """b1[269..274] of an exact still camera: a rotated view, a symmetric perspective (so
     the x and y clip columns are orthogonal to the w column, as any unjittered game camera
     is), camera-relative (rows 3 = near plane, row 5 = the eye)."""
     yaw, pitch = math.radians(-20.0), math.radians(12.0)

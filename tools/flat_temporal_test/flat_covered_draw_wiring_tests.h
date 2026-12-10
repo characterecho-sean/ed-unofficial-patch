@@ -150,13 +150,13 @@ inline int flatCoveredDrawWiringTests() {
     const auto historyValid = [&](const std::string& text) {
         return ordered(text, {
             "constunsignedlimit=extended?maxExtendedOccurrences:maxOccurrences;", "if(priorCount==limit)returnrefuseKeyed(\"occurrence-cap\",HistoryLedger::RefusedOccurrence);",
-            "if(occurrences>=limit)returnrefuseKeyed(\"occurrence-cap\",HistoryLedger::RefusedOccurrence);", "constunsignedfirst=priorCount>4?(std::min)(occurrences>0?occurrences-1:0u,priorCount-4):0u;",
-            "records_[prior[first+i]]", "return r.invalidated||(extended&&spentForHistory(r,frame));"}) &&
+            "if(occurrences>=limit)returnrefuseKeyed(\"occurrence-cap\",HistoryLedger::RefusedOccurrence);", "staticconstexprunsignedkWindowOffset[4]={0,1,~0u,2};",
+            "constunsignedat=priorCount>4?(occurrences+kWindowOffset[i]+priorCount)%priorCount:i;","records_[prior[at]]", "return r.invalidated||(extended&&spentForHistory(r,frame));"}) &&
             text.find(compact("bool extended=false)")) != std::string::npos;
     };
     expect(historyValid(prepare) && historySource.find("maxOccurrences = 4, maxExtendedOccurrences = 64") != std::string::npos,
            "the history: the default policy keeps four draws and four priors; the extended policy allows 64, windows the priors by ordinal, and reclaims spent records");
-    expect(!historyValid(replaced(prepare, "constunsignedfirst=priorCount>4?(std::min)(occurrences>0?occurrences-1:0u,priorCount-4):0u;", "constunsignedfirst=0;")),
+    expect(!historyValid(replaced(prepare, "constunsignedat=priorCount>4?(occurrences+kWindowOffset[i]+priorCount)%priorCount:i;", "constunsignedat=i;")),
            "mutation control: priors that are the first four, whatever the draw's ordinal, fail the wiring");
     expect(!historyValid(without(prepare, "||(extended&&spentForHistory(r,frame))")),
            "mutation control: no reclaim of spent records fails the wiring");

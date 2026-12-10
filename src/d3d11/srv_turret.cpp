@@ -528,14 +528,14 @@ std::atomic<bool> g_anchorYield{false};
 std::atomic<bool> g_cameraBillboards{false};
 
 // The turret's forward for the native move (render thread). While the anchor is wanted, eye 0's first draw of a panel or 5559BD94 family each frame gives a camera sample: the live
-// camera's right, up and forward in the world (VS b1 rows 277..279) paired with eye 0's seated rotation of the same frame (the host's pose at the draw, as drawEyeFrame uses), which
+// camera's right, up and forward in the world (VS b1 rows 276..278) paired with eye 0's seated rotation of the same frame (the host's pose at the draw, as drawEyeFrame uses), which
 // srv_turret_math.h turretForwardWorld turns into u, published to the hook of the mode (the setter for on and reversed, the slot camera for camera) with the host frame it belongs to.
-//   * THE CPU PATH (the default since the flight of c1275025, whose 2-3 frame GPU readback made the disc lag the turret): the Unmap tee hands every write of the 5376-byte scene camera
-//     block to srvTurretNoteCameraWrite, which keeps rows 277..279 by buffer with the host frame; at the draw the bound b1 buffer is looked up, and the rows its last write put there are
+//   * THE CPU PATH (the default since the flight of c1275025, whose 2-3 frame GPU readback made the disc lag the turret): the Unmap tee hands every write of the 5360-byte scene camera
+//     block to srvTurretNoteCameraWrite, which keeps rows 276..278 by buffer with the host frame; at the draw the bound b1 buffer is looked up, and the rows its last write put there are
 //     this draw's (written before it, on this thread). Used when written in this host frame and bound from its first constant.
 //   * THE GPU PATH (the fallback when the CPU lookup misses): the rows copied to a staging ring and read back at the frame boundary without stalling (given up after kDirWait frames).
 constexpr uint32_t kDirRing = 3, kDirRows = 3, kDirFirstRow = st::kSceneRightRow, kDirWait = 8;
-static_assert(st::kSceneRightRow == 277 && st::kSceneUpRow == 278 && st::kSceneForwardRow == 279, "the camera's right, up and forward rows");
+static_assert(st::kSceneRightRow == 276 && st::kSceneUpRow == 277 && st::kSceneForwardRow == 278, "the camera's right, up and forward rows");
 struct DirWatch {
     ID3D11Device* device = nullptr;   // identity: the stages'
     ID3D11Buffer* stage[kDirRing] = {};
@@ -552,7 +552,7 @@ struct DirWatch {
 DirWatch g_dir;
 std::atomic<bool> g_anchorDirWanted{false};   // the frame tick's: the Scorpion's turret view is on and the hook of the mode (the slot for camera, the setter for on and reversed) is armed
 
-// The scene camera block's writes (srvTurretNoteCameraWrite, the Unmap tee): rows 277..279 by buffer, with the host frame. Owner context's thread only.
+// The scene camera block's writes (srvTurretNoteCameraWrite, the Unmap tee): rows 276..278 by buffer, with the host frame. Owner context's thread only.
 constexpr uint32_t kCamWrites = 16, kCamRowsFloat = kDirFirstRow * 4, kCamRowsEnd = (kDirFirstRow + kDirRows) * 16;
 struct CamWrite {
     const void* res = nullptr;
@@ -855,10 +855,10 @@ bool anchorLeaves(int family) { return st::radarAnchorLeavesFamily(family) && g_
 // disc, or vs 5B0068AF into a 256x256 target for the Scorpion icon. srvTurretRadarWriterDraw records those draws' render targets for the frame and billboardKind matches a billboard's t4
 // against them, which is how camera mode (cameraLeaves) tells the radar's own picture from every other 5559BD94 draw. Render thread.
 constexpr uint64_t kSchematicTerrainVs = 0x4EDE4BC9003BE352ull;
-constexpr uint64_t kRadarIconVs = 0x5B0068AF5630F96Bull;
+constexpr uint64_t kRadarIconVs = 0x11828D7A3FFACCD2ull;
 constexpr uint32_t kWriterTargets = 4;
 constexpr int kRadarFamily = 7;   // the radar's own picture billboard: vs 5559BD94 with ps EA02FAC2
-static_assert(st::kFamilies[kRadarFamily].vs == 0x5559BD94B6852E83ull && st::kFamilies[kRadarFamily].ps == 0xEA02FAC2BD6C643Cull, "the radar's own picture billboard is family 7");
+static_assert(st::kFamilies[kRadarFamily].vs == 0x8F0406C30FE7F2DCull && st::kFamilies[kRadarFamily].ps == 0xF98A4172A82672DDull, "the radar's own picture billboard is family 7");
 struct Writers {
     uint32_t frame = 0xFFFFFFFFu;
     const void* disc[kWriterTargets] = {};
@@ -901,7 +901,7 @@ int billboardKind(ID3D11DeviceContext* ctx) {
 
 }  // namespace
 
-// The scene camera block's writes (vscreen.cpp hookedUnmap, before the real Unmap, while srvTurretWantsCameraRows()): rows 277..279 kept by buffer with the host frame, for the radar
+// The scene camera block's writes (vscreen.cpp hookedUnmap, before the real Unmap, while srvTurretWantsCameraRows()): rows 276..278 kept by buffer with the host frame, for the radar
 // anchor's CPU path (anchorDirSample). 48 bytes read from the mapped block.
 void srvTurretNoteCameraWrite(const void* res, const void* data, uint32_t bytes) {
     if (!res || !data || bytes < kCamRowsEnd) return;
@@ -1222,11 +1222,11 @@ bool srvTurretGunnerBegin(ID3D11DeviceContext* ctx, uint64_t vs, char kind, uint
         refuse(st::Refuse::kNotReady);
         return false;
     }
-    // The sheet's own view: VS b0 rows 4..7 are the clip matrix and VS b1 row 275 is the world-rebase origin.
+    // The sheet's own view: VS b0 rows 4..7 are the clip matrix and VS b1 row 274 is the world-rebase origin.
     // Bound into the geometry shader, they recover the mesh's local metres. A draw whose view cannot be read is still moved; its faint frame stays.
     st::ExtraCb clip, cam;
     const bool sheet = st::isGunnerSheetSignature(sig);
-    const bool view = sheet && st::readGameCb(ctx, 0, clip, false) && st::readGameCb(ctx, 1, cam, false) && st::cbShowsRegister(clip, 7) && st::cbShowsRegister(cam, 275);
+    const bool view = sheet && st::readGameCb(ctx, 0, clip, false) && st::readGameCb(ctx, 1, cam, false) && st::cbShowsRegister(clip, 7) && st::cbShowsRegister(cam, 274);
     if (sheet && !view && !g_sheetViewNoted) {
         g_sheetViewNoted = true;
         Log::get().note("srv turret gunner: the sheet's view constants could not be read, so the faint frame stays on that draw. The card brackets and the move are unchanged.");

@@ -29,7 +29,7 @@ struct FrameBoundaryCallbacks {
     void (*lateWorkerAborted)(void*, uint64_t token) noexcept = nullptr;
 };
 
-// One attempt, supported build 334925/callsite/receiver guarded. Scheduler,
+// One attempt, supported build 337337/callsite/receiver guarded. Scheduler,
 // pose and app layouts have been verified only for that exact PE identity.
 // Other builds stand down before any address resolution or hook installation.
 // Forwarding hooks remain mapped

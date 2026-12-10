@@ -251,7 +251,7 @@ inline int flatSiblingWiringTests() {
                               "float2 m=(prev-r.oldPhase)-(cur-extentPhase.zw);", "if(!all(isfinite(m))||any(abs(m)>kMotionLimit))continue;",
                               "const uint matched=(authentic&&matchedPriors(identity,readable)!=0)?1u:0u;",
                               "Donors[draw*3]=uint4(matched,uint(n),identity.x,identity.y&kIdentityParameterMask);",
-                              "Donors[draw*3+1]=uint4(asuint(mean.x),asuint(mean.y),0,0);",
+                              "Donors[draw*3+1]=uint4(asuint(mean.x),asuint(mean.y),uint(gSum[0].w),0);",
                               "Donors[draw*3+2]=uint4(asuint(gMin[0].x),asuint(gMin[0].y),asuint(gMax[0].x),asuint(gMax[0].y));"});
     };
     expect(donorValid(donor), "the donor pass runs the map's decision for every vertex, takes the pixel shader's expression for it, and writes the record the policy reads");
@@ -263,7 +263,7 @@ inline int flatSiblingWiringTests() {
 
     // -- the fit: one thread a draw, identity and the matched flag, the limits from the constants --
     const auto fitValid = [&](const std::string& text) {
-        return ordered(text, {"if(own.x!=0){Fit[d*2]=float4(0,0,0,0);Fit[d*2+1]=float4(0,0,1,0);return;}",
+        return ordered(text, {"if(own.x!=0){Fit[d*2]=float4(0,0,0,0);Fit[d*2+1]=float4(0,0,1,float(Donors[d*3+1].z));return;}",
                               "if(id.z==0){Fit[d*2]=float4(0,0,4,0);",
                               "if(m.x==0||m.y==0||m.z!=id.x||m.w!=(id.y&kIdentityParameterMask))continue;",
                               "if(donors==0||n<limits.y){Fit[d*2]=float4(0,0,2,0);",
@@ -288,12 +288,12 @@ inline int flatSiblingWiringTests() {
     const std::string run = compact(bodyOf(motionSource, "bool runSibling(", "// Section 104's frame counters and examples"));
     const auto runValid = [&](const std::string& text) {
         return ordered(text, {"if(!siblingPassEnabled())returnfalse;", "bool receiver=frame<=siblingArmedUntil_;",
-                              "for(const auto&d:current_)if(d.inputs.gpuIdentity&&d.priorCount==0)receiver=true;", "if(!receiver)returnfalse;",
+                              "for(const auto&d:current_)if(d.inputs.gpuIdentity&&d.priorCount==0)receiver=true;", "if(!receiver&&!counting)returnfalse;",
                               "CsStageSavesaved;saved.save(ctx);", "ctx->ClearUnorderedAccessViewUint(donorsUav_.Get(),zero);",
                               "if(!d.inputs.gpuIdentity||!d.priorCount)continue;", "ctx->Dispatch(1,1,1);",
                               "limits.limits[0]=kFlatSiblingSpreadPixels;limits.limits[1]=float(kFlatSiblingMinVertices);",
                               "ctx->CSSetUnorderedAccessViews(0,1,&noUav,nullptr);ctx->CSSetShaderResources(0,2,noViews);", "saved.restore(ctx);",
-                              "siblingOk_=true;returntrue;"}) &&
+                              "siblingOk_=receiver;returnreceiver;"}) &&
             count(text, "ctx->Dispatch(") == 2;
     };
     expect(runValid(run), "the pass runs for a draw with no prior or while armed, saves and restores the compute stage, clears the donors, dispatches once a draw with priors and once over all, and unbinds the fit");

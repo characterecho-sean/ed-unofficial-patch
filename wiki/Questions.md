@@ -353,7 +353,7 @@ No. On-foot VR uses keyboard/mouse or a gamepad, and is intentionally a seated e
 
 ### Linux, hybrid GPUs, and Proton issues
 
-- **Hybrid GPU laptop (Intel iGPU + NVIDIA dGPU) — DLSS missing:** Launch with `prime-run` or `__NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia` (or set `DXVK_FILTER_DEVICE_NAME`).
+- **Hybrid GPU laptop (iGPU + NVIDIA dGPU) — DLSS missing:** The Linux launcher enables NVIDIA PRIME render offload (`__NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia`) automatically when an NVIDIA GPU bound to the `nvidia` driver is paired with an integrated GPU (set `ED_UP_NO_PRIME=1` to opt out). On Steam, if Elite itself still picks the integrated GPU, add `__NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia %command%` (or `prime-run %command%` / `DXVK_FILTER_DEVICE_NAME`) to Steam's Launch Options.
 - **Black HUD ghosting under FSR on Linux:** Switch from Proton 9 to **Proton Experimental** or a recent **GE-Proton**.
 - **Epic on Linux (Heroic, Lutris, Legendary):** Launch Odyssey once through that launcher, then open **ED-UP Launcher** and choose **Epic** (or run `./ed-up-launcher.sh --store epic` from the portable ZIP). [Install on Linux](Install-on-Linux.md#epic-on-linux).
 

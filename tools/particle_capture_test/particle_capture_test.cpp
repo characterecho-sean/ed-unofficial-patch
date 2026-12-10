@@ -1,6 +1,6 @@
 // The particle billboards' constants capture and the Unmap readers probe, pure (no D3D, no files written).
 //   P1 the shadow holds exactly the rows the fix reads, byte for byte as the whole-block copy did, and the bytes
-//      read from the mapped pointer drop from 5376 to 160 (a counting memcpy shim; the legacy copy is the fail-before)
+//      read from the mapped pointer drop from 5360 to 160 (a counting memcpy shim; the legacy copy is the fail-before)
 //   P2 every mapped size: bounds never exceeded, refusals, the readers' gates unchanged
 //   P3 the target retires after kRetireFrames without a match, re-arms on the next one, a match postpones it
 //   P4 the probe: counts, the sampled mean, the clock's own cost taken off, "not exercised", the window, truncation
@@ -63,47 +63,47 @@ struct ReaderView {
 };
 static ReaderView view(const particlecap::Shadow& s) {
     ReaderView v;
-    v.solveGate = s.valid && s.size >= 274 * 16;
-    v.shapeGate = s.valid && (s.size / 4) >= (276 + 4) * 4;
+    v.solveGate = s.valid && s.size >= 273 * 16;
+    v.shapeGate = s.valid && (s.size / 4) >= (275 + 4) * 4;
     std::memcpy(v.rows, s.bytes + particlecap::kRangeBegin, particlecap::kRangeBytes);
     return v;
 }
 
 static void p1Equivalence() {
     for (uint32_t seed = 1; seed <= 200; ++seed) {
-        auto blk = randomBlock(5376, seed);
+        auto blk = randomBlock(5360, seed);
         particlecap::Shadow a, b;
-        CountingCopy ca{blk.data(), 5376}, cb{blk.data(), 5376};
-        const uint32_t na = particlecap::capture(a, true, blk.data(), 5376, ca);
-        const uint32_t nb = legacyCapture(b, true, blk.data(), 5376, cb);
+        CountingCopy ca{blk.data(), 5360}, cb{blk.data(), 5360};
+        const uint32_t na = particlecap::capture(a, true, blk.data(), 5360, ca);
+        const uint32_t nb = legacyCapture(b, true, blk.data(), 5360, cb);
         check(std::memcmp(a.bytes + particlecap::kRangeBegin, b.bytes + particlecap::kRangeBegin, particlecap::kRangeBytes) == 0,
-              "P1.rows-270-279-identical-to-the-whole-block-copy");
+              "P1.rows-269-278-identical-to-the-whole-block-copy");
         check(a.valid && b.valid && a.size == b.size, "P1.size-and-valid-identical");
         check(std::memcmp(view(a).rows, view(b).rows, particlecap::kRangeBytes) == 0 &&
               view(a).solveGate == view(b).solveGate && view(a).shapeGate == view(b).shapeGate,
               "P1.what-the-readers-see-identical");
         check(na == 160 && ca.bytes == 160 && ca.calls == 1, "P1.new-reads-160-bytes-in-one-copy");
-        check(nb == 5376 && cb.bytes == 5376, "P1.legacy-reads-5376-bytes-(the-fail-before)");
+        check(nb == 5360 && cb.bytes == 5360, "P1.legacy-reads-5360-bytes-(the-fail-before)");
         check(!ca.outOfBounds, "P1.in-bounds");
     }
-    // The rows the readers index, by name: 270..273 (solveCamera), 278 and 279 (shapeOk).
-    auto blk = randomBlock(5376, 7);
+    // The rows the readers index, by name: 269..272 (solveCamera), 277 and 278 (shapeOk) (270..273, 278, 279 on build 334925).
+    auto blk = randomBlock(5360, 7);
     particlecap::Shadow s;
-    CountingCopy c{blk.data(), 5376};
-    particlecap::capture(s, true, blk.data(), 5376, c);
-    for (uint32_t row : {270u, 271u, 272u, 273u, 278u, 279u})
+    CountingCopy c{blk.data(), 5360};
+    particlecap::capture(s, true, blk.data(), 5360, c);
+    for (uint32_t row : {269u, 270u, 271u, 272u, 277u, 278u})
         check(std::memcmp(s.bytes + row * 16, blk.data() + row * 16, 16) == 0, "P1.reader-row-present");
-    check(particlecap::kRangeBegin == 4320 && particlecap::kRangeEnd == 4480 && particlecap::kRangeBytes == 160,
+    check(particlecap::kRangeBegin == 4304 && particlecap::kRangeEnd == 4464 && particlecap::kRangeBytes == 160,
           "P1.range-constants");
 }
 
 static void p2Sizes() {
-    const uint32_t sizes[] = {0, 1, 63, 64, 65, 208, 4319, 4320, 4321, 4383, 4384, 4399, 4400, 4479, 4480, 4481, 5376, 8191, 8192, 8193, 65536};
+    const uint32_t sizes[] = {0, 1, 63, 64, 65, 208, 4303, 4304, 4305, 4367, 4368, 4383, 4384, 4463, 4464, 4465, 5360, 8191, 8192, 8193, 65536};
     for (uint32_t mapped : sizes) {
         auto mem = randomBlock(mapped ? mapped : 1, mapped + 11);
         particlecap::Shadow s;
         // Seed the shadow with a valid older capture so a refusal visibly invalidates it.
-        s.valid = true; s.size = 5376;
+        s.valid = true; s.size = 5360;
         CountingCopy c{mem.data(), mapped};
         const uint32_t got = particlecap::capture(s, true, mem.data(), mapped, c);
         const bool accepted = mapped >= particlecap::kMinBlock && mapped <= particlecap::kMaxShadow;
@@ -115,27 +115,27 @@ static void p2Sizes() {
         check(s.valid == accepted, "P2.valid-follows-acceptance");
         if (accepted) {
             check(s.size == mapped, "P2.size-is-the-mapped-size");
-            const uint32_t have = mapped > particlecap::kRangeBegin ? (mapped < 4480 ? mapped : 4480) - 4320 : 0;
-            check(have == 0 || std::memcmp(s.bytes + 4320, mem.data() + 4320, have) == 0, "P2.rows-inside-the-mapping-match");
-            // The readers' gates are the legacy gates: solveCamera needs 274 rows mapped, shapeOk 280.
+            const uint32_t have = mapped > particlecap::kRangeBegin ? (mapped < 4464 ? mapped : 4464) - 4304 : 0;
+            check(have == 0 || std::memcmp(s.bytes + 4304, mem.data() + 4304, have) == 0, "P2.rows-inside-the-mapping-match");
+            // The readers' gates are the legacy gates: solveCamera needs 273 rows mapped, shapeOk 279 (274 and 280 on build 334925).
             const ReaderView v = view(s);
-            check(v.solveGate == (mapped >= 4384) && v.shapeGate == (mapped >= 4480), "P2.reader-gates-unchanged");
+            check(v.solveGate == (mapped >= 4368) && v.shapeGate == (mapped >= 4464), "P2.reader-gates-unchanged");
             // A gate that passes must find every row it reads inside the copied range.
-            if (v.solveGate) check(std::memcmp(s.bytes + 4320, mem.data() + 4320, 64) == 0, "P2.solve-rows-present");
-            if (v.shapeGate) check(std::memcmp(s.bytes + 4448, mem.data() + 4448, 32) == 0, "P2.shape-rows-present");
+            if (v.solveGate) check(std::memcmp(s.bytes + 4304, mem.data() + 4304, 64) == 0, "P2.solve-rows-present");
+            if (v.shapeGate) check(std::memcmp(s.bytes + 4432, mem.data() + 4432, 32) == 0, "P2.shape-rows-present");
         } else {
             check(c.calls == 0, "P2.refused-reads-nothing");
         }
     }
     particlecap::Shadow s;
-    auto mem = randomBlock(5376, 3);
-    CountingCopy c{mem.data(), 5376};
-    particlecap::capture(s, true, mem.data(), 5376, c);
+    auto mem = randomBlock(5360, 3);
+    CountingCopy c{mem.data(), 5360};
+    particlecap::capture(s, true, mem.data(), 5360, c);
     check(s.valid, "P2.armed");
-    particlecap::capture(s, false, mem.data(), 5376, c);
+    particlecap::capture(s, false, mem.data(), 5360, c);
     check(!s.valid && c.calls == 1, "P2.stock-mode-invalidates-and-reads-nothing");
-    particlecap::capture(s, true, mem.data(), 5376, c);
-    particlecap::capture(s, true, nullptr, 5376, c);
+    particlecap::capture(s, true, mem.data(), 5360, c);
+    particlecap::capture(s, true, nullptr, 5360, c);
     check(!s.valid && c.calls == 2, "P2.null-pointer-invalidates-and-reads-nothing");
 }
 
@@ -194,9 +194,9 @@ struct Session {
     bool hasTarget = false;
     bool retireEnabled = true;
     CountingCopy copy;
-    std::vector<uint8_t> blk = randomBlock(5376, 99);
+    std::vector<uint8_t> blk = randomBlock(5360, 99);
     uint64_t readBytes = 0;
-    Session() { copy.base = blk.data(); copy.mapped = 5376; }
+    Session() { copy.base = blk.data(); copy.mapped = 5360; }
     void frame(bool smoke, bool legacy) {
         if (smoke) {                       // particleOnDraw: a matched draw learns, or keeps, the target
             tr.noteMatch();
@@ -204,8 +204,8 @@ struct Session {
         }
         for (int w = 0; w < 60; ++w) {     // the game's writes
             if (!hasTarget) continue;      // particleTarget() null: the Map tee remembers nothing
-            if (legacy) { CountingCopy c{blk.data(), 5376}; legacyCapture(sh, true, blk.data(), 5376, c); readBytes += c.bytes; }
-            else readBytes += particlecap::capture(sh, true, blk.data(), 5376, copy);
+            if (legacy) { CountingCopy c{blk.data(), 5360}; legacyCapture(sh, true, blk.data(), 5360, c); readBytes += c.bytes; }
+            else readBytes += particlecap::capture(sh, true, blk.data(), 5360, copy);
         }
         if (!legacy && retireEnabled && tr.frameBoundary(hasTarget)) { hasTarget = false; sh.valid = false; }
     }
@@ -215,10 +215,10 @@ static void p5Session() {
     Session now, was;
     for (int f = 0; f < 100; ++f) { now.frame(true, false); was.frame(true, true); }
     const uint64_t smokeNow = now.readBytes, smokeWas = was.readBytes;
-    check(smokeNow == 100ull * 60 * 160 && smokeWas == 100ull * 60 * 5376, "P5.while-smoke-is-on-screen-160-against-5376-per-write");
+    check(smokeNow == 100ull * 60 * 160 && smokeWas == 100ull * 60 * 5360, "P5.while-smoke-is-on-screen-160-against-5360-per-write");
     for (int f = 0; f < 2900; ++f) { now.frame(false, false); was.frame(false, true); }
     const uint64_t quietNow = now.readBytes - smokeNow, quietWas = was.readBytes - smokeWas;
-    check(quietWas == 2900ull * 60 * 5376, "P5.legacy-copies-every-write-for-the-whole-quiet-stretch");
+    check(quietWas == 2900ull * 60 * 5360, "P5.legacy-copies-every-write-for-the-whole-quiet-stretch");
     check(quietNow == (particlecap::kRetireFrames - 1) * 60ull * 160, "P5.new-pays-only-until-retirement");
     check(!now.hasTarget && !now.sh.valid, "P5.retired-and-shadow-dropped");
     check(quietNow * 100 < quietWas, "P5.over-a-hundredfold-fewer-bytes-read-from-mapped-memory");
@@ -226,7 +226,7 @@ static void p5Session() {
     now.frame(true, false);                      // smoke again
     check(now.hasTarget && now.tr.rearmed == 1, "P5.re-armed-by-the-next-matched-draw");
     check(now.readBytes - before == 60ull * 160, "P5.and-capturing-again-in-that-frame");
-    check(now.sh.valid && std::memcmp(now.sh.bytes + 4320, now.blk.data() + 4320, 160) == 0, "P5.shadow-rebuilt-from-the-next-write");
+    check(now.sh.valid && std::memcmp(now.sh.bytes + 4304, now.blk.data() + 4304, 160) == 0, "P5.shadow-rebuilt-from-the-next-write");
 }
 
 // ---- the probe ----

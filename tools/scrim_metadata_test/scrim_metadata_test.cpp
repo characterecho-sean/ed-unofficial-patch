@@ -245,7 +245,7 @@ int visorVsChecks() {
     check(edvr::remlokOnFootVisorVsBound(), "D: the visor's vertex shader hash on the vertex shader slot is the inline test's yes");
     edvr::bindingSetShader(BindSlot::Vs, p, 0xB553BB479B7C0B96ull);
     check(!edvr::remlokOnFootVisorVsBound(), "D: a hash one apart is a no");
-    edvr::bindingSetShader(BindSlot::Vs, p, 0x68ABCB9FEF6CA66Cull);
+    edvr::bindingSetShader(BindSlot::Vs, p, 0x4699FD1D4843BE5Cull);
     edvr::bindingSetShader(BindSlot::Ps, p, 0xB553BB479B7C0B97ull);
     check(!edvr::remlokOnFootVisorVsBound(), "D: the visor's vertex shader hash on the pixel shader slot is a no");
     edvr::bindingSetShader(BindSlot::Vs, p, 0xB553BB479B7C0B97ull);

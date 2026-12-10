@@ -35,7 +35,7 @@
 namespace edvr {
 class FlatWeaponFootprint {
     template<class T> using Ptr=Microsoft::WRL::ComPtr<T>;
-    static constexpr uint64_t kVs=0x025B4B9FF54622EDull;
+    static constexpr uint64_t kVs=0xD82FF0374080640Dull;
     static constexpr uint64_t kPs=0x46F92DC71BF8DFA5ull;
     static constexpr uint64_t kCap=384ull*1024*1024;
     static constexpr unsigned kStages=4;

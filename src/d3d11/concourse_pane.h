@@ -238,13 +238,13 @@ void concoursePaneBakeExpect(const float (*forward)[3], uint32_t count, uint32_t
 uint32_t concoursePaneBakeCaptured() noexcept;                              // the directions that have reached the resolve: all of the wanted ones are the end of the bake
 void concoursePaneBakeFinish() noexcept;
 void concoursePaneBakeCancel() noexcept;
-// From the flat runtime, with what the resolve is about to read: the scene's colour and depth before the visor and the HUD, and b1[270..275]. One relaxed load when no bake runs.
+// From the flat runtime, with what the resolve is about to read: the scene's colour and depth before the visor and the HUD, and b1[269..274]. One relaxed load when no bake runs.
 void concoursePaneBakeFrame(ID3D11DeviceContext* ctx, ID3D11ShaderResourceView* color, ID3D11ShaderResourceView* depth, const float camera[6][4], uint32_t width, uint32_t height) noexcept;
 // From Present, just before the real one: keeps the back buffer, or puts the kept image back. One relaxed load when no bake runs.
 void concoursePaneBakePresent(IDXGISwapChain* swap) noexcept;
 
 // ---- The VR bake (TEMPORARY, docs\concourse-cull-2026-11-05.md "Flight 51 results"): the same cube, filled from VR's own frames --------------------------------------------
-// The cull's tick (optimized_station.cpp) aims the eye cameras through the eye stub; this half copies each eye's camera rows (VS b1 270..279) on the GPU at its first
+// The cull's tick (optimized_station.cpp) aims the eye cameras through the eye stub; this half copies each eye's camera rows (VS b1 269..278) on the GPU at its first
 // recognised scene draw of a frame (SnapDraw, from vscreen.cpp's VR draw path), and at each eye's admitted tonemap draw (ToneDraw, the VR eye draw path, eye by the draw's
 // order in the frame as the proving build found it) dispatches the VR variant of the bake's shader with that eye's H (PS t1), its scene depth (depth_probe.h) and its rows.
 // The shader inverts the rows on the GPU, takes a texel only on the face the frame looks along (its own square) and inside the frame's clip, and counts per eye: the texels on
@@ -274,7 +274,7 @@ void concoursePaneVrBakeAimFrame(uint32_t frame, int face, uint32_t dwell, bool 
 struct ConcourseVrBakeRows {
     uint32_t frame = 0;
     int eye = -1;
-    float rows[10][4] = {};   // b1 270..279
+    float rows[10][4] = {};   // b1 269..278
 };
 struct ConcourseVrBakeCount {
     uint32_t frame = 0;

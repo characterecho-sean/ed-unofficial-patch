@@ -1,6 +1,6 @@
 #pragma once
 // Pure, platform-agnostic hardware scaling and runtime pump-budget decisions
-// for Elite Dangerous's asset streaming boost (build 334925).
+// for Elite Dangerous's asset streaming boost (build 337337).
 //
 // No Win32 headers, no global state: unit-tested directly by stream_boost_test.
 
@@ -10,15 +10,15 @@
 namespace edvr {
 namespace stream_boost {
 
-// Stock Elite Dangerous (build 334925) streaming parameters.
-constexpr uint32_t kStockStreamLoadCap = 30u;    // cmp rsi, 0x1e at StreamLoad (exe+0x9E8935)
+// Stock Elite Dangerous (build 337337) streaming parameters.
+constexpr uint32_t kStockStreamLoadCap = 30u;    // cmp rsi, 0x1e at StreamLoad (exe+0x9EB8D5)
 constexpr uint32_t kMaxStreamLoadCap = 256u;     // via 7-byte `cmp rsi, imm32` replacing `cmp rsi, 0x1e; movzx eax, al` (bounded below 512 to avoid O(N^2) TickActive overhead)
 constexpr uint32_t kStockPoolCap = 16u;          // SetMaxConcurrentStreams(16) at startup
-constexpr uint32_t kMaxPoolCap = 63u;            // matches fFileSystemDevice SSD MaxConcurrentIO (0x3F at 0x56EDE7)
-constexpr uint32_t kStockPumpTimeUs = 1000u;     // active gameplay clamp on fRes pump (exe+0x7F6EB0)
+constexpr uint32_t kMaxPoolCap = 63u;            // matches fFileSystemDevice SSD MaxConcurrentIO (0x3F at 0x571627)
+constexpr uint32_t kStockPumpTimeUs = 1000u;     // active gameplay clamp on fRes pump (exe+0x7F9C90)
 constexpr uint32_t kStockPumpMaxIter = 64u;
 
-// Original 7 bytes at exe+0x9E8935..0x9E893B:
+// Original 7 bytes at exe+0x9EB8D5..0x9EB8DB:
 //   48 83 FE 1E  cmp rsi, 0x1e
 //   0F B6 C0     movzx eax, al  (redundant: preceded by `shr eax, 0x1f; or al, cl` with cl in {0,1})
 constexpr uint8_t kStreamLoadCapOrig7[7] = {0x48, 0x83, 0xFE, 0x1E, 0x0F, 0xB6, 0xC0};
@@ -43,7 +43,7 @@ constexpr uint32_t kBoostPendingThreshold = 8u;
 constexpr double kFlatTightFrameMs = 33.0;
 constexpr double kVrTightFrameMs = 11.0;
 
-// StreamCategory entry flag bitfield (build 334925, entry +0x14).
+// StreamCategory entry flag bitfield (build 337337, entry +0x14).
 constexpr uint32_t kFlagLoadableBit = 0x20000000u;
 
 inline bool isEntryWantLoad(float prio, uint32_t flags) noexcept {

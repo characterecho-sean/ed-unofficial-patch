@@ -33,9 +33,9 @@ namespace edvr { namespace {
 // observes its source and stack-local helper, and calls the original once.
 // On another build every address here and in stationcam::kGameRvas comes from
 // the signature resolver (src\common\game_build.h), or the capture stands down.
-constexpr uintptr_t kRendererRva = 0x2874290;
+constexpr uintptr_t kRendererRva = 0x28B9EB0;
 constexpr uint8_t kPrologue[15] = {0x48,0x89,0x5C,0x24,0x08,0x48,0x89,0x74,0x24,0x10,0x57,0x48,0x83,0xEC,0x20};
-constexpr uintptr_t kMainViewCallerRva = 0x281D259; // the MainView root's renderer call returns here
+constexpr uintptr_t kMainViewCallerRva = 0x2862F19; // the MainView root's renderer call returns here
 constexpr uint32_t kHookRvas[] = {static_cast<uint32_t>(kRendererRva), static_cast<uint32_t>(kMainViewCallerRva)};
 constexpr unsigned kSourceSlots = 16, kRefreshSlots = 32;
 constexpr unsigned kReportRows = 1024;
@@ -307,7 +307,7 @@ bool install(State& s) noexcept {
     const HMODULE game = GetModuleHandleW(L"EliteDangerous64.exe");
     if (!game) { s.waitReason = "game-module-unavailable"; return false; }
     const uintptr_t base = reinterpret_cast<uintptr_t>(game);
-    // The addresses in the running build (src\common\game_build.h): build 334925's own; on an unknown build each the signature
+    // The addresses in the running build (src\common\game_build.h): build 337337's own; on an unknown build each the signature
     // resolver found, and the capture stands down unless it found every one.
     uint32_t imageSize = 0, missing = 0;
     const bool identityRead = gameBuildIdentity(nullptr, &imageSize);
@@ -315,7 +315,7 @@ bool install(State& s) noexcept {
     const bool allFound = gameRvasFound(kHookRvas, std::size(kHookRvas), &missing) &&
         gameRvasFound(stationcam::kGameRvas, stationcam::kGameAddresses, &missing);
     if (!allFound) {
-        Log::get().note("flat stationary camera: %s, and 0x%X in build 334925 (an address the renderer capture needs) was not found "
+        Log::get().note("flat stationary camera: %s, and 0x%X in build 337337 (an address the renderer capture needs) was not found "
                         "by signature; the capture stands down", gameBuildText(), static_cast<unsigned>(missing));
         s.waitReason = "not-found-by-signature"; return false;
     }
@@ -325,13 +325,13 @@ bool install(State& s) noexcept {
         !gamePinMatches(static_cast<uint32_t>(kRendererRva), found, kPrologue, sizeof(found))) {
         if (knownBuild) { s.waitReason = "verified-exe-or-prologue-mismatch"; return false; }
         Log::get().note("flat stationary camera: %s: the renderer was found by signature at 0x%llX, but its fifteen prologue bytes are "
-                        "not build 334925's outside the masked fields; the capture stands down",
+                        "not build 337337's outside the masked fields; the capture stands down",
                         gameBuildText(), static_cast<unsigned long long>(rendererRva));
         s.waitReason = "prologue-mismatch-after-signature"; return false;
     }
     for (unsigned i = 0; i < stationcam::kGameAddresses; ++i) s.game.at[i] = gameAddress(base, gameRva(stationcam::kGameRvas[i]));
     s.mainViewCaller = gameAddress(base, gameRva(static_cast<uint32_t>(kMainViewCallerRva)));
-    // The bound on the RVAs the log prints: build 334925's, as it always was; another build's SizeOfImage.
+    // The bound on the RVAs the log prints: build 337337's, as it always was; another build's SizeOfImage.
     constexpr uintptr_t kKnownLogBound = 0x6000000;
     s.imageSize = knownBuild ? kKnownLogBound : imageSize;
     if (!s.game.found() || !s.mainViewCaller || !s.imageSize) { s.waitReason = "not-found-by-signature"; return false; }
@@ -346,7 +346,7 @@ bool install(State& s) noexcept {
         s.waitReason = "CodeHook-refused"; return false;
     }
     if (!knownBuild)
-        Log::get().note("flat stationary camera: the renderer (0x2874290 in build 334925) and the capture's %u other addresses were "
+        Log::get().note("flat stationary camera: the renderer (0x28B9EB0 in build 337337) and the capture's %u other addresses were "
                         "found by signature on %s; the renderer is at 0x%llX",
                         static_cast<unsigned>(std::size(kHookRvas) - 1 + stationcam::kGameAddresses), gameBuildText(),
                         static_cast<unsigned long long>(rendererRva));

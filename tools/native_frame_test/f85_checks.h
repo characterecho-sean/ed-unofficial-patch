@@ -1751,8 +1751,8 @@ inline void run87(Check&& check) {
         check(g.compare(0.0) && g.compare(9e-6) && !g.latchedOff && g.both == 2, "F87f: a match is accepted: the fallback stays on");
         check(!g.compare(2e-5) && g.latchedOff && g.mismatches == 1 && std::fabs(g.maxDiff - 2e-5) < 1e-12, "F87f: one difference over 1e-5 latches the fallback off");
         check(!g.compare(0.0) && g.latchedOff, "F87f: and it stays off");
-        check(f87::fallbackPair(f87::kFbVs, f87::kFbPs) && !f87::fallbackPair(f87::kFbVs, 0) && !f87::fallbackPair(0, f87::kFbPs) && f87::kFbVs == 0xF516BF0201303B87ull && f87::kFbPs == 0xB40B0462256E31C2ull,
-              "F87f: the fallback is the depth prepass pair F516BF02 / B40B0462");
+        check(f87::fallbackPair(f87::kFbVs, f87::kFbPs) && !f87::fallbackPair(f87::kFbVs, 0) && !f87::fallbackPair(0, f87::kFbPs) && f87::kFbVs == 0xA084ED9D2DBAC4CEull && f87::kFbPs == 0xB40B0462256E31C2ull,
+              "F87f: the fallback is the depth prepass pair A084ED9D / B40B0462");
     }
 
 #ifdef _WIN32
@@ -1810,23 +1810,23 @@ inline void run87(Check&& check) {
         check(f87::callTarget(f87::kPins[f87::kPinFocusGetter].rva, f87::kPins[f87::kPinFocusGetter].bytes) == f87::kGetterFocus &&
                   f87::callTarget(f87::kPins[f87::kPinNearbyGetter].rva, f87::kPins[f87::kPinNearbyGetter].bytes) == f87::kGetterNearby &&
                   f87::callTarget(f87::kPins[f87::kPinTargetGetter].rva, f87::kPins[f87::kPinTargetGetter].bytes) == f87::kGetterNearby,
-              "F87p: the three getter calls decode to 0x191F140 (focus) and 0x1A43230 (nearby, target)");
-        check(f87::kSlotUpdateIndicator == 0x520B2E8u + 0x48u && f87::kSlotSetMarker == 0x520B2E8u + 0x50u && f87::kSlotUpdateMarker == 0x520B2E8u + 0x60u &&
+              "F87p: the three getter calls decode to 0x195AEC0 (focus) and 0x1A80190 (nearby, target)");
+        check(f87::kSlotUpdateIndicator == 0x52BC358u + 0x48u && f87::kSlotSetMarker == 0x52BC358u + 0x50u && f87::kSlotUpdateMarker == 0x52BC358u + 0x60u &&
                   f87::kPins[3].bytes[2] == 0x50 && f87::kPins[4].bytes[2] == 0x50 && f87::kPins[5].bytes[2] == 0x50,
-              "F87p: the swapped slots are +0x48, +0x50 and +0x60 of the interface at 0x520B2E8, and the three SetMarker calls read call [rax+0x50]");
-        check(f87::roleOfReturn(0x1AA9DE4) == f87::kRoleFocus && f87::roleOfReturn(0x1AA9F67) == f87::kRoleFocusHidden && f87::roleOfReturn(0x1A9E27D) == f87::kRoleNearby &&
-                  f87::roleOfReturn(0x1AA4D66) == f87::kRoleTarget && f87::roleOfReturn(0x1A9E74D) == f87::kRoleList && f87::roleOfReturn(0x1234) == f87::kRoleOther &&
-                  f87::kPins[3].rva + 3 == 0x1AA9DE4u && f87::kPins[4].rva + 3 == 0x1A9E27Du && f87::kPins[5].rva + 3 == 0x1AA4D66u,
+              "F87p: the swapped slots are +0x48, +0x50 and +0x60 of the interface at 0x52BC358, and the three SetMarker calls read call [rax+0x50]");
+        check(f87::roleOfReturn(0x1AE83C4) == f87::kRoleFocus && f87::roleOfReturn(0x1AE8547) == f87::kRoleFocusHidden && f87::roleOfReturn(0x1ADC85D) == f87::kRoleNearby &&
+                  f87::roleOfReturn(0x1AE3346) == f87::kRoleTarget && f87::roleOfReturn(0x1ADCD2D) == f87::kRoleList && f87::roleOfReturn(0x1234) == f87::kRoleOther &&
+                  f87::kPins[3].rva + 3 == 0x1AE83C4u && f87::kPins[4].rva + 3 == 0x1ADC85Du && f87::kPins[5].rva + 3 == 0x1AE3346u,
               "F87p: the roles come from the return addresses (the pinned calls plus 3)");
-        // F92c: the indicator owner 0x1AA9830, its SetMarker's role, its callers and the type each passes, and the stack offset of its own return address
+        // F92c: the indicator owner 0x1AE7E10, its SetMarker's role, its callers and the type each passes, and the stack offset of its own return address
         const f87::Pin& entry = f87::kPins[f87::kPinIndicatorEntry];
-        check(entry.rva == 0x1AA9830u && entry.len == 7 && entry.bytes[3] == 0x48 && entry.bytes[4] == 0x83 && entry.bytes[5] == 0xEC &&
+        check(entry.rva == 0x1AE7E10u && entry.len == 7 && entry.bytes[3] == 0x48 && entry.bytes[4] == 0x83 && entry.bytes[5] == 0xEC &&
                   entry.bytes[6] == f87::kIndicatorOuterReturnOffset,
               "F92c: the indicator owner's pinned prologue is mov rax,rsp; sub rsp,0x68 and the outer return offset is that immediate (no push before the call)");
-        check(f87::roleOfReturn(f87::kPins[17].rva + 3) == f87::kRoleIndicator && f87::kPins[17].rva == 0x1AA9928u && f87::kPins[16].rva == 0x1AA98EAu &&
-                  f87::roleOfReturn(0x1AA992B) == f87::kRoleIndicator && std::string(f87::roleText(f87::kRoleIndicator)) == "indicator" &&
+        check(f87::roleOfReturn(f87::kPins[17].rva + 3) == f87::kRoleIndicator && f87::kPins[17].rva == 0x1AE7F08u && f87::kPins[16].rva == 0x1AE7ECAu &&
+                  f87::roleOfReturn(0x1AE7F0B) == f87::kRoleIndicator && std::string(f87::roleText(f87::kRoleIndicator)) == "indicator" &&
                   std::string(f87::roleText(f87::kRoleOther)) == "other",
-              "F92c: the indicator owner's SetMarker (0x1AA9928) returns to 0x1AA992B, the role 'indicator'; UpdateIndicator is called just before it (0x1AA98EA)");
+              "F92c: the indicator owner's SetMarker (0x1AE7F08) returns to 0x1AE7F0B, the role 'indicator'; UpdateIndicator is called just before it (0x1AE7ECA)");
         bool callers = true;
         const uint32_t callPin[3] = {18, 20, 22}, typePin[3] = {19, 21, 23}, wantType[3] = {1000u, 1001u, 1001u};
         for (int i = 0; i < 3; ++i) {
@@ -1834,11 +1834,11 @@ inline void run87(Check&& check) {
             const f87::Pin& t = f87::kPins[typePin[i]];
             uint32_t imm = 0;
             std::memcpy(&imm, t.bytes + 1, 4);
-            callers = callers && c.len == 5 && c.bytes[0] == 0xE8 && f87::callTarget(c.rva, c.bytes) == 0x1AA9830u && t.bytes[0] == 0xBA && imm == wantType[i] &&
+            callers = callers && c.len == 5 && c.bytes[0] == 0xE8 && f87::callTarget(c.rva, c.bytes) == 0x1AE7E10u && t.bytes[0] == 0xBA && imm == wantType[i] &&
                       f87::indicatorTypeOfCaller(c.rva + 5) == wantType[i] && t.rva < c.rva && c.rva - t.rva <= 0x20u;
         }
         check(callers && f87::indicatorTypeOfCaller(0x1234) == 0u,
-              "F92c: the three callers call 0x1AA9830 with mov edx,1000 (0x1AA9778) and mov edx,1001 (0x1AAE644, 0x1AB67CB); their return addresses give those types");
+              "F92c: the three callers call 0x1AE7E10 with mov edx,1000 (0x1AE7D58) and mov edx,1001 (0x1AECC24, 0x1AF4DAB); their return addresses give those types");
         // the focus state: the prompt's hidden path clears only its own key; a focus indicator key holds until a quiet second
         uint64_t s = f87::focusPack(-1, f87::kFocusSrcNone);
         s = f87::focusStep(s, f87::kFocusEvIndicator, 45);
@@ -1857,8 +1857,8 @@ inline void run87(Check&& check) {
         const f87::Pin& fo = f87::kPins[24];
         const f87::Pin& fs = f87::kPins[25];
         const f87::Pin& no = f87::kPins[26];
-        check(fo.rva == 0x1AA9DC1u && no.rva == 0x1A9E259u && fo.bytes[4] == f87::kSetMarkerOffsetPtrOffset && no.bytes[4] == f87::kSetMarkerOffsetPtrOffset &&
-                  fo.bytes[0] == 0x48 && fo.bytes[1] == 0x89 && fo.bytes[2] == 0x54 && fs.rva == 0x1AA9D7Bu && fs.bytes[7] == 0x10 &&
+        check(fo.rva == 0x1AE83A1u && no.rva == 0x1ADC839u && fo.bytes[4] == f87::kSetMarkerOffsetPtrOffset && no.bytes[4] == f87::kSetMarkerOffsetPtrOffset &&
+                  fo.bytes[0] == 0x48 && fo.bytes[1] == 0x89 && fo.bytes[2] == 0x54 && fs.rva == 0x1AE835Bu && fs.bytes[7] == 0x10 &&
                   fo.rva < f87::kPins[3].rva && f87::kPins[3].rva - fo.rva < 0x30u && no.rva < f87::kPins[4].rva && f87::kPins[4].rva - no.rva < 0x30u,
               "F93c: the focus and nearby SetMarker calls store the offset's address at [rsp+0x30] just before the call; the focus offset is read from [[hud+0x50]+0x10]");
         check(!f87::hasDesignOffset(0.0f, 0.0f) && !f87::hasDesignOffset(5e-5f, -5e-5f) && f87::hasDesignOffset(0.031f, -0.022f) && f87::hasDesignOffset(0.0f, 0.5f) &&
@@ -1941,7 +1941,7 @@ inline void run87(Check&& check) {
         for (int i = 0; i < 2; ++i) lc.index(624);
         lc.text(txt, sizeof(txt));
         check(none && std::strcmp(txt, "3600:2 624:2") == 0, "F87p: the label's index counts are listed as count:draws (3600 and 624 are the two the F85 dump showed), none when there are none");
-        check(f87::kLabelVs == 0xB10B032BDFD46700ull && f87::kLabelPs == 0xDB899F4BD577F2E5ull, "F87p: the label's shaders are VS B10B032BDFD46700 and PS DB899F4BD577F2E5");
+        check(f87::kLabelVs == 0x40A7736ED56EF38Full && f87::kLabelPs == 0xDB899F4BD577F2E5ull, "F87p: the label's shaders are VS 40A7736ED56EF38F and PS DB899F4BD577F2E5");
     }
 }
 

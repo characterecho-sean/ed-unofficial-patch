@@ -23,8 +23,8 @@ using laser_scene_tone_test::draw;
 using laser_scene_tone_test::camera;
 
 constexpr uint64_t kFrame = 36960;
-constexpr uint64_t kPoolVs = 0xBFE51414CC3024B4ull, kPoolPs = 0xDB79AE788E049DFDull;   // a keyed pool pair
-constexpr uint64_t kPreviewPs = 0xA17504A2627767F2ull;                                 // the loadout preview's unkeyed pixel shader
+constexpr uint64_t kPoolVs = 0x1393C4A69E90B3F7ull, kPoolPs = 0x0082491602416C98ull;   // a keyed pool pair
+constexpr uint64_t kPreviewPs = 0x249A9F129BD0A4E9ull;                                 // the loadout preview's unkeyed pixel shader
 constexpr uint64_t kStarVs = 0x0EE43D81E394E70Cull;                                    // the star's depth-only pre-pass: null pixel shader, colour writes off, no b1
 
 struct Scene {
@@ -32,7 +32,7 @@ struct Scene {
     const void *depth = token(0x2000), *dsv = token(0x2001), *gbuf = token(0x1000), *hdr = token(0x4000);
     Scene() { p->frame = kFrame; p->output = token(0x9000); p->width = 1920; p->height = 1200; p->format = 28; }
     // An unkeyed G-buffer writer: a Screen-kind draw no source record tracks.
-    FlatRuntimeDraw writer(const void* colour = nullptr, uint64_t vs = 0x114AF608F86D9ED8ull, float nearPlane = .025f, uint32_t format = 23) {
+    FlatRuntimeDraw writer(const void* colour = nullptr, uint64_t vs = 0x9431170286419DBAull, float nearPlane = .025f, uint32_t format = 23) {
         auto d = draw(colour ? colour : gbuf, format, depth, dsv, vs, kPreviewPs);
         d.key.kind = kFlatContractScreen;
         camera(d, kFrame, p->sequence + 1, nearPlane);
@@ -301,12 +301,12 @@ inline unsigned run() {
         w.see(w.writer());
         expect(w.donor(w.lighting()).role == Role::Witness && w.entry(w.gbuf)->writers == 1, "a writer after the write speaks for SRV0 again");
         Scene lo;   // the loadout order: a prepass binding the G-buffer, a clear of it, then the G-buffer fill
-        lo.see(lo.writer(nullptr, 0xF516BF0201303B87ull));
+        lo.see(lo.writer(nullptr, 0xA084ED9D2DBAC4CEull));
         lo.see(lo.writer(nullptr, 0x0123456789ABCDEFull, .5f));   // a second camera, drawn before the clear
         expect(!lo.donor(lo.lighting()) && lo.entry(lo.gbuf)->conflict == FlatWitnessConflict::Camera, "before the clear, two cameras: none");
         flatRuntimeWritten(*lo.p, lo.gbuf);
         lo.see(lo.writer());
-        lo.see(lo.writer(nullptr, 0x8B589D25B2A0ADDCull));
+        lo.see(lo.writer(nullptr, 0x67AE6A496923EFE7ull));
         expect(lo.donor(lo.lighting()).role == Role::Witness && lo.entry(lo.gbuf)->writers == 2,
                "a cleared G-buffer is spoken for by the writers after the clear alone");
         lo.see(lo.writer(nullptr, 0x0123456789ABCDEFull, .5f));
@@ -340,7 +340,7 @@ inline unsigned run() {
         ia.see(ia.writer());
         expect(ia.donor(ia.lighting()).role == Role::Witness && ia.entry(ia.gbuf)->writers == 1, "the first camera writer after it opens the entry");
         expect(flatProjectionB1Unread(0x53211E8C072CD02Eull, 0x7EAC71963E66C5FEull) && flatProjectionB1Unread(0xFC1193AFFC596F74ull, 0x258B95AC99520C1Full) &&
-               !flatProjectionB1Unread(0x53211E8C072CD02Eull, 0x7EAC71963E66C5FFull) && !flatProjectionB1Unread(0x114AF608F86D9ED8ull, kPreviewPs),
+               !flatProjectionB1Unread(0x53211E8C072CD02Eull, 0x7EAC71963E66C5FFull) && !flatProjectionB1Unread(0x9431170286419DBAull, kPreviewPs),
                "b1-free pairs are exact");
         // the star's depth-only pre-pass (null pixel shader, colour writes off, no b1) draws first in the Detailed Surface Scanner and the Full
         // System Scanner, ahead of the terrain that carries the camera (edvr_gfx_20261022_101031). It reads no b1.

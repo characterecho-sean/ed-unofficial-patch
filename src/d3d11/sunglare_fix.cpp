@@ -67,7 +67,7 @@ ID3D11VertexShader*  g_savedVs = nullptr;  // the game's, across one draw
 bool                 g_worldEngaged = false;
 
 // The true head-tracked camera POSE (3x4 rows from scene-block offset
-// 932), kept for the alignment telemetry -- the reading that finally
+// 928; 932 on build 334925), kept for the alignment telemetry -- the reading that finally
 // closed the case: the glare CB's rows follow the head COMPLETELY
 // (align 1.0, cf identical to tf through a full sweep). There is no
 // camera clamp in the constants, so no calibrated projection to hold;
@@ -232,13 +232,13 @@ void* sunglareSceneCbTarget() {
 }
 
 void sunglareSceneRows(const void* data, uint32_t bytes) {
-    // The TRUE head-tracked view matrix lives at float offset 932 of
+    // The TRUE head-tracked view matrix lives at float offset 928 (row 232; 932, row 233, on build 334925) of
     // the big scene block -- named by the two-shot dump: this camera
     // turned the full 150 degrees with the head while the glare
     // camera's constants froze at the clamp. Three 3x4 rows, rotation
     // plus translation; validated as near-unit orthogonal before use.
-    if (!detail::g_sunglareWorld || !data || bytes < (944 * 4)) return;
-    const float* f = static_cast<const float*>(data) + 932;
+    if (!detail::g_sunglareWorld || !data || bytes < (940 * 4)) return;
+    const float* f = static_cast<const float*>(data) + 928;
     const float l0 = sqrtf(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]);
     const float l1 = sqrtf(f[4] * f[4] + f[5] * f[5] + f[6] * f[6]);
     const float l2 = sqrtf(f[8] * f[8] + f[9] * f[9] + f[10] * f[10]);
@@ -249,7 +249,7 @@ void sunglareSceneRows(const void* data, uint32_t bytes) {
     g_trueViewValid = true;
     if (!g_camDumped) {
         g_camDumped = true;
-        Log::get().note("true view matrix live (offset 932; |rows| %.3f "
+        Log::get().note("true view matrix live (offset 928; |rows| %.3f "
                         "%.3f %.3f).", l0, l1, l2);
     }
 }

@@ -2,7 +2,7 @@
 
 ED-UP does three jobs. It can upscale the picture. It draws Odyssey's on-foot game in stereo. It corrects drawings that are right on a monitor and wrong when each eye has its own view.
 
-The fixes below are release 0.22.2. [Every setting and its default](https://github.com/characterecho-sean/ed-unofficial-patch/blob/main/docs/fixes.md) is the long page. The notes of each release name anything that release adds.
+The fixes below are release 0.24.0. [Every setting and its default](https://github.com/characterecho-sean/ed-unofficial-patch/blob/main/docs/fixes.md) is the long page. The notes of each release name anything that release adds.
 
 The changes live in memory while Elite runs. ED-UP leaves the game's files on disk as Frontier wrote them. It leaves your account, ships, cargo, credits, and missions alone. Look to aim is the one place it turns your commander, and it does that with the same kind of input a mouse sends. It leaves anti-cheat untouched, and it runs under its own name.
 
@@ -51,13 +51,13 @@ Terrain at the edge of your view is culled in the stock game from a head pose th
 
 In the Scorpion's gunner seat the camera starts inside the gun. ED-UP brings it back over the turret and places the turret panels and radar where they can be read. The Scarab is left as the game draws it.
 
-Galaxy Map lines, text, and icons are drawn sharp, and they hold still as you turn your head. On the System Map a click selects a body and a second click moves to it, as on a monitor. The Orrery view is unchanged.
+Galaxy Map lines, text, and icons are drawn sharp, and they hold still as you turn your head. On the System Map a click selects a body and a second click moves to it, as on a monitor. The Orrery view is unchanged. A switch on the Visual page, VR Galaxy and System Map fixes (`fix.vr_maps`, on by default), turns ED-UP's changes to the maps' pointer, arrow, panels, icons, and markers off and leaves them as the game draws them. The map text and overlays are still drawn sharp.
 
 Inside a station, drawing skips what you cannot see. Shut in a hangar, the station outside the hangar is skipped, including sunlight leaking in, until you launch. In a concourse, the windows show a picture of the exterior until you walk up to the glass.
 
 ## On a monitor
 
-A flat install has the upscalers, UI quality, sharpness, star glow, steady smoke and steam, the older Horizons canopy, station culling, and a choice to skip the launch movie. It has its own settings file and its own F8 panel. [On a flat screen](https://github.com/characterecho-sean/ed-unofficial-patch/blob/main/docs/fixes.md#on-a-flat-screen).
+A flat install has the upscalers, UI quality (which works above Supersampling 1.0 too), sharpness, star glow, steady smoke and steam, the older Horizons canopy, station culling, and a choice to skip the launch movie. It has its own settings file and its own F8 panel. [On a flat screen](https://github.com/characterecho-sean/ed-unofficial-patch/blob/main/docs/fixes.md#on-a-flat-screen).
 
 ## Looks you can change, and effects you can drop
 

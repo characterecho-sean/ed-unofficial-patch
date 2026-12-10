@@ -30,10 +30,10 @@ namespace {
 
 // The composite's shape, from the census A/B that named it, is targetSharpShape (target_sharp.h).
 
-// vs E508648660A352B2, measured on game build 332753. Matched by hash
+// vs 1A6EE8FA9FE4F7B6, measured on game build 332753. Matched by hash
 // because the alternative -- matching on shape alone -- would catch every
 // other 6-index quad that samples one non-eye-sized texture.
-constexpr uint64_t kVsHash = 0xE508648660A352B2ull;
+constexpr uint64_t kVsHash = 0x1A6EE8FA9FE4F7B6ull;
 
 // Shared by both resamplers: the bindings, a Catmull-Rom fetch, and the
 // game's own colour maths.

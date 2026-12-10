@@ -8,7 +8,7 @@ rebuild moves left out of the comparison.  This tool is step 1: the offline
 generator, a copy of the runtime matcher in Python, and a check that measures
 whether the matcher would have found every address on builds we hold.
 
-    python tools/hook_signatures.py generate --exe analysis/EliteDangerous64-334925.exe ^
+    python tools/hook_signatures.py generate --exe analysis/EliteDangerous64-337337.exe ^
         --rvas .agents/build-334925/map_all.json --out build/hook_signatures.json [--dry-run]
     python tools/hook_signatures.py resolve --table build/hook_signatures.json --exe <exe>
     python tools/hook_signatures.py check --table build/hook_signatures.json --exe <exe> ^
@@ -1816,8 +1816,8 @@ def self_test():
     with tempfile.TemporaryDirectory() as td:
         s = Path(td)
         (s / "d3d11").mkdir()
-        tab = {"stamp": 0x6ADA8048, "size": 0x640C000,
-               "targets": [(0x4314C60, "code", 0x4314C60, 0x4314C9B), (0x5189070, "data", 0x5189070, 0x5189071)]}
+        tab = {"stamp": 0x6B18149D, "size": 0x64DC000,
+               "targets": [(0x439F860, "code", 0x439F860, 0x439F89B), (0x5239630, "data", 0x5239630, 0x5239631)]}
 
         def audited(name, text):
             (s / "d3d11" / name).write_text(text, encoding="utf-8")
@@ -1826,41 +1826,41 @@ def self_test():
             finally:
                 (s / "d3d11" / name).unlink()
 
-        good = ('constexpr uintptr_t kStoreRva = 0x4314C60u;  // base + 0x4314C60 in a comment\n'
-                'const char* kText = "base + 0x4314C60";\n'
+        good = ('constexpr uintptr_t kStoreRva = 0x439F860u;  // base + 0x439F860 in a comment\n'
+                'const char* kText = "base + 0x439F860";\n'
                 'struct E { const char* name; uintptr_t rva; };\n'
-                'E g_entry{"store", 0x4314C60u};\n'
-                'constexpr uintptr_t kVtables[2] = {0x5189070u, 0x4314C64u};\n'
+                'E g_entry{"store", 0x439F860u};\n'
+                'constexpr uintptr_t kVtables[2] = {0x5239630u, 0x439F864u};\n'
                 'void f(uintptr_t base, E& e, uintptr_t v) {\n'
                 '    if (!gameRvasFound(kVtables, 2, nullptr)) return;\n'
                 '    const uintptr_t at = gameRva(static_cast<uint32_t>(kStoreRva));\n'
-                '    use(base + at, base + gameRva(0x4314C65) + 5, base + gameRva(uint32_t(e.rva)));\n'
+                '    use(base + at, base + gameRva(0x439F865) + 5, base + gameRva(uint32_t(e.rva)));\n'
                 '    if (v == base + gameRva(static_cast<uint32_t>(kVtables[0]))) Log::get().note("%x", kStoreRva);\n'
                 '    static_assert(sizeof(kVtables) == 16, "two");\n'
                 '}\n')
         check(audited("good.cpp", good) == [], "audit: resolved uses pass: %s" % audited("good.cpp", good))
         for name, text, rule, what in (
-                ("b1.cpp", "void f(uintptr_t b){ use(b + 0x4314C60); }", "routed", "base + a literal"),
-                ("b2.cpp", "constexpr uintptr_t kRva = 0x4314C60;\nvoid f(uintptr_t b){ use(b + kRva); }",
+                ("b1.cpp", "void f(uintptr_t b){ use(b + 0x439F860); }", "routed", "base + a literal"),
+                ("b2.cpp", "constexpr uintptr_t kRva = 0x439F860;\nvoid f(uintptr_t b){ use(b + kRva); }",
                  "routed", "base + a constant"),
-                ("b3.cpp", "struct E{uintptr_t rva;}; void f(uintptr_t b, E& e){ gameRva(0x4314C60); use(b + e.rva); }",
+                ("b3.cpp", "struct E{uintptr_t rva;}; void f(uintptr_t b, E& e){ gameRva(0x439F860); use(b + e.rva); }",
                  "routed", "base + entry.rva"),
-                ("b4.cpp", "constexpr uintptr_t kTable[] = {0x4314C60, 0x4314C61};\n"
+                ("b4.cpp", "constexpr uintptr_t kTable[] = {0x439F860, 0x439F861};\n"
                            "bool f(uintptr_t r){ for (uintptr_t k : kTable) if (r == k) return true; return false; }",
                  "routed", "a table of addresses walked raw"),
-                ("b5.cpp", "bool f(uint32_t r){ switch(r){ case 0x4314C60: return true; } return false; }",
+                ("b5.cpp", "bool f(uint32_t r){ switch(r){ case 0x439F860: return true; } return false; }",
                  "routed", "a case label"),
-                ("b6.cpp", "constexpr uintptr_t kRva = 0x4315000;", "known", "an address the table does not hold"),
-                ("b7.cpp", "constexpr uintptr_t kRva = 0x144314C60ull;", "known", "a VA"),
-                ("b8.cpp", "constexpr uint32_t kStamp = 1792704584u;", "identity", "the stamp"),
-                ("b9.cpp", "bool f(uint32_t s){ return s == 0x640C000u; }", "identity", "the image size")):
+                ("b6.cpp", "constexpr uintptr_t kRva = 0x43A0000;", "known", "an address the table does not hold"),
+                ("b7.cpp", "constexpr uintptr_t kRva = 0x14439F860ull;", "known", "a VA"),
+                ("b8.cpp", "constexpr uint32_t kStamp = 1796740253u;", "identity", "the stamp"),
+                ("b9.cpp", "bool f(uint32_t s){ return s == 0x64DC000u; }", "identity", "the image size")):
             got = audited(name, text)
             check(any((": %s: " % rule) in p for p in got), "audit: %s fails as %s: %s" % (what, rule, got))
         check(audited("ok.cpp", "constexpr uint32_t kMask = 0xFFFFFFu; int n = 60000000;") == [],
               "audit: masks and decimal counts are not addresses")
         (s / "d3d11" / "native_on_foot_core.h").write_text(
-            "namespace ecm {\nconstexpr uint32_t kExpectedTimestamp = 0x6ADA8048u;\n"
-            "constexpr uintptr_t kFooRva = 0x4314C60u;\n}\n"
+            "namespace ecm {\nconstexpr uint32_t kExpectedTimestamp = 0x6B18149Du;\n"
+            "constexpr uintptr_t kFooRva = 0x439F860u;\n}\n"
             "inline uintptr_t foo(uintptr_t b) { return b + kFooRva; }\n", encoding="utf-8")
         check(audit(s, tab)[0] == [], "audit: an exact-only file may key on the build and add the base")
         check(any(": identity: " in p for p in audited("c1.cpp", "bool f(uint32_t s){ return s == ecm::kExpectedTimestamp; }")),
@@ -1873,17 +1873,17 @@ def self_test():
         for name in ("native_on_foot.cpp", "native_on_foot_hooks.cpp", "avatar_hooks_core.h", "avatar_skeleton_core.h",
                      "native_on_foot_f87.h", "native_on_foot_f111.h", "native_on_foot_f114b.h", "native_on_foot_f116.h",
                      "native_on_foot_f154.h"):
-            check(audited(name, "bool f(uint32_t stamp){ return stamp == 0x6ADA8048u; }\n"
-                                "uintptr_t g(uintptr_t b){ return b + 0x4315000u; }") == [],
+            check(audited(name, "bool f(uint32_t stamp){ return stamp == 0x6B18149Du; }\n"
+                                "uintptr_t g(uintptr_t b){ return b + 0x43A0000u; }") == [],
                   "audit: the exact-build native file %s retains its identity and raw addresses" % name)
         for name in ("native_on_foot_future.h", "native_on_foot_f999.h", "avatar_hooks_future.h", "explorer_cam_future.h"):
-            check(any(": routed: " in p for p in audited(name, "uintptr_t f(uintptr_t b){ return b + 0x4314C60u; }")),
+            check(any(": routed: " in p for p in audited(name, "uintptr_t f(uintptr_t b){ return b + 0x439F860u; }")),
                   "audit: a new similarly named file %s is not exact-only" % name)
-        reflex_gate = ('constexpr uint32_t kSupportedStamp=0x6ADA8048,kSupportedImageSize=0x640C000;'
+        reflex_gate = ('constexpr uint32_t kSupportedStamp=0x6B18149D,kSupportedImageSize=0x64DC000;'
                        'bool installOnce() noexcept { uint32_t stamp=0;'
                        'if(!gameBuildKnown() || !gameBuildIdentity(&stamp,&imageSpan) ||'
                        '!engine_detail::supportedBuildIdentity(true,stamp,imageSpan,kSupportedStamp,kSupportedImageSize)) {'
-                       'status.store("unsupported_build_requires_334925",std::memory_order_release);return false;}'
+                       'status.store("unsupported_build_requires_337337",std::memory_order_release);return false;}'
                        'return gameRvasFound(required,1,nullptr); }')
         check(audited("native_reflex_engine_hook.cpp", reflex_gate) == [],
               "audit: the exact Reflex file admits its supported PE before resolving addresses")
@@ -1892,12 +1892,12 @@ def self_test():
                        "return false;"):
             check(any(": exact-build: " in p for p in audited("native_reflex_engine_hook.cpp", reflex_gate.replace(remove, ""))),
                   "audit: removing a Reflex admission check or refusal revokes the exception")
-        for old, new in (("0x6ADA8048", "0x6ADA8049"), ("0x640C000", "0x640C001"),
-                         ("uint32_t stamp=0;", "gameRva(0x4315000);uint32_t stamp=0;")):
+        for old, new in (("0x6B18149D", "0x6ADA8048"), ("0x64DC000", "0x640C000"),
+                         ("uint32_t stamp=0;", "gameRva(0x439F860);uint32_t stamp=0;")):
             check(any(": exact-build: " in p for p in audited("native_reflex_engine_hook.cpp", reflex_gate.replace(old, new))),
                   "audit: a changed supported identity or early address lookup revokes the Reflex exception")
         check(any(": routed: " in p for p in audited("native_reflex_engine_hook.cpp",
-              reflex_gate + "uintptr_t f(uintptr_t b){return b+0x4315000;}")),
+              reflex_gate + "uintptr_t f(uintptr_t b){return b+0x439F860;}")),
               "audit: exact Reflex admission still requires canonical address routing")
         check(any(": identity: " in p for p in audited("native_reflex_engine_future.cpp", reflex_gate)),
               "audit: the Reflex exception never covers a second similarly named file")
@@ -1912,12 +1912,12 @@ def self_test():
         gmh = "reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr))"
         for name, text, rule, what in (
                 ("r_a.cpp", "#include <cstdint>\nstruct Site { uint32_t call; uint8_t b[5]; };\n"
-                            "constexpr Site kSites[] = {{0x4314C60u,{0}}};\n"
+                            "constexpr Site kSites[] = {{0x439F860u,{0}}};\n"
                             "uintptr_t f(uintptr_t base){ return base + kSites[0].call; }\n",
                  "routed", "(a) a struct member not named *rva holding an address"),
-                ("r_b.cpp", "constexpr UINT64 kHook = 0x4314C60;\nuintptr_t g(uintptr_t b){ return b + kHook; }\n",
+                ("r_b.cpp", "constexpr UINT64 kHook = 0x439F860;\nuintptr_t g(uintptr_t b){ return b + kHook; }\n",
                  "routed", "(b) a constant of a type the old list did not name"),
-                ("r_b2.cpp", "#include <array>\nconstexpr std::array<uint32_t,2> kA = {0x4314C60u, 0x4314C61u};\n"
+                ("r_b2.cpp", "#include <array>\nconstexpr std::array<uint32_t,2> kA = {0x439F860u, 0x439F861u};\n"
                              "uintptr_t j(uintptr_t b){ return b + kA[0]; }\n",
                  "routed", "(b) a std::array of addresses"),
                 ("r_c.cpp", "uintptr_t i(){ const uintptr_t b = %s; return b + 0x8A3C0; }\n" % gmh,
@@ -1925,53 +1925,53 @@ def self_test():
                 ("r_c2.cpp", "constexpr uint32_t kLow = 0x8A3C0u;\nuintptr_t i2(uintptr_t b){ return b + kLow; }\n"
                              "uintptr_t i3(){ return i2(%s); }\n" % gmh,
                  "base", "(c) a low RVA added to a parameter its caller passes the module base"),
-                ("r_d.cpp", "uintptr_t h(uintptr_t b){ return b + 70339680; }\n",
+                ("r_d.cpp", "uintptr_t h(uintptr_t b){ return b + 70908000; }\n",
                  "known", "(d) a game address written in decimal"),
                 ("r_d2.cpp", "uintptr_t h2(){ const uintptr_t b = %s; return b + 70340000; }\n" % gmh,
                  "base", "(d) a decimal offset added to the module base"),
                 ("r_e.cpp", "uintptr_t gameRva(uint32_t);\nvoid patch(uintptr_t);\n"
-                            "void k(uintptr_t base){ const uintptr_t at = gameRva(0x4314C60u); patch(base + at); }\n",
+                            "void k(uintptr_t base){ const uintptr_t at = gameRva(0x439F860u); patch(base + at); }\n",
                  "zero", "(e) a gameRva result used in arithmetic with no zero test"),
-                ("r_e2.cpp", "void k2(){ const uintptr_t b = %s; patch(b + gameRva(0x4314C60u)); }\n" % gmh,
+                ("r_e2.cpp", "void k2(){ const uintptr_t b = %s; patch(b + gameRva(0x439F860u)); }\n" % gmh,
                  "zero", "(e) a gameRva call added to the module base with no guard"),
-                ("r_e3.cpp", "uintptr_t k3(bool known){ const uintptr_t at = known ? gameRva(0x4314C60u) : 0; "
+                ("r_e3.cpp", "uintptr_t k3(bool known){ const uintptr_t at = known ? gameRva(0x439F860u) : 0; "
                              "return at + 5; }\n",
                  "zero", "(e) a conditional gameRva result used with no zero test"),
                 ("r_f.cpp", "struct G { uintptr_t gameBase; } g;\n"
                             "void n(){ g.gameBase = %s; }\nuintptr_t o(uint32_t off){ return g.gameBase + off; }\n" % gmh,
                  "base", "a member holding the module base, plus a value the audit cannot place"),
-                ("r_g.cpp", "constexpr uint32_t kHookRva = 0x4314C60u;\nuintptr_t m(uintptr_t b){ return b + kHookRva; }\n",
+                ("r_g.cpp", "constexpr uint32_t kHookRva = 0x439F860u;\nuintptr_t m(uintptr_t b){ return b + kHookRva; }\n",
                  "routed", "the control: a named constant added raw")):
             got = audited(name, text)
             check(any((": %s: " % rule) in p for p in got), "audit: %s fails as %s: %s" % (what, rule, got))
         good2 = ("struct E2 { uint32_t call; uint8_t b[5]; };\n"
-                 "constexpr E2 kE[] = {{0x4314C60u, {0}}};\n"
+                 "constexpr E2 kE[] = {{0x439F860u, {0}}};\n"
                  "uintptr_t p(bool known) {\n"
                  "    const uintptr_t base = %s;\n"
                  "    const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);\n"
                  "    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + dos->e_lfanew);\n"
-                 "    const uintptr_t at = known ? gameRva(0x4314C60u) : 0;\n"
+                 "    const uintptr_t at = known ? gameRva(0x439F860u) : 0;\n"
                  "    if (at == 0) return 0;\n"
                  "    const uintptr_t site = gameRva(kE[0].call);\n"
                  "    if (!site) return 0;\n"
-                 "    if (base + gameRva(0x4314C61u) == base + at) return 1;\n"
+                 "    if (base + gameRva(0x439F861u) == base + at) return 1;\n"
                  "    Log::get().note(\"%%x\", kE[0].call);\n"
                  "    return use(base + at + 5, base + site, nt, base + nt->OptionalHeader.SizeOfImage);\n"
                  "}\n"
                  "uintptr_t q(uintptr_t addr) {\n"
-                 "    static const uint32_t kAll[1] = {0x4314C60u};\n"
+                 "    static const uint32_t kAll[1] = {0x439F860u};\n"
                  "    if (!gameRvasFound(kAll, 1, nullptr)) return 0;\n"
                  "    const uintptr_t base = %s;\n"
-                 "    return addr < base + 0x1000 ? 0 : base + gameRva(0x4314C60u);\n"
+                 "    return addr < base + 0x1000 ? 0 : base + gameRva(0x439F860u);\n"
                  "}\n") % (gmh, gmh)
-        check(audited("good3.cpp", "#include <array>\nconstexpr std::array<uint32_t,2> kA2 = {0x4314C60u, 0x4314C61u};\n") == [],
+        check(audited("good3.cpp", "#include <array>\nconstexpr std::array<uint32_t,2> kA2 = {0x439F860u, 0x439F861u};\n") == [],
               "audit: a std::array of addresses may be declared")
         check(audited("good2.cpp", good2) == [],
               "audit: PE fields, a tested conditional result, a member resolved, a comparison and a bound pass: %s"
               % audited("good2.cpp", good2))
-        check("inside the table unit" in where_text(tab, 0x4314C65) and "NOT PLACED" in where_text(tab, 0x4315000)
-              and "lies in 1 table unit" in where_text(tab, 0x4314C60, 16)
-              and "NOT covered" in where_text(tab, 0x4314C60, 0x40), "where: placement and cover")
+        check("inside the table unit" in where_text(tab, 0x439F865) and "NOT PLACED" in where_text(tab, 0x43A0000)
+              and "lies in 1 table unit" in where_text(tab, 0x439F860, 16)
+              and "NOT covered" in where_text(tab, 0x439F860, 0x40), "where: placement and cover")
         check(table_from_cpp(Path(__file__).resolve().parent.parent.joinpath(CPP_TABLE_PATH).read_text(
             encoding="utf-8"))["targets"], "audit: the committed C++ table parses")
 
@@ -2012,12 +2012,15 @@ AUDIT_EXACT_ONLY = (
     ("d3d11/native_on_foot_f116.h", "the exact-build HUD submit gate's addresses and pins"),
     ("d3d11/native_on_foot_f141.h", "the exact-build ADS sight point hooks (they feed the ADS eye), called functions, vtable and slot"),
     ("d3d11/native_on_foot_f154.h", "the exact-build screen-space owner's vtable slot and the stolen size of its hook"),
+    ("d3d11/native_on_foot_menu_surface.h", "native on foot's menu surface: held at build 334925 until the family is re-derived on 337337 (docs/build-337337.md); "
+     "native on foot's PE identity check stands it down on any other build"),
     ("d3d11/mem_tick.cpp", "a diagnostic whose addresses are not in the table"),
     ("d3d11/concourse_camera_test.cpp", "the TEMPORARY concourse camera test (docs/concourse-cull-2026-11-05.md): installs only when gameBuildKnown(), so its RVAs are the known build's and need no resolver"),
     ("d3d11/srv_radar_anchor.cpp", "the SRV radar anchor's exact-build hooks: the placement setter, the slot camera"),
     ("d3d11/terrain_cull_cover*", "terrain cull cover, which finds its site by its own scan on an unknown build"),
-    ("d3d11/stream_boost.cpp", "system-adaptive asset streaming boost (build 334925): StreamLoad cap, fResService::SetMaxConcurrentStreams, and fRes completion pump pinned to build 334925 bytes and installed only when gameBuildKnown(); an unknown build stands down"),
-    ("d3d11/native_reflex_engine_hook.cpp", "Reflex scheduler, pose and app layouts verified only on build 334925: exact canonical PE admission precedes all canonical address resolution, with entry/callsite/protocol byte pins; unknown and future known builds stand down"),
+    ("d3d11/carrier_door_occlusion*", "Fleet Carrier bulkhead doorway occlusion exemption (build 337337, issue #343): TestBox and TestSphere prologues and all 3 call sites verified against PE timestamp and image size; unknown builds stand down"),
+    ("d3d11/stream_boost.cpp", "system-adaptive asset streaming boost (build 337337): StreamLoad cap, fResService::SetMaxConcurrentStreams, and fRes completion pump pinned to build 337337 bytes and installed only when gameBuildKnown(); an unknown build stands down"),
+    ("d3d11/native_reflex_engine_hook.cpp", "Reflex scheduler, pose and app layouts verified only on build 337337: exact canonical PE admission precedes all canonical address resolution, with entry/callsite/protocol byte pins; unknown and future known builds stand down"),
 )
 # Literals in the image's range that are not game addresses: (path glob, values or None for all, why).
 AUDIT_NOT_ADDRESSES = (
@@ -2037,7 +2040,7 @@ AUDIT_NOT_ADDRESSES = (
     ("common/desktop_window_math.h", (0x01000000, 0x00C00000), "Win32 window style bits (WS_MAXIMIZE, WS_CAPTION), written out so the header needs no windows.h"),
     ("d3d11/flat_stationary_camera_capture.cpp", (0x6000000,),
      "the known build's bound on the RVAs the capture logs (an unknown build uses its SizeOfImage)"),
-    ("d3d11/scheduler_stack_probe.h", (0x4DB6000,),
+    ("d3d11/scheduler_stack_probe.h", (0x4E64000,),
      "the known build's end of .text, a stack-scan bound (an unknown build reads its own from the PE header)"),
 )
 _INT_TYPES = {"uintptr_t", "intptr_t", "uint64_t", "int64_t", "uint32_t", "int32_t", "size_t",
@@ -2781,8 +2784,8 @@ def _reflex_exact_build_guard(toks):
     signature = "boolinstallOnce()noexcept{"
     gate = ('uint32_tstamp=0;if(!gameBuildKnown()||!gameBuildIdentity(&stamp,&imageSpan)||'
             '!engine_detail::supportedBuildIdentity(true,stamp,imageSpan,kSupportedStamp,kSupportedImageSize)){'
-            'status.store("unsupported_build_requires_334925",std::memory_order_release);returnfalse;}')
-    constants = "constexpruint32_tkSupportedStamp=0x6ADA8048,kSupportedImageSize=0x640C000;"
+            'status.store("unsupported_build_requires_337337",std::memory_order_release);returnfalse;}')
+    constants = "constexpruint32_tkSupportedStamp=0x6B18149D,kSupportedImageSize=0x64DC000;"
     return code.count(signature) == 1 and constants in code.split(signature)[0] and \
         code.split(signature, 1)[1].startswith(gate)
 
@@ -2802,8 +2805,8 @@ def audit(src_dir, table):
                 gameRvasFound, gamePinMatches or gamePinProvenByMatch, as the
                 whole initializer of a constant or of a table entry, inside
                 sizeof or static_assert, as a log argument, or as an
-                assignment's target.  Never as an operand: base + 0x4314C60
-                and base + entry.rva fail, base + gameRva(0x4314C60) passes.
+                assignment's target.  Never as an operand: base + 0x439F860
+                and base + entry.rva fail, base + gameRva(0x439F860) passes.
                 A name is one whatever its type is spelled (UINT64, auto),
                 an array or std::array whose list holds addresses is one,
                 and a struct member that a table entry's list fills with an
@@ -2956,7 +2959,7 @@ def audit(src_dir, table):
         counts["resolver calls"] += sum(1 for k, t, _ in toks if k == "id" and t in RESOLVER_CALLS)
         reflex_exact = rel == "d3d11/native_reflex_engine_hook.cpp" and exact(rel)
         if reflex_exact and not _reflex_exact_build_guard(toks):
-            problems.append("src/%s:1: exact-build: Reflex requires its supported 334925 PE admission before address resolution" % rel)
+            problems.append("src/%s:1: exact-build: Reflex requires its supported 337337 PE admission before address resolution" % rel)
         if exact(rel) and not reflex_exact:
             continue
         match, parent = brackets[rel]

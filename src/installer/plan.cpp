@@ -720,6 +720,18 @@ Survey surveyTarget(const GameInstall& game, const std::wstring& settingsDir) {
     Survey s;
     s.game = game;
     s.settingsDir = settingsDir;
+    if (gameDirLooksRight(s.game.dir)) {
+        GameInstall probed;
+        if (describeDirWithInstalls(s.game.dir, s.game.source, {}, &probed)) {
+            if (s.game.product.empty()) s.game.product = probed.product;
+            if (!s.game.odyssey) s.game.odyssey = probed.odyssey;
+            if (s.game.version.empty()) s.game.version = probed.version;
+            if (s.game.exeWriteTime == 0) s.game.exeWriteTime = probed.exeWriteTime;
+        }
+    }
+    s.siblingProducts = siblingProductInstalls(s.game.dir);
+    s.newerSiblingProduct = !s.siblingProducts.empty() &&
+                            installRanksBefore(s.siblingProducts.front(), s.game);
     s.eliteKind = classifyEliteExecutable(joinPath(game.dir, L"EliteDangerous64.exe"),
                                           &s.eliteFileVersion);
     if (s.game.openvrDir.empty()) s.game.openvrDir = findOpenvrDir(game.dir);
@@ -910,6 +922,17 @@ Survey surveyTarget(const GameInstall& game, const std::wstring& settingsDir) {
     return s;
 }
 
+std::string siblingProductsSummary(const Survey& survey) {
+    if (survey.siblingProducts.empty()) return std::string();
+    const GameInstall& top = survey.siblingProducts.front();
+    std::string out = toUtf8(top.product.empty() ? leafOf(top.dir) : top.product);
+    if (!top.version.empty()) out += " (" + top.version + ")";
+    if (survey.siblingProducts.size() > 1) {
+        out += ", +" + std::to_string(survey.siblingProducts.size() - 1) + " more";
+    }
+    return out;
+}
+
 bool edhm2dMigotoDllActive(const Survey& s) {
     if (!s.state.chainTarget.empty() &&
         _wcsicmp(s.state.chainTarget.c_str(), L"d3d11_edhm.dll") != 0)
@@ -1058,6 +1081,18 @@ Plan planInstall(const Survey& s, const Options& o, const PayloadInfo& p) {
     }
     const std::wstring nativeDir=s.game.openvrDir.empty()?joinPath(s.game.dir,L"Openvr\\win64"):s.game.openvrDir;
     if (s.gameRunningElsewhere) plan.notes.push_back(kRunningElsewhere);
+    if (!s.siblingProducts.empty()) {
+        const std::string siblings = siblingProductsSummary(s);
+        if (s.newerSiblingProduct) {
+            plan.problems.push_back(
+                "Another product folder (" + siblings +
+                ") sits in the same Products\\ folder and looks newer than this one. "
+                "Make sure your launcher starts this folder before installing.");
+        } else {
+            plan.notes.push_back(
+                "Another product folder (" + siblings + ") also sits in the same Products\\ folder.");
+        }
+    }
 
     std::vector<Step> body;
     std::vector<std::pair<std::string, std::string>> forced;  // ini keys the installer must set

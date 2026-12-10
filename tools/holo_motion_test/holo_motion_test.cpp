@@ -79,7 +79,7 @@ int main(int argc,char** argv) {
         D3D11_BUFFER_DESC bd{}; bd.ByteWidth=bytes; bd.BindFlags=bind; bd.StructureByteStride=stride; bd.MiscFlags=stride?D3D11_RESOURCE_MISC_BUFFER_STRUCTURED:0;
         ComPtr<ID3D11Buffer> b; hr(dev->CreateBuffer(&bd,nullptr,&b)); return b;
     };
-    float model[8][4]{},sceneData[276][4]{},material[4][4]{};
+    float model[8][4]{},sceneData[275][4]{},material[4][4]{};
     model[4][0]=model[5][1]=model[7][2]=1; model[6][3]=.025f;
     UINT records[2][84]{}; float scale=1,z=1;
     std::memcpy(&records[0][1],&scale,4); std::memcpy(&records[0][6],&z,4);
@@ -154,7 +154,7 @@ int main(int argc,char** argv) {
     // prior with the same draw/mesh, width and colour chromaticity when the
     // transform itself changes.  The synthetic projection is deliberately
     // simple so map values can be checked directly on WARP.
-    sceneData[270][0]=sceneData[271][1]=sceneData[272][3]=sceneData[273][3]=1;
+    sceneData[269][0]=sceneData[270][1]=sceneData[271][3]=sceneData[272][3]=1;
     auto orbitalValues=runOrbital(orbitalVertices.Get());
     check(orbitalValues[56]==1 && orbitalValues[116]==1 && orbitalValues[59]==0 && orbitalValues[119]==0,
           "orbital first frame has two valid records without predecessor");
@@ -349,7 +349,7 @@ int main(int argc,char** argv) {
         // Map local X,Z into view X,Y; local Y is the plane normal.
         model[4][0]=1;model[5][2]=1;model[7][1]=1;model[7][3]=distance;
         std::memcpy(&records[0][1],&distance,4);records[0][2]=0x80008000;records[0][3]=0xffff8000;
-        sceneData[275][0]=sceneData[275][1]=sceneData[275][2]=0;
+        sceneData[274][0]=sceneData[274][1]=sceneData[274][2]=0;
         values=run(3);check(values[56]==1 && values[59]==0,"sprite permits forced projection and far plane without inventing history");
         motion.frameBoundary();model[4][3]=distance*.02f;values=run(3);
         check(values[59]==1,"sprite transform survives arbitrary physical distance");

@@ -16,13 +16,13 @@
 
 namespace edvr::native_reflex {
 namespace {
-constexpr uint32_t kSupportedStamp = 0x6ADA8048, kSupportedImageSize = 0x640C000;
-constexpr uint32_t kTickRva = 0x7F33D0, kInputRva = 0x8F0BA0;
-constexpr uint32_t kAppVtable = 0x4DDF490, kInputVtable = 0x512FD90;
-constexpr uint32_t kTickReturnA = 0x7F95D8, kTickReturnB = 0x7F96DF, kInputReturn = 0x1EB2FC;
-constexpr uint32_t kNormalRva = 0x1EB050, kAllocateRva = 0x5D3EA0, kLateRva = 0x7FDCB0;
-constexpr uint32_t kNormalReturn = 0x7F3962, kAllocateReturn = 0x7F3882, kWorkerReturn = 0x5D6B81;
-constexpr uint32_t kGameTlsIndex = 0x60484E8;
+constexpr uint32_t kSupportedStamp = 0x6B18149D, kSupportedImageSize = 0x64DC000;
+constexpr uint32_t kTickRva = 0x7F61B0, kInputRva = 0x8F3B60;
+constexpr uint32_t kAppVtable = 0x4E8D950, kInputVtable = 0x51DEA70;
+constexpr uint32_t kTickReturnA = 0x7FC3B8, kTickReturnB = 0x7FC4BF, kInputReturn = 0x1EC9DC;
+constexpr uint32_t kNormalRva = 0x1EC730, kAllocateRva = 0x5D65A0, kLateRva = 0x800A90;
+constexpr uint32_t kNormalReturn = 0x7F6742, kAllocateReturn = 0x7F6662, kWorkerReturn = 0x5D9281;
+constexpr uint32_t kGameTlsIndex = 0x610F498;
 constexpr unsigned kCapacity = 256;
 using PhaseFunction = void(*)(uintptr_t, float);
 using AllocateFunction = void*(*)(uintptr_t, uintptr_t, size_t, uint32_t);
@@ -99,7 +99,7 @@ bool activeLateJob(uintptr_t app, engine_detail::JobKey& output) noexcept {
     const uintptr_t vector = uintptr_t(__readgsqword(0x58));
     if (!readField(addresses.tlsIndex, index) || !vector || index > 65535 ||
         !readField(vector + sizeof(void*) * index, block) || !block ||
-        !readField(block + 0x44BC, initialized) || !initialized ||
+        !readField(block + 0x44C0, initialized) || !initialized ||
         !readField(block + 0x4480, thread) || !thread || !readField(thread + 0x90, node)) return false;
     uintptr_t previous = thread + 0x90;
     unsigned matches = 0;
@@ -383,13 +383,13 @@ bool verifyPins(uintptr_t base) noexcept {
         {kNormalRva, "48895c2410488974241848897c242055"},
         {kAllocateRva, "48895c240848896c2410488974241848"},
         {kLateRva, "40534883ec30f30f1089100400000f57"},
-        {0x7F95D3, "e8f89dffff"}, {0x7F96DA, "e8f19cffff"},
-        {0x7F340A, "e8512fdeff"}, {0x7F395C, "ff90c8000000"}, {0x1EB2F9, "ff5018"},
-        {0x7F386D, "488d053ca40000"}, {0x7F387D, "e81e06deff"},
-        {0x5D41EA, "65488b042558000000"}, {0x5D3D96, "895930"},
-        {0x5D6BBD, "488b4d188b4510418987"}, {0x5D6B7E, "ff5008"},
-        {0x5D570F, "488d5308"}, {0x5D3E7F, "48894218"}, {0x5D3E86, "48897a08"},
-        {0x5D6B8D, "488b4d48e81ae4ffff"}
+        {0x7FC3B3, "e8f89dffff"}, {0x7FC4BA, "e8f19cffff"},
+        {0x7F61EA, "e87128deff"}, {0x7F673C, "ff90c8000000"}, {0x1EC9D9, "ff5018"},
+        {0x7F664D, "488d053ca40000"}, {0x7F665D, "e83effddff"},
+        {0x5D68EA, "65488b042558000000"}, {0x5D6496, "895930"},
+        {0x5D92BD, "488b4d188b4510418987"}, {0x5D927E, "ff5008"},
+        {0x5D7E0F, "488d5308"}, {0x5D657F, "48894218"}, {0x5D6586, "48897a08"},
+        {0x5D928D, "488b4d48e81ae4ffff"}
     };
     for (const auto& pin : pins) {
         uint8_t bytes[16]{}, actual[16]{}; size_t length = 0;
@@ -408,14 +408,14 @@ bool installOnce() noexcept {
     uint32_t stamp = 0;
     if (!gameBuildKnown() || !gameBuildIdentity(&stamp, &imageSpan) ||
         !engine_detail::supportedBuildIdentity(true, stamp, imageSpan, kSupportedStamp, kSupportedImageSize)) {
-        status.store("unsupported_build_requires_334925", std::memory_order_release); return false;
+        status.store("unsupported_build_requires_337337", std::memory_order_release); return false;
     }
     constexpr uint32_t required[] = {kTickRva, kInputRva, kAppVtable, kInputVtable,
         kTickReturnA, kTickReturnB, kInputReturn,
-        0x7F95D3, 0x7F96DA, 0x7F340A, 0x7F395C, 0x1EB2F9,
+        0x7FC3B3, 0x7FC4BA, 0x7F61EA, 0x7F673C, 0x1EC9D9,
         kNormalRva, kAllocateRva, kLateRva, kNormalReturn, kAllocateReturn, kWorkerReturn, kGameTlsIndex,
-        0x7F386D, 0x7F387D, 0x5D41EA, 0x5D3D96, 0x5D6BBD, 0x5D6B7E,
-        0x5D570F, 0x5D3E7F, 0x5D3E86, 0x5D6B8D};
+        0x7F664D, 0x7F665D, 0x5D68EA, 0x5D6496, 0x5D92BD, 0x5D927E,
+        0x5D7E0F, 0x5D657F, 0x5D6586, 0x5D928D};
     if (!gameRvasFound(required, sizeof(required) / sizeof(*required), nullptr)) {
         status.store("required_game_address_unresolved", std::memory_order_release); return false;
     }
@@ -480,7 +480,7 @@ bool installOnce() noexcept {
         }
     }
     installed.store(true, std::memory_order_release);
-    status.store("installed_build_334925", std::memory_order_release);
+    status.store("installed_build_337337", std::memory_order_release);
     return true;
 }
 } // namespace
@@ -490,7 +490,7 @@ bool installFrameBoundaryHooks() noexcept {
     if (!attempted) {
         attempted = true;
         installOnce();
-        Log::get().note("Reflex engine boundary: %s; build 334925 only; app tick and retained LateRender job identities.",
+        Log::get().note("Reflex engine boundary: %s; build 337337 only; app tick and retained LateRender job identities.",
             status.load(std::memory_order_acquire));
     }
     const bool ok = installed.load(std::memory_order_acquire);

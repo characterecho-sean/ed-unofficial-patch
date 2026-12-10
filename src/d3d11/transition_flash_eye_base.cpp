@@ -27,7 +27,7 @@ namespace edvr {
 // F24: probe A's sink (read only). native_on_foot.cpp sets it at VR install; the rigs never set it, so the call is a no-op there.
 namespace {
 
-// The consumer, FUN_142845730 (design doc, "Static round 6"). First 16 bytes
+// The consumer, FUN_14288AAB0 (design doc, "Static round 6"). First 16 bytes
 // verified two ways: analysis\decomp\flash\r6\follow_28431D0.txt's own
 // disassembly dump, and independently by walking analysis\
 // EliteDangerous64.exe's own PE section table (RVA -> file offset via
@@ -35,7 +35,7 @@ namespace {
 // committed here. `40 55 53 56 48 8D AC 24 50 E8 FF FF` is PUSH RBP; PUSH
 // RBX; PUSH RSI; LEA RBP,[RSP-0x17B0] -- CodeHook steals all four
 // instructions (12 bytes) to cover its 5-byte patch.
-constexpr uintptr_t kConsumerRva = 0x2845730u;
+constexpr uintptr_t kConsumerRva = 0x288AAB0u;
 constexpr uint8_t kConsumerBytes[16] = {
     0x40, 0x55, 0x53, 0x56, 0x48, 0x8D, 0xAC, 0x24, 0x50, 0xE8, 0xFF, 0xFF, 0xB8, 0xB0, 0x18, 0x00};
 
@@ -140,7 +140,7 @@ bool prepareRelay(void* trampoline, void* context) noexcept {
 std::atomic<uintptr_t> g_relayGate{0};
 
 bool installOne(HookEntry& entry, uintptr_t base, const uint8_t* expectedBytes) noexcept {
-    // Build 334925: entry.rva itself. An unknown build: where the signature resolver found the consumer (0 = not found).
+    // Build 337337: entry.rva itself. An unknown build: where the signature resolver found the consumer (0 = not found).
     const uintptr_t at = gameRva(static_cast<uint32_t>(entry.rva));
     if (at == 0) {
         entry.failReason = "not found by signature";
@@ -149,7 +149,7 @@ bool installOne(HookEntry& entry, uintptr_t base, const uint8_t* expectedBytes) 
     uint8_t got[16] = {};
     if (!sehReadBytes(base + at, got, sizeof(got)) ||
         !gamePinMatches(static_cast<uint32_t>(entry.rva), got, expectedBytes, sizeof(got))) {
-        entry.failReason = "prologue mismatch at this RVA (not build 334925's shape)";
+        entry.failReason = "prologue mismatch at this RVA (not build 337337's shape)";
         return false;
     }
     entry.relay = allocateRelay(base + at);
@@ -172,10 +172,10 @@ bool installOne(HookEntry& entry, uintptr_t base, const uint8_t* expectedBytes) 
 }
 
 // --- The detour. Verified argument count two ways: the decompiler's own
-// signature recovery (void FUN_142845730(longlong,int,longlong), from
+// signature recovery (void FUN_14288AAB0(longlong,int,longlong), from
 // analysing the callee body directly -- no R9/stack reference anywhere in
-// it) and both direct callers' actual call sites: FUN_14286b190 passes
-// exactly (this+0x1188, 2, *(this+0x11C0)); FUN_14287d5a0 passes exactly
+// it) and both direct callers' actual call sites: FUN_1428b0db0 passes
+// exactly (this+0x1188, 2, *(this+0x11C0)); FUN_1428c31d0 passes exactly
 // (rsi, r8+1, ...) with RCX/EDX freshly loaded right before the CALL and R8
 // unchanged from whatever it already held -- an R9D zero immediately before
 // that second call site is unrelated to it (the callee never reads R9; it is
@@ -268,7 +268,7 @@ void armEvent(uint32_t frame) noexcept {
 // with a synthetic mailbox (transitionFlashEyeBaseConsumeForTest).
 void noteConsume(int32_t gameMode, const float m[16]) noexcept {
     const bool unrefilled = (gameMode != 1) && tfeb::isResetMailbox(m);
-    // A CAS loop, not load-then-store: FUN_14286b190 and FUN_14287d5a0 can both
+    // A CAS loop, not load-then-store: FUN_1428b0db0 and FUN_1428c31d0 can both
     // consume on one frame, so this is not single-writer. `cur` is the streak
     // as it stood BEFORE this call folded in.
     uint32_t cur = g_ebConsecutiveUnrefilled.load(std::memory_order_relaxed);
@@ -427,23 +427,23 @@ void doInstall() noexcept {
         if (gameBuildKnown())
             Log::get().note(
                 "transition flash: engine fix armed. "
-                "identity: build match (timestamp %u, image %u bytes) -- OK. consumer 0x2845730: installed.",
+                "identity: build match (timestamp %u, image %u bytes) -- OK. consumer 0x288AAB0: installed.",
                 stamp, imageSize);
         else
             Log::get().note(
-                "transition flash: engine fix armed. The consumer (0x2845730 in build 334925) was found by signature on %s at 0x%llX "
+                "transition flash: engine fix armed. The consumer (0x288AAB0 in build 337337) was found by signature on %s at 0x%llX "
                 "and is installed.", gameBuildText(),
                 static_cast<unsigned long long>(gameRva(static_cast<uint32_t>(kConsumerRva))));
     } else if (!gameBuildKnown() && gameRva(static_cast<uint32_t>(kConsumerRva)) == 0) {
         glitchFrameNoteEngineFix(false);
         Log::get().note(
-            "transition flash: engine fix NOT armed -- %s, and the consumer (0x2845730 in build 334925) was not found by signature. "
+            "transition flash: engine fix NOT armed -- %s, and the consumer (0x288AAB0 in build 337337) was not found by signature. "
             "Nothing installed, nothing changed. %s", gameBuildText(), kNoProtection);
     } else {
         glitchFrameNoteEngineFix(false);
         Log::get().note(
             "transition flash: engine fix NOT armed -- the consumer hook did not install. "
-            "consumer 0x2845730: %s. %s", g_consumerEntry.failReason, kNoProtection);
+            "consumer 0x288AAB0: %s. %s", g_consumerEntry.failReason, kNoProtection);
     }
 }
 

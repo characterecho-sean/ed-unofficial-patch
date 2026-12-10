@@ -4,25 +4,25 @@
 //
 // WHY. At the suit shop the game draws the commander in a showroom from a camera of its own, and at the weapon shop a preview in front of the camera; EDVR took each camera for the
 // commander's eye (F208, F208b: the pin, the raise, the hold, the settle) unless its distance from the neck said otherwise. A reverse-engineering pass on build 334925
-// (analysis\decomp\verify_20261101_shop_flag.txt) found the game's own flag: SuitVendorInteraction (vtable 0x5255D20) and WeaponsVendorInteraction (0x5255A20), the two buy screens, derive
-// from the UI interaction base whose Show (0x9C3960, vtable +0x70) sets the byte at +0x79 to 1 and whose Close (0x9C22A0, +0x80) calls OnClose and clears it; 0x9C3290 (+0x78) is the game's own
+// (analysis\decomp\verify_20261101_shop_flag.txt) found the game's own flag: SuitVendorInteraction (vtable 0x5307920) and WeaponsVendorInteraction (0x5307620), the two buy screens, derive
+// from the UI interaction base whose Show (0x9C6900, vtable +0x70) sets the byte at +0x79 to 1 and whose Close (0x9C5240, +0x80) calls OnClose and clears it; 0x9C6230 (+0x78) is the game's own
 // IsOpen for that byte. CONFIRMED by the code: the byte; CANDIDATE until flown: that these screens are the showrooms the pilot saw.
 //
-// THE HOOKS (build 334925 only; the shared PE identity and the prologue bytes below gate each one; any mismatch stands that hook down with one line and patches nothing):
-//   Show     0x9C3960  shared by 40+ classes: the callback tests *(this) against the two vtables and returns on everything else; for ours it reads +0x79 before and after the original.
-//   Close    0x9C22A0  likewise.
-//   SetState 0xA237B0  (rcx = the state machine's handle, rdx = the new state's C string): records the new state when the handle's name is "SuitUIStateMachine".
-//   Kiosk    0x1973820 / 0x1916440  ArmouryVendorActivity OnStart / OnStop (vtable 0x51E9770): the kiosk session, byte +0x1F8.
-// The Show/Close pair is hooked once on the shared functions (the per-class OnOpen/OnClose would be four hooks for the same two events and 0x1F344E0's prologue differs between builds).
+// THE HOOKS (build 337337 only; the shared PE identity and the prologue bytes below gate each one; any mismatch stands that hook down with one line and patches nothing):
+//   Show     0x9C6900  shared by 40+ classes: the callback tests *(this) against the two vtables and returns on everything else; for ours it reads +0x79 before and after the original.
+//   Close    0x9C5240  likewise.
+//   SetState 0xA26750  (rcx = the state machine's handle, rdx = the new state's C string): records the new state when the handle's name is "SuitUIStateMachine".
+//   Kiosk    0x19AF000 / 0x1951FE0  ArmouryVendorActivity OnStart / OnStop (vtable 0x529A668): the kiosk session, byte +0x1F8.
+// The Show/Close pair is hooked once on the shared functions (the per-class OnOpen/OnClose would be four hooks for the same two events and 0x1F758D0's prologue differs between builds).
 //
 // THE SIGNAL. A buy screen is open from its Show to its Close. The hooks remember `this` for each class; once a frame, on the frame thread, the remembered object's vtable is read (guarded) and
 // compared with the class's, and the byte +0x79 is read (guarded): so a missed Close, a freed object or a reused address cannot leave the signal stuck. The answer is handed to the Animate
 // post-hook (where F107 decides) through an atomic.
 //
 // F228 (behaviour since the key went): the two Livery screens, the suit's and the weapon's. In VR on foot the Livery screen's commander preview is placed at the commander when the camera is EDVR's, and right
-// while F107 holds the camera away (docs\vr-livery-model-placement-2026-11-09.md). The same reverse-engineering pass (build 334925) found that HumanoidLiveryActivity (vtable 0x5612F30) and
-// HumanoidWeaponLiveryActivity (0x5614328) share the buy screens' Show, IsOpen and Close (their vtable slots +0x70, +0x78 and +0x80 hold 0x9C3960, 0x9C3290 and 0x9C22A0; checked in the exe) and the open
-// byte +0x79, and so does HumanoidOutfittingInteraction, the loadout browser (vtable 0x524D908; F234). So the hooks above run for them: the Show/Close filter knows these vtables, and the frame thread
+// while F107 holds the camera away (docs\vr-livery-model-placement-2026-11-09.md). The same reverse-engineering pass (build 334925) found that HumanoidLiveryActivity (vtable 0x56CDB78) and
+// HumanoidWeaponLiveryActivity (0x56CEF70) share the buy screens' Show, IsOpen and Close (their vtable slots +0x70, +0x78 and +0x80 hold 0x9C6900, 0x9C6230 and 0x9C5240; checked in the exe) and the open
+// byte +0x79, and so does HumanoidOutfittingInteraction, the loadout browser (vtable 0x52FF3E0; F234). So the hooks above run for them: the Show/Close filter knows these vtables, and the frame thread
 // re-reads them like the buy screens. While a Livery screen or the loadout browser reads open, the shop signal is on and F107 holds the camera away, as it does at a buy screen: the loadout browser's
 // game camera stands a few metres from the neck, and its distance test ended and restarted all through a visit, switching EDVR's on-foot adjustments on and off.
 #pragma once
@@ -35,11 +35,11 @@
 namespace edvr {
 namespace shop {
 
-// ---- build 334925's addresses and prologues ---------------------------------------------------------------------------------------------------------------------------------
-constexpr uintptr_t kShowRva = 0x9C3960, kCloseRva = 0x9C22A0, kSetStateRva = 0xA237B0, kKioskStartRva = 0x1973820, kKioskStopRva = 0x1916440;
-constexpr uintptr_t kSuitVtableRva = 0x5255D20, kWeaponsVtableRva = 0x5255A20, kKioskVtableRva = 0x51E9770;
-constexpr uintptr_t kLiveryVtableRva = 0x5612F30, kWeaponLiveryVtableRva = 0x5614328;   // F228: HumanoidLiveryActivity and HumanoidWeaponLiveryActivity (Show, IsOpen, Close and the byte +0x79 are the buy screens')
-constexpr uintptr_t kOutfittingVtableRva = 0x524D908;   // F234: HumanoidOutfittingInteraction, the loadout browser (Show, IsOpen, Close and the byte +0x79 are the buy screens' too)
+// ---- build 337337's addresses and prologues ---------------------------------------------------------------------------------------------------------------------------------
+constexpr uintptr_t kShowRva = 0x9C6900, kCloseRva = 0x9C5240, kSetStateRva = 0xA26750, kKioskStartRva = 0x19AF000, kKioskStopRva = 0x1951FE0;
+constexpr uintptr_t kSuitVtableRva = 0x5307920, kWeaponsVtableRva = 0x5307620, kKioskVtableRva = 0x529A668;
+constexpr uintptr_t kLiveryVtableRva = 0x56CDB78, kWeaponLiveryVtableRva = 0x56CEF70;   // F228: HumanoidLiveryActivity and HumanoidWeaponLiveryActivity (Show, IsOpen, Close and the byte +0x79 are the buy screens')
+constexpr uintptr_t kOutfittingVtableRva = 0x52FF3E0;   // F234: HumanoidOutfittingInteraction, the loadout browser (Show, IsOpen, Close and the byte +0x79 are the buy screens' too)
 constexpr uint32_t kOffOpen = 0x79;        // the interaction's "my screen is open" byte (the base class's Show sets it, Close clears it)
 constexpr uint32_t kOffKiosk = 0x1F8;      // ArmouryVendorActivity's session byte (OnStart sets it, OnStop clears it)
 constexpr uint32_t kOffHandleName = 0x08;  // the state machine handle's pointer to a refcounted Cobra string

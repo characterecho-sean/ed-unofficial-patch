@@ -4,7 +4,7 @@
 // The bug. Look to aim (F109) writes its ask into the game's mouse look actions in the update hook and reads the game's stored delta pair (comp+0x624 / +0x628) in the
 // processor's post-hook to learn what the game applied. The FIRST processor call after each update consumed the ask. In the station hangar lift, the ship's lift and the
 // SRV exit that call read 0 (or 0.01 deg) while the aim really turned one-for-one with the asks, so the ask was filed as blocked, nothing was cancelled, and the 1 deg
-// probes walked the view until the guard latched look to aim off. The processor (0x1A9EB50) runs once per component and the factory builds one component per
+// probes walked the view until the guard latched look to aim off. The processor (0x1ADD130) runs once per component and the factory builds one component per
 // player-controlled humanoid (remote commanders, perhaps AI humanoids), so the first call after the update can be another humanoid's, whose pair holds nothing of ours.
 //
 // The fix, in three parts, all pure here:

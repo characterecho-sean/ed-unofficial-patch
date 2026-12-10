@@ -1,7 +1,7 @@
 // The roll-free scene block (src\d3d11\billboard_rollfree.h) on a WARP device with the D3D debug layer.
 //   R1 the basis: roll-free for any roll, the game's lengths and handedness kept, undefined near world up refused
 //   R2 the copy route is legal for a constant-buffer-bound resource (no debug-layer message of warning or worse),
-//      rows 277/278 are the roll-free ones and every other byte of the 5376 is the game's
+//      rows 276/277 are the roll-free ones and every other byte of the 5360 (5376 on build 334925) is the game's
 //   R3 a real draw: the vertex stage reads the roll-free rows through slot 1, the PIXEL stage still reads the game's
 //      block at its slot 1, and on the unchanged path (the old code) the roll is present in the bound rows
 //   R4 state is fully restored after the draw (VS and PS constant buffers, shaders, targets)
@@ -50,8 +50,8 @@ static float dot(V3 a, V3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 static V3 cross(V3 a, V3 b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
 static V3 norm(V3 a) { const float l = std::sqrt(dot(a, a)); return a * (1.0f / l); }
 
-// A camera with forward f, rolled by `roll` radians about f, handedness s (+1: [277] = cross([278],[279])).
-struct Camera { float r277[4], r278[4], r279[4]; };
+// A camera with forward f, rolled by `roll` radians about f, handedness s (+1: [276] = cross([277],[278])).
+struct Camera { float r276[4], r277[4], r278[4]; };
 static Camera camera(V3 f, float roll, float s = 1.0f, float lenR = 1.0f, float lenU = 1.0f) {
     f = norm(f);
     const V3 right0 = norm(cross({0, 1, 0}, f));
@@ -59,9 +59,9 @@ static Camera camera(V3 f, float roll, float s = 1.0f, float lenR = 1.0f, float 
     const V3 right = right0 * std::cos(roll) + up0 * std::sin(roll);
     const V3 up = right0 * -std::sin(roll) + up0 * std::cos(roll);
     Camera c{};
-    c.r277[0] = s * right.x * lenR; c.r277[1] = s * right.y * lenR; c.r277[2] = s * right.z * lenR; c.r277[3] = 0.5f;
-    c.r278[0] = up.x * lenU; c.r278[1] = up.y * lenU; c.r278[2] = up.z * lenU; c.r278[3] = 0.25f;
-    c.r279[0] = f.x; c.r279[1] = f.y; c.r279[2] = f.z; c.r279[3] = 0.125f;
+    c.r276[0] = s * right.x * lenR; c.r276[1] = s * right.y * lenR; c.r276[2] = s * right.z * lenR; c.r276[3] = 0.5f;
+    c.r277[0] = up.x * lenU; c.r277[1] = up.y * lenU; c.r277[2] = up.z * lenU; c.r277[3] = 0.25f;
+    c.r278[0] = f.x; c.r278[1] = f.y; c.r278[2] = f.z; c.r278[3] = 0.125f;
     return c;
 }
 
@@ -75,11 +75,11 @@ static void r1Math() {
         const float s = (i & 1) ? -1.0f : 1.0f;
         const Camera c = camera(f, roll, s, 1.0f + 0.5f * (i % 3), 0.75f + 0.25f * (i % 4));
         float out[8];
-        check(rollfree::basis(c.r277, c.r278, c.r279, out), "R1.defined");
-        const V3 R{out[0], out[1], out[2]}, U{out[4], out[5], out[6]}, F{c.r279[0], c.r279[1], c.r279[2]};
+        check(rollfree::basis(c.r276, c.r277, c.r278, out), "R1.defined");
+        const V3 R{out[0], out[1], out[2]}, U{out[4], out[5], out[6]}, F{c.r278[0], c.r278[1], c.r278[2]};
         const float lr = std::sqrt(dot(R, R)), lu = std::sqrt(dot(U, U));
-        const float lr0 = std::sqrt(c.r277[0] * c.r277[0] + c.r277[1] * c.r277[1] + c.r277[2] * c.r277[2]);
-        const float lu0 = std::sqrt(c.r278[0] * c.r278[0] + c.r278[1] * c.r278[1] + c.r278[2] * c.r278[2]);
+        const float lr0 = std::sqrt(c.r276[0] * c.r276[0] + c.r276[1] * c.r276[1] + c.r276[2] * c.r276[2]);
+        const float lu0 = std::sqrt(c.r277[0] * c.r277[0] + c.r277[1] * c.r277[1] + c.r277[2] * c.r277[2]);
         check(std::fabs(dot(R, V3{0, 1, 0})) < 1e-5f * lr, "R1.right-is-level");
         check(dot(U, V3{0, 1, 0}) > 0.0f, "R1.up-leans-to-world-up");
         check(std::fabs(lr - lr0) < 1e-4f && std::fabs(lu - lu0) < 1e-4f, "R1.lengths-are-the-games");
@@ -91,20 +91,20 @@ static void r1Math() {
         // The same forward at any other roll gives the same rows: the roll is gone.
         float out2[8];
         const Camera c2 = camera(f, roll + 1.234f, s, 1.0f + 0.5f * (i % 3), 0.75f + 0.25f * (i % 4));
-        rollfree::basis(c2.r277, c2.r278, c2.r279, out2);
+        rollfree::basis(c2.r276, c2.r277, c2.r278, out2);
         bool same = true;
         for (int k = 0; k < 8; ++k) same &= std::fabs(out[k] - out2[k]) < 1e-4f;
         check(same, "R1.independent-of-roll");
     }
     float out[8];
     const Camera up = camera({0, 1, 0.001f}, 0.3f);
-    check(!rollfree::basis(up.r277, up.r278, up.r279, out), "R1.straight-up-refused");
+    check(!rollfree::basis(up.r276, up.r277, up.r278, out), "R1.straight-up-refused");
     Camera bad = camera({0.2f, 0.1f, 0.9f}, 0.0f);
-    bad.r279[0] *= 3.0f;
-    check(!rollfree::basis(bad.r277, bad.r278, bad.r279, out), "R1.non-unit-forward-refused");
+    bad.r278[0] *= 3.0f;
+    check(!rollfree::basis(bad.r276, bad.r277, bad.r278, out), "R1.non-unit-forward-refused");
     Camera zero = camera({0.2f, 0.1f, 0.9f}, 0.0f);
-    std::memset(zero.r277, 0, 12);
-    check(!rollfree::basis(zero.r277, zero.r278, zero.r279, out), "R1.zero-right-refused");
+    std::memset(zero.r276, 0, 12);
+    check(!rollfree::basis(zero.r276, zero.r277, zero.r278, out), "R1.zero-right-refused");
 }
 
 // ---- the device ---------------------------------------------------------------------------------------------------
@@ -179,9 +179,9 @@ static std::vector<uint8_t> blockBytes(const Camera& c, uint32_t seed) {
     std::mt19937 rng(seed);
     std::vector<uint8_t> v(rollfree::kBlockBytes);
     for (auto& b : v) b = static_cast<uint8_t>(rng());
+    std::memcpy(v.data() + 276 * 16, c.r276, 16);
     std::memcpy(v.data() + 277 * 16, c.r277, 16);
     std::memcpy(v.data() + 278 * 16, c.r278, 16);
-    std::memcpy(v.data() + 279 * 16, c.r279, 16);
     return v;
 }
 static V3 rowOf(const std::vector<uint8_t>& v, int row) {
@@ -206,17 +206,17 @@ static void r2Copy(Rig& rig) {
     check(rig.problems() == 0, "R2.debug-layer-clean-for-the-readback");
     bool same = true;
     for (uint32_t i = 0; i < rollfree::kBlockBytes; ++i)
-        if ((i < 277 * 16 || i >= 279 * 16) && got[i] != bytes[i]) same = false;
-    check(same, "R2.every-byte-outside-rows-277-278-is-the-games");
+        if ((i < 276 * 16 || i >= 278 * 16) && got[i] != bytes[i]) same = false;
+    check(same, "R2.every-byte-outside-rows-276-277-is-the-games");
     float want[8];
-    rollfree::basis(cam.r277, cam.r278, cam.r279, want);
+    rollfree::basis(cam.r276, cam.r277, cam.r278, want);
     float gotRows[8];
-    std::memcpy(gotRows, got.data() + 277 * 16, 32);
+    std::memcpy(gotRows, got.data() + 276 * 16, 32);
     bool match = true;
     for (int k = 0; k < 8; ++k) match &= gotRows[k] == want[k];
-    check(match, "R2.rows-277-278-are-the-roll-free-ones");
-    check(std::memcmp(got.data() + 279 * 16, bytes.data() + 279 * 16, 16) == 0, "R2.forward-untouched");
-    check(rowOf(got, 277).y != rowOf(bytes, 277).y || rowOf(got, 278).x != rowOf(bytes, 278).x, "R2.the-rows-did-change");
+    check(match, "R2.rows-276-277-are-the-roll-free-ones");
+    check(std::memcmp(got.data() + 278 * 16, bytes.data() + 278 * 16, 16) == 0, "R2.forward-untouched");
+    check(rowOf(got, 276).y != rowOf(bytes, 276).y || rowOf(got, 277).x != rowOf(bytes, 277).x, "R2.the-rows-did-change");
 }
 
 static ComPtr<ID3DBlob> compile(const char* src, const char* target) {
@@ -235,15 +235,15 @@ struct Draw {
     ComPtr<ID3D11RasterizerState> raster;
     explicit Draw(Rig& r) {
         const char* vsSrc =
-            "cbuffer Scene : register(b1) { float4 c[280]; };\n"
+            "cbuffer Scene : register(b1) { float4 c[279]; };\n"
             "struct O { float4 p : SV_Position; float3 up : TEXCOORD0; float3 right : TEXCOORD1; };\n"
             "O main(uint id : SV_VertexID) { O o; float2 xy = float2((id << 1) & 2, id & 2); o.p = float4(xy * 2 - 1, 0, 1);\n"
-            "  o.up = c[278].xyz; o.right = c[277].xyz; return o; }";
+            "  o.up = c[277].xyz; o.right = c[276].xyz; return o; }";
         const char* psSrc =
-            "cbuffer Scene : register(b1) { float4 c[280]; };\n"
+            "cbuffer Scene : register(b1) { float4 c[279]; };\n"
             "struct O { float4 a : SV_Target0; float4 b : SV_Target1; float4 d : SV_Target2; };\n"
             "O main(float4 p : SV_Position, float3 up : TEXCOORD0, float3 right : TEXCOORD1) { O o;\n"
-            "  o.a = float4(up, 1); o.b = float4(c[278].xyz, 1); o.d = float4(right, 1); return o; }";
+            "  o.a = float4(up, 1); o.b = float4(c[277].xyz, 1); o.d = float4(right, 1); return o; }";
         auto vc = compile(vsSrc, "vs_5_0");
         auto pc = compile(psSrc, "ps_5_0");
         hr(r.dev->CreateVertexShader(vc->GetBufferPointer(), vc->GetBufferSize(), nullptr, &vs), "vs");
@@ -492,10 +492,10 @@ static void r8Pins(const std::string& root) {
     const size_t rfEnd = rfAt == std::string::npos ? rfAt : pf.find("};", rfAt);
     const std::string rfTable = rfEnd == std::string::npos ? std::string() : pf.substr(rfAt, rfEnd - rfAt);
     check(!rfTable.empty() && countOf(pf, "constexpr int kRollFreeCount = 8;") == 1, "R8.map.roll-free-table-found-with-8-entries");
-    for (const char* h : {"12382D2EA45E9632", "94EA991C3A03DBD9", "C31238331D8AC3D4"})
+    for (const char* h : {"F576B509683F05FC", "1C3DBDA36EC6E5C0", "9B1195D037242B7A"})
         check(!table.empty() && !rfTable.empty() && table.find(h) == std::string::npos && rfTable.find(h) == std::string::npos,
               "R8.map.galaxy-map-sprite-shader-is-not-roll-free");
-    check(table.find("F1502353BE051A2D") != std::string::npos, "R8.map.the-fourth-pool-record-sprite-stays");
+    check(table.find("3166A05E0D13698C") != std::string::npos, "R8.map.the-fourth-pool-record-sprite-stays");
 }
 
 int main(int argc, char** argv) {

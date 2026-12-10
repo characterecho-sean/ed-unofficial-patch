@@ -19,15 +19,17 @@ armed eye run's other captures in edup_logs\\pool\\:
                                 block's first float; 1024 = float4 register 256
     u32     const_floats     -- the block's length in floats; 0 if the
                                 readback failed or (v2) the buffer stops short
-                                of register 275
+                                of register 274
     f32[const_floats]        -- VS b1 from the pass's first pool-carrying draw.
                                 Version 2: float4 registers [256, 336), the end
                                 clamped to the buffer. The game's pool VS reads
                                 the view-projection's COLUMNS from registers
-                                270..273 -- clip = x*c270 + y*c271 + z*c272 +
-                                c273 for p = (record position - register 275),
-                                register 275 being the eye origin in the record
-                                frame (vs_EB5234DB6ADB491D).
+                                269..272 -- clip = x*c269 + y*c270 + z*c271 +
+                                c272 for p = (record position - register 274),
+                                register 274 being the eye origin in the record
+                                frame (vs_2778CA603B194DB9; game build 337337,
+                                which removed one b1 row below them -- build
+                                334925 captures held them at 270..273 and 275).
                                 Version 1: cb1 FLOATS [256, 592), i.e. float4
                                 registers 64..147 -- the window was counted in
                                 floats, not registers, and holds neither the
@@ -65,8 +67,8 @@ VERSIONS = (1, 2)
 V1_FIRST_FLOAT = 256          # version 1: cb1 floats [256, 592) = registers 64..147
 V1_CONST_FLOATS = 336
 V2_MAX_FLOATS = (336 - 256) * 4   # version 2: registers [256, 336)
-VP_REGISTER = 270             # the clip matrix's columns: registers 270..273
-ORIGIN_REGISTER = 275         # the eye origin in the record frame
+VP_REGISTER = 269             # the clip matrix's columns: registers 269..272
+ORIGIN_REGISTER = 274         # the eye origin in the record frame
 HEADER1 = struct.Struct('<8s7I')   # magic, version, frame, eye, w, h, format, const_floats
 HEADER2 = struct.Struct('<8s8I')   # ... format, const_first_float, const_floats
 GRID_BPP = 4
@@ -97,13 +99,13 @@ class DepthDump:
         return self.constants[k:k + 4]
 
     def view_proj(self):
-        """cb1[270..273] as four float4: the clip matrix's COLUMNS, clip =
+        """cb1[269..272] as four float4: the clip matrix's COLUMNS, clip =
         x*c[0] + y*c[1] + z*c[2] + c[3]. None when unavailable."""
         cols = [self.register(VP_REGISTER + i) for i in range(4)]
         return None if any(c is None for c in cols) else cols
 
     def camera_origin(self):
-        """cb1[275].xyz: the eye origin in the record frame. None when unavailable."""
+        """cb1[274].xyz: the eye origin in the record frame. None when unavailable."""
         o = self.register(ORIGIN_REGISTER)
         return None if o is None else o[:3]
 
@@ -183,10 +185,10 @@ def describe(d):
         vp = d.view_proj()
         org = d.camera_origin()
         if vp:
-            lines.append('  view-proj columns cb1[270..273]: ' +
+            lines.append('  view-proj columns cb1[269..272]: ' +
                          ', '.join('[%g %g %g %g]' % tuple(c) for c in vp))
         if org:
-            lines.append('  eye origin cb1[275]: [%g %g %g]' % tuple(org))
+            lines.append('  eye origin cb1[274]: [%g %g %g]' % tuple(org))
     else:
         lines.append('  constants: unavailable (readback failed or buffer too short)')
     if d.depth:
@@ -233,11 +235,11 @@ def self_test():
         assert len(d.constants) == V2_MAX_FLOATS, 'constants count'
         assert d.constants[0] == 1024.5, 'block starts at cb1 float 1024 = register 256'
         vp = d.view_proj()
-        assert vp[0] == [1080.5, 1081.5, 1082.5, 1083.5], 'column c270 = cb1 floats 1080..1083'
-        assert vp[3] == [1092.5, 1093.5, 1094.5, 1095.5], 'column c273 = cb1 floats 1092..1095'
-        assert d.camera_origin() == [1100.5, 1101.5, 1102.5], 'eye origin = cb1 floats 1100..1102'
-        clip = d.project([1100.5 + 1.0, 1101.5, 1102.5])   # p = (1, 0, 0): clip = c270 + c273
-        assert clip == [1080.5 + 1092.5, 1081.5 + 1093.5, 1082.5 + 1094.5, 1083.5 + 1095.5], 'projection convention'
+        assert vp[0] == [1076.5, 1077.5, 1078.5, 1079.5], 'column c269 = cb1 floats 1076..1079'
+        assert vp[3] == [1088.5, 1089.5, 1090.5, 1091.5], 'column c272 = cb1 floats 1088..1091'
+        assert d.camera_origin() == [1096.5, 1097.5, 1098.5], 'eye origin = cb1 floats 1096..1098'
+        clip = d.project([1096.5 + 1.0, 1097.5, 1098.5])   # p = (1, 0, 0): clip = c269 + c272
+        assert clip == [1076.5 + 1088.5, 1077.5 + 1089.5, 1078.5 + 1090.5, 1079.5 + 1091.5], 'projection convention'
         assert len(d.depth) == 64, 'depth texel count'
         # f32 round-trip: compare within a float epsilon, not bit-exact
         assert abs(d.at(3, 4) - (3 + 4 * 0.01)) < 1e-6, 'depth grid access'
@@ -246,11 +248,11 @@ def self_test():
         dump_io.write_z(zgood, build())   # the compressed container the dump writes: no plain file, read under the original name
         assert not zgood.exists() and read(zgood).header['version'] == 2 and read(zgood).depth == d.depth, 'a compressed depth capture reads'
         assert [f.name for f in map(Path, dump_io.glob(str(Path(tmp) / 'depth_*.bin')))] == ['depth_TEST_f7_B.bin', 'depth_TEST_f8_A.bin'], 'the directory listing finds plain and .z'
-        # A block clamped to a CB1[276] buffer: registers 256..275, camera intact.
+        # A block clamped to a CB1[275] buffer: registers 256..274, camera intact.
         tight = Path(tmp) / 'tight.bin'
-        tight.write_bytes(build(constants=[float(1024 + i) + 0.5 for i in range(80)]))
+        tight.write_bytes(build(constants=[float(1024 + i) + 0.5 for i in range(76)]))
         d = read(tight)
-        assert d.view_proj() is not None and d.camera_origin() == [1100.5, 1101.5, 1102.5], 'clamped block keeps the camera'
+        assert d.view_proj() is not None and d.camera_origin() == [1096.5, 1097.5, 1098.5], 'clamped block keeps the camera'
         # Version 1: registers 64..147, no camera -- never the old floats[14..29].
         old = Path(tmp) / 'old.bin'
         old.write_bytes(build(version=1, fmt=40))

@@ -825,7 +825,7 @@ void learnCases() {
 
 // --- V11: the five review fixes ------------------------------------------------------------------------------------
 
-// Build 334925: under 1 GB the larger of dedicated and shared; from 1 GB up to 4 GB the average when shared is
+// Build 337337: under 1 GB the larger of dedicated and shared; from 1 GB up to 4 GB the average when shared is
 // larger; at 4 GB and above, dedicated alone. Sizes are MB.
 uint32_t eliteBranchMb(uint32_t dedicatedMb, uint32_t sharedMb) {
     const uint64_t dedicated = static_cast<uint64_t>(dedicatedMb) * kMiB;

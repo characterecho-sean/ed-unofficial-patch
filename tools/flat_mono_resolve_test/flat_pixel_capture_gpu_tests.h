@@ -93,8 +93,8 @@ inline int flatPixelCaptureGpuTests(ID3D11Device* device,ID3D11DeviceContext* co
     frame.camera[0][0]=frame.camera[1][1]=frame.camera[2][3]=frame.camera[4][2]=1;
     frame.camera[3][2]=.025f;frame.camera[5][0]=1.25f;
     std::memcpy(frame.previousCamera,frame.camera,sizeof(frame.camera));frame.previousCamera[5][0]=1;
-    std::memcpy(sceneNow+270,frame.camera,sizeof(frame.camera));
-    std::memcpy(scenePrevious+270,frame.previousCamera,sizeof(frame.previousCamera));
+    std::memcpy(sceneNow+269,frame.camera,sizeof(frame.camera));
+    std::memcpy(scenePrevious+269,frame.previousCamera,sizeof(frame.previousCamera));
     {const uint32_t stamp=kCaptureStamp;std::memcpy(&sceneNow[276][0],&stamp,4);std::memcpy(&scenePrevious[276][0],&stamp,4);}
     auto makeBuffer=[&](const void* data,UINT bytes,bool structured) {
         D3D11_BUFFER_DESC d{};d.ByteWidth=bytes;d.BindFlags=structured?D3D11_BIND_SHADER_RESOURCE:D3D11_BIND_CONSTANT_BUFFER;

@@ -20,12 +20,12 @@ inline const char* name(Reason r) {
 // These roles certify only camera/depth coordinates. They add no motion-source support.
 enum class Role:uint32_t {Unknown,Origin,ProjectionOnly};
 inline Role typedRole(uint64_t vs,uint64_t ps) {
-    if(vs==0x84F6596FAF22CCFAull&&!ps)return Role::ProjectionOnly;
+    if(vs==0x89DD0A0BC175604Aull&&!ps)return Role::ProjectionOnly;
     // Captured pool-family PS has only colour outputs; unregistered pixel
     // shaders are not generically certified by their shared vertex family.
-    if(vs==0xEB5234DB6ADB491Dull&&ps==0xB7D50283329322C3ull)return Role::Origin;
-    if((vs==0x989E043933A369ABull&&ps==0xBD43EB1E0AAEFC7Aull)||
-       (vs==0x7B0DC42D383F694Cull&&ps==0x0DF03E64DF9DBEF1ull))return Role::Origin;
+    if(vs==0x2778CA603B194DB9ull&&ps==0xD6EF0CB9E2044EFFull)return Role::Origin;
+    if((vs==0x73947D5C6720B7D4ull&&ps==0xBD43EB1E0AAEFC7Aull)||
+       (vs==0xB959D660CFF69FDFull&&ps==0x634A942BBE49F2BDull))return Role::Origin;
     return Role::Unknown;
 }
 struct Surface {

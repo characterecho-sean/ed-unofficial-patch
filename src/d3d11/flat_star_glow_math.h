@@ -51,10 +51,10 @@ inline bool flatStarGlowActive(int percent) { return flatStarGlowSnap(percent) >
 // Full 64-bit hashes (eye_draw_snapshot.h solarDraw / solarPixel; the jet chain from edvr_gfx_20261022_114920 #433-#448).
 constexpr uint64_t kFlatStarPreVs = 0x0EE43D81E394E70Cull;       // the depth pre-pass: no pixel shader, no colour
 constexpr uint64_t kFlatStarSurfaceVs = 0x4D516EF05C68FFA5ull, kFlatStarSurfacePs = 0x147E748F4CD3AE9Aull;
-constexpr uint64_t kFlatStarInstancedVs = 0x8BD7C37ABCEE7E45ull, kFlatStarInstancedPs = 0x94676B1FD0DF150Full;
-constexpr uint64_t kFlatStarQuadAVs = 0xD95905C18B7FAD93ull, kFlatStarQuadAPs = 0x5BCB6B95BE7C0700ull;
-constexpr uint64_t kFlatStarQuadBVs = 0xD1281DF454A153ADull, kFlatStarQuadBPs = 0x97DBC87FCAA429C4ull;
-constexpr uint64_t kFlatStarRingVs = 0x5E417E9DF2E7F9E6ull, kFlatStarRingPs = 0xBD801F2FB02522EBull;  // also the drives' smoke ribbon
+constexpr uint64_t kFlatStarInstancedVs = 0x8BD7C37ABCEE7E45ull, kFlatStarInstancedPs = 0xEBA3FAA76D616AB6ull;
+constexpr uint64_t kFlatStarQuadAVs = 0x0A190932D6A6975Bull, kFlatStarQuadAPs = 0x5BCB6B95BE7C0700ull;
+constexpr uint64_t kFlatStarQuadBVs = 0x1F148B1E2B0E3584ull, kFlatStarQuadBPs = 0x97DBC87FCAA429C4ull;
+constexpr uint64_t kFlatStarRingVs = 0x3424B5F5874AD629ull, kFlatStarRingPs = 0xBD801F2FB02522EBull;  // also the drives' smoke ribbon
 constexpr uint64_t kFlatStarArcsVs = 0x1F3AD1584D7FA3C8ull, kFlatStarArcsPs = 0xBA65C50BBA1ECCBBull;
 constexpr uint64_t kFlatStarJetSourceVs = 0xB7413239ADAFF32Aull, kFlatStarJetSourcePs = 0x66F17D60A9A835ADull;  // into a depth-less target of its own
 constexpr uint64_t kFlatStarJetAddVs = 0xCFA91824129ECBBCull, kFlatStarJetAddPs = 0xDE3602618E7E7F7Eull;       // the bloom blur pair, here adding into H

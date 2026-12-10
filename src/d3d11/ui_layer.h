@@ -218,9 +218,9 @@ void uiLayerWriteBackEnd(ID3D11DeviceContext* ctx);
 
 // The VR Galaxy Map's two more second issues (galaxy_map_ui.h, docs/galaxy-map-vr-2026-11-03.md Fix 3), each closed by uiLayerEnd and each only for a draw the layer took
 // while the map is open and its pointer hooks are armed:
-// a panel draw (vertex shader C4B4B334B26E81A9 or 5DAD41AA66757CE3) re-issued into the eye's panel mask, an A8_UNORM texture at the layer's size that
+// a panel draw (vertex shader B232077D472397FD or 5DAD41AA66757CE3) re-issued into the eye's panel mask, an A8_UNORM texture at the layer's size that
 // accumulates the draw's alpha (made at the first such draw, cleared once an eye-frame, let go at the frame boundary once the map is shut);
-// and the arrow's draw (4EF6DDB075A927FA), in the layer's bracket with the layer's own target, viewports and scissor, a blend that writes nothing and no depth or stencil:
+// and the arrow's draw (E262B84818F23EF6), in the layer's bracket with the layer's own target, viewports and scissor, a blend that writes nothing and no depth or stencil:
 // the caller issues its one point there. Both fill in the draw's vertex shader, the eye, the layer's frame sequence and the mask's view. kNoMask: the draw is one of these but
 // the mask could not be made, for the caller to say (the layer does not link galaxy_map_ui.cpp in the rigs that link it whole).
 enum class UiMapBegin { kNotMine, kBound, kNoMask, kNoDepth };

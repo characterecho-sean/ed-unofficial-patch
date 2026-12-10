@@ -2,8 +2,8 @@
 //
 // WHAT (docs/fss-panel.md, 2026-08-25): the scanner's screen in VR is a
 // quad instanced into the world through Elite's general mesh pipeline --
-// a position-only depth prepass (vs B018D143700AB803) and a textured pass
-// (vs A888D51024D9798E), chrome sampled at PS slot 1, placement from a
+// a position-only depth prepass (vs 96E5335E27592314) and a textured pass
+// (vs F8B8F9BD03EE64A5), chrome sampled at PS slot 1, placement from a
 // structured-buffer instance record, everything camera-relative. None of
 // the on-foot panel machinery can reach it: its transform lives in
 // instance data, not in a substitutable constant buffer.

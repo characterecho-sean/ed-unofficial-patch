@@ -10,7 +10,7 @@
 //
 // The cases are the 2026-09-23 fix round's (docs/kinematic-motion-injection-
 // 2026-09-19.md, "Fix round"; reviews\engine-motion-review-2026-09-23.md):
-//   F1  cb1 re-mapped inside an eye pass with rows 270..275 unchanged: kept;
+//   F1  cb1 re-mapped inside an eye pass with rows 269..274 unchanged: kept;
 //       rows changed then a draw of the same eye: dropped; the other eye's
 //       rows through the same buffer between interleaved passes: kept.
 //   R3  t33 or b1 rebound without touching shaders or targets: dropped; the
@@ -138,7 +138,7 @@ void kinematicEvalSetMergeObserver(EngineMergeBeginFn,EngineMergeEndFn) noexcept
 const char* kinematicEvalMergeStatus() noexcept { return "rig: hooked"; }
 void kinematicEvalSetClearObserver(EngineClearObserverFn) noexcept {}
 const char* kinematicEvalClearStatus() noexcept { return "rig: hooked"; }
-// src\common\game_build.h's resolver, as on build 334925 (the known build): an RVA is itself.
+// src\common\game_build.h's resolver, as on build 337337 (the known build): an RVA is itself.
 uintptr_t gameRva(uint32_t knownRva) noexcept { return knownRva; }
 // ... and its pin compare on that build: an exact compare.
 bool gamePinMatches(uint32_t, const uint8_t* got, const uint8_t* pin, size_t n) noexcept { return got && pin && std::memcmp(got, pin, n) == 0; }
@@ -151,7 +151,7 @@ bool objectRecordWriterHookMatches(uintptr_t at) noexcept {
     return b[0] == 0xE9 && std::memcmp(b + 5, tail, sizeof(tail)) == 0;
 }
 bool kinematicEvalEmitHookLive(const char** why) noexcept {
-    if (why) *why = lifecycle_fake::g_hookLive ? nullptr : "rig: kinematic-build-144315a20 refused";
+    if (why) *why = lifecycle_fake::g_hookLive ? nullptr : "rig: kinematic-build-1443a0620 refused";
     return lifecycle_fake::g_hookLive;
 }
 // The emit's own want on the hook set: counted, so the rig can see the
@@ -231,12 +231,12 @@ struct Harness {
     void (*check)(bool, const char*) = nullptr;
 };
 
-constexpr uint64_t kVsHash = 0xEB5234DB6ADB491Dull;   // the flight's substituted family
-constexpr uint64_t kPsHash = 0xCB9F297EFF264251ull;
-constexpr uint64_t kPsHash2 = 0x3434972DB5336AA4ull;
+constexpr uint64_t kVsHash = 0x2778CA603B194DB9ull;   // the flight's substituted family
+constexpr uint64_t kPsHash = 0xBDF925F20369FAA1ull;
+constexpr uint64_t kPsHash2 = 0x4237767EC21C819Full;
 constexpr uint64_t kUnkeyedPs = 0x1111222233334444ull;
 constexpr UINT kW = 48, kH = 48;
-constexpr UINT kSceneFloats = 5376 / 4;               // the game's cb1
+constexpr UINT kSceneFloats = 5360 / 4;               // the game's cb1 (335 rows; 336 on build 334925)
 
 // The last log line starting with prefix (empty if none since `from`).
 inline std::string lastLine(const char* prefix, size_t from = 0) {
@@ -295,7 +295,7 @@ struct Game {
     ComPtr<ID3D11Buffer> poolA, poolB, sceneA, sceneB;
     ComPtr<ID3D11ShaderResourceView> viewA, viewA2, viewB, viewOffset;
     std::vector<shader_tests::Record> pool;
-    std::vector<float> rows[2];   // cb1 contents per eye (rows 270..275 differ)
+    std::vector<float> rows[2];   // cb1 contents per eye (rows 269..274 differ)
     uint32_t frame = 100;
     // The on-foot source (S1): a depth and colour set of its own size, NOT an
     // eye depth -- the fake depth probe never names it.
@@ -366,8 +366,8 @@ float4 main(PsIn i) : SV_Target0 { return float4(i.uv, 1, 1); }
         for (int eye = 0; eye < 2; ++eye) {
             rows[eye].assign(kSceneFloats, 0.0f);
             auto& r = rows[eye];
-            r[270 * 4] = 1.0f; r[271 * 4 + 1] = 1.0f; r[272 * 4 + 3] = -1.0f; r[273 * 4 + 2] = 0.025f;
-            r[273 * 4] = eye ? -0.03f : 0.03f;   // the eyes' own offsets: rows 270..275 differ between eyes
+            r[269 * 4] = 1.0f; r[270 * 4 + 1] = 1.0f; r[271 * 4 + 3] = -1.0f; r[272 * 4 + 2] = 0.025f;
+            r[272 * 4] = eye ? -0.03f : 0.03f;   // the eyes' own offsets: rows 269..274 differ between eyes
         }
         D3D11_BUFFER_DESC cd{};
         cd.ByteWidth = kSceneFloats * 4; cd.Usage = D3D11_USAGE_DEFAULT; cd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
@@ -834,7 +834,7 @@ inline void run(const Harness& h) {
         }
         release(v);
     }
-    lifecycle_fake::g_objectHash[g.ps2.Get()] = 0x3434972DB5336AA4ull;
+    lifecycle_fake::g_objectHash[g.ps2.Get()] = 0x4237767EC21C819Full;
     h.context->PSSetShader(g.ps2.Get(), nullptr, 0);   // live only; the hook "missed" the bind
     {
         // 2026-10-27: the header's one-in-64 draw reaches the probe through psShadowProbeSampled (out of line, so the inline gate stays
@@ -874,7 +874,7 @@ inline void run(const Harness& h) {
     h.check(!logged("(the census is off", mark), "P1: with diagnostics the census runs (no off note)");
     edvr::engineVelocityDiagnostics(false);
 
-    // F1: cb1 re-mapped inside eye 0's pass with rows 270..275 unchanged
+    // F1: cb1 re-mapped inside eye 0's pass with rows 269..274 unchanged
     // (other registers move, as capture 043720 shows): kept.
     mark = g_log.size();
     g.frameWithViews([&] {
@@ -886,7 +886,7 @@ inline void run(const Harness& h) {
         g.writeScene(g.sceneA.Get(), g.rows[1]); g.pass(1);
     }, &e0, &e1, true);
     std::string line = moversLine(mark);
-    h.check(e0 && e1, "F1: cb1 re-mapped inside the pass with rows 270..275 unchanged keeps the eye-frame");
+    h.check(e0 && e1, "F1: cb1 re-mapped inside the pass with rows 269..274 unchanged keeps the eye-frame");
     h.check(number(line, "rows 270..275 unchanged ") == 2, "F1: both re-maps counted as kept");
 
     // F1: rows changed inside eye 0's pass, then a draw of eye 0: dropped.
@@ -894,12 +894,12 @@ inline void run(const Harness& h) {
     g.frameWithViews([&] {
         g.writeScene(g.sceneA.Get(), g.rows[0]); g.pass(0);
         auto moved = g.rows[0];
-        moved[273 * 4] += 0.5f;
+        moved[272 * 4] += 0.5f;
         g.writeScene(g.sceneA.Get(), moved); g.draw();
         g.writeScene(g.sceneA.Get(), g.rows[1]); g.pass(1);
     }, &e0, &e1, true);
     line = moversLine(mark);
-    h.check(!e0 && e1, "F1: rows 270..275 changed then drawn drops that eye-frame only");
+    h.check(!e0 && e1, "F1: rows 269..274 changed then drawn drops that eye-frame only");
     h.check(number(line, "scene rows 270..275 changed ") == 1, "F1: the drop counted by reason");
 
     // F1: the capture's interleaving -- eye 0, eye 1, eye 0, eye 1 -- through
@@ -1187,10 +1187,10 @@ inline void run(const Harness& h) {
     {
         const auto world = [&](int k) {
             std::vector<float> r = g.rows[0];
-            r[275 * 4 + 0] = 0.05f * float(k); r[275 * 4 + 2] = -0.05f * float(k);   // walking: the position moves
+            r[274 * 4 + 0] = 0.05f * float(k); r[274 * 4 + 2] = -0.05f * float(k);   // walking: the position moves
             return r;
         };
-        const auto bobbed = [&](int k) { std::vector<float> r = world(k); r[275 * 4 + 1] += 0.04f; return r; };
+        const auto bobbed = [&](int k) { std::vector<float> r = world(k); r[274 * 4 + 1] += 0.04f; return r; };
         mark = g_log.size();
         g.ordinaryFrame();
         g.beginFrame();
@@ -1227,9 +1227,9 @@ inline void run(const Harness& h) {
             if (given[k] && k == 3) {
                 const auto now = readBuffer(h, v.sceneNow), before = readBuffer(h, v.scenePrev);
                 const auto want = world(3), wantBefore = world(2);
-                h.check(now.size() >= 276 * 4 && std::memcmp(&now[270 * 4], &want[270 * 4], 24 * 4) == 0,
-                        "S2: the source's scene constants now are the world's rows 270..275, exactly");
-                h.check(before.size() >= 276 * 4 && std::memcmp(&before[270 * 4], &wantBefore[270 * 4], 24 * 4) == 0,
+                h.check(now.size() >= 275 * 4 && std::memcmp(&now[269 * 4], &want[269 * 4], 24 * 4) == 0,
+                        "S2: the source's scene constants now are the world's rows 269..274, exactly");
+                h.check(before.size() >= 275 * 4 && std::memcmp(&before[269 * 4], &wantBefore[269 * 4], 24 * 4) == 0,
                         "S2: and last frame's are the world's rows of last frame");
                 // The freshness stamp end to end: float4 276 of the NOW copy
                 // carries the present-frame clock the snapshot took (g_frame,
@@ -1274,9 +1274,9 @@ inline void run(const Harness& h) {
         h.check(shown(number(line, "another camera ") == 4), "S2: the other camera's, one a frame, as another camera");
         h.check(shown(number(line, "before this frame's naming ") == 1), "S2: the draw before the naming as such");
         h.check(shown(number(line, "275 on ") == 4 && number(line, "270..272 on ") == 0 && number(line, "273 on ") == 0 &&
-                      number(line, "274 on ") == 0), "S2: the other camera changed row 275 only");
+                      number(line, "274 on ") == 0), "S2: the other camera changed the camera position (row 274, the log's 275 field) only");
         h.check(shown(line.find("its position up to 0.040 m") != std::string::npos), "S2: by the bob's 4 cm");
-        h.check(shown(line.find("by family: vs_EB5234DB6ADB491D 4") != std::string::npos), "S2: counted by family");
+        h.check(shown(line.find("by family: vs_2778CA603B194DB9 4") != std::string::npos), "S2: counted by family");
         {
             const std::string otherLine = lastLine("engine motion: on foot, another camera:", mark);
             h.check(shown(!otherLine.empty() && otherLine.size() <= 1000), "S2: the other camera's figures are a line of their own, under the log budget");
@@ -1342,12 +1342,12 @@ inline void run(const Harness& h) {
         const std::string census = text;
         h.check(census.rfind("flat engine motion unkeyed 5s: live=1 ", 0) == 0,
                 "C1: the census line is written, with the engine-record velocity live");
-        h.check(number(census, "vs_EB5234DB6ADB491D/ps_1111222233334444:") >= 1 &&
-                number(census, "binds=") == number(census, "vs_EB5234DB6ADB491D/ps_1111222233334444:") &&
+        h.check(number(census, "vs_2778CA603B194DB9/ps_1111222233334444:") >= 1 &&
+                number(census, "binds=") == number(census, "vs_2778CA603B194DB9/ps_1111222233334444:") &&
                 number(census, "distinct=") == 1,
                 "C1: the unkeyed pair is named with its vertex shader, and it is the only pair");
-        h.check(census.find("ps_CB9F297EFF264251") == std::string::npos &&
-                census.find("ps_3434972DB5336AA4") == std::string::npos,
+        h.check(census.find("ps_BDF925F20369FAA1") == std::string::npos &&
+                census.find("ps_4237767EC21C819F") == std::string::npos,
                 "C1 negative control: a keyed pixel shader that drew in the same frame never enters the census");
         edvr::engineVelocityFormatUnkeyed(text, sizeof(text));
         h.check(std::string(text).find("binds=0 distinct=0 overflow=0 pairs=[]") != std::string::npos,
@@ -1392,7 +1392,7 @@ inline void run(const Harness& h) {
         ComPtr<ID3D11PixelShader> patched, after;
         h.context->PSGetShader(&patched, nullptr, nullptr);
         auto remap = g.rows[0];
-        remap[90 * 4] = 3.0f;   // other registers move, rows 270..275 do not
+        remap[90 * 4] = 3.0f;   // other registers move, rows 269..274 do not
         g.writeScene(g.sceneA.Get(), remap);
         g.draw();
         h.context->PSGetShader(&after, nullptr, nullptr);
@@ -1459,7 +1459,7 @@ inline void run(const Harness& h) {
     mark = g_log.size();
     lifecycle_fake::g_hookLive = false;
     g.ordinaryFrame();
-    h.check(logged("engine motion: STOOD DOWN -- the emit hook is not installed (rig: kinematic-build-144315a20 refused)", mark),
+    h.check(logged("engine motion: STOOD DOWN -- the emit hook is not installed (rig: kinematic-build-1443a0620 refused)", mark),
             "R6: the stand-down is logged when the hook goes");
     g.beginFrame();
     g.writeScene(g.sceneA.Get(), g.rows[0]);
@@ -1493,8 +1493,8 @@ inline void run(const Harness& h) {
         h.check(SUCCEEDED(g.dev->CreateVertexShader(vb->GetBufferPointer(), vb->GetBufferSize(), nullptr, &overlayVs)) &&
                 SUCCEEDED(g.dev->CreatePixelShader(pb->GetBufferPointer(), pb->GetBufferSize(), nullptr, &overlayPs)),
                 "flat overlay lifecycle: original shaders created");
-        constexpr uint64_t overlayVsHash = 0xBBE58E40FE88EC80ull;
-        constexpr uint64_t overlayPsHash = 0xDB3E8D20CF53FBC0ull;
+        constexpr uint64_t overlayVsHash = 0x4B621C3D293A069Cull;
+        constexpr uint64_t overlayPsHash = 0x2CB80C50F6800E89ull;
         edvr::engineVelocityRememberVs(overlayVs.Get(), overlayVsHash, vb->GetBufferPointer(), vb->GetBufferSize(), false);
         edvr::engineVelocityRememberPs(overlayPs.Get(), overlayPsHash, pb->GetBufferPointer(), pb->GetBufferSize(), false);
         D3D11_DEPTH_STENCIL_DESC dd{};
@@ -1608,15 +1608,15 @@ inline void run(const Harness& h) {
         edvr::g_runtimeProfile = edvr::RuntimeProfile::LegacyVr;
     }
     // The VR world route's two reads of the on-foot naming (vr_world_route.cpp, design doc section 82): whether a depth is the
-    // source depth named in THIS present frame, and the named camera's rows 270..275 as the watch saw them written.
+    // source depth named in THIS present frame, and the named camera's rows 269..274 as the watch saw them written.
     {
         g.beginFrame(); g.writeScene(g.sceneA.Get(), g.rows[0]);
         edvr::engineVelocityNoteSource(g.sourceDepth.Get(), g.sceneA.Get());
         float camera[6][4]{};
         h.check(edvr::engineVelocitySourceIsNamed(g.sourceDepth.Get()), "route reads: the depth named in this frame is named");
         h.check(edvr::engineVelocitySourceCameraRows(camera) &&
-                    std::memcmp(camera, g.rows[0].data() + 270 * 4, sizeof(camera)) == 0,
-                "route reads: the named camera's rows 270..275 are the ones the game wrote to its scene constants");
+                    std::memcmp(camera, g.rows[0].data() + 269 * 4, sizeof(camera)) == 0,
+                "route reads: the named camera's rows 269..274 are the ones the game wrote to its scene constants");
         h.check(!edvr::engineVelocitySourceIsNamed(g.depth[0].Get()) && !edvr::engineVelocitySourceIsNamed(nullptr),
                 "route reads: another depth, or none, is not the named one");
         g.endFrame();
@@ -1662,7 +1662,7 @@ inline void selfMarkingCase(const Harness& h, const std::vector<BYTE>& vsBytes) 
     ComPtr<ID3D11VertexShader> vs4361;
     h.check(SUCCEEDED(h.device->CreateVertexShader(vsBytes.data(), vsBytes.size(), nullptr, &vs4361)),
             "S4: the family's real VS creates on WARP");
-    edvr::engineVelocityRememberVs(vs4361.Get(), 0x436193B352A2897Eull, vsBytes.data(), vsBytes.size(), false);
+    edvr::engineVelocityRememberVs(vs4361.Get(), 0x6879A569958A0AB7ull, vsBytes.data(), vsBytes.size(), false);
     const auto psBlob = g.compile(shader_tests::kPsA, "ps_5_0");
     ComPtr<ID3D11PixelShader> psSeam;
     h.check(SUCCEEDED(h.device->CreatePixelShader(psBlob->GetBufferPointer(), psBlob->GetBufferSize(), nullptr, &psSeam)),
@@ -1694,7 +1694,7 @@ inline void selfMarkingCase(const Harness& h, const std::vector<BYTE>& vsBytes) 
     g.beginFrame();
     g.writeScene(g.sceneA.Get(), g.rows[0]);
     g.pass(0);
-    g.setVs(vs4361.Get(), 0x436193B352A2897Eull);
+    g.setVs(vs4361.Get(), 0x6879A569958A0AB7ull);
     g.setPs(psSeam.Get(), 0xBCF75CEA37060EAEull);
     bindWithG6();
     g.draw();
@@ -1712,7 +1712,7 @@ inline void selfMarkingCase(const Harness& h, const std::vector<BYTE>& vsBytes) 
     g.beginFrame();
     g.writeScene(g.sceneA.Get(), g.rows[0]);
     g.pass(0);
-    g.setVs(vs4361.Get(), 0x436193B352A2897Eull);
+    g.setVs(vs4361.Get(), 0x6879A569958A0AB7ull);
     g.setPs(psSeam.Get(), 0xBCF75CEA37060EAEull);
     {
         ID3D11RenderTargetView* r[8] = {g.sourceRtv[0].Get(), nullptr, nullptr, nullptr, nullptr, nullptr,
@@ -1737,7 +1737,7 @@ inline void selfMarkingCase(const Harness& h, const std::vector<BYTE>& vsBytes) 
     g.beginFrame();
     g.writeScene(g.sceneA.Get(), g.rows[0]);
     g.pass(0);
-    g.setVs(vs4361.Get(), 0x436193B352A2897Eull);
+    g.setVs(vs4361.Get(), 0x6879A569958A0AB7ull);
     g.setPs(psSeam.Get(), 0xBCF75CEA37060EAEull);
     {
         D3D11_TEXTURE2D_DESC td{};
@@ -1765,7 +1765,7 @@ inline void selfMarkingCase(const Harness& h, const std::vector<BYTE>& vsBytes) 
     g.beginFrame();
     g.writeScene(g.sceneA.Get(), g.rows[0]);
     g.pass(0);
-    g.setVs(vs4361.Get(), 0x436193B352A2897Eull);
+    g.setVs(vs4361.Get(), 0x6879A569958A0AB7ull);
     lifecycle_fake::g_objectHash[psSeam.Get()] = 0xBCF75CEA37060EAEull;
     bindWithG6();
     h.context->PSSetShader(psSeam.Get(), nullptr, 0);   // live only: the shadow never sees it
@@ -1795,7 +1795,7 @@ inline void selfMarkingCase(const Harness& h, const std::vector<BYTE>& vsBytes) 
     g.beginFrame();
     g.writeScene(g.sceneA.Get(), g.rows[0]);
     g.pass(0);
-    g.setVs(vs4361.Get(), 0x436193B352A2897Eull);
+    g.setVs(vs4361.Get(), 0x6879A569958A0AB7ull);
     g.setPs(psSeam.Get(), 0xBCF75CEA37060EAEull);
     bindWithG6();
     g.draw();
@@ -1803,7 +1803,7 @@ inline void selfMarkingCase(const Harness& h, const std::vector<BYTE>& vsBytes) 
     g.beginFrame();
     g.writeScene(g.sceneA.Get(), g.rows[0]);
     g.pass(0);
-    g.setVs(vs4361.Get(), 0x436193B352A2897Eull);
+    g.setVs(vs4361.Get(), 0x6879A569958A0AB7ull);
     g.setPs(psSeam.Get(), 0xBCF75CEA37060EAEull);
     bindWithG6();
     g.draw();
@@ -1823,7 +1823,7 @@ inline void selfMarkingCase(const Harness& h, const std::vector<BYTE>& vsBytes) 
     g.beginFrame();
     g.writeScene(g.sceneA.Get(), g.rows[0]);
     g.pass(0);
-    g.setVs(vs4361.Get(), 0x436193B352A2897Eull);
+    g.setVs(vs4361.Get(), 0x6879A569958A0AB7ull);
     g.setPs(psSeam.Get(), 0xBCF75CEA37060EAEull);
     {
         ID3D11RenderTargetView* r[8] = {g.rtv[0][0].Get(), g.rtv[0][1].Get(), g.rtv[0][2].Get(), g.rtv[0][3].Get(),

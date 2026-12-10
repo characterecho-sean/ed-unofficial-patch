@@ -1,5 +1,6 @@
 #pragma once
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -112,7 +113,11 @@ template<class Check> void runOwnerInvokeCases(Check check) {
   std::thread pollCaller([&] {
     svc.invoke([] { gFakeNowUs = 270; }, Kind::PollEvent);
   });
-  for (unsigned spin = 0; spin < 2000000 && svc.pending() == 0; ++spin) std::this_thread::yield();
+  const auto queueDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+  for (unsigned spin = 0; svc.pending() == 0 && std::chrono::steady_clock::now() < queueDeadline; ++spin) {
+    if (spin < 64) std::this_thread::yield();
+    else std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
   check(svc.pending() == 1, "owner-invoke: the poll is queued behind the wait job");
   gFakeNowUs = 260;
   release.set_value();

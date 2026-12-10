@@ -52,13 +52,13 @@ inline void scenario(ID3D11Device* device, ID3D11DeviceContext* context, Result*
     // the origin did not move (case C), and neither frame's origin is the route's, so either one taken from the route's rows changes the answer.
     ComPtr<ID3D11Buffer> movedNow, movedOld;
     {
-        float scene[277][4]{}; float cam[6][4]; camera(cam); std::memcpy(scene + 270, cam, sizeof(cam));
+        float scene[277][4]{}; float cam[6][4]; camera(cam); std::memcpy(scene + 269, cam, sizeof(cam));
         const uint32_t stamp = 77; std::memcpy(&scene[276][0], &stamp, 4);
         D3D11_BUFFER_DESC bd{}; bd.ByteWidth = sizeof(scene); bd.Usage = D3D11_USAGE_DEFAULT; bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
         D3D11_SUBRESOURCE_DATA init{scene, 0, 0};
-        scene[275][0] = -.5f;
+        scene[274][0] = -.5f;
         check(SUCCEEDED(device->CreateBuffer(&bd, &init, movedOld.GetAddressOf())), "skin: scene constants of last frame");
-        scene[275][0] = -.1875f;
+        scene[274][0] = -.1875f;
         check(SUCCEEDED(device->CreateBuffer(&bd, &init, movedNow.GetAddressOf())), "skin: scene constants of this frame, the origin moved");
     }
     auto upload = [&] {
@@ -258,11 +258,11 @@ inline void mutationChecks(ID3D11Device* device, ID3D11DeviceContext* context, i
         {"E's x and y are swapped", "engineReprojectRowsE(r,true,sk.xyz*.01,", "engineReprojectRowsE(r,true,sk.yxz*.01,", nullptr},
         {"the point is not carried by E (the record's pose blocks decide)", "engineReprojectRowsE(r,true,sk.xyz*.01,", "engineReprojectRowsE(r,false,sk.xyz*.01,", nullptr},
         {"this frame's camera origin is the route's, not the source pass's",
-         "unjitterRow(EN[273],rowsJitter.xy),EN[275].xyz,\n            unjitterRow(EB[270],rowsJitter.zw)",
-         "unjitterRow(EN[273],rowsJitter.xy),now[5].xyz,\n            unjitterRow(EB[270],rowsJitter.zw)", nullptr},
+         "unjitterRow(EN[272],rowsJitter.xy),EN[274].xyz,\n            unjitterRow(EB[269],rowsJitter.zw)",
+         "unjitterRow(EN[272],rowsJitter.xy),now[5].xyz,\n            unjitterRow(EB[269],rowsJitter.zw)", nullptr},
         {"last frame's camera origin is the route's, not the source pass's",
-         "unjitterRow(EB[273],rowsJitter.zw),EB[275].xyz,before)){cls=kClassUnreprojectable;return 2;}\n        cls=kClassSkinned;",
-         "unjitterRow(EB[273],rowsJitter.zw),old[5].xyz,before)){cls=kClassUnreprojectable;return 2;}\n        cls=kClassSkinned;", nullptr},
+         "unjitterRow(EB[272],rowsJitter.zw),EB[274].xyz,before)){cls=kClassUnreprojectable;return 2;}\n        cls=kClassSkinned;",
+         "unjitterRow(EB[272],rowsJitter.zw),old[5].xyz,before)){cls=kClassUnreprojectable;return 2;}\n        cls=kClassSkinned;", nullptr},
         {"the skinned pixel is called joined, not skinned (the census cannot tell the route read E)", "cls=kClassSkinned;\n        return 1;", "cls=kClassJoined;\n        return 1;", nullptr},
         {"the skinned pixel is read from the wrong texel", "const float4 sk=SkinE.Load(int3(q,0));", "const float4 sk=SkinE.Load(int3(q+int2(1,0),0));", nullptr},
         {"the skinned pixel keeps its history but takes no motion", "cls=kClassSkinned;\n        return 1;", "cls=kClassSkinned;\n        return 0;", nullptr},

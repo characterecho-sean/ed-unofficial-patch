@@ -371,11 +371,11 @@ static std::vector<LegacyContract> initialLegacyContracts() {
     return {
         {"UI resolve","main","cs_5_0",nullptr,0x49E58C9F931CD699ull},   // re-pinned 2026-10-14: the corona hold's centre-texel early-out (docs\edvr-gpu-trims-2026-10-14.md)
         {"UI source edits","main","cs_5_0",nullptr,0xF9D4871EB8DD272Cull},
-        {"holo motion","main","cs_5_0",nullptr,0x4304863E8780F02Eull},
-        {"night_vision","main","ps_5_0",night00,0xA810FC6C0DE1C1B7ull},
-        {"night_vision","main","ps_5_0",night10,0xA810FC6C0DE1C1B7ull},
-        {"night_vision","main","ps_5_0",night01,0xA810FC6C0DE1C1B7ull},
-        {"night_vision","main","ps_5_0",night11,0xA810FC6C0DE1C1B7ull},
+        {"holo motion","main","cs_5_0",nullptr,0x1D42BB81D17605B6ull},   // re-pinned 2026-12-09: the game b1 rows >= 222 one lower on build 337337
+        {"night_vision","main","ps_5_0",night00,0x9A4C822BC99F8397ull},
+        {"night_vision","main","ps_5_0",night10,0x9A4C822BC99F8397ull},
+        {"night_vision","main","ps_5_0",night01,0x9A4C822BC99F8397ull},
+        {"night_vision","main","ps_5_0",night11,0x9A4C822BC99F8397ull},
     };
 }
 
@@ -964,7 +964,7 @@ static void selfTest() {
     }
 
     // The explosion billboards' facing transcriptions (src/d3d11/billboard_facing_vs.h): new, held to their own contract -- the symbol, source name, entry,
-    // profile and flags, the text each compiles, the vertex stage and the constant buffers the DXBC reflects (the game's b0[12] and b1[280], b2[3] where the
+    // profile and flags, the text each compiles, the vertex stage and the constant buffers the DXBC reflects (the game's b0[12] and b1[279] (b1[280] on build 334925), b2[3] where the
     // original has one, and ours at b3: the viewer position and world up, two float4s). The bytes are the ones tools/billboard_facing_test runs against the
     // game's own bytecode, compiled the same way (entry main, vs_5_0, flags 0).
     {
@@ -993,7 +993,7 @@ static void selfTest() {
                       D3D11_SHVER_GET_TYPE(desc.Version) == D3D11_SHVER_VERTEX_SHADER && D3D11_SHVER_GET_MAJOR(desc.Version) == 5,
                       "each facing transcription reflects as a Shader Model 5 vertex shader");
                 struct Buffer { const char* name; UINT slot; UINT size; };
-                const Buffer buffers[] = {{"CB0", 0, 12 * 16}, {"CB1", 1, 280 * 16}, {"CB2", 2, facing[i].b2Rows * 16}, {"CBP", 3, 2 * 16}};
+                const Buffer buffers[] = {{"CB0", 0, 12 * 16}, {"CB1", 1, 279 * 16}, {"CB2", 2, facing[i].b2Rows * 16}, {"CBP", 3, 2 * 16}};
                 bool ok = reflection != nullptr;
                 UINT expected = 0;
                 for (const Buffer& b : buffers) {
@@ -1006,7 +1006,7 @@ static void selfTest() {
                          bind.BindPoint == b.slot && cbuffer && SUCCEEDED(cbuffer->GetDesc(&bufferDesc)) && bufferDesc.Size == b.size;
                 }
                 check(ok && desc.BoundResources == expected,
-                      "each facing transcription keeps the game's b0[12], b1[280] (and b2[3] or b2[1] where the original has one) and ours at b3[2], and binds nothing else");
+                      "each facing transcription keeps the game's b0[12], b1[279] (and b2[3] or b2[1] where the original has one) and ours at b3[2], and binds nothing else");
             }
         }
     }
@@ -1286,7 +1286,7 @@ static void selfTest() {
                 D3D11_SHADER_INPUT_BIND_DESC bind{};
                 ID3D11ShaderReflectionConstantBuffer* cbuffer = reflection ? reflection->GetConstantBufferByName("Turret") : nullptr;
                 D3D11_SHADER_BUFFER_DESC bufferDesc{};
-                // Signature H (the Scorpion's hologram) also reads the draw's own vertex constants at b1, GameVS: 280 registers, of which rows 277 to 279 are the camera's right, up and forward.
+                // Signature H (the Scorpion's hologram) also reads the draw's own vertex constants at b1, GameVS: 279 registers, of which rows 276 to 278 are the camera's right, up and forward.
                 // Signature I reads the draw's VS b0 at GS b1 (SheetClip) and VS b1 at GS b2 (SheetCam) and keeps only the card interior.
                 const bool scene = i == stm::kSceneSignature;
                 const bool turret = SUCCEEDED(reflection ? reflection->GetResourceBindingDescByName("Turret", &bind) : E_FAIL) && bind.Type == D3D_SIT_CBUFFER &&
@@ -1311,7 +1311,7 @@ static void selfTest() {
                     ID3D11ShaderReflectionConstantBuffer* sceneBuffer = reflection ? reflection->GetConstantBufferByName("GameVS") : nullptr;
                     check(reflection && SUCCEEDED(reflection->GetResourceBindingDescByName("GameVS", &sceneBind)) && sceneBind.Type == D3D_SIT_CBUFFER && sceneBind.BindPoint == stm::kGameCbSlot &&
                           sceneBind.BindCount == 1 && sceneBuffer && SUCCEEDED(sceneBuffer->GetDesc(&sceneDesc)) && sceneDesc.Size == 16u * stm::kSceneRows,
-                          "...signature H's GameVS is the draw's vertex constants at b1, 280 registers, so rows 277 to 279 are in range");
+                          "...signature H's GameVS is the draw's vertex constants at b1, 279 registers, so rows 276 to 278 are in range");
                 }
             }
         }
@@ -1323,19 +1323,19 @@ static void selfTest() {
     {
         struct MapShader { const char* symbol; const char* sourceName; const char* source; const char* profile; UINT b0, b1, b2, b10; bool bones; int input; UINT b11; };   // input: 0 the records at t33, 1 the mask at t0, 2 vertex inputs only, 3 the sprite at t0 and its sampler at s0, 4 the game's depth at t0
         const MapShader maps[14] = {
-            {"kMapIconFacingVsBytecode", "map_icon_facing_vs", edvr::kMapIconFacingVS, "vs_5_0", 12, 279, 0, 6, true, 0},
-            {"kMapIconUvFacingVsBytecode", "map_icon_uv_facing_vs", edvr::kMapIconUvFacingVS, "vs_5_0", 12, 279, 2, 6, true, 0},
-            {"kMapArrowDepthVsBytecode", "map_arrow_depth_vs", edvr::kMapArrowDepthVS, "vs_5_0", 8, 276, 0, 0, true, 0, 33},
-            {"kMapProbeVsBytecode", "map_probe_vs", edvr::kMapProbeVS, "vs_5_0", 8, 276, 0, 0, false, 0},
+            {"kMapIconFacingVsBytecode", "map_icon_facing_vs", edvr::kMapIconFacingVS, "vs_5_0", 12, 278, 0, 6, true, 0},
+            {"kMapIconUvFacingVsBytecode", "map_icon_uv_facing_vs", edvr::kMapIconUvFacingVS, "vs_5_0", 12, 278, 2, 6, true, 0},
+            {"kMapArrowDepthVsBytecode", "map_arrow_depth_vs", edvr::kMapArrowDepthVS, "vs_5_0", 8, 275, 0, 0, true, 0, 33},
+            {"kMapProbeVsBytecode", "map_probe_vs", edvr::kMapProbeVS, "vs_5_0", 8, 275, 0, 0, false, 0},
             {"kMapProbePsBytecode", "map_probe_ps", edvr::kMapProbePS, "ps_5_0", 0, 0, 0, 0, false, 1},
-            {"kMapRingVsBytecode", "map_ring_vs", edvr::kMapRingVS, "vs_5_0", 8, 279, 1, 6, false, 2},
+            {"kMapRingVsBytecode", "map_ring_vs", edvr::kMapRingVS, "vs_5_0", 8, 278, 1, 6, false, 2},
             {"kMapDepthSpritePsBytecode", "map_depth_sprite_ps", edvr::kMapDepthSpritePS, "ps_5_0", 0, 0, 2, 0, false, 3},
             {"kMapDepthCanvasPsBytecode", "map_depth_canvas_ps", edvr::kMapDepthCanvasPS, "ps_5_0", 0, 0, 0, 0, false, 3},
-            {"kMapStemVsBytecode", "map_stem_vs", edvr::kMapStemVS, "vs_5_0", 8, 276, 0, 6, false, 2},
-            {"kMapMarkerVsBytecode", "map_marker_vs", edvr::kMapMarkerVS, "vs_5_0", 12, 279, 2, 0, true, 0, 33},
+            {"kMapStemVsBytecode", "map_stem_vs", edvr::kMapStemVS, "vs_5_0", 8, 275, 0, 6, false, 2},
+            {"kMapMarkerVsBytecode", "map_marker_vs", edvr::kMapMarkerVS, "vs_5_0", 12, 278, 2, 0, true, 0, 33},
             {"kMapPunchVsBytecode", "map_punch_vs", edvr::kMapPunchVS, "vs_5_0", 0, 0, 0, 0, false, 2},
             {"kMapPunchPsBytecode", "map_punch_ps", edvr::kMapPunchPS, "ps_5_0", 2, 0, 0, 0, false, 4},
-            {"kMapReticuleVsBytecode", "map_reticule_vs", edvr::kMapReticuleVS, "vs_5_0", 12, 279, 0, 0, true, 0, edvr::kMapBodyRows},
+            {"kMapReticuleVsBytecode", "map_reticule_vs", edvr::kMapReticuleVS, "vs_5_0", 12, 278, 0, 0, true, 0, edvr::kMapBodyRows},
             {"kMapProbeStickyPsBytecode", "map_probe_sticky_ps", edvr::kMapProbeStickyPS, "ps_5_0", 0, 0, 0, 0, false, 1},
         };
         for (size_t i = 0; i < 14; ++i) {
@@ -1641,9 +1641,9 @@ static void selfTest() {
         static const Former former[] = {
             {"kConcourseBakeBytecode", "concourse_bake", "cs_5_0", 0xD963EA1C4994EA80ull},
             {"kConcourseVrBakeBytecode", "concourse_bake_vr", "cs_5_0", 0x6F4E122A7B402059ull},
-            {"kConcourseBackdropShowBytecode", "concourse_backdrop_show", "ps_5_0", 0x7E95E3663022402Dull},
-            {"kConcourseBackdropCaptureBytecode", "concourse_backdrop_capture", "ps_5_0", 0xED04F1FC6A66AC67ull},
-            {"kConcourseBackdropProbeBytecode", "concourse_backdrop_probe", "ps_5_0", 0x1A1F3D87F5EB8498ull},
+            {"kConcourseBackdropShowBytecode", "concourse_backdrop_show", "ps_5_0", 0xD6793FEC5EFF03D0ull},
+            {"kConcourseBackdropCaptureBytecode", "concourse_backdrop_capture", "ps_5_0", 0xA78F76BBD115C8F8ull},
+            {"kConcourseBackdropProbeBytecode", "concourse_backdrop_probe", "ps_5_0", 0x10E3DCF66D6E37ECull},
             {"kConcourseWhiteBytecode", "concourse_pane_white", "ps_5_0", 0x5E83FE5AC04828D4ull},
             {"kConcourseSkyBytecode", "concourse_pane_sky", "ps_5_0", 0x0F4CC77820CE73D7ull}};
         check(table.size() == sizeof(former) / sizeof(former[0]), "the concourse shader table holds exactly the seven former compiles");

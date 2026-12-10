@@ -170,7 +170,7 @@ public:
         }
         if((mode==1 || mode==4 || corona) && !surface) return false;
         ID3D11Buffer* cb[3]{}; ctx->VSGetConstantBuffers(0,3,cb);
-        bool enough=true; const UINT minimum[3]={mode==2?0u:128u,276*16,(mode==2 || mode==4)?0u:corona?32u:mode==3?32u:64u};
+        bool enough=true; const UINT minimum[3]={mode==2?0u:128u,275*16,(mode==2 || mode==4)?0u:corona?32u:mode==3?32u:64u};
         for(int i=0;i<3;++i) { D3D11_BUFFER_DESC bd{}; if(cb[i]) cb[i]->GetDesc(&bd); enough=enough && bd.ByteWidth>=minimum[i]; }
         if(!enough) { for(auto* p:cb) if(p) p->Release(); return false; }
         if(corona) { geometry[vb[0].Get()].seen=frame; geometry[ib.Get()].seen=frame; detail::g_holoGeometryTracked.store(true,std::memory_order_relaxed); }

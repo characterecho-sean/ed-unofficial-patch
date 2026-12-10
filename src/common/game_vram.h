@@ -38,7 +38,7 @@ struct Setting {
     bool     recognised = true; // false: the text was not off/auto/a number in range; mode is then Off
 };
 
-constexpr double   kEliteBudgetFactor = 0.85;  // Elite's own factor (build 334925, .data 0x145E78ADC)
+constexpr double   kEliteBudgetFactor = 0.85;  // Elite's own factor (build 337337, .data 0x145F3DAFC)
 constexpr uint32_t kAutoFloorMb = 4096;        // auto never reports less: Elite takes other branches below 4 GB
 constexpr uint32_t kFixedMinMb = 256;
 constexpr uint32_t kFixedMaxMb = 1048576;
@@ -196,7 +196,7 @@ inline Result compute(const Setting& s, const Inputs& in) {
     return r;
 }
 
-// Build 334925 sizes from DedicatedVideoMemory alone only at 4 GB and above. Under 1 GB it takes the larger of
+// Build 337337 sizes from DedicatedVideoMemory alone only at 4 GB and above. Under 1 GB it takes the larger of
 // dedicated and SharedSystemMemory; from 1 GB up to 4 GB it averages the two when shared is larger. A reported
 // dedicated size in that range therefore also lowers shared to the same size, so both branches yield the size
 // asked for. Shared is never raised, and at or above the auto floor it is left alone (auto itself never reports

@@ -8,14 +8,14 @@
   stale. Terms are defined in `GLOSSARY.md`.
 - **Where the addresses are:** a build-bound address is the constant in the
   source file named here; the arc doc of each retarget records the move
-  (`docs\build-334473.md`, `docs\build-334925.md`, with the build map in
+  (`docs\build-334473.md`, `docs\build-334925.md`, `docs\build-337337.md`, with the build map in
   `.agents\build-<build>\map_all.json`). Doc-only addresses are not carried by
   a retarget; "Doc-only addresses" below says how to find each again.
 - **Verified:** on 332841, REA (Ghidra 12.1.4) placed every bound code address
   in an analyzed function and matched 16 hooks' entry bytes. On 334473, an
   independent REA and masked-byte placement agreed with the build map on 171
   of 173 addresses (`docs\build-334473.md`, "Independent cross-check").
-- **Reflex:** five build-334925-only hooks have a separate identity and pin
+- **Reflex:** five build-337337-only hooks have a separate identity and pin
   admission path; their bindings and re-find checklist are documented below.
   The general source-audit count does not exercise their executable admission.
 - **Open:** (1) what the kind-5 and kind-3 branches in "Projection kind" do,
@@ -112,7 +112,7 @@ binds it (see the next section).
 ### NVIDIA Reflex frame boundaries
 
 All five hooks are bound in `d3d11\native_reflex_engine_hook.cpp`. Numeric
-locations belong to [build-334925.md](build-334925.md#nvidia-reflex-frame-boundaries).
+locations belong to [build-337337.md](build-337337.md#nvidia-reflex-frame-boundaries).
 These are logical function names; they do not imply exported game symbols.
 
 | Binding | Function and role | Re-find after a game patch |

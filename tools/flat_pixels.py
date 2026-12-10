@@ -268,11 +268,11 @@ def load_manifest(path):
                 if (stride == 0 or size % stride or (first + count) * stride > size or
                         record.get("srv_format") != 0 or record.get("srv_dimension") != 1):
                     raise CaptureError(f"{path}: unsupported pool view/layout")
-            elif stride != 0 or size % 16 or size < 276 * 16:
+            elif stride != 0 or size % 16 or size < 275 * 16:
                 raise CaptureError(f"{path}: invalid {name} constant buffer layout")
-            # The freshness stamp lives at row 276. Legacy 276-row scenes are
-            # accepted only where record interpretation never reads it
-            # (rc-since-rc2 review F6).
+            # The freshness stamp lives at row 276. Legacy scenes without it
+            # (the game's 275 rows on build 337337) are accepted only where
+            # record interpretation never reads it (rc-since-rc2 review F6).
             elif not manifest["reset"] and size < 277 * 16:
                 raise CaptureError(f"{path}: {name} lacks the freshness-stamp row a non-reset capture needs")
             buffer_path = path.parent / filename
@@ -776,7 +776,7 @@ def verify_fixture(capture_dir):
         for name, rows in (("scene_now", meta["camera"]),
                            ("scene_previous", meta["previous_camera"])):
             scene = np.fromfile(meta["buffers"][name][0], dtype="<f4").reshape((-1, 4))
-            if not np.array_equal(scene[270:276], np.asarray(rows, dtype=np.float32)):
+            if not np.array_equal(scene[269:275], np.asarray(rows, dtype=np.float32)):
                 raise CaptureError(f"fixture {name} camera rows differ")
     result = analyze(meta)
     if (result["output_rejection_pixels"] != 51 or
@@ -980,7 +980,7 @@ def self_test():
         assert [record_kind(pool[i], stamp) for i in (1, 2, 3)] == ["unmarked", "joined", "masked"]
         (v2_session / "frame_7_pool.bin").write_bytes(pool.tobytes())
         scene = np.zeros((277, 4), dtype="<f4")
-        scene[270:276] = np.asarray(complete["camera"], dtype="<f4")
+        scene[269:275] = np.asarray(complete["camera"], dtype="<f4")
         scene[276, 0] = np.uint32(stamp).view("<f4")
         for name in ("scene_now", "scene_previous"):
             (v2_session / f"frame_7_{name}.bin").write_bytes(scene.tobytes())
@@ -1071,12 +1071,13 @@ def self_test():
         stride_meta = load_manifest(v2_path)
         stride_branches = analyze(stride_meta, [("one", (1, 0, 1, 1))])["engine_analysis"]["rois"][0]["branch_counts"]
         assert stride_branches["rejected_pool_stride"] == 1
-        # F6 boundary fixtures: the previous 276-row scene layout. A non-reset
-        # capture reads the stamp row and must be refused at load; a reset
-        # capture never interprets records and stays accepted.
+        # F6 boundary fixtures: the scene layout without the stamp row (the
+        # game's own 275 rows on build 337337). A non-reset capture reads the
+        # stamp row and must be refused at load; a reset capture never
+        # interprets records and stays accepted.
         legacy = json.loads(json.dumps(complete))
-        legacy_scene = np.zeros((276, 4), dtype="<f4")
-        legacy_scene[270:276] = np.asarray(legacy["camera"], dtype="<f4")
+        legacy_scene = np.zeros((275, 4), dtype="<f4")
+        legacy_scene[269:275] = np.asarray(legacy["camera"], dtype="<f4")
         for name in ("scene_now", "scene_previous"):
             (v2_session / f"frame_7_{name}.bin").write_bytes(legacy_scene.tobytes())
         for record in legacy["buffers"][1:]:

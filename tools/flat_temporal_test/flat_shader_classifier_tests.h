@@ -107,41 +107,41 @@ inline int tests() {
     // --- Positive: must admit -------------------------------------------------
     // EDHM-chain pairs (Epic 20260925_173622/193443 menu capture). VS AACF
     // instructions 139-144: mul/add column sum of cb1[270..273] into o4.
-    expectPair("vs_AACFDCF2FB9AD809", "ps_CAD1F585EDDC5641",
-               FlatVsProjectionClass::ForwardColumns, 1, 270, FlatPsProjectionSafety::Clean, "AACF+CAD1 columns");
-    expectPair("vs_EB5234DB6ADB491D", "ps_63B1524A9F805A4C",
-               FlatVsProjectionClass::ForwardColumns, 1, 270, FlatPsProjectionSafety::Clean, "EB52+63B1 columns");
-    expectPair("vs_361CD4B7FF213A01", "ps_CDDFE2157F5654B8",
-               FlatVsProjectionClass::ForwardColumns, 1, 270, FlatPsProjectionSafety::Clean, "361C+CDDF columns");
+    expectPair("vs_B2652AC486875E77", "ps_19F93A94D2792964",
+               FlatVsProjectionClass::ForwardColumns, 1, 269, FlatPsProjectionSafety::Clean, "AACF+CAD1 columns");
+    expectPair("vs_2778CA603B194DB9", "ps_AC7319C2ADC03F66",
+               FlatVsProjectionClass::ForwardColumns, 1, 269, FlatPsProjectionSafety::Clean, "EB52+63B1 columns");
+    expectPair("vs_7A0059C9974D8403", "ps_CDDFE2157F5654B8",
+               FlatVsProjectionClass::ForwardColumns, 1, 269, FlatPsProjectionSafety::Clean, "361C+CDDF columns");
     // 0357 instructions 12-15: dp4 o3.x/y/z/w, cb2[10..13], r0 (r0 = v1 + w=1).
     expectPair("vs_0357BBB2DEE43C1F", "ps_BE02244365AD810C",
                FlatVsProjectionClass::ForwardDp4, 2, 10, FlatPsProjectionSafety::Clean, "0357+BE02 dp4");
     // BE02's PS div idiom is the allowed reconstruction-from-grid case:
     // instructions 0-3 ftou vPos -> ld t0 (scene depth) -> div by v2.z.
     // Inert packed-UV clip VS (525D: no dcl_constantbuffer at all).
-    expectPair("vs_525D47E3D5E2EFF4", "ps_0D617929FED842F0",
+    expectPair("vs_525D47E3D5E2EFF4", "ps_4627DE2364DDE981",
                FlatVsProjectionClass::InertNoCB, 0, 0, FlatPsProjectionSafety::Clean, "525D+0D61 inert EDHM");
-    expectPair("vs_525D47E3D5E2EFF4", "ps_F0BAE053476F8730",
+    expectPair("vs_525D47E3D5E2EFF4", "ps_34E6C6448C83257C",
                FlatVsProjectionClass::InertNoCB, 0, 0, FlatPsProjectionSafety::Clean, "525D+F0BA inert stock");
     // Stock companions of the same VS families.
-    expectPair("vs_361CD4B7FF213A01", "ps_FA7411BF7E4C4088",
-               FlatVsProjectionClass::ForwardColumns, 1, 270, FlatPsProjectionSafety::Clean, "361C+FA74 columns");
+    expectPair("vs_7A0059C9974D8403", "ps_FA7411BF7E4C4088",
+               FlatVsProjectionClass::ForwardColumns, 1, 269, FlatPsProjectionSafety::Clean, "361C+FA74 columns");
     expectPair("vs_0357BBB2DEE43C1F", "ps_81812EF97FB4A361",
                FlatVsProjectionClass::ForwardDp4, 2, 10, FlatPsProjectionSafety::Clean, "0357+8181 dp4");
     expectPair("vs_0357BBB2DEE43C1F", "ps_222188632125D14B",
                FlatVsProjectionClass::ForwardDp4, 2, 10, FlatPsProjectionSafety::Clean, "0357+2221 dp4");
-    expectPair("vs_EB5234DB6ADB491D", "ps_B7D50283329322C3",
-               FlatVsProjectionClass::ForwardColumns, 1, 270, FlatPsProjectionSafety::Clean, "EB52+B7D5 columns");
-    expectPair("vs_EB5234DB6ADB491D", "ps_DC603C35BBE74B31",
-               FlatVsProjectionClass::ForwardColumns, 1, 270, FlatPsProjectionSafety::Clean, "EB52+DC60 columns");
-    expectPair("vs_AACFDCF2FB9AD809", "ps_CF534B32F491561A",
-               FlatVsProjectionClass::ForwardColumns, 1, 270, FlatPsProjectionSafety::Clean, "AACF+CF53 columns");
+    expectPair("vs_2778CA603B194DB9", "ps_D6EF0CB9E2044EFF",
+               FlatVsProjectionClass::ForwardColumns, 1, 269, FlatPsProjectionSafety::Clean, "EB52+B7D5 columns");
+    expectPair("vs_2778CA603B194DB9", "ps_03D864AE0E759465",
+               FlatVsProjectionClass::ForwardColumns, 1, 269, FlatPsProjectionSafety::Clean, "EB52+DC60 columns");
+    expectPair("vs_B2652AC486875E77", "ps_BE4D858CA791CEC9",
+               FlatVsProjectionClass::ForwardColumns, 1, 269, FlatPsProjectionSafety::Clean, "AACF+CF53 columns");
 
     // ps_4E4F (tile lookup): vPos divided by a cb scalar then ftou into a
     // pixel-grid load -- the allowed tile-lookup shape.
     {
         std::vector<uint8_t> ps;
-        if (!loadFixture("ps_4E4FF61E8A08FC7E", ps)) {
+        if (!loadFixture("ps_17D38FAC3280DC85", ps)) {
             std::printf("SKIP: shader classifier ps_4E4F tile lookup (fixtures absent)\n"); ++skipped;
         } else {
             const auto c = edvr::classifyFlatShaderPair(nullptr, 0, ps.data(), ps.size());
@@ -233,11 +233,11 @@ inline int tests() {
     }
     // vs_BA16 (skinned bone loop): the dp4 source chain reaches ld_structured
     // inside a loop (index-relative addressing) -- not the clean src idiom.
-    expectPair("vs_BA16062A2EB66F1F", "ps_33758387B70944A1",
+    expectPair("vs_D25C297596B6A0D6", "ps_33758387B70944A1",
                FlatVsProjectionClass::Unclassified, 0, 0, FlatPsProjectionSafety::Clean, "vs_BA16 skinned loop refuses");
     // The dp4 idiom's position forms match, but the shared source vector's
     // slice reaches ld_structured inside a loop -- not the clean-src idiom.
-    expectReasonPair("vs_BA16062A2EB66F1F", "ps_33758387B70944A1",
+    expectReasonPair("vs_D25C297596B6A0D6", "ps_33758387B70944A1",
                      FlatClassifierReason::SliceNotClean, FlatClassifierReason::None, "vs_BA16 reason is SliceNotClean");
 
     // --- Section-57 corpus: verdicts documented from the classifier ----------
@@ -256,16 +256,16 @@ inline int tests() {
         // Decal pairs: their PSs divide the exported clip varying for a
         // depth-texture UV, so the PSs must refuse (the exact table covers
         // these pairs; generic admission would skip the alignment proof).
-        {"vs_0A298DE7DF833A46", "ps_6FD4C38BA927C8C7", true, FlatClassifierReason::None,
+        {"vs_27C00040F754630B", "ps_73DCE520EC5A6DDF", true, FlatClassifierReason::None,
          FlatClassifierReason::IndexableTemp, "decal A: PS div v7.xy/v7.z refuses"},
-        {"vs_D8FCE3CEA16B9B51", "ps_06AA136E4D58CBA2", true, FlatClassifierReason::None,
+        {"vs_3217EC31A43D73AC", "ps_3E405053C3FF29DD", true, FlatClassifierReason::None,
          FlatClassifierReason::MultiRowTemp, "decal B: PS div v6.xy/v6.z refuses"},
-        {"vs_66DE2CADB1F4AE6B", "ps_BBDE4E71FB78528A", true, FlatClassifierReason::None,
+        {"vs_A89938EF767C26BE", "ps_A67821C901672FE2", true, FlatClassifierReason::None,
          FlatClassifierReason::MultiRowTemp, "decal D: PS-side cb2[23..26] matrix refuses"},
         // Undocumented companions: verdict recorded by the sweep.
-        {"vs_94D5C556DFD6D705", "ps_912477AEF6958379", false, FlatClassifierReason::NotForward,
+        {"vs_65A104DD004F56B8", "ps_912477AEF6958379", false, FlatClassifierReason::NotForward,
          FlatClassifierReason::None, "glare pair: VS position is an integer and(), not a forward idiom"},
-        {"vs_94D5C556DFD6D705", "ps_06332CA168B6DA63", false, FlatClassifierReason::NotForward,
+        {"vs_65A104DD004F56B8", "ps_06332CA168B6DA63", false, FlatClassifierReason::NotForward,
          FlatClassifierReason::None, "glare VS with the other captured PS"},
     };
     for (const auto& d : documented) {
@@ -491,15 +491,15 @@ inline int tests() {
     // --- Walker robustness: every fixture walks exactly ------------------------
     {
         static const char* fixtures[] = {
-            "vs_0357BBB2DEE43C1F", "vs_0A298DE7DF833A46", "vs_1F17BF54DB6EE407", "vs_361CD4B7FF213A01",
-            "vs_525D47E3D5E2EFF4", "vs_66DE2CADB1F4AE6B", "vs_7E38A6AA1269C901", "vs_94D5C556DFD6D705",
-            "vs_AACFDCF2FB9AD809", "vs_BA16062A2EB66F1F", "vs_D8FCE3CEA16B9B51", "vs_EB5234DB6ADB491D",
+            "vs_0357BBB2DEE43C1F", "vs_27C00040F754630B", "vs_1F17BF54DB6EE407", "vs_7A0059C9974D8403",
+            "vs_525D47E3D5E2EFF4", "vs_A89938EF767C26BE", "vs_7E38A6AA1269C901", "vs_65A104DD004F56B8",
+            "vs_B2652AC486875E77", "vs_D25C297596B6A0D6", "vs_3217EC31A43D73AC", "vs_2778CA603B194DB9",
             "vs_F8FA801F2CB1E27C",
-            "ps_06332CA168B6DA63", "ps_06AA136E4D58CBA2", "ps_0D617929FED842F0", "ps_222188632125D14B",
-            "ps_33758387B70944A1", "ps_4E4FF61E8A08FC7E", "ps_63B1524A9F805A4C", "ps_6FD4C38BA927C8C7",
+            "ps_06332CA168B6DA63", "ps_3E405053C3FF29DD", "ps_4627DE2364DDE981", "ps_222188632125D14B",
+            "ps_33758387B70944A1", "ps_17D38FAC3280DC85", "ps_AC7319C2ADC03F66", "ps_73DCE520EC5A6DDF",
             "ps_7EAC71963E66C5FE", "ps_81812EF97FB4A361", "ps_8DEF46452FA459F5", "ps_912477AEF6958379",
-            "ps_B7D50283329322C3", "ps_BBDE4E71FB78528A", "ps_BE02244365AD810C", "ps_CAD1F585EDDC5641",
-            "ps_CDDFE2157F5654B8", "ps_CF534B32F491561A", "ps_DC603C35BBE74B31", "ps_F0BAE053476F8730",
+            "ps_D6EF0CB9E2044EFF", "ps_A67821C901672FE2", "ps_BE02244365AD810C", "ps_19F93A94D2792964",
+            "ps_CDDFE2157F5654B8", "ps_BE4D858CA791CEC9", "ps_03D864AE0E759465", "ps_34E6C6448C83257C",
             "ps_FA7411BF7E4C4088",
         };
         for (const char* name : fixtures) {

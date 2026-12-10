@@ -100,7 +100,7 @@ void nightVisionConfigure(Config& cfg){
 bool nightVisionMatches(char kind,uint32_t count,uint32_t instances){
     return variant()!=0 && !state.failed[variant()] && nightVisionShape(kind,count,instances) &&
         bindingShaderHash(BindSlot::Vs)==0xFCF7BD2896751D96ull &&
-        bindingShaderHash(BindSlot::Ps)==0xF786D34B5E118D5Eull;
+        bindingShaderHash(BindSlot::Ps)==0x74FE3DE912E6354Dull;
 }
 void nightVisionBegin(ID3D11DeviceContext* ctx){
     const unsigned mode=variant();
@@ -110,7 +110,7 @@ void nightVisionBegin(ID3D11DeviceContext* ctx){
     Ptr<ID3D11Buffer> camera,settings;ctx->PSGetConstantBuffers(1,1,&camera);ctx->PSGetConstantBuffers(2,1,&settings);
     if(!camera || !settings)return;
     D3D11_BUFFER_DESC cd{},nd{};camera->GetDesc(&cd);settings->GetDesc(&nd);
-    if(cd.ByteWidth<333*16 || nd.ByteWidth!=12*16)return;
+    if(cd.ByteWidth<332*16 || nd.ByteWidth!=12*16)return;
     UINT w=0,h=0;
     for(UINT i=1;i<=2;++i){
         Ptr<ID3D11ShaderResourceView> srv;ctx->PSGetShaderResources(i,1,&srv);if(!srv)return;

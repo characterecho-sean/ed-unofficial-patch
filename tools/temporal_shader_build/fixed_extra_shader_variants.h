@@ -31,7 +31,7 @@ static std::vector<LegacyContract> extraLegacyContracts() { return {
     {"intro rcas","main","cs_5_0",nullptr,0xCB221BA6DFFEE904ull},
     {"intro cubic","main","cs_5_0",nullptr,0x996C28B7D66A5782ull},
     {"intro deband","main","cs_5_0",nullptr,0x0517424C1670B7D5ull},
-    {"particle_vs","main","vs_5_0",nullptr,0x52A02AF08112E67Aull},
-    {"flare_vs","main","vs_5_0",nullptr,0x02E844F657945524ull},
-    {"sunglare_world_vs","main","vs_5_0",nullptr,0xB712C5CC1C17F08Eull},
+    {"particle_vs","main","vs_5_0",nullptr,0x8486C5A0E7B7F05Eull},
+    {"flare_vs","main","vs_5_0",nullptr,0x54D7C36AF77D716Dull},
+    {"sunglare_world_vs","main","vs_5_0",nullptr,0xE209E085006C84E9ull},
 }; }

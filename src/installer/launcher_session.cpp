@@ -753,7 +753,7 @@ void LauncherSession::startRouteAndWatch(const std::wstring& source, const std::
         playLine_ = skipUnsetVr ? (startLine + " Starting in Elite's current 3D mode.") : startLine;
     changed();
     spawn([this, names, timing, sharedSteamPrefix]() {
-        const WatchOutcome outcome = watchLaunch(names, timing, &cancel_, [this](WatchEvent e) {
+        auto onEvent = [this](WatchEvent e) {
             post([this, e]() {
                 if (e == WatchEvent::WaitingForGame) {
                     playLine_ = "Waiting for Elite to start; if EDLaunch is updating the game, let it finish.";
@@ -765,7 +765,10 @@ void LauncherSession::startRouteAndWatch(const std::wstring& source, const std::
                 }
                 changed();
             });
-        });
+        };
+        const WatchOutcome outcome = env_.watchGame
+            ? env_.watchGame(names, timing, &cancel_, onEvent)
+            : watchLaunch(names, timing, &cancel_, onEvent);
         post([this, outcome, sharedSteamPrefix]() {
             playing_ = false;
             switch (outcome.kind) {

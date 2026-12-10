@@ -36,7 +36,7 @@ namespace edvr {
 //    frame is none, and its history is kept (mode 2);
 //  - what stays refused is what nothing justifies a motion for: a current draw that is not valid (1), a pool row that is not authentic (2),
 //    prior positions that cannot be read or are ambiguous (4, 7), and an identity the pool cannot read (mode 4).
-// The fit table is two float4 a draw: (x, y, mode, spread) and (donor draws, donor vertices, matched, 0). Modes: 0 the draw matched its own
+// The fit table is two float4 a draw: (x, y, mode, spread) and (donor draws, donor vertices, matched, and for a draw that matched, its vertices the map gave a neighbour's prior: the loop's snap). Modes: 0 the draw matched its own
 // history and needs none, 1 siblings' mean, 2 view-attached, 3 siblings disagree, 4 identity unreadable.
 inline constexpr char kFlatForegroundMatchHlsl[]=R"HLSL(
 Buffer<float4> Now:register(t0);
@@ -68,10 +68,27 @@ uint matchedPriors(uint4 identity,out uint readable){
  if(identityMode.y>3 && PreviousIdentity3[0].z!=0){++readable;if(sameIdentity(PreviousIdentity3[0],identity))matches|=8;}
  return matches;
 }
-struct Resolved{uint valid;uint reason;uint slot;float4 old;float2 oldPhase;};
+struct Resolved{uint valid;uint reason;uint slot;float4 old;float2 oldPhase;uint shifted;};
+float4 beforeAt(uint c,uint v){return c==0?Before0[v]:c==1?Before1[v]:c==2?Before2[v]:Before3[v];}
+// How far the motion that prior c gives the triangle at v..v+2 is from a pure translation of it (the loop's snap, flat_foreground_ordinal.h): the
+// summed distance between the three vertices' motion vectors over the summed length of the triangle's own edges, in pixels after the divide by w.
+// A translation of any size is 0, a rotation of the part a small number, one spacing of a ring of eight (45 degrees) about 0.77. -1: a vertex that
+// cannot be read, or a prior the map would refuse (validPosition), so it is never taken over the ordinal's own. 0 for a triangle with no extent, which proves nothing.
+float bendOf(uint c,uint first){
+ float2 n[3],d[3];
+ [unroll]for(uint i=0;i<3;++i){
+  float4 now=Now[first+i],old=beforeAt(c,first+i);
+  if(!(now.w>0) || !(old.w>0) || !validPosition(old))return -1;
+  n[i]=now.xy/now.w*float2(.5*extentPhase.x,-.5*extentPhase.y);
+  d[i]=n[i]-old.xy/old.w*float2(.5*extentPhase.x,-.5*extentPhase.y);
+ }
+ float edges=length(n[1]-n[0])+length(n[2]-n[0]);
+ if(edges<0.001)return 0;
+ return (length(d[1]-d[0])+length(d[2]-d[0]))/edges;
+}
 // The map's decision for one vertex of a draw in GPU identity mode: the vertex shader's, and the donor pass reads the same one.
 Resolved resolveGpuIdentity(uint id,bool currentValid){
- Resolved r;r.valid=0;r.reason=kReasonNone;r.old=0;r.oldPhase=previousPhaseDepth.xy;
+ Resolved r;r.valid=0;r.reason=kReasonNone;r.old=0;r.oldPhase=previousPhaseDepth.xy;r.shifted=0;
  uint first=id-id%3;
  uint raw=InstanceIndex[0],slot=raw&0x007fffff;
  r.slot=slot;
@@ -83,22 +100,38 @@ Resolved resolveGpuIdentity(uint id,bool currentValid){
   r.valid=2;r.reason=identityMode.y==0?kReasonNoPrior:readable==0?kReasonPriorIdentityInvalid:kReasonIdentityDiffers;
   return r;
  }
- uint chosen=(matches&1)?0:(matches&2)?1:(matches&4)?2:3;
- float4 selected[3];
- [unroll]for(uint i=0;i<3;++i){
-  if(chosen==0)selected[i]=Before0[first+i];
-  else if(chosen==1)selected[i]=Before1[first+i];
-  else if(chosen==2)selected[i]=Before2[first+i];
-  else selected[i]=Before3[first+i];
+ // identityMode.z is the prior (plus one) that the same draw ordinal of the same key drew the frame before, when the CPU proved the key's draw
+ // count steady (flatForegroundOrdinalPrior, flat_foreground_ordinal.h); 0 for none. It breaks a tie between priors of one identity and different positions, which
+ // identical parts drawn one by one (the hand tool's prongs) all have. Only a prior whose identity matches this draw's can be taken.
+ uint ordinalIndex=identityMode.z;
+ bool byOrdinal=ordinalIndex!=0 && ordinalIndex<=4 && (matches&(1u<<(ordinalIndex-1)))!=0;
+ uint chosen=byOrdinal?ordinalIndex-1:(matches&1)?0:(matches&2)?1:(matches&4)?2:3;
+ // identityMode.w names the priors of the next ordinal (bits 0-3) and the previous one (bits 4-7), each plus one, when the CPU offered them. On
+ // the frame the spin animation snaps back by one part the ordinal's own prior is one spacing away, which bends the triangle (bendOf) far more
+ // than the neighbour's does: a neighbour whose identity matches and whose bend is under half the ordinal's takes the draw, and only when the
+ // ordinal's own bend is over a quarter. A part that moves as a whole, however fast, bends 0 and keeps the ordinal.
+ if(byOrdinal && identityMode.w!=0){
+  float own=bendOf(chosen,first);
+  if(own>0.25){
+   uint best=chosen;float bestBend=own*0.5;
+   [unroll]for(uint s=0;s<2;++s){
+    uint offered=(identityMode.w>>(4*s))&15u;
+    if(offered==0 || offered>4 || (matches&(1u<<(offered-1)))==0)continue;
+    float b=bendOf(offered-1,first);
+    if(b>=0 && b<bestBend){bestBend=b;best=offered-1;}
+   }
+   if(best!=chosen){chosen=best;r.shifted=1;}
+  }
  }
+ float4 selected[3];
+ [unroll]for(uint i=0;i<3;++i)selected[i]=beforeAt(chosen,first+i);
  bool usable=true;
  [unroll]for(uint i=0;i<3;++i)usable=usable && validPosition(selected[i]);
  bool equivalent=usable;
- [unroll]for(uint c=0;c<4;++c)if((matches&(1u<<c))!=0 && c!=chosen){
+ [unroll]for(uint c=0;c<4;++c)if(!byOrdinal && (matches&(1u<<c))!=0 && c!=chosen){
   equivalent=equivalent && all(asuint(priorPhase[c].xy)==asuint(priorPhase[chosen].xy));
   [unroll]for(uint i=0;i<3;++i){
-   float4 other=(c==0)?Before0[first+i]:(c==1)?Before1[first+i]:(c==2)?Before2[first+i]:Before3[first+i];
-   equivalent=equivalent && samePosition(selected[i],other);
+   equivalent=equivalent && samePosition(selected[i],beforeAt(c,first+i));
   }
  }
  r.old=selected[id%3];r.oldPhase=priorPhase[chosen].xy;
@@ -173,7 +206,7 @@ float4 main(float4 p:SV_Position,float4 old:TEXCOORD0,nointerpolation uint valid
 // The sibling pass, first half: one thread group a draw that matched its own history. It runs the map's own decision for every vertex of the
 // draw (resolveGpuIdentity) and sums the motion each valid vertex would have written (pixels, the pixel shader's expression at the vertex), with
 // its minimum and maximum per axis, then writes one record of three uint4 at Donors[3 * draw]: (matched, vertices, identity.x, identity.y with
-// byte 30 left out), the mean as two float bit patterns, and (min x, min y, max x, max y) the same way. A draw this pass never dispatches for
+// byte 30 left out), the mean as two float bit patterns and the vertices that took a neighbour's prior (the loop's snap), and (min x, min y, max x, max y) the same way. A draw this pass never dispatches for
 // (no prior) keeps the zero record its buffer was cleared to, and a draw whose prior matched but whose vertices were all refused (the positions,
 // an ambiguity) has matched set and no vertices, which makes it no donor.
 inline constexpr char kFlatForegroundDonorBody[]=R"HLSL(
@@ -197,7 +230,7 @@ void main(uint tid:SV_GroupIndex){
   float2 prev=(r.old.xy/r.old.w*float2(.5,-.5)+.5)*extentPhase.xy;
   float2 m=(prev-r.oldPhase)-(cur-extentPhase.zw);
   if(!all(isfinite(m)) || any(abs(m)>kMotionLimit))continue;
-  sum+=float4(m,1,0);lo.xy=min(lo.xy,m);hi.xy=max(hi.xy,m);
+  sum+=float4(m,1,float(r.shifted));lo.xy=min(lo.xy,m);hi.xy=max(hi.xy,m);
  }
  gSum[tid]=sum;gMin[tid]=lo;gMax[tid]=hi;
  GroupMemoryBarrierWithGroupSync();
@@ -213,7 +246,7 @@ void main(uint tid:SV_GroupIndex){
   const float n=gSum[0].z;
   const float2 mean=n>0?gSum[0].xy/n:float2(0,0);
   Donors[draw*3]=uint4(matched,uint(n),identity.x,identity.y&kIdentityParameterMask);
-  Donors[draw*3+1]=uint4(asuint(mean.x),asuint(mean.y),0,0);
+  Donors[draw*3+1]=uint4(asuint(mean.x),asuint(mean.y),uint(gSum[0].w),0);
   Donors[draw*3+2]=uint4(asuint(gMin[0].x),asuint(gMin[0].y),asuint(gMax[0].x),asuint(gMax[0].y));
  }
 }
@@ -233,7 +266,7 @@ static const uint kIdentityParameterMask=0xFF00FFFFu;
 void main(uint3 t:SV_DispatchThreadID){
  const uint d=t.x;if(d>=counts.x)return;
  const uint4 own=Donors[d*3];
- if(own.x!=0){Fit[d*2]=float4(0,0,0,0);Fit[d*2+1]=float4(0,0,1,0);return;}
+ if(own.x!=0){Fit[d*2]=float4(0,0,0,0);Fit[d*2+1]=float4(0,0,1,float(Donors[d*3+1].z));return;}
  const uint4 id=Receivers[d];
  if(id.z==0){Fit[d*2]=float4(0,0,4,0);Fit[d*2+1]=float4(0,0,0,0);return;}
  float n=0,donors=0;float2 sum=float2(0,0),lo=float2(1e30,1e30),hi=float2(-1e30,-1e30);
