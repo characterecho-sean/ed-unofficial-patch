@@ -1,5 +1,6 @@
 #include "../../src/openxr/native_trace.h"
 #include "../../src/openxr/native_cpu_trace.h"
+#include "producer_gpu_timing_cases.h"
 #include <cstdio>
 #include <cstdint>
 #include <string>
@@ -136,6 +137,7 @@ int wmain(int argc, wchar_t** argv) {
   if (argc == 2 && !wcscmp(argv[1], L"--cpu-trace-smoke-flat")) return cpuTraceSmokeFlat();
   if (argc != 2 || wcscmp(argv[1], L"--self-test")) return 2;
   Checks c;
+  producerGpuTimingSamplingCases(c);
   {
     auto& cpu=NativeCpuTrace::get();cpu.stop();const auto before=cpu.counters();
     {NativeCpuTraceSpan disabled(EdvrCpuFixtureCycle);disabled.finishVoid(1);}

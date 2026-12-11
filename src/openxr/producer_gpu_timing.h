@@ -1,5 +1,6 @@
 #pragma once
 #include "../d3d11/gpu_span_d3d11.h"
+#include "producer_gpu_timing_sample.h"
 #include <array>
 #include <memory>
 #include <mutex>
@@ -30,10 +31,12 @@ public:
 
     // Lazily creates the query ring on first call and logs
     // native_producer_gpu,enabled=1|0,reason=... exactly once, success or
-    // not. Opens one span (a disjoint scope plus its first timestamp) if the
-    // ring has room; otherwise a safe no-op -- the caller's copy proceeds
-    // untimed either way, every time.
-    void beginCopy(ID3D11Device* device, ID3D11DeviceContext* context,
+    // not. Samples the first copy and every 16th copy thereafter, returning
+    // before the mutex on unsampled calls. Returns true only if it opened a
+    // span (a disjoint scope plus its first timestamp); pair that result
+    // with endCopy(). The caller's copy proceeds untimed otherwise. Call
+    // poll() on every copy, independently of this sampling decision.
+    bool beginCopy(ID3D11Device* device, ID3D11DeviceContext* context,
                    const edvr::GpuSpanD3D11Ops& ops = {}) noexcept;
     // No-op unless beginCopy() opened a span on this call chain.
     void endCopy() noexcept;
@@ -56,6 +59,7 @@ private:
     Distribution distribution() const noexcept;
 
     mutable std::mutex mutex_;
+    std::atomic<uint32_t> copyCount_{0}; // Independent of the mutex-guarded query state.
     std::unique_ptr<edvr::GpuSpanD3D11Driver> driver_;
     std::array<Slot, kSlots> slots_{};
     int open_ = -1;

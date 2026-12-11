@@ -7610,7 +7610,7 @@ def _fz_arc_rt_line(fz, msg, t):
         elif name == "native_producer_gpu":
             parts = str(f.get("copy", "")).split("/")
             if "window" in f and len(parts) == 4:
-                fz["producer_gpu"].append({"t": t, "window": f["window"], "copy": [float(p) for p in parts]})
+                fz["producer_gpu"].append({"t": t, "window": f["window"], "copy": [float(p) for p in parts], "sample": f.get("sample")})
     except (KeyError, ValueError):
         if name in FZ_RT_ARC_NAMES[:10]:
             _fz_unparsed(fz, msg)
@@ -8102,8 +8102,9 @@ def _fz_legacy_gpu(fz, begin, stop, clk):
     w = max(inside, key=lambda x: x["copy"][1])
     before = [x for x in fz["producer_gpu"] if x["t"] < begin]
     base = "; p95 %.2f ms in window %s, before it" % (before[-1]["copy"][1], before[-1]["window"]) if before else ""
-    return ("GPU clock: native_producer_gpu window %s (ended %s): ED-UP's copy of the eyes took p95 %.1f ms, max %.1f ms on the GPU%s"
-            % (w["window"], clk(w["t"]), w["copy"][1], w["copy"][3], base))
+    cadence = " (sampled %s)" % w["sample"] if w.get("sample") else ""
+    return ("GPU clock: native_producer_gpu window %s (ended %s): ED-UP's copy of the eyes took p95 %.1f ms, max %.1f ms on the GPU%s%s"
+            % (w["window"], clk(w["t"]), w["copy"][1], w["copy"][3], cadence, base))
 
 
 def _fz_regime_class(g):
@@ -9568,7 +9569,7 @@ def self_test_slow_regime():
                 '"native_end_frame_hold,test=1,state=ended,held_calls=%llu\\n"')),
             (("src", "d3d11", "vscreen.cpp"), ('"vScreen totals: panel distance applied %llu time(s), void cleared to black "',)),
             (("src", "d3d11", "perf_monitor.cpp"), ('This is frame %llu', 'runtime sequence %llu')),
-            (("src", "openxr", "producer_gpu_timing.cpp"), ('"native_producer_gpu,window=%llu,samples=%u,pending_dropped=%u,copy=%.4f/%.4f/%.4f/%.4f,units=gpu_ms\\n"',))):
+            (("src", "openxr", "producer_gpu_timing.cpp"), ('"native_producer_gpu,window=%llu,sample=1/16,samples=%u,pending_dropped=%u,copy=%.4f/%.4f/%.4f/%.4f,units=gpu_ms\\n"',))):
         try:
             body = read_text(os.path.join(root, *rel))
         except OSError:
@@ -10128,6 +10129,12 @@ def self_test_slow_regime():
              "FREEZES (2 FREEZE line(s);", absent=never_pass + ("  PASS  SLOW REGIME", "DELIBERATE", "SLOW TEST", "VENDOR EVENTS (", "END-FRAME EPISODES ("))
         if "11:15:41" in legacy[1].split("freezes verdict")[1].split(". STOP")[0]:
             fail("the FREEZE 6.2 s after the regime's end is its own freeze, not the regime's:\n%s" % legacy[1])
+        sampled_gfx, sampled_rt = legacy_flight()
+        sampled_rt.append(r(RS + 42.1,
+            "native_producer_gpu,window=51,sample=1/16,samples=64,pending_dropped=0,copy=0.2000/80.0000/85.0000/90.0000,units=gpu_ms"))
+        case("sampled producer timing remains GPU evidence and reports its cadence",
+             run((sampled_gfx, sampled_rt)), 4, "SLOW",
+             "GPU clock: native_producer_gpu window 51 (ended 11:15:20.200): ED-UP's copy of the eyes took p95 80.0 ms, max 90.0 ms on the GPU (sampled 1/16); p95 0.04 ms in window 48, before it")
         case("the same flight with the graphics log alone: the regime stands, the owner is unknown, so it is a WARN and not a SLOW", run((legacy_flight()[0], None)), 0, "WARN",
              "  #1  11:14:38.100 to 11:15:35.238 local  (57.1 s)  [WARN] RECONSTRUCTED from the older lines",
              "owner: owner unknown: no runtime log was read, so no native_submit_phases window says which call held the frames", "      not a SLOW: no owner could be named",

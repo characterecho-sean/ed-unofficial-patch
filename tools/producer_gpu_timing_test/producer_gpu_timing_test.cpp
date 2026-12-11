@@ -145,21 +145,21 @@ int wmain(int argc,wchar_t** argv) {
     }
 
     // 3b. Steady state creates no queries: a slot whose span resolved goes
-    // back to the ring with its queries, so twenty resolved copies cost one
-    // slot's three (a disjoint and two timestamps) and release nothing.
+    // back to the ring with its queries, so twenty resolved samples across
+    // 305 copies cost one slot's three queries and release nothing.
     {
         Ops o;
         auto a=makeTexture(device.Get()),b=makeTexture(device.Get());
         ProducerGpuTiming t;
-        for(unsigned n=0;n<20;++n){
+        for(unsigned n=0;n<305;++n){
             t.poll(1+n);
             t.beginCopy(device.Get(),context.Get(),o.callbacks());
             context->CopyResource(b.Get(),a.Get());
             t.endCopy();
         }
-        t.poll(21);
-        check(o.creates==3&&o.releases==0,"resolved slots are reused: twenty copies create one slot's queries");
-        t.poll(21+40000);
+        t.poll(306);
+        check(o.creates==3&&o.releases==0,"resolved slots are reused: twenty samples create one slot's queries");
+        t.poll(306+40000);
         check(t.summary().samples==20,"every reused slot still yields its sample");
         t.shutdown();
     }

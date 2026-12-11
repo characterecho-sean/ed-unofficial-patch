@@ -12,8 +12,9 @@ void ProducerGpuTiming::logEnabled(bool ok, const char* reason) noexcept {
     nativeTracePrintf("native_producer_gpu,enabled=%d,reason=%s\n", ok?1:0, reason);
 }
 
-void ProducerGpuTiming::beginCopy(ID3D11Device* device, ID3D11DeviceContext* context,
+bool ProducerGpuTiming::beginCopy(ID3D11Device* device, ID3D11DeviceContext* context,
                                   const edvr::GpuSpanD3D11Ops& ops) noexcept {
+    if (!sampleProducerGpuCopy(copyCount_)) return false;
     std::lock_guard<std::mutex> lock(mutex_);
     if (!attempted_) {
         attempted_ = true;
@@ -27,25 +28,26 @@ void ProducerGpuTiming::beginCopy(ID3D11Device* device, ID3D11DeviceContext* con
             else { driver_ = std::move(candidate); initialized_ = true; logEnabled(true, "ok"); }
         }
     }
-    if (!initialized_ || GetCurrentThreadId() != thread_ || open_ >= 0) return;
+    if (!initialized_ || GetCurrentThreadId() != thread_ || open_ >= 0) return false;
     unsigned index = kSlots;
     for (unsigned i = 0; i < kSlots; ++i) if (!slots_[i].pending) { index = i; break; }
-    if (index == kSlots) return; // ring exhausted; this copy goes untimed
+    if (index == kSlots) return false; // ring exhausted; this copy goes untimed
     auto& s = slots_[index];
     if (!s.allocated) {
-        if (!driver_->create(index)) return; // leave allocated=false; retry next call
+        if (!driver_->create(index)) return false; // leave allocated=false; retry next sample
         s.allocated = true;
     }
     if (!driver_->begin(index) || !driver_->timestamp(index, 0)) {
         driver_->destroy(index); s = {};
-        return;
+        return false;
     }
     open_ = static_cast<int>(index);
+    return true;
 }
 
 void ProducerGpuTiming::endCopy() noexcept {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (open_ < 0) return;
+    if (open_ < 0 || GetCurrentThreadId() != thread_) return;
     const unsigned index = static_cast<unsigned>(open_);
     open_ = -1;
     auto& s = slots_[index];
@@ -74,7 +76,7 @@ void ProducerGpuTiming::closeWindow(uint64_t nowMs) noexcept {
     const auto dist = distribution();
     const uint64_t window = ++windowIndex_;
     ++windowsClosed_; totalSamples_ += valueCount_;
-    nativeTracePrintf("native_producer_gpu,window=%llu,samples=%u,pending_dropped=%u,copy=%.4f/%.4f/%.4f/%.4f,units=gpu_ms\n",
+    nativeTracePrintf("native_producer_gpu,window=%llu,sample=1/16,samples=%u,pending_dropped=%u,copy=%.4f/%.4f/%.4f/%.4f,units=gpu_ms\n",
         (unsigned long long)window, valueCount_, dropped, dist.p50, dist.p95, dist.p99, dist.max);
     valueCount_ = 0;
     windowBeganMs_ = nowMs;

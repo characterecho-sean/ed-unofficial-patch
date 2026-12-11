@@ -262,14 +262,15 @@ struct SharedTextureTransfer::Impl final {
         { SubmissionWallScope measured(times?&times->producerAcquire:nullptr);
           mutexResult = producerMutex->AcquireSync(0, timeoutMs); }
         if (mutexResult != S_OK) { callbackCompleted = true; return; }
+        bool timedCopy = false;
         if (producerTiming) {
           producerTiming->poll(GetTickCount64());
-          producerTiming->beginCopy(producer.Get(), producerContext.Get());
+          timedCopy = producerTiming->beginCopy(producer.Get(), producerContext.Get());
         }
         producerContext->CopyResource(sharedProducer.Get(), source);
         { SubmissionWallScope measured(times?&times->producerFlush:nullptr);
           producerContext->Flush(); }
-        if (producerTiming) producerTiming->endCopy();
+        if (timedCopy) producerTiming->endCopy();
         const HRESULT deviceResult = producer->GetDeviceRemovedReason();
         const HRESULT releaseResult = producerMutex->ReleaseSync(1);
         mutexResult = deviceResult == S_OK ? releaseResult : deviceResult;
