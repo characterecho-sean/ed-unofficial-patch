@@ -1,6 +1,7 @@
 #include "temporal_shader_bytecode.h"
 #include "menu_panel.h"
 #include "menu_flat_layout.h"
+#include "menu_panel_box.h"
 #include "flat_compute_readback.h"
 #include "graphics_runtime.h"
 #include "../common/runtime_profile.h"
@@ -1243,8 +1244,9 @@ bool makeTex(ID3D11Device* dev, uint32_t w, uint32_t h, DXGI_FORMAT texFmt, DXGI
     return true;
 }
 
+// A flat result is valid only inside flatBox; copy it back before compositing the next slot into the shared scratch textures.
 void* compositeInner(void* srcTex, int eye, const float* bounds, const float* xf,
-                     bool flat = false, const PanelSource* slot = nullptr) {
+                     bool flat = false, const PanelSource* slot = nullptr, D3D11_BOX* flatBox = nullptr) {
     // The raster drawn: the menu's (no slot: the globals, as always) or the one the caller names (the flat monitor panel's).
     MenuGeometry g;
     if (slot) {
@@ -1423,9 +1425,11 @@ void* compositeInner(void* srcTex, int eye, const float* bounds, const float* xf
             }
         }
         const float halfH = g.halfW * aspect;
-        if (panelBox(xf, p.tans, g.dist, g.curve, g.halfW, halfH, g.shift, regionW, regionH, flipV, g_nativeFrustum && flipU,
-                     box) &&
-            (box[2] <= box[0] || box[3] <= box[1])) {
+        const bool haveBox = panelBox(xf, p.tans, g.dist, g.curve, g.halfW, halfH, g.shift, regionW, regionH,
+                                      flipV, g_nativeFrustum && flipU, box);
+        const bool emptyBox = flat ? !flatClampPanelBox(box, static_cast<int32_t>(regionW), static_cast<int32_t>(regionH))
+                                   : haveBox && (box[2] <= box[0] || box[3] <= box[1]);
+        if (emptyBox) {
             if (ctx) ctx->Release();
             if (dev) dev->Release();
             src->Release();
@@ -1440,14 +1444,24 @@ void* compositeInner(void* srcTex, int eye, const float* bounds, const float* xf
         rb.bottom = region[3];
         rb.back = 1;
         if (viaCopy) {
-            ctx->CopySubresourceRegion(e.copyTex, 0, 0, 0, 0, src, 0, &rb);
+            if (flat) {
+                // The composite loads S only at region.xy + id.xy (fixed_extra_shader_source.h). Keep the box at its output coordinates;
+                // pixels outside it may stay stale in both scratch textures because neither the dispatch nor the copy back uses them.
+                rb.left = region[0] + static_cast<UINT>(box[0]);
+                rb.top = region[1] + static_cast<UINT>(box[1]);
+                rb.right = region[0] + static_cast<UINT>(box[2]);
+                rb.bottom = region[1] + static_cast<UINT>(box[3]);
+                ctx->CopySubresourceRegion(e.copyTex, 0, static_cast<UINT>(box[0]), static_cast<UINT>(box[1]), 0, src, 0, &rb);
+            } else {
+                ctx->CopySubresourceRegion(e.copyTex, 0, 0, 0, 0, src, 0, &rb);
+                // The VR copy route still fills the whole output from the copy.
+                box[0] = 0;
+                box[1] = 0;
+                box[2] = static_cast<int32_t>(regionW);
+                box[3] = static_cast<int32_t>(regionH);
+            }
             p.region[2] = static_cast<int32_t>(regionW);
             p.region[3] = static_cast<int32_t>(regionH);
-            // The dispatch fills the whole output from the copy.
-            box[0] = 0;
-            box[1] = 0;
-            box[2] = static_cast<int32_t>(regionW);
-            box[3] = static_cast<int32_t>(regionH);
         } else {
             // The region lands in the output by copy; only the panel's box
             // is then composited, reading the source through its view.
@@ -1520,6 +1534,10 @@ void* compositeInner(void* srcTex, int eye, const float* bounds, const float* xf
             if (savedSamp) savedSamp->Release();
 
             result = e.outTex;
+            if (flat && flatBox) {
+                *flatBox = {static_cast<UINT>(box[0]), static_cast<UINT>(box[1]), 0,
+                            static_cast<UINT>(box[2]), static_cast<UINT>(box[3]), 1};
+            }
             ++g_draws;
             if (!flat) bumpMenuDrawn();
             if (!g_firstNoted) {
@@ -1663,17 +1681,18 @@ bool menuPanelCompositeFlatTexture(ID3D11Texture2D* back) {
     // -- exactly the kind of corner a translation layer has every reason to
     // under-test.
     //
-    // Two slots, in order: the menu's raster (or a notice's, or the readout's), then the monitor panel's over the result. Each is one copy of the
-    // backbuffer, one dispatch and one copy back; they share the eye's textures, so they run one after the other on this thread. Only the menu's
+    // Two slots, in order: the menu's raster (or a notice's, or the readout's), then the monitor panel's over the result. Each copies its panel box in,
+    // dispatches over that box and copies it back; they share the eye's textures, so they run one after the other on this thread. Only the menu's
     // slot advances the menu's heartbeat: the input gate and the not-drawn watchdog follow the menu alone.
     // compositeInner expects a packed 3x3 rotation followed by XYZ origin.
     const float identity[12] = {1,0,0, 0,1,0, 0,0,1, 0,0,0};
+    D3D11_BOX box{};
     bool copied = false;
     if (menuUp) {
         ID3D11Texture2D* out = static_cast<ID3D11Texture2D*>(
-            compositeInner(back, 0, nullptr, identity, true));
+            compositeInner(back, 0, nullptr, identity, true, nullptr, &box));
         if (out) {
-            context->CopyResource(back, out);
+            context->CopySubresourceRegion(back, 0, box.left, box.top, 0, out, 0, &box);
             copied = true;
         }
     }
@@ -1687,9 +1706,9 @@ bool menuPanelCompositeFlatTexture(ID3D11Texture2D* back) {
         ps.aspect = static_cast<float>(g_monH) / static_cast<float>(g_monW);
         ps.geom = mg;
         ID3D11Texture2D* out = static_cast<ID3D11Texture2D*>(
-            compositeInner(back, 0, nullptr, identity, true, &ps));
+            compositeInner(back, 0, nullptr, identity, true, &ps, &box));
         if (out) {
-            context->CopyResource(back, out);
+            context->CopySubresourceRegion(back, 0, box.left, box.top, 0, out, 0, &box);
             monitorCopied = true;
             static bool monitorNoted = false;
             if (!monitorNoted) {

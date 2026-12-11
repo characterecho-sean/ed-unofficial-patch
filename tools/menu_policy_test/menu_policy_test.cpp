@@ -15,6 +15,7 @@
 #include "../../src/d3d11/menu_policy.h"
 #include "../../src/d3d11/menu_flat_layout.h"
 #include "../../src/d3d11/menu_panel.h"
+#include "../../src/d3d11/menu_panel_box.h"
 
 using namespace edvr;
 
@@ -543,6 +544,44 @@ void flatLayoutCases() {
     check(flatPlace(0, 1080, 100, 100).w == 0 && flatPlace(1920, 1080, 0, 100).w == 0, "an unknown output or an empty bitmap places nothing");
 }
 
+void panelBoxCases() {
+    struct Case {
+        const char* name;
+        int32_t box[4];
+        int32_t width, height;
+        int32_t expected[4];
+        bool visible;
+    };
+    const Case cases[] = {
+        {"an interior box keeps its pixel coordinates", {5, 7, 14, 18}, 64, 48, {5, 7, 14, 18}, true},
+        {"a box on all four edges covers the output", {0, 0, 64, 48}, 64, 48, {0, 0, 64, 48}, true},
+        {"the last pixel remains a nonempty box", {63, 47, 64, 48}, 64, 48, {63, 47, 64, 48}, true},
+        {"a box partly above and left clips to the origin", {-3, -4, 12, 9}, 64, 48, {0, 0, 12, 9}, true},
+        {"a box partly below and right clips to the output", {50, 40, 80, 60}, 64, 48, {50, 40, 64, 48}, true},
+        {"a box surrounding the output clips to every edge", {-3, -4, 80, 60}, 64, 48, {0, 0, 64, 48}, true},
+        {"a box entirely left clips empty", {-20, 5, -1, 10}, 64, 48, {0, 5, 0, 10}, false},
+        {"a box entirely above clips empty", {5, -20, 10, -1}, 64, 48, {5, 0, 10, 0}, false},
+        {"a box entirely right clips empty", {70, 5, 80, 10}, 64, 48, {64, 5, 64, 10}, false},
+        {"a box entirely below clips empty", {5, 50, 10, 60}, 64, 48, {5, 48, 10, 48}, false},
+        {"a box starting at the right edge has no pixels", {64, 5, 80, 10}, 64, 48, {64, 5, 64, 10}, false},
+        {"a zero-width box has no pixels", {5, 7, 5, 18}, 64, 48, {5, 7, 5, 18}, false},
+        {"a zero-height box has no pixels", {5, 7, 14, 7}, 64, 48, {5, 7, 14, 7}, false},
+        {"inverted horizontal bounds are empty", {14, 7, 5, 18}, 64, 48, {14, 7, 5, 18}, false},
+        {"inverted vertical bounds are empty", {5, 18, 14, 7}, 64, 48, {5, 18, 14, 7}, false},
+        {"an output with no width yields an empty box", {5, 7, 14, 18}, 0, 48, {0, 0, 0, 0}, false},
+        {"an output with no height yields an empty box", {5, 7, 14, 18}, 64, 0, {0, 0, 0, 0}, false},
+        {"a negative output size yields an empty box", {5, 7, 14, 18}, -1, 48, {0, 0, 0, 0}, false},
+        {"extreme coordinates clamp without arithmetic overflow", {INT32_MIN, INT32_MIN, INT32_MAX, INT32_MAX},
+         64, 48, {0, 0, 64, 48}, true},
+    };
+    for (const Case& c : cases) {
+        int32_t box[4] = {c.box[0], c.box[1], c.box[2], c.box[3]};
+        const bool visible = flatClampPanelBox(box, c.width, c.height);
+        check(visible == c.visible && box[0] == c.expected[0] && box[1] == c.expected[1] &&
+                  box[2] == c.expected[2] && box[3] == c.expected[3], c.name);
+    }
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -564,6 +603,7 @@ int main(int argc, char** argv) {
     restartCases();
     statusCases();
     flatLayoutCases();
+    panelBoxCases();
     std::printf("menu_policy_test: %u checks, %u failures\n", checks, failures);
     return failures ? 1 : 0;
 }
