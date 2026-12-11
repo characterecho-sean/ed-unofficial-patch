@@ -7,6 +7,29 @@ namespace edvr {
 
 enum class FgPresentRoute { Test, Plain, Frame };
 
+class FgCopiedInputHistory {
+public:
+    bool NeedsReset(uint32_t frame) const { return !last_ || last_ + 1 != frame; }
+    void Submitted(uint32_t frame, bool renderAccepted, bool presentationAccepted) {
+        if (renderAccepted && presentationAccepted) last_ = frame;
+    }
+    void Clear() { last_ = 0; }
+
+private:
+    uint32_t last_ = 0;
+};
+
+// The textures are reused across frames. Only writes stamped with the current
+// present id are eligible for tags, and the UI is meaningful only with the
+// matching HUD-less color.
+struct FgD3d11FrameSources {
+    uint32_t temporalId = 0, hudlessId = 0, uiId = 0;
+    bool HasTemporal(uint32_t frame) const { return temporalId == frame; }
+    bool HasHudless(uint32_t frame) const { return hudlessId == frame; }
+    bool HasUi(uint32_t frame) const { return uiId == frame; }
+    bool ComposedUi(uint32_t frame) const { return HasHudless(frame) && HasUi(frame); }
+};
+
 class FgFeederPresentation {
 public:
     bool Failed() const { return failed_; }

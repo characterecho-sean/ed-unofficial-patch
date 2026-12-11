@@ -354,21 +354,39 @@ jobs:
             --extra gen\temporal_shader_bytecode.h --extra gen\openxr_stereo_shader_bytecode.h --extra rig_times.json
           if ($LASTEXITCODE -ne 0) { throw 'Compile cache unpack failed' }
 
+      - name: Fetch Streamline SDK for manual validation
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          python tools\fetch_streamline.py --dest "$env:RUNNER_TEMP\streamline-sdk"
+          if ($LASTEXITCODE -ne 0) { throw 'NVIDIA Streamline SDK fetch failed' }
+
       - name: Run full Windows validation build
         id: build
         run: |
           $batch = Join-Path $env:GITHUB_WORKSPACE 'build.bat'
           if (-not (Test-Path -LiteralPath $batch)) { throw "Missing $batch" }
-          $stdout = Join-Path $env:RUNNER_TEMP 'edvr-build.stdout.log'
-          $stderr = Join-Path $env:RUNNER_TEMP 'edvr-build.stderr.log'
-          $command = 'call "{0}" --wait-lock --jobs 4 > "{1}" 2> "{2}"' -f $batch, $stdout, $stderr
-          & $env:ComSpec /d /s /c $command
-          $code = $LASTEXITCODE
-          if (Test-Path -LiteralPath $stdout) { Get-Content -LiteralPath $stdout -Tail 150 }
-          if (Test-Path -LiteralPath $stderr) { Get-Content -LiteralPath $stderr -Tail 150 }
-          if ($code -ne 0) { throw "Full build failed with exit code $code" }
           $receipt = Join-Path $env:GITHUB_WORKSPACE 'build\full_build_receipt.json'
-          if (-not (Test-Path -LiteralPath $receipt)) { throw 'Full build did not write its receipt' }
+          function Invoke-Validation($sdk, $expected, $logName) {
+            $env:EDUP_STREAMLINE_SDK = $sdk
+            $stdout = Join-Path $env:RUNNER_TEMP "$logName.stdout.log"
+            $stderr = Join-Path $env:RUNNER_TEMP "$logName.stderr.log"
+            $command = 'call "{0}" --wait-lock --jobs 4 > "{1}" 2> "{2}"' -f $batch, $stdout, $stderr
+            & $env:ComSpec /d /s /c $command
+            $code = $LASTEXITCODE
+            if (Test-Path -LiteralPath $stdout) { Get-Content -LiteralPath $stdout -Tail 150 }
+            if (Test-Path -LiteralPath $stderr) { Get-Content -LiteralPath $stderr -Tail 150 }
+            if ($code -ne 0) { throw "Full build ($logName) failed with exit code $code" }
+            if (-not (Test-Path -LiteralPath $receipt)) { throw 'Full build did not write its receipt' }
+            $built = Get-Content -LiteralPath $receipt -Raw | ConvertFrom-Json
+            if ($built.context.streamline -cne $expected) { throw "Unexpected Streamline SDK in $logName receipt" }
+            Write-Output "Verified $logName receipt at $($built.commit) with EDUP_STREAMLINE_SDK=$sdk"
+          }
+          if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') {
+            $sdk = Join-Path $env:RUNNER_TEMP 'streamline-sdk'
+            Invoke-Validation $sdk $sdk 'edvr-build-streamline'
+            Copy-Item -LiteralPath $receipt -Destination "$env:RUNNER_TEMP\edvr-streamline-receipt.json" -ErrorAction Stop
+          }
+          Invoke-Validation 'none' '' 'edvr-build'
 
       - name: Read the compile cache's hits and misses
         if: ${{ !cancelled() && steps.build.outcome != 'skipped' }}
@@ -524,6 +542,9 @@ jobs:
             ${{ runner.temp }}/edvr-workflow.txt
             ${{ runner.temp }}/edvr-build.stdout.log
             ${{ runner.temp }}/edvr-build.stderr.log
+            ${{ runner.temp }}/edvr-build-streamline.stdout.log
+            ${{ runner.temp }}/edvr-build-streamline.stderr.log
+            ${{ runner.temp }}/edvr-streamline-receipt.json
             ${{ runner.temp }}/edvr-package.stdout.log
             ${{ runner.temp }}/edvr-package.stderr.log
             build/phase_times.json

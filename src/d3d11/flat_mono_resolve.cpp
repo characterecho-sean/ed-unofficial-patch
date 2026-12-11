@@ -5,7 +5,7 @@
 #include "fsr4_engine.h"
 #include "dittosr_engine.h"
 #include "xess_engine.h"
-#include "fg_d3d11_feeder.h"   // xessFgNoteCamera: the frame's camera for XeSS Frame Generation
+#include "fg_d3d11_feeder.h"   // publish the flat resolve's current motion, depth and camera
 #include "map_easu.h"
 #include "map_smaa.h"
 #include "temporal_shader_bytecode.h"
@@ -26,6 +26,7 @@
 #include "flat_hdr_crumbs.h"
 #include "flat_pixel_capture.h"
 #include "flat_resolve_input_capture.h"
+#include "flat_camera_phase.h"
 #include "flat_projection_math.h"
 #include "flat_origin_witness.h"
 #include "flat_world_witness.h"
@@ -1607,6 +1608,13 @@ bool flatMonoResolve(ID3D11Device* device,ID3D11DeviceContext* context,const Fla
         ++g_refusal.sampled;
     }
     if(g_stageHook) g_stageHook(context, 2u);
+    float fgCamera[6][4];
+    bool publishFg = f.slot == 0 && f.keepOffscreenMotion;
+    if (publishFg) {
+        std::memcpy(fgCamera, f.camera, sizeof(fgCamera));
+        publishFg = flatCameraUnjitterRows(fgCamera, f.rowsJitterX, f.rowsJitterY, f.renderWidth, f.renderHeight);
+        fgCamera[3][2] = sdkNear;
+    }
     HdrCrumbSpan backendStep(g_crumbOn,"backend","mode=%s in=%ux%u out=%ux%u reset=%u",flatMonoResolveModeName(f.mode),
         f.renderWidth,f.renderHeight,evalW,evalH,reset?1u:0u);
     bool ok=true;
@@ -1628,7 +1636,7 @@ bool flatMonoResolve(ID3D11Device* device,ID3D11DeviceContext* context,const Fla
         ID3D11SamplerState* sampler=g.sampler.Get();context->CSSetSamplers(0,1,&sampler);
         context->CSSetShader(g.taa.Get(),nullptr,0);context->Dispatch((f.outputWidth+7)/8,(f.outputHeight+7)/8,1);
     } else if(f.mode==FlatMonoResolveMode::Xess) {
-        xessFgNoteCamera(f.camera,f.deltaMs);   // XeSS Frame Generation's frame constants (fg_d3d11_feeder.h); nothing without its bridge
+        if (publishFg) xessFgNoteCamera(fgCamera, f.deltaMs);
         ok=xessEvaluate(context,f.slot,g.color.texture.Get(),g.depth[depthIndex].texture.Get(),
             g.motion.texture.Get(),g.output[0].texture.Get(),f.renderWidth,f.renderHeight,
             evalW,evalH,f.jitterX,f.jitterY,reset,hdr,reason);
@@ -1690,6 +1698,14 @@ bool flatMonoResolve(ID3D11Device* device,ID3D11DeviceContext* context,const Fla
         ID3D11SamplerState* sampler=g.sampler.Get();context->CSSetSamplers(0,1,&sampler);
         ID3D11UnorderedAccessView* out=g.output[1].uav.Get();context->CSSetUnorderedAccessViews(4,1,&out,nullptr);
         context->CSSetShader(g.finish.Get(),nullptr,0);context->Dispatch((evalW+7)/8,(evalH+7)/8,1);
+    }
+    if (publishFg) {
+        fgD3d11PublishTemporalInputs(context, {
+            directFsr4 ? fsr4Direct.motionTex : g.motion.texture.Get(),
+            directFsr4 ? fsr4Direct.depthTex : g.depth[depthIndex].texture.Get(),
+            f.renderWidth, f.renderHeight, fgCamera, f.jitterX, f.jitterY, f.deltaMs, reset,
+            f.mode == FlatMonoResolveMode::Xess,
+        });
     }
     if(pixels.active()) {
         if(const char* refusal=flatPixelCaptureRouteRefusal(f.mode))

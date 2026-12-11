@@ -14,6 +14,7 @@
 #include "mirror.h"
 #include "ui.h"
 #include "../d3d11/menu_flat_rows.h"
+#include "../common/frame_generation_policy.h"
 
 #pragma comment(lib, "comctl32.lib")
 
@@ -164,19 +165,26 @@ void rebuildItems(List* list) {
 
     const std::vector<SettingRow>& rows = list->model->rows();
 
-    // The DLSS preset, DittoSR's rows and XeSS Frame Generation appear only while their parent is selected.
+    // AA-dependent controls use the values currently shown by the editor.
     // Found fresh each rebuild.
     std::string aaHeld = "off";
+    std::string fgSelector = edvr::kFgAbsent;
     bool fgOn = false;
     for (const SettingRow& r : rows) {
         if (isVscreenKey(*r.def, "temporal_aa")) aaHeld = effectiveValue(r);
+        else if (isVscreenKey(*r.def, "frame_generation")) fgSelector = r.value;
         else if (isVscreenKey(*r.def, "xess_frame_generation"))
             fgOn = _stricmp(effectiveValue(r).c_str(), "on") == 0;
     }
+    fgOn = edvr::frameGenerationChoice(fgSelector, fgOn) != edvr::FgChoice::Off;
 
     for (size_t i = 0; i < rows.size(); ++i) {
         if (!matches(rows[i], needle)) continue;
+        const SettingDef& def = *rows[i].def;
+        if (edvr::frameGenerationRowHidden(std::string(def.section) + "." + def.key, fgSelector)) continue;
         if (rows[i].def && aaDependentRowHidden(rows[i].def->key, aaHeld.c_str(), fgOn)) continue;
+        if ((isVscreenKey(def, "xess_frame_generation") || isVscreenKey(def, "frame_generation")) &&
+            !temporalModeEnabled(aaHeld)) continue;
         const std::wstring wanted = headingFor(*rows[i].def);
         if (!haveHeading || wanted != heading) {
             heading = wanted;
@@ -308,6 +316,7 @@ bool choiceUsesDropdown(const List* list, HDC dc, const RowGeometry& geo, const 
 }
 
 std::wstring currentChoiceLabel(const SettingRow& row) {
+    if (isVscreenKey(*row.def, "frame_generation") && row.value == edvr::kFgAbsent) return L"Legacy XeSS settings";
     for (const Choice& choice : row.choices) {
         if (choice.value == row.value) return fromUtf8(choice.label);
     }
@@ -751,7 +760,8 @@ void applyValue(List* list, size_t rowIndex, const std::string& value) {
     // Rebuild the list before it paints the changed setting.
     const bool reshapes = rowIndex < list->model->rows().size() && list->model->rows()[rowIndex].def &&
                           (isVscreenKey(*list->model->rows()[rowIndex].def, "temporal_aa") ||
-                           isVscreenKey(*list->model->rows()[rowIndex].def, "xess_frame_generation"));
+                           isVscreenKey(*list->model->rows()[rowIndex].def, "xess_frame_generation") ||
+                           isVscreenKey(*list->model->rows()[rowIndex].def, "frame_generation"));
     if (!list->model->set(rowIndex, value)) {
         list->error = list->model->lastError();
         MessageBoxW(GetParent(list->hwnd), fromUtf8(list->error).c_str(), kAppTitle,

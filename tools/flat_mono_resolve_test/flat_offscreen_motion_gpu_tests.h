@@ -98,11 +98,57 @@ inline void mutationCheck(Rig& r) {
     edvr::flatMonoResolveTestPrepBytecode(nullptr, 0);
     edvr::flatMonoResolveReset();
 }
+
+inline void framePublication(Rig& r) {
+    using namespace edvr;
+    static struct {
+        unsigned frames;
+        bool sampled;
+        bool reset;
+        float depth;
+        float motionX;
+    } seen;
+    seen = {};
+    fgPublicationObserver = [](ID3D11DeviceContext* ctx, const FgD3d11TemporalInputs& frame) {
+        ++seen.frames;
+        uint16_t motion[2]{};
+        seen.sampled = frame.motion && frame.depth &&
+            readPixel(ctx, frame.motion, motion, sizeof(motion), 14, 8) &&
+            readPixel(ctx, frame.depth, &seen.depth, sizeof(seen.depth), 14, 8);
+        seen.motionX = half(motion[0]);
+        seen.reset = frame.reset;
+        check(!frame.xessSr && frame.width == W && frame.height == steadygpu::H &&
+              frame.camera[0][0] == 1.f && frame.jitterX == .25f && frame.jitterY == -.25f,
+              "DLSS publishes the render extent, the unjittered camera and the current raster jitter");
+    };
+
+    r.start(FlatMonoResolveMode::Dlss);
+    r.f.keepOffscreenMotion = true;
+    r.phases(.25f, -.25f, .25f, -.25f);
+    r.fillZ(.125f);
+    r.run("FG publication: reset");
+    check(seen.frames == 1 && seen.sampled && seen.reset && seen.depth == .125f && seen.motionX == 0.f,
+          "the first DLSS resolve publishes its current depth, zero motion and the history reset");
+
+    r.f.reset = false;
+    r.fillZ(.01f);
+    r.f.camera[5][0] = .9375f;
+    r.run("FG publication: continued");
+    check(seen.frames == 2 && seen.sampled && !seen.reset && std::fabs(seen.depth - .01f) < 1e-6f &&
+          std::fabs(seen.motionX - 3.f) < .05f,
+          "the next resolve publishes fresh depth and the +3-pixel offscreen motion");
+    backendFail = true;
+    r.run("FG publication: refused backend", false);
+    backendFail = false;
+    check(seen.frames == 2, "a refused resolve publishes no motion or depth for this frame");
+    fgPublicationObserver = nullptr;
+}
 }  // namespace offscreengpu
 
 inline void offscreenMotionGpuTests(ID3D11Device* device, ID3D11DeviceContext* context) {
     offscreengpu::Rig rig(device, context);
     offscreengpu::scenario(rig);
     offscreengpu::mutationCheck(rig);
+    offscreengpu::framePublication(rig);
     edvr::flatMonoResolveReset();
 }

@@ -32,6 +32,9 @@ third_party/ffx-dx11/
 # are verified at build time and packaged with their notices.
 third_party/xess/
 
+# NVIDIA Streamline SDK fetched by tools/fetch_streamline.py for development.
+third_party/streamline/
+
 # Tailored 2DMigoto runtime for EDHM fetched by tools/fetch_edhm_2dmigoto.py;
 # pinned DLL and GPLv3/third-party notices are verified at build time and
 # packaged as an optional release asset.
