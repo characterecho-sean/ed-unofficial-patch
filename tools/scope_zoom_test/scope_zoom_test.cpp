@@ -43,11 +43,15 @@
 #include "../../src/d3d11/scope_zoom_shaders.h"
 #include "../../src/d3d11/shader_swap.h"
 #include "../native_frame_test/b3_checks.h"   // B3: the synthetic pinhole eye (makeCam) the pure checks use
+#include "idle_cases.h"
 
 using namespace edvr;
 using Microsoft::WRL::ComPtr;
 namespace sz = edvr::scopezoom;
 
+// Only explicit age cases advance the lens clock. GPU completion and runner
+// scheduling cannot make either eye's frame record stale.
+static uint64_t g_scopeClockUs = 1000000;
 static unsigned g_checks = 0;
 static void check(bool ok, const char* why) {
     ++g_checks;
@@ -61,6 +65,7 @@ static std::string readFile(const char* path) {
 
 // ============================================================================================ production's neighbours, stubbed (as the UI layer rigs stub theirs)
 namespace edvr {
+uint64_t scopeZoomClockUsForTest() noexcept { return g_scopeClockUs; }
 void breadcrumb(const char*) {}   // production guard.cpp's crash-channel dependency
 bool gpuCensusBegin(ID3D11DeviceContext*, GpuCensusSection) noexcept { return false; }
 void gpuCensusEnd(ID3D11DeviceContext*, GpuCensusSection) noexcept {}
@@ -699,7 +704,7 @@ Run runDoor(Fx& f, const Scene& sc, const Image& orig, const RunIn& in) {
     rec.jitterSeq = static_cast<uint64_t>(100 + in.jitterSeqDelta);
     std::memcpy(rec.tan4, kTan4, sizeof(kTan4));
     scopeZoomPublish(rec);
-    if (in.sleepMs) Sleep(in.sleepMs);
+    g_scopeClockUs += uint64_t(in.sleepMs) * 1000u;
     const bool wait = in.hasDepth && in.covers && in.verdict == sz::LensVerdict::kQualifies && in.m >= 1.001 && !in.sleepMs && in.resolved && !in.regionTrim;
     const uint32_t region[4] = {0, 0, kOutW - in.regionTrim, kOutH};
     ComPtr<ID3D11Texture2D> copy;
@@ -918,7 +923,7 @@ void lensTests(Fx& f) {
         check(!scopeZoomMarkArmed(), "a frame declined for the left aiming eye does not arm the mark (the lens is the right eye's)");
         rec.verdict = static_cast<uint32_t>(sz::LensVerdict::kQualifies);
         scopeZoomPublish(rec);
-        Sleep(120);
+        g_scopeClockUs += 120000;
         check(!scopeZoomMarkArmed(), "a qualifying frame older than the door takes a c does not arm the mark");
         // the door counts a right-eye frame as armed, and as without a mark draw unless the right eye's mark was redirected in the picture's own sequence (runDoor's first sequence is 100)
         RunIn in;
@@ -1111,7 +1116,7 @@ Scene makeScenePlane(double Z) {
 }
 struct B3In {
     double Z = 3.0;
-    bool asked = true, matOk = true, zoomedFrame = true, makeLeftCopy = true, leftStaleSeq = false, leftBehind = false, shaderless = false;
+    bool asked = true, matOk = true, zoomedFrame = true, makeLeftCopy = true, leftStaleSeq = false, leftBehind = false, shaderless = false, leftStaleTime = false;
     double m = 2.5;
 };
 struct B3Run {
@@ -1170,6 +1175,11 @@ B3Run runLensB3(Fx& f, const B3In& in) {
     uint32_t dispatchedBefore = 0;
     for (uint32_t i = 0; i < 400u; ++i) {
         f.upload(frame.Get(), DXGI_FORMAT_R8G8B8A8_UNORM, orig);
+        // One frame record serves both eyes. Refresh it before the left door,
+        // as the frame thread does before the eye composites.
+        rec.jitterSeq = static_cast<uint64_t>(100 + i);
+        scopeZoomPublish(rec);
+        if (in.leftStaleTime) g_scopeClockUs += 50001;
         if (in.makeLeftCopy) {
             ScopeZoomLeftArgs la;
             la.sequence = 100 + i + (in.leftStaleSeq ? 7u : 0u);
@@ -1178,10 +1188,7 @@ B3Run runLensB3(Fx& f, const B3In& in) {
             la.resolved = true;
             scopeZoomLeftDoor(la);
         }
-        if (i) {   // published right before the door: c must be under 50 ms old when it is read
-            rec.jitterSeq = static_cast<uint64_t>(100 + i);
-            scopeZoomPublish(rec);
-        }
+        if (in.leftStaleTime) scopeZoomPublish(rec);   // the right door has a fresh record, but no usable left copy
         ScopeZoomDoorArgs a;
         a.eye = 1;
         a.sequence = 100 + i;
@@ -1298,7 +1305,7 @@ void b3Tests(Fx& f) {
         base.Z = 3.0;
         const Image a = runDoor(f, ring, orig, RunIn{}).image;   // the plain lens, A, for the same frame
         struct Case { const char* name; B3In in; sz::B3Source want; };
-        Case cases[6];
+        Case cases[7];
         cases[0] = {"not asked", base, sz::B3Source::kNotAsked};
         cases[0].in.asked = false;
         cases[1] = {"the left eye not zoomed in this frame", base, sz::B3Source::kNotZoomed};
@@ -1311,6 +1318,8 @@ void b3Tests(Fx& f) {
         cases[4].in.matOk = false;
         cases[5] = {"the left eye behind the point (each pixel falls back)", base, sz::B3Source::kZoomed};
         cases[5].in.leftBehind = true;
+        cases[6] = {"the frame record expired before the left door", base, sz::B3Source::kNoCopy};
+        cases[6].in.leftStaleTime = true;
         for (const Case& c : cases) {
             const B3Run r = runLensB3(f, c.in);
             const uint32_t want = static_cast<uint32_t>(c.want);
@@ -1322,6 +1331,7 @@ void b3Tests(Fx& f) {
             check(r.b3.source[want] >= 1 && others == 0, "B3: the frames are counted under the reason the lens fell back, and under no other");
             check(differs * 200 < static_cast<unsigned>(a.px.size()) || differs == 0u, "B3: and the picture is the plain lens's (the same frame, magnified from the right eye's own picture)");
             check(r.stats.dispatched >= 1, "B3: the fall-back is a lens, not a declined frame");
+            if (c.in.leftStaleTime) check(r.b3.copies == 0, "B3: an expired frame record never copies or renews the left texture");
         }
     }
 }
@@ -1361,6 +1371,7 @@ int main(int argc, char** argv) {
         return 2;
     }
     try {
+        scopeidlecases::run(check);
         wiringTests();
         offAaTests();
         c1cases::gateTests();

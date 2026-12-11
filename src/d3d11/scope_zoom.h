@@ -62,7 +62,8 @@ inline void scopeZoomDepthSet(int eye, ID3D11ShaderResourceView* srv, uint32_t w
 
 // The frame thread: publish this frame's lens (the verdict kIdle for a frame that asks nothing of it). The microsecond clock is the door's.
 void scopeZoomPublish(const ScopeZoomFrame& frame);
-// The door: true while a press is being counted or rays are in flight (so a log of presses is complete); a frame with the lens idle costs the door nothing else.
+// The door: true while a press is being counted, rays are in flight, or cached
+// textures await idle release. False once that work has drained.
 bool scopeZoomWanted();
 // The scope's gunsight mark (ui_layer_math.h kScopeMark): true while the last published frame qualifies for the lens and is no older than the door takes a c, which is how the door
 // reads it. Asked by the draw path for the mark's one pair, so the family is named only for a sight the lens magnifies.

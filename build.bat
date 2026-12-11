@@ -5000,7 +5000,7 @@ REM frame is declined is counted; the rays read back give the reference march's 
 REM Built outside build\ so its device is System32's; runs at the repo root (the scans read sources).
 if not exist "%OBJ%\scopezoom" mkdir "%OBJ%\scopezoom"
 %CC% /I"%GEN%" /nologo /O2 /MT /std:c++17 /EHsc /W4 ^
-    /DWIN32_LEAN_AND_MEAN /DNOMINMAX /D_CRT_SECURE_NO_WARNINGS /utf-8 ^
+    /DWIN32_LEAN_AND_MEAN /DNOMINMAX /D_CRT_SECURE_NO_WARNINGS /DEDVR_SCOPE_ZOOM_RIG /utf-8 ^
     /Fo"%OBJ%\scopezoom\\" /Fe"%OBJ%\scopezoom\scope_zoom_test.exe" ^
     "tools\scope_zoom_test\scope_zoom_test.cpp" "src\d3d11\scope_zoom.cpp" ^
     "src\common\config.cpp" "src\common\log.cpp" "src\common\guard.cpp" ^

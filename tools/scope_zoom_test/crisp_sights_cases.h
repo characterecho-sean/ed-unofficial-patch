@@ -144,7 +144,7 @@ inline void doorTests() {
     scopeZoomCrispPublish(false);
     check(!scopeZoomCrispArmed(), "C1 door: published down, it is down");
     scopeZoomCrispPublish(true);
-    Sleep(80);
+    g_scopeClockUs += 80000;
     check(!scopeZoomCrispArmed(), "C1 door: an arming no tick has renewed for 80 ms is down (a stalled frame thread leaves the quad in the scene)");
     scopeZoomPressBegin(41);
     scopeZoomNoteCrispFrame(0, true);

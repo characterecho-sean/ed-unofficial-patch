@@ -19,12 +19,16 @@
 #include "../common/log.h"
 #include "gpu_census.h"
 #include "gpu_timing.h"
+#include "scope_zoom_idle.h"
 #include "scope_zoom_shaders.h"
 #include "shader_swap.h"
 #include "temporal_shader_bytecode.h"
 #include "ui_layer_shaders.h"   // uiLayerFrameView: the 8-bit families a pass can run over
 
 namespace edvr {
+#if defined(EDVR_SCOPE_ZOOM_RIG)
+uint64_t scopeZoomClockUsForTest() noexcept;
+#endif
 namespace {
 
 namespace sz = scopezoom;
@@ -39,9 +43,13 @@ struct Pub {
 Pub g_pub;
 std::atomic<bool> g_active{false};       // the last published verdict was not kIdle
 std::atomic<int> g_inflight{0};          // rays in flight to the CPU
+std::atomic<bool> g_texturesPending{false};   // keep the doors running until idle textures are released
 std::atomic<uint64_t> g_markSeq[2];      // the temporal sequence of each eye's last redirected gunsight mark draw (0: none)
 
 uint64_t nowUs() noexcept {
+#if defined(EDVR_SCOPE_ZOOM_RIG)
+    return scopeZoomClockUsForTest();
+#else
     static const double perUs = [] {
         LARGE_INTEGER f;
         return QueryPerformanceFrequency(&f) && f.QuadPart > 0 ? static_cast<double>(f.QuadPart) / 1.0e6 : 1.0;
@@ -49,6 +57,7 @@ uint64_t nowUs() noexcept {
     LARGE_INTEGER c;
     QueryPerformanceCounter(&c);
     return static_cast<uint64_t>(static_cast<double>(c.QuadPart) / perUs);
+#endif
 }
 bool readFrame(ScopeZoomFrame* out) noexcept {
     for (int tries = 0; tries < 3; ++tries) {
@@ -110,6 +119,7 @@ struct TimerSlot {
     double ms[2] = {0.0, 0.0};
 };
 struct State {
+    sz::LensIdlePolicy textureIdle;
     Ptr<ID3D11Device> dev;
     Ptr<ID3D11ComputeShader> csRays, csMag, csMagB3;
     bool csTried = false, csOk = false, b3Ok = false;
@@ -146,6 +156,42 @@ State g_s;
 TimerSlot g_timers[kTimers];   // apart from State: a GpuTimer is never moved
 bool g_firstNoted = false, g_failNoted = false, g_b3Noted = false, g_firstOwnNoted = false;
 
+void releaseTextures() {
+    g_s.ownUav.Reset();
+    g_s.ownTex.Reset();
+    g_s.ownW = g_s.ownH = 0;
+    g_s.ownFmt = DXGI_FORMAT_UNKNOWN;
+    g_s.rcSrv.Reset();
+    g_s.rcTex.Reset();
+    g_s.rcW = g_s.rcH = 0;
+    g_s.rcFmt = DXGI_FORMAT_UNKNOWN;
+    g_s.leftSrv.Reset();
+    g_s.leftTex.Reset();
+    g_s.leftTexW = g_s.leftTexH = 0;
+    g_s.leftTexFmt = DXGI_FORMAT_UNKNOWN;
+    g_s.left = State::Left{};
+    g_s.frameUav.Reset();
+    g_s.frameUavHold.Reset();
+    g_s.frameUavRes = nullptr;
+    g_s.frameUavView = DXGI_FORMAT_UNKNOWN;
+    g_s.textureIdle = sz::LensIdlePolicy{};
+    g_texturesPending.store(false, std::memory_order_relaxed);
+}
+
+void noteTextureUse(uint64_t sequence) {
+    g_s.textureIdle.used(sequence);
+    g_texturesPending.store(true, std::memory_order_relaxed);
+}
+
+// Every right-door return ages the cache; use by either eye in this sequence
+// resets the interval. Shaders, buffers and in-flight readbacks stay intact.
+struct TextureIdleFrame {
+    uint64_t sequence;
+    ~TextureIdleFrame() {
+        if (g_s.textureIdle.endFrame(sequence)) releaseTextures();
+    }
+};
+
 void releaseAll(ID3D11DeviceContext* ctx) {
     for (TimerSlot& t : g_timers) {
         t.t[0].reset(ctx);
@@ -155,6 +201,7 @@ void releaseAll(ID3D11DeviceContext* ctx) {
     }
     g_inflight.store(0, std::memory_order_relaxed);
     g_s = State{};
+    g_texturesPending.store(false, std::memory_order_relaxed);
     g_firstNoted = false;
     g_firstOwnNoted = false;
     g_b3Noted = false;
@@ -408,7 +455,9 @@ void scopeZoomPublish(const ScopeZoomFrame& frame) {
     g_active.store(frame.verdict != static_cast<uint32_t>(sz::LensVerdict::kIdle), std::memory_order_relaxed);
 }
 
-bool scopeZoomWanted() { return g_active.load(std::memory_order_relaxed) || g_inflight.load(std::memory_order_relaxed) > 0; }
+bool scopeZoomWanted() {
+    return g_active.load(std::memory_order_relaxed) || g_inflight.load(std::memory_order_relaxed) > 0 || g_texturesPending.load(std::memory_order_relaxed);
+}
 
 void scopeZoomCrispPublish(bool armed) { g_crispStampUs.store(armed ? nowUs() : 0, std::memory_order_relaxed); }
 
@@ -492,6 +541,8 @@ void scopeZoomLeftDoor(const ScopeZoomLeftArgs& a) {
     if (!a.frame || !a.region || !a.resolved) return;
     ScopeZoomFrame f;
     if (!readFrame(&f) || f.verdict != static_cast<uint32_t>(sz::LensVerdict::kQualifies) || !f.b3.asked) return;
+    const uint64_t t = nowUs();
+    if (t < f.stampUs || !sz::lensFresh(t - f.stampUs)) return;
     float zoomed[4], pre[4];
     if (!temporalZoom(a.sequence, zoomed, pre)) return;   // eye 0 is not drawn with the window in this frame: nothing to copy
     Ptr<ID3D11Device> dev;
@@ -508,6 +559,7 @@ void scopeZoomLeftDoor(const ScopeZoomLeftArgs& a) {
     const double zt[4] = {zoomed[0], zoomed[1], zoomed[2], zoomed[3]}, tc[2] = {f.b3.tc[0], f.b3.tc[1]};
     int rect[4];
     if (!sz::b3CopyRect(zt, tc, fd.Width, fd.Height, rect)) return;
+    noteTextureUse(a.sequence);
     const uint32_t w = static_cast<uint32_t>(rect[2] - rect[0]), h = static_cast<uint32_t>(rect[3] - rect[1]);
     if (!g_s.leftTex || g_s.leftTexW < w || g_s.leftTexH < h || g_s.leftTexFmt != fd.Format) {
         const bool same = g_s.leftTexFmt == fd.Format;
@@ -534,7 +586,9 @@ void scopeZoomLeftDoor(const ScopeZoomLeftArgs& a) {
 
 void scopeZoomDoor(const ScopeZoomDoorArgs& a, Ptr<ID3D11Texture2D>* copy) {
     if (copy) copy->Reset();
-    if (a.eye != 1 || !a.frame || !a.region) return;
+    if (a.eye != 1) return;
+    const TextureIdleFrame idleFrame{a.sequence};
+    if (!a.frame || !a.region) return;
     Ptr<ID3D11Device> dev;
     a.frame->GetDevice(&dev);
     Ptr<ID3D11DeviceContext> ctx;
@@ -613,6 +667,14 @@ void scopeZoomDoor(const ScopeZoomDoorArgs& a, Ptr<ID3D11Texture2D>* copy) {
     }
     const uint32_t winW = static_cast<uint32_t>(wnd.x1 - wnd.x0), winH = static_cast<uint32_t>(wnd.y1 - wnd.y0);
 
+    // The first frame of the ease, M = 1, has nothing to do. Keep the input
+    // declines above, but do not allocate texture storage for this no-op.
+    if (!(f.m >= 1.001f)) {
+        count([](sz::LensDoorStats& s) { ++s.noop; });
+        return;
+    }
+    noteTextureUse(a.sequence);
+
     // The destination: the frame itself through its UAV, or EDVR's own copy of it.
     const bool inPlace = a.inPlace && (fd.BindFlags & D3D11_BIND_UNORDERED_ACCESS);
     ID3D11UnorderedAccessView* destUav = nullptr;
@@ -663,13 +725,6 @@ void scopeZoomDoor(const ScopeZoomDoorArgs& a, Ptr<ID3D11Texture2D>* copy) {
         g_s.rcH = h;
         g_s.rcFmt = fd.Format;
     }
-    // The first frame of the ease, M = 1: everything the passes need is in hand and there is nothing to do. Counted only here, after every decline above, so a press that is declined
-    // on each frame is never made to look applied by it.
-    if (!(f.m >= 1.001f)) {
-        count([](sz::LensDoorStats& s) { ++s.noop; });
-        return;
-    }
-
     ScopeZoomRaysParams p1{};
     p1.cRen[0] = static_cast<float>(f.uv[0] * depth.w);
     p1.cRen[1] = static_cast<float>(f.uv[1] * depth.h);
