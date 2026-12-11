@@ -300,7 +300,7 @@ jobs:
           python tools\fetch_edhm_2dmigoto.py --dest third_party\edhm_2dmigoto
           if ($LASTEXITCODE -ne 0) { throw 'EDHM_2DMigoto runtime fetch failed' }
           python tools\fetch_fsr4.py --dest third_party\fsr4
-          if ($LASTEXITCODE -ne 0) { throw 'AMD FSR 4 SDK fetch failed' }
+          if ($LASTEXITCODE -ne 0) { throw 'AMD FidelityFX SDK fetch failed' }
           python tools\fetch_openxr_loader.py
           if ($LASTEXITCODE -ne 0) { throw 'OpenXR loader fetch failed' }
 
@@ -315,7 +315,7 @@ jobs:
           python tools\fetch_edhm_2dmigoto.py --verify third_party\edhm_2dmigoto
           if ($LASTEXITCODE -ne 0) { throw 'EDHM_2DMigoto runtime verification failed' }
           python tools\fetch_fsr4.py --verify third_party\fsr4
-          if ($LASTEXITCODE -ne 0) { throw 'AMD FSR 4 SDK verification failed' }
+          if ($LASTEXITCODE -ne 0) { throw 'AMD FidelityFX SDK verification failed' }
           python tools\fetch_openxr_loader.py --verify
           if ($LASTEXITCODE -ne 0) { throw 'OpenXR loader verification failed' }
 
@@ -369,6 +369,15 @@ jobs:
           if ($code -ne 0) { throw "Full build failed with exit code $code" }
           $receipt = Join-Path $env:GITHUB_WORKSPACE 'build\full_build_receipt.json'
           if (-not (Test-Path -LiteralPath $receipt)) { throw 'Full build did not write its receipt' }
+
+      - name: Verify the staged FidelityFX frame generation DLL
+        run: |
+          $dll = 'amd_fidelityfx_framegeneration_dx12.dll'
+          $source = Join-Path 'third_party\fsr4\bin' $dll
+          $staged = Join-Path 'build' $dll
+          $expected = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash
+          $actual = (Get-FileHash -LiteralPath $staged -Algorithm SHA256).Hash
+          if ($actual -ne $expected) { throw "$staged differs from the verified FidelityFX SDK DLL" }
 
       - name: Read the compile cache's hits and misses
         if: ${{ !cancelled() && steps.build.outcome != 'skipped' }}

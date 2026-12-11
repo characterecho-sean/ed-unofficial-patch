@@ -215,6 +215,7 @@ static const TestTableRow kTestTable[] = {
     {"xess_ll", TargetRoot::Game, "libxell.dll", kProfileFlat, false, nullptr, ExistingMode::Owned},
     {"fsr4_loader", TargetRoot::Game, "amd_fidelityfx_loader_dx12.dll", 0, false, nullptr, ExistingMode::Owned},
     {"fsr4_upscaler", TargetRoot::Game, "amd_fidelityfx_upscaler_dx12.dll", 0, false, nullptr, ExistingMode::Owned},
+    {"fsr_fg", TargetRoot::Game, "amd_fidelityfx_framegeneration_dx12.dll", 0, false, nullptr, ExistingMode::Owned},
     {"fsr4_license", TargetRoot::Game, "AMD-FIDELITYFX-LICENSE.txt", 0, false, nullptr, ExistingMode::Owned},
     {"edhm_2dmigoto", TargetRoot::Game, "d3d11_edhm.dll", 0, false, "edhm_2dmigoto", ExistingMode::OptIn},
     {"edhm_2dmigoto_license", TargetRoot::Game, "EDHM-2DMIGOTO-LICENSE.txt", 0, false, "edhm_2dmigoto", ExistingMode::Owned},

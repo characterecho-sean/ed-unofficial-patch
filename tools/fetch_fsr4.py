@@ -1,42 +1,43 @@
-"""Fetch and verify EDVR's pinned AMD FidelityFX (FSR 4.1.2) SDK subset.
+"""Fetch and verify ED-UP's pinned AMD FidelityFX SDK subset.
 
     python tools/fetch_fsr4.py [--dest DIR] [--dry-run]
     python tools/fetch_fsr4.py --verify DIR
     python tools/fetch_fsr4.py --self-test
 
-Downloads the ffx-api headers (loader, types, DX12, upscale), AMD's two signed
-D3D12 runtime DLLs (amd_fidelityfx_loader_dx12.dll, the one the app calls, and
-amd_fidelityfx_upscaler_dx12.dll, the FSR 4.1.2 provider beside it) and the
-SDK licence from AMD's official FidelityFX-SDK repository at one pinned commit
-(tag v2.4.0). Every file is checked against its pinned SHA-256 before it is
-installed. No import library is staged: EDVR loads the loader dynamically.
+Downloads the FidelityFX API, upscaling and DX12 frame generation C headers
+from AMD's official FidelityFX-SDK v2.4.0, along with the SDK licence and
+three signed DX12 DLLs. The shared loader discovers the FSR 4.1.2 upscaler
+and FSR Frame Generation 4.0.2 providers beside it. ED-UP loads the loader
+dynamically. Every file is checked against its pinned SHA-256 before staging.
 
 The repository stores the DLLs as ordinary git blobs (no Git LFS), so
 raw.githubusercontent.com serves the binaries themselves; the SHA-256 pins
 would refuse an LFS pointer file if that ever changed.
 
-Staged layout (ffx_upscale.h includes "../../api/include/ffx_api.h", so the
-relative structure under include\\FidelityFX is kept exactly):
+The staged headers keep their SDK-relative paths so their includes resolve:
 
     include\\FidelityFX\\api\\include\\{ffx_api.h, ffx_api_types.h, ffx_api_loader.h}
     include\\FidelityFX\\api\\include\\dx12\\ffx_api_dx12.h
     include\\FidelityFX\\upscalers\\include\\ffx_upscale.h
-    bin\\amd_fidelityfx_loader_dx12.dll, bin\\amd_fidelityfx_upscaler_dx12.dll
+    include\\FidelityFX\\framegeneration\\include\\{ffx_framegeneration.h, ffx_framegeneration_api_types.h}
+    include\\FidelityFX\\framegeneration\\include\\dx12\\ffx_api_framegeneration_dx12.h
+    bin\\amd_fidelityfx_{loader,upscaler,framegeneration}_dx12.dll
     LICENSE.txt                      (the SDK's docs/license.md)
 
 Default destination is %LOCALAPPDATA%\\EDUP\\fsr4-sdk, shared by checkouts;
 pass --dest third_party\\fsr4 for a self-contained checkout. If neither has a
 copy, build.bat reads one from the folder from before the rename,
-%LOCALAPPDATA%\\EDVR\\fsr4-sdk. --dry-run is strictly read-only. The SDK licence
-is included in the staged payload; this tool does not request or record licence
-acceptance. The licence opens with a binary-only redistribution grant and then lists the signed DLLs under MIT; it
-is ambiguous, so nothing here ships the DLLs in an installer or release
-package (design doc fsr-upscaler-design-2026-09-16.md, decision D8).
+%LOCALAPPDATA%\\EDVR\\fsr4-sdk. --dry-run is strictly read-only.
+
+Since the 2026-11-21 reversal of D8 (docs/fsr-upscaler-design-2026-09-16.md),
+release packages ship the unmodified AMD DLLs with the SDK licence and the
+launcher installs them. The DLLs retain AMD's Authenticode signatures.
 """
 import argparse
 import hashlib
 import os
 import shutil
+import stat
 import struct
 import sys
 import tempfile
@@ -49,8 +50,7 @@ import sdk_paths  # noqa: E402
 URL = "https://raw.githubusercontent.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK"
 COMMIT = "7539ae8b6568ad29ed78a753404351daf3b5cca7"  # FidelityFX SDK v2.4.0 (tag v2.4.0, 2026-10-28)
 SDK_VERSION = "2.4.0"
-RUNTIME_VERSION = "FSR 4.1.2"  # amd_fidelityfx_upscaler_dx12.dll FileVersion 4.1.2.4555; the loader is 2.3.0.4555
-DLLS = ("bin/amd_fidelityfx_loader_dx12.dll", "bin/amd_fidelityfx_upscaler_dx12.dll")
+RUNTIME_VERSION = "FSR 4.1.2 and Frame Generation 4.0.2"
 FILES = {
     "include/FidelityFX/api/include/ffx_api.h": (
         "Kits/FidelityFX/api/include/ffx_api.h",
@@ -67,16 +67,29 @@ FILES = {
     "include/FidelityFX/upscalers/include/ffx_upscale.h": (
         "Kits/FidelityFX/upscalers/include/ffx_upscale.h",
         "13091e7fe5fd9c82b1fb7c044b9f08f664d9653f599d2ea500738709236fca4d"),
+    "include/FidelityFX/framegeneration/include/ffx_framegeneration.h": (
+        "Kits/FidelityFX/framegeneration/include/ffx_framegeneration.h",
+        "bc78a18aa95f5157b4699b0602700592b624788c5bc55d1762cb46a1b6557ca1"),
+    "include/FidelityFX/framegeneration/include/ffx_framegeneration_api_types.h": (
+        "Kits/FidelityFX/framegeneration/include/ffx_framegeneration_api_types.h",
+        "396596af3df63310674e8036abd2ad0fcd061e61334e7a2c76653a2be3c686b4"),
+    "include/FidelityFX/framegeneration/include/dx12/ffx_api_framegeneration_dx12.h": (
+        "Kits/FidelityFX/framegeneration/include/dx12/ffx_api_framegeneration_dx12.h",
+        "8ddb1cb78f83caf3598509df4968e84c851504cd6c00d9923261a5fc2c7ef0ed"),
     "bin/amd_fidelityfx_loader_dx12.dll": (
         "Kits/FidelityFX/signedbin/amd_fidelityfx_loader_dx12.dll",
         "e2191d3c0828be45eb8affd4e3ec0378f2293adc345b772a7170edcf3b021ecb"),
     "bin/amd_fidelityfx_upscaler_dx12.dll": (
         "Kits/FidelityFX/signedbin/amd_fidelityfx_upscaler_dx12.dll",
         "aad4fccccb29084a655f9a4f9f613bd22c8c03fb4a0f8840148cc6543b4ccace"),
+    "bin/amd_fidelityfx_framegeneration_dx12.dll": (
+        "Kits/FidelityFX/signedbin/amd_fidelityfx_framegeneration_dx12.dll",
+        "e6843252f58b0341a0d80f6a20bc0d840643ee95bc48c22cac08745344577bb6"),
     "LICENSE.txt": (
         "docs/license.md",
         "410f9c138e766e846acf2dc93db768198def0293a017d7e3296815b451688dbe"),
 }
+DLLS = tuple(rel for rel in FILES if rel.endswith(".dll"))
 
 
 def default_dest():
@@ -128,7 +141,25 @@ def download_file(source, timeout=300):
         return response.read()
 
 
+def check_destination(dest):
+    """Resolve trusted parent aliases, but refuse a linked or non-directory SDK leaf."""
+    # System paths such as macOS /var may be links. Resolve only the parent:
+    # resolving the SDK leaf would hide a symlink or Windows junction there.
+    dest = dest.parent.resolve() / dest.name
+    for path in (*reversed(dest.parents), dest):
+        try:
+            info = path.lstat()
+        except FileNotFoundError:
+            continue
+        if stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            raise ValueError("SDK destination crosses a link or reparse point: %s" % path)
+        if not stat.S_ISDIR(info.st_mode):
+            raise ValueError("SDK destination crosses a non-directory: %s" % path)
+    return dest
+
+
 def fetch(dest, dry_run=False, downloader=download_file):
+    dest = str(check_destination(Path(os.path.abspath(dest))))
     if dry_run:
         print("Would fetch AMD FidelityFX SDK %s (%s) at %s from %s" % (SDK_VERSION, RUNTIME_VERSION, COMMIT, URL))
         for rel, (source, digest) in FILES.items():
@@ -165,13 +196,15 @@ def fetch(dest, dry_run=False, downloader=download_file):
             path = Path(staged) / Path(rel)
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
+        check_destination(Path(dest))
         os.makedirs(parent, exist_ok=True)
         publish = tempfile.mkdtemp(prefix=".fsr4-publish-", dir=parent)
         shutil.rmtree(publish)
         shutil.copytree(staged, publish)
+        check_destination(Path(dest))
         if os.path.exists(dest):
             backup = dest + ".fsr4-old"
-            if os.path.exists(backup):
+            if os.path.lexists(backup):
                 raise OSError("refusing to overwrite existing backup %s" % backup)
             os.replace(dest, backup)
         try:
@@ -231,9 +264,35 @@ def self_test():
         return (b"MZ" + b"\0" * (0x3C - 2) + struct.pack("<I", 0x40) +
                 b"\0" * (0x40 - 0x3C - 4) + b"PE\0\0" + struct.pack("<H", machine))
 
+    def verify_cli(dest):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            code = main(["--verify", dest])
+        return code, output.getvalue()
+
+    def fetch_cli(dest, dry_run=False):
+        output = io.StringIO()
+        with contextlib.ExitStack() as guards:
+            if dry_run:
+                # A rejected plan must be just as read-only as an accepted one.
+                for name in ("os.mkdir", "os.makedirs", "os.replace", "os.rename",
+                             "os.remove", "os.unlink", "os.rmdir",
+                             "tempfile.mkdtemp", "tempfile.mkstemp",
+                             "shutil.copyfile", "shutil.copytree", "shutil.rmtree",
+                             "pathlib.Path.write_bytes", "pathlib.Path.write_text"):
+                    guards.enter_context(mock.patch(name, side_effect=AssertionError("dry-run write: " + name)))
+                network = mock.patch("urllib.request.urlopen", side_effect=AssertionError("dry-run network"))
+            else:
+                network = mock.patch("urllib.request.urlopen", side_effect=lambda req, **_kw: io.BytesIO(responses[req.full_url]))
+            guards.enter_context(network)
+            guards.enter_context(contextlib.redirect_stdout(output))
+            guards.enter_context(contextlib.redirect_stderr(output))
+            code = main(["--dest", str(dest)] + (["--dry-run"] if dry_run else []))
+        return code, output.getvalue()
+
     # The production pins: well formed, one source and one destination per file, the licence staged under
     # its published name, and the include tree laid out the way ffx_upscale.h's own includes need.
-    expect("pins", len(FILES) == 8 and re.fullmatch(r"[0-9a-f]{40}", COMMIT) is not None,
+    expect("pins", len(FILES) == 12 and re.fullmatch(r"[0-9a-f]{40}", COMMIT) is not None,
            "unexpected file count or commit pin")
     expect("pin-digests", all(re.fullmatch(r"[0-9a-f]{64}", digest) for _s, digest in FILES.values()),
            "a pinned digest is not 64 lowercase hex digits")
@@ -244,6 +303,12 @@ def self_test():
            "include/FidelityFX/api/include/ffx_api.h" in FILES and
            "include/FidelityFX/api/include/dx12/ffx_api_dx12.h" in FILES,
            "the staged layout lost a file the engine includes")
+    fg_dll = "bin/amd_fidelityfx_framegeneration_dx12.dll"
+    fg_headers = (
+        "include/FidelityFX/framegeneration/include/ffx_framegeneration.h",
+        "include/FidelityFX/framegeneration/include/ffx_framegeneration_api_types.h",
+        "include/FidelityFX/framegeneration/include/dx12/ffx_api_framegeneration_dx12.h",
+    )
 
     with tempfile.TemporaryDirectory(prefix="edvr-fetch-fsr4-") as base:
         fixtures = {rel: (pe_fixture() if rel in DLLS else b"fixture:" + rel.encode()) for rel in FILES}
@@ -255,8 +320,12 @@ def self_test():
                 FILES[rel] = (source, sha256_bytes(data))
             by_source = {src: fixtures[rel] for rel, (src, _h) in FILES.items()}
             dest = os.path.join(base, "install")
-            code = fetch(dest, downloader=lambda source: by_source[source])
-            expect("staging", code == 0 and not verify(dest, quiet=True), "valid fixture did not stage")
+            responses = {"%s/%s/%s" % (URL, COMMIT, source): data for source, data in by_source.items()}
+            with mock.patch("urllib.request.urlopen", side_effect=lambda req, **_kw: io.BytesIO(responses[req.full_url])):
+                code = main(["--dest", dest])
+            expect("staging", code == 0 and main(["--verify", dest]) == 0, "valid fixture did not stage and verify")
+            expect("staged-frame-generation", all((Path(dest) / rel).is_file() for rel in (*fg_headers, fg_dll)),
+                   "the public DX12 frame-generation headers and DLL did not stage")
             expect("staged-include-tree",
                    (Path(dest) / "include/FidelityFX/upscalers/include" / "../../api/include/ffx_api.h").is_file(),
                    "ffx_upscale.h's ../../api/include/ffx_api.h does not resolve in the staged tree")
@@ -267,27 +336,43 @@ def self_test():
                 fixtures["include/FidelityFX/upscalers/include/ffx_upscale.h"])
             for dll in DLLS:
                 Path(dest, dll).write_bytes(b"wrong runtime")
-                expect("corrupt-" + dll, bool(verify(dest, quiet=True)), "corrupt %s passed" % dll)
+                code, output = verify_cli(dest)
+                expect("corrupt-" + dll, code == 2 and dll + " SHA-256" in output,
+                       "verification accepted a runtime with the wrong hash")
                 Path(dest, dll).write_bytes(fixtures[dll])
             Path(dest, "LICENSE.txt").unlink()
             expect("missing-licence", bool(verify(dest, quiet=True)), "a missing licence passed")
             Path(dest, "LICENSE.txt").write_bytes(fixtures["LICENSE.txt"])
             expect("restored", not verify(dest, quiet=True), "restoring every file did not verify")
 
+            # An SDK with valid upscaling files and no frame-generation DLL must be refetched.
+            if fg_dll in fixtures:
+                fg_path = Path(dest, fg_dll)
+                fg_path.unlink()
+                code, output = verify_cli(dest)
+                expect("missing-fg", code == 2 and "missing:" in output and fg_path.name in output,
+                       "verification accepted an old SDK with no frame-generation DLL")
+                fg_path.write_bytes(fixtures[fg_dll])
+
             # A DLL whose hash matches its pin but that is not an x64 PE image must still be refused.
             x86 = pe_fixture(0x14C)
-            FILES[DLLS[1]] = (FILES[DLLS[1]][0], sha256_bytes(x86))
-            Path(dest, DLLS[1]).write_bytes(x86)
-            expect("x86-runtime", any("not x64" in p for p in verify(dest, quiet=True)),
-                   "a pinned x86 runtime passed verification")
             x86_dest = os.path.join(base, "x86")
-            try:
-                fetch(x86_dest, downloader=lambda source: x86 if source == FILES[DLLS[1]][0] else by_source[source])
-                expect("x86-fetch", False, "an x86 runtime was staged")
-            except ValueError:
-                expect("x86-fetch", not os.path.exists(x86_dest), "an x86 fetch left a destination")
-            FILES[DLLS[1]] = (FILES[DLLS[1]][0], sha256_bytes(fixtures[DLLS[1]]))
-            Path(dest, DLLS[1]).write_bytes(fixtures[DLLS[1]])
+            for dll in ("bin/amd_fidelityfx_upscaler_dx12.dll", fg_dll):
+                if dll not in fixtures:
+                    continue
+                source, digest = FILES[dll]
+                FILES[dll] = (source, sha256_bytes(x86))
+                Path(dest, dll).write_bytes(x86)
+                code, output = verify_cli(dest)
+                expect("x86-verify-" + dll, code == 2 and dll + " is not x64" in output,
+                       "a pinned x86 runtime passed verification")
+                try:
+                    fetch(x86_dest, downloader=lambda name: x86 if name == source else by_source[name])
+                    expect("x86-fetch-" + dll, False, "an x86 runtime was staged")
+                except ValueError:
+                    expect("x86-fetch-" + dll, not os.path.exists(x86_dest), "an x86 fetch left a destination")
+                FILES[dll] = (source, digest)
+                Path(dest, dll).write_bytes(fixtures[dll])
 
             bad_dest = os.path.join(base, "failed")
 
@@ -317,6 +402,125 @@ def self_test():
             code = fetch(dest, downloader=lambda source: by_source[source])
             expect("replacement", code == 0 and not verify(dest, quiet=True) and
                    not os.path.exists(dest + ".fsr4-old"), "a good replacement did not land cleanly")
+
+            # The SDK leaf itself must not redirect an upgrade, even below trusted ancestors.
+            for route in ("destination", "dangling"):
+                owner = Path(base, "linked-owner-" + route)
+                owner.mkdir()
+                Path(owner, "LICENSE.txt").write_bytes(b"owner's existing SDK")
+                linked = Path(base, "linked-sdk-" + route)
+                try:
+                    linked.symlink_to(owner if route == "destination" else owner / "absent", target_is_directory=True)
+                except OSError:
+                    print("fetch_fsr4: native link fixture skipped (symlinks unavailable)")
+                else:
+                    for dry_run in (False, True):
+                        code, output = fetch_cli(linked, dry_run)
+                        expect("linked-" + route + ("-dry-run" if dry_run else ""),
+                               code == 2 and "link or reparse point" in output,
+                               "a linked SDK leaf was not refused")
+                    expect("linked-owner-kept", linked.is_symlink() and
+                           sorted(p.name for p in owner.iterdir()) == ["LICENSE.txt"] and
+                           (owner / "LICENSE.txt").read_bytes() == b"owner's existing SDK",
+                           "fetch changed a link or its owning SDK")
+                    expect("linked-no-backup", not os.path.lexists(str(linked) + ".fsr4-old"),
+                           "fetch left a backup while refusing a linked SDK")
+
+            # Model macOS /var -> /private/var above a default temporary root.
+            real_var = Path(base, "private", "var")
+            real_var.mkdir(parents=True)
+            var_alias = Path(base, "var")
+            try:
+                var_alias.symlink_to(real_var, target_is_directory=True)
+            except OSError:
+                print("fetch_fsr4: trusted ancestor fixture skipped (symlinks unavailable)")
+            else:
+                with tempfile.TemporaryDirectory(prefix="folders-", dir=var_alias) as temp_root:
+                    ancestor_dest = Path(temp_root, "missing-parent", "sdk")
+                    code, output = fetch_cli(ancestor_dest, dry_run=True)
+                    expect("trusted-ancestor-dry-run", code == 0 and not ancestor_dest.parent.exists(),
+                           "a valid plan below a system alias failed or wrote files")
+                    code, output = fetch_cli(ancestor_dest)
+                    expect("trusted-ancestor-fetch", code == 0 and not verify(ancestor_dest, quiet=True),
+                           "a temporary SDK below a trusted linked ancestor did not stage")
+                    expect("trusted-ancestor-kept", var_alias.is_symlink(), "fetch replaced the ancestor alias")
+                    # Canonicalizing the parent must never hide a linked SDK leaf.
+                    linked_leaf = Path(temp_root, "linked-sdk")
+                    linked_leaf.symlink_to(ancestor_dest, target_is_directory=True)
+                    expect("linked-verify", verify_cli(str(linked_leaf))[0] == 0,
+                           "read-only verification refused a valid SDK link")
+                    for dry_run in (False, True):
+                        code, output = fetch_cli(linked_leaf, dry_run)
+                        expect("trusted-ancestor-linked-leaf" + ("-dry-run" if dry_run else ""),
+                               code == 2 and "link or reparse point" in output and linked_leaf.is_symlink(),
+                               "resolving ancestors hid a linked SDK leaf")
+
+            occupied = Path(base, "not-a-directory")
+            occupied.write_bytes(b"keep this file")
+            for invalid in (occupied, occupied / "sdk"):
+                for dry_run in (False, True):
+                    code, output = fetch_cli(invalid, dry_run)
+                    expect("non-directory" + ("-dry-run" if dry_run else ""),
+                           code == 2 and "non-directory" in output and occupied.read_bytes() == b"keep this file",
+                           "an occupied file destination or ancestor was accepted or changed")
+
+            # A dangling backup link is occupied too, and must never be replaced.
+            blocked = Path(base, "blocked-sdk")
+            blocked.mkdir()
+            (blocked / "LICENSE.txt").write_bytes(b"existing SDK")
+            backup_link = Path(str(blocked) + ".fsr4-old")
+            try:
+                backup_link.symlink_to(Path(base, "absent-backup-owner"), target_is_directory=True)
+            except OSError:
+                print("fetch_fsr4: dangling backup fixture skipped (symlinks unavailable)")
+            else:
+                output = io.StringIO()
+                with mock.patch("urllib.request.urlopen", side_effect=lambda req, **_kw: io.BytesIO(responses[req.full_url])), \
+                        contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
+                    code = main(["--dest", str(blocked)])
+                expect("dangling-backup", code == 2 and "refusing to overwrite existing backup" in output.getvalue() and
+                       backup_link.is_symlink() and sorted(p.name for p in blocked.iterdir()) == ["LICENSE.txt"] and
+                       (blocked / "LICENSE.txt").read_bytes() == b"existing SDK",
+                       "fetch replaced a dangling backup link or the existing SDK")
+
+            # Failure after moving the old SDK aside restores its exact contents.
+            rollback_dest = Path(base, "rollback-sdk")
+            rollback_dest.mkdir()
+            (rollback_dest / "LICENSE.txt").write_bytes(b"old SDK licence")
+            original_replace = os.replace
+
+            def fail_publish(source, target):
+                if Path(source).name.startswith(".fsr4-publish-"):
+                    raise OSError("fixture publish failure")
+                return original_replace(source, target)
+
+            with mock.patch("os.replace", side_effect=fail_publish):
+                code, output = fetch_cli(rollback_dest)
+            expect("publish-rollback", code == 2 and "fixture publish failure" in output and
+                   rollback_dest.is_dir() and
+                   sorted(p.name for p in rollback_dest.iterdir()) == ["LICENSE.txt"] and
+                   (rollback_dest / "LICENSE.txt").read_bytes() == b"old SDK licence" and
+                   not os.path.lexists(str(rollback_dest) + ".fsr4-old") and
+                   not list(Path(base).glob(".fsr4-publish-*")),
+                   "failed publication changed the old SDK or left a backup/publication directory")
+
+            # Exercise Windows junction/reparse metadata even without symlink privileges.
+            from types import SimpleNamespace
+            original_lstat = Path.lstat
+            # Inject metadata on the physical fixture, also when TMPDIR contains an alias.
+            physical_dest = Path(dest).resolve()
+            for reparse in (physical_dest, physical_dest.parent):
+                def lstat(path, *args, **kwargs):
+                    if path == reparse:
+                        return SimpleNamespace(st_mode=stat.S_IFDIR, st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT)
+                    return original_lstat(path, *args, **kwargs)
+
+                for dry_run in (False, True):
+                    with mock.patch.object(Path, "lstat", lstat):
+                        code, output = fetch_cli(dest, dry_run)
+                    expect("reparse-destination" + ("-dry-run" if dry_run else ""),
+                           code == 2 and "link or reparse point" in output,
+                           "an SDK behind a junction/reparse point was reused")
             sdk_paths.check_fetch_default(default_dest, "fsr4-sdk", expect, main)
             dry_parent = os.path.join(base, "dry-parent")
             dry_dest = os.path.join(dry_parent, "dry")
@@ -339,6 +543,10 @@ def self_test():
                     contextlib.redirect_stdout(output):
                 code = main(["--dry-run", "--dest", dry_dest])
             expect("dry-run-cli", code == 0 and not os.path.exists(dry_parent), "--dry-run through main() wrote or fetched")
+            expect("dry-run-fg", all("Would stage " + rel in output.getvalue() for rel in (*fg_headers, fg_dll)),
+                   "the dry-run plan omits a frame-generation file")
+            expect("dry-run-runtime-versions", "FSR 4.1.2 and Frame Generation 4.0.2" in output.getvalue(),
+                   "the dry-run description omits a staged runtime version")
         finally:
             FILES.clear()
             FILES.update(saved_files)

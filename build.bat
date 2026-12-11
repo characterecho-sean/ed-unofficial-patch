@@ -653,16 +653,13 @@ if defined EDHM2DM (
     echo [edup] NO EDHM_2DMigoto runtime staged. Optional EDHM 2DMigoto asset will be omitted. Fetch with tools\fetch_edhm_2dmigoto.py.
 )
 
-REM AMD FSR 4.1 (FidelityFX SDK v2.4.0, tools\fetch_fsr4.py) for the flat profile and VR: AMD's own signed D3D12
-REM DLLs, loaded at run time over the D3D11/D3D12 bridge in src\d3d11\fsr4_engine.cpp, as XeSS's is. Nothing is
-REM linked; the headers are the only compile input. EDUP_FSR4_SDK names a copy explicitly, or forces the no-SDK
-REM path with the literal value "none" (proving fix.temporal_aa=fsr4's runtime refusal even on a machine that
-REM already has the SDK staged); else the checkout's own third_party\fsr4; else the machine's copy under
-REM %LOCALAPPDATA%\EDUP\fsr4-sdk; else the old %LOCALAPPDATA%\EDVR\fsr4-sdk. The copy is VERIFIED first, and a
-REM mismatch fails the build. Without any SDK the build still succeeds: fsr4_engine.cpp compiles as a refusing stub. The two DLLs and the licence land in
-REM %BUILD% for tools\install_edup.py --fsr4, the rig and the release: tools\package_native.py packs them as it packs
-REM XeSS's and REFUSES a release whose build lacks them, and the launcher installs them. They keep AMD's own signature:
-REM nothing in this file signs them (the maintainer's 2026-11-21 reversal of decision D8 in
+REM FidelityFX SDK v2.4.0 (tools\fetch_fsr4.py) supplies FSR 4.1.2 upscaling
+REM over the D3D11/D3D12 bridge and the DX12 frame-generation files.
+REM EDUP_FSR4_SDK names a copy explicitly, or "none" builds the refusing FSR 4
+REM stub. Otherwise look in third_party\fsr4, %LOCALAPPDATA%\EDUP\fsr4-sdk,
+REM then %LOCALAPPDATA%\EDVR\fsr4-sdk. A selected SDK must pass verification.
+REM Stage the loader, both providers and the licence as required release files.
+REM They keep AMD's signatures (decision D8, reversed on 2026-11-21 in
 REM docs\fsr-upscaler-design-2026-09-16.md).
 set FSR4=
 set FSR4_NONE=
@@ -681,11 +678,13 @@ if defined FSR4 (
     set FSR4FLAGS=/DEDVR_HAVE_FSR4=1 /I"%FSR4%\include"
     copy /Y "%FSR4%\bin\amd_fidelityfx_loader_dx12.dll" "%BUILD%\amd_fidelityfx_loader_dx12.dll" >nul || exit /b 1
     copy /Y "%FSR4%\bin\amd_fidelityfx_upscaler_dx12.dll" "%BUILD%\amd_fidelityfx_upscaler_dx12.dll" >nul || exit /b 1
+    copy /Y "%FSR4%\bin\amd_fidelityfx_framegeneration_dx12.dll" "%BUILD%\amd_fidelityfx_framegeneration_dx12.dll" >nul || exit /b 1
     copy /Y "%FSR4%\LICENSE.txt" "%BUILD%\AMD-FIDELITYFX-LICENSE.txt" >nul || exit /b 1
     echo [edup] FSR 4 SDK: %FSR4%
 ) else (
     if exist "%BUILD%\amd_fidelityfx_loader_dx12.dll" del /q "%BUILD%\amd_fidelityfx_loader_dx12.dll"
     if exist "%BUILD%\amd_fidelityfx_upscaler_dx12.dll" del /q "%BUILD%\amd_fidelityfx_upscaler_dx12.dll"
+    if exist "%BUILD%\amd_fidelityfx_framegeneration_dx12.dll" del /q "%BUILD%\amd_fidelityfx_framegeneration_dx12.dll"
     if exist "%BUILD%\AMD-FIDELITYFX-LICENSE.txt" del /q "%BUILD%\AMD-FIDELITYFX-LICENSE.txt"
     if defined FSR4_NONE (
         echo [edup] EDUP_FSR4_SDK=none: building without FSR 4 on purpose, to prove the no-SDK path.
@@ -1095,8 +1094,7 @@ if exist "%BUILD%\nvngx_dlss.dll" (
     echo        above says where it looked^). Not a release build.
 )
 if exist "%BUILD%\amd_fidelityfx_upscaler_dx12.dll" (
-    echo [edup] FSR 4 runtime: staged in build\amd_fidelityfx_*.dll for a dev install only ^(decision D8^);
-    echo        it is NOT in the installer or the packages. python tools\install_edup.py --fsr4 places it.
+    echo [edup] FidelityFX runtime: loader, upscaler, frame generation and licence staged for packaging.
 ) else (
     echo [edup] FSR 4 runtime: NOT STAGED -- no FSR 4 SDK was found, so fix.temporal_aa=fsr4 refuses.
 )

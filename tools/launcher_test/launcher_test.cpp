@@ -456,12 +456,17 @@ void testShapes() {
     }
     const std::wstring tableBase = P(P(g_fixtures, L"shapes"), widenUtf8(tableLabel));
     Manifest table;
-    check(loadVerifiedManifest(readAll(tableBase + L".json"), readAll(tableBase + L".sig"), g_testKeys, &table, &err) && table.files.size() == 20,
+    check(loadVerifiedManifest(readAll(tableBase + L".json"), readAll(tableBase + L".sig"), g_testKeys, &table, &err) && table.files.size() == 21,
           "the packager's file table is read whole: " + err);
     auto byId = [&](const char* id) -> const ManifestFile* {
         for (const ManifestFile& f : table.files) if (f.id == id) return &f;
         return nullptr;
     };
+    const ManifestFile* fsrFg = byId("fsr_fg");
+    check(fsrFg && fsrFg->asset == "fsr4.zip" && !fsrFg->when.present &&
+              fsrFg->existing == ExistingMode::Owned && fsrFg->target.root == TargetRoot::Game &&
+              fsrFg->target.path == "amd_fidelityfx_framegeneration_dx12.dll",
+          "FidelityFX frame generation is an owned game-root file in the fsr4 package");
     const ManifestFile* edhmDll = byId("edhm_2dmigoto");
     check(edhmDll && edhmDll->when.option == "edhm_2dmigoto" && edhmDll->existing == ExistingMode::OptIn &&
               edhmDll->target.root == TargetRoot::Game && edhmDll->target.path == "d3d11_edhm.dll",
