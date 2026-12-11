@@ -164,7 +164,7 @@ void rebuildItems(List* list) {
 
     const std::vector<SettingRow>& rows = list->model->rows();
 
-    // The DLSS preset, DittoSR's rows and XeSS Frame Generation appear only while their parent is selected.
+    // AA-dependent controls use the values currently shown by the editor.
     // Found fresh each rebuild.
     std::string aaHeld = "off";
     bool fgOn = false;
@@ -177,6 +177,7 @@ void rebuildItems(List* list) {
     for (size_t i = 0; i < rows.size(); ++i) {
         if (!matches(rows[i], needle)) continue;
         if (rows[i].def && aaDependentRowHidden(rows[i].def->key, aaHeld.c_str(), fgOn)) continue;
+        if (rows[i].def && isVscreenKey(*rows[i].def, "xess_frame_generation") && !temporalModeEnabled(aaHeld)) continue;
         const std::wstring wanted = headingFor(*rows[i].def);
         if (!haveHeading || wanted != heading) {
             heading = wanted;

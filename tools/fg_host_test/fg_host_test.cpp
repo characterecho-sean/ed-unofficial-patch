@@ -41,6 +41,17 @@ void testSubmittedTags() {
     check(!frames.Evaluate(true).enabled, "a frame lacking inputs disables generation");
 }
 
+void testCurrentFrameSources() {
+    FgD3d11FrameSources sources{13, 13, 13};
+    check(sources.HasTemporal(13) && sources.ComposedUi(13), "the current motion, depth, HUD-less color and UI can be tagged");
+    check(!sources.HasTemporal(14) && !sources.HasHudless(14) && !sources.ComposedUi(14),
+          "an unresolved next frame does not borrow the previous frame's inputs");
+    sources.uiId = 14;
+    check(!sources.ComposedUi(14), "a current UI texture without current HUD-less color is cleared");
+    sources.hudlessId = 15;
+    check(sources.HasHudless(15) && !sources.ComposedUi(15), "current HUD-less color without a current UI texture uses empty UI");
+}
+
 void testFallback() {
     FgFeederPresentation present;
     for (unsigned i = 0; i < 30; ++i) present.RecordCopy(false);
@@ -171,6 +182,7 @@ int main(int argc, char** argv) {
         return 2;
     }
     testSubmittedTags();
+    testCurrentFrameSources();
     testDroppedFrameHistory();
     testFallback();
     testHandoff();

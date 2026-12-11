@@ -116,7 +116,7 @@ inline const char* blockedWhy(Blocked b) {
     case Blocked::None: return "";
     case Blocked::NoSdk: return "this build has no XeSS SDK (EDVR_HAVE_XESS=0)";
     case Blocked::NoBridge:
-        return "no XeSS-FG bridge this session: it is made only at launch, with fix.xess_frame_generation on and the xess anti-aliasing mode, "
+        return "no XeSS-FG bridge this session: it is made only at launch, with fix.xess_frame_generation and temporal anti-aliasing on, "
                "and an earlier xess-fg line says why it was not";
     case Blocked::Released:
         return "the bridge let go of Elite's window when Elite made a second swap chain, and frame generation ended for this session";

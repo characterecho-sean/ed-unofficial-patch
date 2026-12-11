@@ -10,6 +10,7 @@
 #include "../../src/common/flat_profile_keys.h"
 #include "../../src/d3d11/flat_notice_queue.h"
 #include "../../src/d3d11/menu_flat_status.h"
+#include "../../src/d3d11/menu_flat_rows.h"
 #include "../../src/d3d11/menu_restart.h"
 #include "../../src/d3d11/menu_pages.h"
 #include "../../src/d3d11/menu_policy.h"
@@ -336,9 +337,9 @@ void statusCases() {
     in.fgProblem = "a wait on the queue timed out";
     check(statusValue(in, "Frame generation") == "stopped: a wait on the queue timed out", "a bridge that stopped says why");
     in.fg = FlatFgState::NextLaunch;
-    check(statusValue(in, "Frame generation") == "at next launch", "frame generation on without a bridge, with XeSS-SR chosen: at next launch");
-    in.fg = FlatFgState::NeedsXess;
-    check(statusValue(in, "Frame generation") == "on, needs XeSS-SR", "frame generation on without a bridge, without XeSS-SR: says what it needs");
+    check(statusValue(in, "Frame generation") == "at next launch", "frame generation on without a bridge, with temporal AA chosen: at next launch");
+    in.fg = FlatFgState::NeedsTemporalAa;
+    check(statusValue(in, "Frame generation") == "on, needs temporal AA", "frame generation on without a bridge, with AA Off: says what it needs");
 
     // Restart pending, wrapper, keyboard, warning.
     in = statusBase();
@@ -381,16 +382,25 @@ void statusCases() {
 RestartInput base() {
     RestartInput in;
     in.flatProfile = true;
-    in.aaIsXess = true;
+    in.temporalAa = true;
     in.fgOn = true;
     in.bridged = false;
     in.problemPresent = false;
-    in.aaChangedSinceLaunch = false;
+    in.aaEnabledSinceLaunch = false;
     return in;
 }
 const char* const kToggle = "xess_frame_generation";
 const char* const kFrames = "xess_generated_frames";
 const char* const kAa = "temporal_aa";
+
+void frameGenerationRows() {
+    check(!aaDependentRowHidden(kToggle, "fsr4", true) && !aaDependentRowHidden(kFrames, "fsr4", true) &&
+          !xessFgToggleRowDim(true, temporalModeEnabled("fsr4")),
+          "FSR 4 can configure XeSS Frame Generation and its multiplier");
+    check(!aaDependentRowHidden(kToggle, "off", true) && aaDependentRowHidden(kFrames, "off", true) &&
+          xessFgToggleRowDim(true, temporalModeEnabled("off")),
+          "AA Off exposes the disabled toggle's hint without an editable multiplier");
+}
 
 void restartCases() {
     using S = RestartState;
@@ -399,38 +409,41 @@ void restartCases() {
     check(conditionalRestartFor("fix", kToggle) && conditionalRestartFor("fix", kFrames) && conditionalRestartFor("fix", kAa), "all three rows are in the table");
     check(!conditionalRestartFor("fix", "ui_quality") && !conditionalRestartFor(nullptr, kAa) && !conditionalRestartFor("fix", nullptr), "any other row, and a null name, is not in it");
 
-    // FG on, XeSS-SR now, no bridge, no problem: the bridge can only be made at the next game start.
+    // FG on, temporal AA now, no bridge, no problem: the bridge can only be made at the next game start.
     RestartInput in = base();
-    check(st(in, kToggle) == S::PendingRestart, "FG on, XeSS-SR, no bridge: the toggle waits for a restart");
-    check(st(in, kFrames) == S::PendingRestart, "FG on, XeSS-SR, no bridge: the frames row waits for a restart");
+    check(st(in, kToggle) == S::PendingRestart, "FG on, temporal AA, no bridge: the toggle waits for a restart");
+    check(st(in, kFrames) == S::PendingRestart, "FG on, temporal AA, no bridge: the frames row waits for a restart");
     check(st(in, kAa) == S::NotPending, "...and Anti-aliasing does not, while its value is the launch value");
-    in.aaChangedSinceLaunch = true;
-    check(st(in, kAa) == S::PendingRestart, "...but does once the choice differs from the launch value: it is the change that needs the bridge");
+    in.aaEnabledSinceLaunch = true;
+    check(st(in, kAa) == S::PendingRestart, "...but does when AA was Off at launch: it is the change that needs the bridge");
     check(st(in, kToggle) == S::PendingRestart && st(in, kFrames) == S::PendingRestart, "an AA change leaves the FG rows waiting");
+    in.aaEnabledSinceLaunch = false;
+    check(st(in, kAa) == S::NotPending && st(in, kToggle) == S::PendingRestart,
+          "changing between two temporal modes leaves only the FG controls waiting for a bridge");
     // Bridged: live.
-    in = base(); in.bridged = true; in.aaChangedSinceLaunch = true;
+    in = base(); in.bridged = true; in.aaEnabledSinceLaunch = true;
     check(st(in, kToggle) == S::NotPending && st(in, kFrames) == S::NotPending && st(in, kAa) == S::NotPending, "bridged: nothing waits, however AA changed");
     // FG off: nothing needs the bridge.
-    in = base(); in.fgOn = false; in.aaChangedSinceLaunch = true;
+    in = base(); in.fgOn = false; in.aaEnabledSinceLaunch = true;
     check(st(in, kToggle) == S::NotPending && st(in, kFrames) == S::NotPending && st(in, kAa) == S::NotPending, "FG off: nothing waits");
-    // AA other than XeSS: the bridge would not be made even after a restart.
-    in = base(); in.aaIsXess = false; in.aaChangedSinceLaunch = true;
-    check(st(in, kToggle) == S::NotPending && st(in, kFrames) == S::NotPending && st(in, kAa) == S::NotPending, "AA is not XeSS-SR: nothing waits (the FG rows are dimmed instead)");
+    // AA Off: the bridge would not be made even after a restart.
+    in = base(); in.temporalAa = false; in.aaEnabledSinceLaunch = true;
+    check(st(in, kToggle) == S::NotPending && st(in, kFrames) == S::NotPending && st(in, kAa) == S::NotPending, "AA Off: nothing waits (the FG rows are dimmed instead)");
     // A problem: a restart alone does not fix it.
     in = base(); in.problemPresent = true;
     check(st(in, kToggle) == S::Stopped && st(in, kFrames) == S::Stopped, "FG on and failed: the FG rows are Stopped, not waiting");
     check(st(in, kAa) == S::NotPending, "...and Anti-aliasing is neither");
-    in.aaChangedSinceLaunch = true; in.bridged = true;
+    in.aaEnabledSinceLaunch = true; in.bridged = true;
     check(st(in, kToggle) == S::Stopped && st(in, kAa) == S::NotPending, "a problem outranks the bridge and an AA change");
     in = base(); in.problemPresent = true; in.fgOn = false;
     check(st(in, kToggle) == S::NotPending && st(in, kFrames) == S::NotPending, "a problem with FG off says nothing");
     // VR: no XeSS Frame Generation.
-    in = base(); in.flatProfile = false; in.aaChangedSinceLaunch = true;
+    in = base(); in.flatProfile = false; in.aaEnabledSinceLaunch = true;
     check(st(in, kToggle) == S::NotPending && st(in, kFrames) == S::NotPending && st(in, kAa) == S::NotPending, "VR: the rules never apply");
     in.problemPresent = true;
     check(st(in, kToggle) == S::NotPending, "VR: not even Stopped");
     // A row outside the table.
-    in = base(); in.aaChangedSinceLaunch = true;
+    in = base(); in.aaEnabledSinceLaunch = true;
     check(conditionalRestartState(in, "fix", "ui_quality") == S::NotPending, "a row outside the table is never judged here");
 
     // The words.
@@ -561,6 +574,7 @@ int main(int argc, char** argv) {
     monitorPanelCases();
     noticeCases();
     pageCases();
+    frameGenerationRows();
     restartCases();
     statusCases();
     flatLayoutCases();

@@ -8,6 +8,7 @@
 #include "../common/config.h"
 #include "../common/log.h"
 #include "../common/runtime_profile.h"
+#include "../common/temporal_mode.h"
 #include "xess_fg.h"
 #include "xess_fg_backend.h"
 
@@ -44,11 +45,11 @@ bool wantedByConfig() { return Config::get().getBool("fix.xess_frame_generation"
 constexpr UINT kPlainBuffers = 2;
 constexpr DWORD kGpuWaitMs = 5000;
 
-// The two settings, re-read only when the configuration changes (Config::generation()), not on every Present.
-// The render thread's: Present, the resolver's xessFgWanted.
+// Re-read only when the configuration changes (Config::generation()). The render thread's.
 struct FgSettings {
     uint32_t generation = ~0u;
     bool wanted = false;
+    bool temporal = false;
     uint32_t frames = 1;
     double hudThresholdDeg = hudmotion::kDefaultThresholdDeg;   // advanced.xess_fg_hud_motion_threshold
 };
@@ -60,6 +61,7 @@ const FgSettings& settings() {
     if (generation != g_settings.generation) {
         g_settings.generation = generation;
         g_settings.wanted = cfg.getBool("fix.xess_frame_generation", false);
+        g_settings.temporal = temporalModeEnabled(cfg.requestedTemporalMode());
         g_settings.frames = static_cast<uint32_t>(cfg.getIntInRange("fix.xess_generated_frames", 1, 1, 3));
         const float threshold = cfg.getFloat("advanced.xess_fg_hud_motion_threshold", float(hudmotion::kDefaultThresholdDeg));
         g_settings.hudThresholdDeg = std::isfinite(threshold) && threshold >= 0.f ? double(threshold) : hudmotion::kDefaultThresholdDeg;
@@ -72,18 +74,39 @@ struct CommandSlot {
     ComPtr<ID3D12GraphicsCommandList> list;
 };
 
+struct SharedRenderTexture {
+    ComPtr<ID3D11Texture2D> d11;
+    ComPtr<IDXGIKeyedMutex> key;
+    ComPtr<ID3D12Resource> d12;
+};
+
+struct SharedRenderInputs {
+    SharedRenderTexture motion, depth;
+    uint32_t width = 0, height = 0;
+    FgJitter jitter;
+    bool reset = false;
+};
+
 struct Bridge {
+    // Released after the host, device and queue. The host keeps COM references
+    // until its destructor, including after StopPresentation.
+    struct RuntimeModule {
+        HMODULE handle = nullptr;
+        ~RuntimeModule() { if (handle) FreeLibrary(handle); }
+    } d12Module;
     ComPtr<ID3D11Device> d11;
     ComPtr<ID3D11DeviceContext> context;
     ComPtr<ID3D11DeviceContext4> ctx4;
     ComPtr<ID3D12Device> d12;
     ComPtr<ID3D12CommandQueue> queue;
+    bool sharedXessQueue = false;
     // The bridge's own fences, each signalled by one queue only, so neither value can go backwards: `in` by D3D11
     // (Elite's frame is in the shared texture), `out` by D3D12 (the copy into the proxy finished; D3D11 and the CPU
     // wait on it). XeSS-SR's fence and counter are never touched.
     ComPtr<ID3D12Fence> in12, out12;
     ComPtr<ID3D11Fence> in11, out11;
     FgD3d11Handoff handoff;
+    uint64_t waitedOut = 0;
     HANDLE outEvent = nullptr;
     // After a fault: a plain D3D11 flip swap chain on the real window, which Elite's frame is copied into instead.
     ComPtr<IDXGISwapChain1> plain;
@@ -96,11 +119,14 @@ struct Bridge {
     ComPtr<ID3D11Texture2D> shared11;
     ComPtr<IDXGIKeyedMutex> sharedKey;
     ComPtr<ID3D12Resource> shared12;
+    SharedRenderInputs renderInputs;
+    FgD3d11FrameSources sources;
+    uint32_t nativeCandidateId = 0, nativeInputsId = 0;
+    uint32_t lastCopiedInputsId = 0;
     // The HUD-less picture: the game's output copy without the HUD layer and before the menus (xessFgNoteHudless).
     ComPtr<ID3D11Texture2D> hudless11;
     ComPtr<IDXGIKeyedMutex> hudlessKey;
     ComPtr<ID3D12Resource> hudless12;
-    uint32_t hudlessId = 0;          // the frame id hudless11 was last written for
     uint64_t hudlessFromCopy = 0, hudlessFromBackBuffer = 0, hudlessRefused = 0, hudlessTagFailed = 0;
     uint64_t hudlessReportMs = 0;
     bool hudlessRefusalNoted = false;
@@ -114,7 +140,6 @@ struct Bridge {
     ComPtr<ID3D11Texture2D> ui11;                 // the shared copy
     ComPtr<IDXGIKeyedMutex> uiKey;
     ComPtr<ID3D12Resource> ui12;
-    uint32_t uiId = 0;                            // the frame id uiScratch was last written from the layer for
     uint64_t uiFromLayer = 0, uiCleared = 0, uiFailed = 0, uiTagFailed = 0;
     UINT width = 0, height = 0;
     DXGI_FORMAT format = DXGI_FORMAT_UNKNOWN;   // the proxy's (an sRGB request mapped to its UNORM twin)
@@ -125,11 +150,14 @@ struct Bridge {
     // The first call from another thread is logged (threadCheck).
     DWORD presentThread = 0;
     bool threadNoted = false;
-    FgHost host{makeXessFgBackend(), "xess-fg", "no XeSS-SR resolve tagged this frame (another AA mode, or a menu)",
+    FgHost host{makeXessFgBackend(), "xess-fg", "no flat temporal inputs tagged for this frame",
                 fgpresented::kXessStatusName};
     // The shared textures, all released together: makeShared, syncProxy, fallBack and the destructor.
     void releaseShared() {
         shared12.Reset(); sharedKey.Reset(); shared11.Reset();
+        renderInputs = {};
+        sources = {};
+        nativeCandidateId = nativeInputsId = lastCopiedInputsId = 0;
         hudless12.Reset(); hudlessKey.Reset(); hudless11.Reset();
         ui12.Reset(); uiKey.Reset(); ui11.Reset(); uiScratchRtv.Reset(); uiScratchUav.Reset(); uiScratch.Reset();
     }
@@ -169,8 +197,9 @@ void fault(Bridge& b, const char* format, ...) {
     xessFgNoteProblem(problem);
 }
 
-// The XeSS-SR D3D12 device and queue, and the bridge's own fences and CPU event on them.
-bool openD3D12(Bridge& b, IUnknown* device, char* why, size_t whySize) {
+// Share the XeSS-SR queue when it is selected at launch. The independent
+// queue needs only the game's adapter and the frame generation SDK.
+bool openD3D12(Bridge& b, IUnknown* device, bool xessSr, char* why, size_t whySize) {
     if (!device || FAILED(device->QueryInterface(IID_PPV_ARGS(b.d11.GetAddressOf())))) {
         std::snprintf(why, whySize, "the swap chain's device is not a D3D11 device");
         return false;
@@ -180,14 +209,24 @@ bool openD3D12(Bridge& b, IUnknown* device, char* why, size_t whySize) {
         std::snprintf(why, whySize, "the D3D11 context has no ID3D11DeviceContext4");
         return false;
     }
-    XessD3D12Bridge shared;
+    XessD3D12Bridge shared{};
     const char* reason = nullptr;
-    if (!xessBorrowDx12Queue(b.d11.Get(), &shared, &reason)) {
-        std::snprintf(why, whySize, "XeSS D3D12 bridge unavailable: %s", reason ? reason : "unknown");
-        return false;
+    if (xessSr && xessBorrowDx12Queue(b.d11.Get(), &shared, &reason)) {
+        b.d12.Attach(shared.d12);
+        b.queue.Attach(shared.queue);
+        b.sharedXessQueue = true;
+    } else {
+        if (reason) Log::get().note("xess-fg: XeSS-SR queue unavailable (%s); opening the frame generation queue", reason);
+        DXGI_ADAPTER_DESC adapter{};
+        if (!d3d11Dx12OpenDevice(b.d11.Get(), &b.d12Module.handle, b.d12.GetAddressOf(), &adapter, why, whySize)) return false;
+        D3D12_COMMAND_QUEUE_DESC desc{};
+        desc.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
+        const HRESULT hr = b.d12->CreateCommandQueue(&desc, IID_PPV_ARGS(b.queue.GetAddressOf()));
+        if (FAILED(hr)) {
+            std::snprintf(why, whySize, "frame generation command queue failed 0x%08X", unsigned(hr));
+            return false;
+        }
     }
-    b.d12.Attach(shared.d12);
-    b.queue.Attach(shared.queue);
     ComPtr<ID3D11Device5> device5;
     const HRESULT query = b.d11.As(&device5);
     if (FAILED(query)) {
@@ -275,6 +314,8 @@ void keepQueueResources(Bridge& b) {
         ComPtr<ID3D11Texture2D> hudless11, ui11, uiScratch;
         ComPtr<ID3D12Fence> in12, out12;
         ComPtr<ID3D12CommandQueue> queue;
+        SharedRenderInputs renderInputs;
+        HMODULE d12Module;
     };
     Kept* kept = new Kept();   // never deleted, on purpose
     kept->ring = std::move(b.ring);
@@ -291,6 +332,8 @@ void keepQueueResources(Bridge& b) {
     kept->in12 = b.in12;
     kept->out12 = b.out12;
     kept->queue = b.queue;
+    kept->renderInputs = std::move(b.renderInputs);
+    kept->d12Module = std::exchange(b.d12Module.handle, nullptr);
     Log::get().note("xess-fg: the D3D12 queue did not finish; the bridge's copy lists and shared texture are kept, "
                     "not released, in case the GPU still uses them");
 }
@@ -359,34 +402,57 @@ bool makeRing(Bridge& b, char* why, size_t whySize) {
     return true;
 }
 
-bool shareTexture(Bridge& b, DXGI_FORMAT format, ComPtr<ID3D11Texture2D>& tex11, ComPtr<IDXGIKeyedMutex>& key,
-                  ComPtr<ID3D12Resource>& tex12, char* why, size_t whySize) {
+bool shareTexture(Bridge& b, UINT width, UINT height, DXGI_FORMAT format, const char* role,
+                  ComPtr<ID3D11Texture2D>& tex11, ComPtr<IDXGIKeyedMutex>& key, ComPtr<ID3D12Resource>& tex12,
+                  char* why, size_t whySize) {
     HANDLE handle = nullptr;
-    const bool opened = d3d11Dx12ShareTexture(b.d11.Get(), b.d12.Get(), b.width, b.height, format, false,
-                                              "frame-generation back buffer", tex11.GetAddressOf(), key.GetAddressOf(), tex12.GetAddressOf(),
+    const bool opened = d3d11Dx12ShareTexture(b.d11.Get(), b.d12.Get(), width, height, format, false,
+                                              role, tex11.GetAddressOf(), key.GetAddressOf(), tex12.GetAddressOf(),
                                               &handle, why, whySize);
     if (handle) CloseHandle(handle);   // both opened objects keep the resource
     if (opened)
-        Log::get().note("xess: slot=0 shared frame-generation back buffer %ux%u format=%u D3D11->D3D12 open ok",
-                        b.width, b.height, unsigned(format));
+        Log::get().note("xess-fg: shared %s %ux%u format=%u D3D11->D3D12 open ok", role, width, height, unsigned(format));
     else
-        Log::get().note("xess: refused: %s", why);
+        Log::get().note("xess-fg: refused: %s", why);
     return opened;
+}
+
+bool makeRenderInputs(Bridge& b, UINT width, UINT height) {
+    auto& inputs = b.renderInputs;
+    if (width == inputs.width && height == inputs.height) return inputs.motion.d12 && inputs.depth.d12;
+    if (inputs.motion.d12 && !drainQueue(b)) {
+        fault(b, "queue drain before changing the render input size to %ux%u failed", width, height);
+        return false;
+    }
+    inputs = {};
+    b.lastCopiedInputsId = 0;
+    inputs.width = width;
+    inputs.height = height;
+    char why[192] = "";
+    auto share = [&](SharedRenderTexture& tex, DXGI_FORMAT format, const char* role) {
+        return shareTexture(b, width, height, format, role, tex.d11, tex.key, tex.d12, why, sizeof(why));
+    };
+    if (share(inputs.motion, DXGI_FORMAT_R16G16_FLOAT, "frame-generation motion") &&
+        share(inputs.depth, DXGI_FORMAT_R32_FLOAT, "frame-generation depth")) return true;
+    // Keep the failed size so an unsupported share does not retry every frame.
+    inputs.motion = {};
+    inputs.depth = {};
+    return false;
 }
 
 bool makeShared(Bridge& b, char* why, size_t whySize) {
     b.releaseShared();
-    b.hudlessId = 0;
-    b.uiId = 0;
     char reason[192] = "";
-    if (!shareTexture(b, b.format, b.shared11, b.sharedKey, b.shared12, reason, sizeof(reason))) {
+    if (!shareTexture(b, b.width, b.height, b.format, "frame-generation back buffer",
+                      b.shared11, b.sharedKey, b.shared12, reason, sizeof(reason))) {
         std::snprintf(why, whySize, "shared back buffer: %s", reason[0] ? reason : "unknown");
         return false;
     }
     if (!b.host.HudlessMode()) return true;   // nothing tags a HUD-less picture or a UI texture
     // The HUD-less picture is not fatal: without it, every frame is tagged from the back buffer (submitToProxy).
     reason[0] = '\0';
-    if (!shareTexture(b, b.format, b.hudless11, b.hudlessKey, b.hudless12, reason, sizeof(reason))) {
+    if (!shareTexture(b, b.width, b.height, b.format, "HUD-less color",
+                      b.hudless11, b.hudlessKey, b.hudless12, reason, sizeof(reason))) {
         b.hudless12.Reset(); b.hudlessKey.Reset(); b.hudless11.Reset();   // a half-made share is not used
         Log::get().note("xess-fg: hud-less picture not made: %s; the frames are tagged from the back buffer", reason[0] ? reason : "unknown");
     }
@@ -402,7 +468,8 @@ bool makeShared(Bridge& b, char* why, size_t whySize) {
         if (FAILED(b.d11->CreateTexture2D(&desc, nullptr, b.uiScratch.GetAddressOf())) ||
             FAILED(b.d11->CreateUnorderedAccessView(b.uiScratch.Get(), nullptr, b.uiScratchUav.GetAddressOf())) ||
             FAILED(b.d11->CreateRenderTargetView(b.uiScratch.Get(), nullptr, b.uiScratchRtv.GetAddressOf())) ||
-            !shareTexture(b, DXGI_FORMAT_R8G8B8A8_UNORM, b.ui11, b.uiKey, b.ui12, reason, sizeof(reason))) {
+            !shareTexture(b, b.width, b.height, DXGI_FORMAT_R8G8B8A8_UNORM, "UI texture",
+                          b.ui11, b.uiKey, b.ui12, reason, sizeof(reason))) {
             std::snprintf(why, whySize, "UI texture: %s", reason[0] ? reason : "the scratch texture was refused");
             return false;
         }
@@ -580,7 +647,7 @@ void refreshFullscreen(Bridge& b) {
 void tagInputs(ID3D12GraphicsCommandList* list, ID3D12Resource* motion, ID3D12Resource* depth,
                uint32_t width, uint32_t height, float jitterX, float jitterY, bool reset) {
     Bridge* b = g_bridge;
-    if (!b || b->routes.Failed() || b->routes.FellBack() || !runtimeFlatProfile()) return;
+    if (!b || !fgD3d11WantsTemporalInputs()) return;
     FgRenderInputs inputs;
     inputs.list = list;
     inputs.motion = {motion, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE};
@@ -593,7 +660,10 @@ void tagInputs(ID3D12GraphicsCommandList* list, ID3D12Resource* motion, ID3D12Re
 }
 
 void commitInputs(bool submitted) {
-    if (g_bridge) g_bridge->host.CommitRenderInputs(submitted);
+    if (Bridge* b = g_bridge) {
+        b->nativeCandidateId = submitted ? b->host.FrameId() : 0;
+        if (!submitted) b->host.CommitRenderInputs(false);
+    }
 }
 
 // Drops the bridge. `keepWindow`: the hidden window stays, because the swap chain made on it may still be alive.
@@ -613,23 +683,36 @@ void teardown(bool keepWindow) {
     delete b;
 }
 
-// This frame's UI texture into the shared copy. It is the layer's only when the layer was written for this
-// frame and the HUD-less picture is this frame's too (a frame tagged from the back buffer already holds the HUD). Else it is empty:
-// FOLLOW, no HUD, or no HUD-less picture. False when the key was not taken in time: the shared copy still holds an
-// earlier frame's HUD, so copyIn drops the frame rather than tag that HUD as this frame's.
+HRESULT waitForSharedWrites(Bridge& b) {
+    const uint64_t last = b.handoff.LastOut();
+    if (last == b.waitedOut) return S_OK;
+    const HRESULT hr = b.ctx4->Wait(b.out11.Get(), last);
+    if (FAILED(hr)) fault(b, "the D3D11 wait for frame generation failed 0x%08X", unsigned(hr));
+    else b.waitedOut = last;
+    return hr;
+}
+
+HRESULT copyShared(Bridge& b, ID3D11Texture2D* target, IDXGIKeyedMutex* key, ID3D11Texture2D* source) {
+    const HRESULT acquired = d3d11Dx12TakeKey(key);
+    if (acquired != S_OK) return acquired;
+    b.context->CopyResource(target, source);
+    return key ? key->ReleaseSync(0) : S_OK;
+}
+
+// Copy the layer only if its matching HUD-less picture is current. A frame
+// tagged from the back buffer already holds the HUD. A refused copy drops
+// this present so the previous frame's HUD cannot be tagged again.
 bool copyUi(Bridge& b) {
     if (!b.ui11 || !b.uiScratch) return true;
-    const bool fromLayer = b.uiId == b.host.FrameId() && b.hudlessId == b.host.FrameId();
+    const bool fromLayer = b.sources.ComposedUi(b.host.FrameId());
     if (!fromLayer) {
         const FLOAT zero[4] = {0.f, 0.f, 0.f, 0.f};
         b.context->ClearUnorderedAccessViewFloat(b.uiScratchUav.Get(), zero);
     }
-    if (d3d11Dx12TakeKey(b.uiKey.Get()) != S_OK) {
+    if (copyShared(b, b.ui11.Get(), b.uiKey.Get(), b.uiScratch.Get()) != S_OK) {
         ++b.uiFailed;
         return false;
     }
-    b.context->CopyResource(b.ui11.Get(), b.uiScratch.Get());
-    if (b.uiKey) b.uiKey->ReleaseSync(0);
     if (fromLayer) ++b.uiFromLayer;
     else ++b.uiCleared;
     return true;
@@ -641,23 +724,20 @@ bool copyUi(Bridge& b) {
 bool copyIn(Bridge& b, ID3D11Texture2D* back, const char** skipReason) {
     if (!b.shared11) { *skipReason = "no shared texture"; return false; }
     FlatComputeInternalScope internal;
-    const HRESULT key = d3d11Dx12TakeKey(b.sharedKey.Get());
+    // One GPU wait on the preceding D3D12 read covers every shared write on
+    // this immediate context, including the earlier depth, motion and HUD.
+    if (FAILED(waitForSharedWrites(b))) return false;
+    if (!copyUi(b)) {
+        *skipReason = "UI texture copy refused";
+        return false;
+    }
+    const HRESULT key = copyShared(b, b.shared11.Get(), b.sharedKey.Get(), back);
     if (key != S_OK) {
         *skipReason = key == static_cast<HRESULT>(WAIT_TIMEOUT) ? "keyed mutex timeout" :
                       key == static_cast<HRESULT>(WAIT_ABANDONED) ? "keyed mutex abandoned" : "keyed mutex refused";
         return false;
     }
-    // The last copy's D3D12 read of the shared texture must finish before this write. A GPU wait here, not after
-    // that read was submitted, so Elite's own rendering of this frame never waited on the D3D12 queue.
-    HRESULT hr = b.handoff.LastOut() ? b.ctx4->Wait(b.out11.Get(), b.handoff.LastOut()) : S_OK;
-    if (SUCCEEDED(hr) && !copyUi(b)) {   // true without the HUD-less mode's UI texture
-        if (b.sharedKey) b.sharedKey->ReleaseSync(0);
-        *skipReason = "UI texture keyed mutex not taken";
-        return false;
-    }
-    if (SUCCEEDED(hr)) b.context->CopyResource(b.shared11.Get(), back);
-    if (b.sharedKey) b.sharedKey->ReleaseSync(0);
-    if (SUCCEEDED(hr)) hr = b.ctx4->Signal(b.in11.Get(), b.handoff.NextIn());
+    const HRESULT hr = b.ctx4->Signal(b.in11.Get(), b.handoff.NextIn());
     if (FAILED(hr)) {
         fault(b, "the D3D11 side of the handoff failed 0x%08X", unsigned(hr));
         return false;
@@ -670,18 +750,13 @@ bool copyIn(Bridge& b, ID3D11Texture2D* back, const char** skipReason) {
 // `in11` later in the same frame, after this copy. False when this frame gets no picture.
 bool copyHudless(Bridge& b, ID3D11Texture2D* output) {
     FlatComputeInternalScope internal;
-    if (d3d11Dx12TakeKey(b.hudlessKey.Get()) != S_OK) return false;
-    // The last copy's D3D12 read of the shared texture must finish before this write (as in copyIn).
-    HRESULT hr = b.handoff.LastOut() ? b.ctx4->Wait(b.out11.Get(), b.handoff.LastOut()) : S_OK;
-    if (SUCCEEDED(hr)) b.context->CopyResource(b.hudless11.Get(), output);
-    if (b.hudlessKey) b.hudlessKey->ReleaseSync(0);
-    return SUCCEEDED(hr);
+    return SUCCEEDED(waitForSharedWrites(b)) && copyShared(b, b.hudless11.Get(), b.hudlessKey.Get(), output) == S_OK;
 }
 
 // Tag the current picture and UI only after recording the proxy copy. The
 // backend reads these resources in the states supplied by the feeder.
-void tagPresentation(Bridge& b, ID3D12GraphicsCommandList* list) {
-    const bool fresh = b.hudlessId == b.host.FrameId() && b.hudless12;
+bool tagPresentation(Bridge& b, ID3D12GraphicsCommandList* list) {
+    const bool fresh = b.sources.HasHudless(b.host.FrameId()) && b.hudless12;
     FgPresentationInputs frame;
     frame.list = list;
     frame.color = {b.shared12.Get(), D3D12_RESOURCE_STATE_COMMON};
@@ -690,7 +765,7 @@ void tagPresentation(Bridge& b, ID3D12GraphicsCommandList* list) {
     frame.width = b.width;
     frame.height = b.height;
     const FgPresentationTags tags = b.host.TagPresentation(frame);
-    if (!b.host.HudlessMode()) return;
+    if (!b.host.HudlessMode()) return true;
     if (fresh) ++b.hudlessFromCopy;
     else ++b.hudlessFromBackBuffer;
     if (!tags.hudlessAccepted) ++b.hudlessTagFailed;
@@ -717,6 +792,7 @@ void tagPresentation(Bridge& b, ID3D12GraphicsCommandList* list) {
         }
         b.hudlessReportMs = now;
     }
+    return tags.hudlessAccepted && tags.uiAccepted;
 }
 
 // The copy from the shared texture into the proxy's current back buffer, on the D3D12 queue after the D3D11 copy.
@@ -729,6 +805,11 @@ void submitToProxy(Bridge& b) {
         return;
     }
     ComPtr<ID3D12Resource> target;
+    bool tagsAccepted = false;
+    const uint32_t id = b.host.FrameId();
+    const bool native = b.nativeInputsId == id;
+    const bool copied = b.sources.HasTemporal(id);
+    if (!native) b.host.CommitRenderInputs(false);
     HRESULT hr = slot.allocator->Reset();
     if (SUCCEEDED(hr)) hr = slot.list->Reset(slot.allocator.Get(), nullptr);
     if (FAILED(hr)) {
@@ -752,7 +833,19 @@ void submitToProxy(Bridge& b) {
         std::swap(barriers[0].Transition.StateBefore, barriers[0].Transition.StateAfter);
         std::swap(barriers[1].Transition.StateBefore, barriers[1].Transition.StateAfter);
         slot.list->ResourceBarrier(2, barriers);
-        tagPresentation(b, slot.list.Get());
+        if (copied) {
+            const auto& shared = b.renderInputs;
+            FgRenderInputs render;
+            render.list = slot.list.Get();
+            render.motion = {shared.motion.d12.Get(), D3D12_RESOURCE_STATE_COMMON};
+            render.depth = {shared.depth.d12.Get(), D3D12_RESOURCE_STATE_COMMON};
+            render.width = shared.width;
+            render.height = shared.height;
+            render.jitter = shared.jitter;
+            render.reset.history = shared.reset;
+            b.host.TagRenderInputs(render);
+        }
+        tagsAccepted = tagPresentation(b, slot.list.Get());
         hr = slot.list->Close();
     } else {
         slot.list->Close();
@@ -770,6 +863,8 @@ void submitToProxy(Bridge& b) {
         return;
     }
     b.handoff.Submitted(slotIndex, done);
+    b.host.CommitRenderInputs(tagsAccepted);
+    if (copied && tagsAccepted) b.lastCopiedInputsId = id;
 }
 
 #endif  // EDVR_HAVE_XESS
@@ -779,7 +874,7 @@ void submitToProxy(Bridge& b) {
 #if !EDVR_HAVE_XESS
 
 bool fgD3d11HasFeeder() { return false; }
-bool xessFgWanted() { return false; }
+bool fgD3d11WantsTemporalInputs() { return false; }
 HWND xessFgBeginCreate(IUnknown*, HWND, UINT*, UINT*, UINT) {
     if (runtimeLaunchProfile() == RuntimeProfile::Flat && wantedByConfig()) {
         Log::get().note("xess-fg: not started: this build has no XeSS SDK (EDVR_HAVE_XESS=0)");
@@ -803,6 +898,7 @@ HRESULT xessFgGetFrameStatistics(DXGI_FRAME_STATISTICS*) { return E_FAIL; }
 HRESULT xessFgGetLastPresentCount(UINT*) { return E_FAIL; }
 void xessFgFrameStart() {}
 void xessFgNoteCamera(const float[4][4], float) {}
+void fgD3d11PublishTemporalInputs(ID3D11DeviceContext*, const FgD3d11TemporalInputs&) {}
 bool xessFgWantsHudless() { return false; }
 void xessFgNoteHudless(ID3D11Resource*) {}
 bool xessFgHudFollows(const XessFgShipPose&) { return false; }
@@ -816,21 +912,19 @@ void xessFgOnFootHudCount(XessFgOnFootHud, const char*) {}
 
 bool fgD3d11HasFeeder() { return g_bridge != nullptr; }
 
-bool xessFgWanted() {
+bool fgD3d11WantsTemporalInputs() {
     const Bridge* b = g_bridge;
-    return b && !b->routes.Failed() && !b->routes.FellBack() && settings().wanted;
+    return b && b->host.Presenter() && !b->routes.Failed() && !b->routes.FellBack() &&
+           runtimeFlatProfile() && settings().wanted && settings().temporal;
 }
 
 HWND xessFgBeginCreate(IUnknown* device, HWND realWindow, UINT* width, UINT* height, UINT format) {
     if (runtimeLaunchProfile() != RuntimeProfile::Flat) return nullptr;
     xessFgNoteVendor(device);
     if (!wantedByConfig() || g_bridge || !realWindow) return nullptr;
-    // Frames are generated only under the flat XeSS-SR resolve: with another AA mode at launch the bridge would copy
-    // and present every frame through the proxy for nothing. Choosing XeSS later takes effect at the next launch.
     const std::string mode = Config::get().requestedTemporalMode();
-    if (_stricmp(mode.c_str(), "xess") != 0) {
-        Log::get().note("xess-fg: not started: the flat anti-aliasing mode is %s, not xess; the swap chain is made the "
-                        "usual way", mode.c_str());
+    if (!temporalModeEnabled(mode)) {
+        Log::get().note("xess-fg: not started: the flat anti-aliasing mode %s provides no temporal inputs", mode.c_str());
         return nullptr;
     }
     char why[320] = "";
@@ -842,7 +936,7 @@ HWND xessFgBeginCreate(IUnknown* device, HWND realWindow, UINT* width, UINT* hei
         std::snprintf(why, sizeof(why), "swap chain format %u is not one XeSS-FG presents (RGBA8, BGRA8, RGB10A2)", format);
         ok = false;
     }
-    ok = ok && openD3D12(*b, device, why, sizeof(why));
+    ok = ok && openD3D12(*b, device, temporalEngineFor(mode) == TemporalEngine::Intel, why, sizeof(why));
     if (ok) {
         UINT queryWidth = *width, queryHeight = *height;
         clientSize(realWindow, &queryWidth, &queryHeight);
@@ -897,15 +991,14 @@ bool xessFgFinishCreate(IDXGISwapChain* hidden, HWND realWindow) {
         return false;
     }
     b->hiddenSwap = hidden;
-    xessSetInputTagger(&tagInputs, &commitInputs);
+    if (b->sharedXessQueue) xessSetInputTagger(&tagInputs, &commitInputs);
     fgHostSetBridged(true);
     Log::get().note("xess-fg: bridge ready: proxy %ux%u format=%u buffers=%u tearing=%u; Elite's swap chain flags=0x%X%s; "
-                    "XeLL low latency on; GPU maximum %u generated frames; frame generation runs while "
-                    "fix.xess_frame_generation is on and the flat XeSS-SR resolve runs", b->width, b->height,
+                    "XeLL low latency on; GPU maximum %u generated frames; %s D3D12 queue", b->width, b->height,
                     unsigned(b->format), FgHost::kProxyBuffers, b->host.Tearing() ? 1u : 0u, b->hiddenFlags,
                     (b->hiddenFlags & DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT)
                         ? " (frame-latency waitable: the hidden swap chain is never presented, so a wait on its object would not end)"
-                        : "", xessFgMaxGeneratedFrames());
+                        : "", xessFgMaxGeneratedFrames(), b->sharedXessQueue ? "shared XeSS-SR" : "independent");
     return true;
 }
 
@@ -966,13 +1059,17 @@ HRESULT xessFgPresent(IDXGISwapChain* hidden, UINT syncInterval, UINT flags) {
         fallBack(*b);
         return plainPresentCounted(*b, hidden, syncInterval, flags);
     }
+    b->sources = {};
+    b->nativeCandidateId = b->nativeInputsId = 0;
     if (!copied) {
+        b->host.CommitRenderInputs(false);
         b->host.DropFrame(skipReason);
         return S_OK;
     }
 
     const FgSettings& s = settings();
-    return b->host.Present(syncInterval, flags, {s.wanted, runtimeFlatProfile(), s.frames, "fix.xess_frame_generation is off"});
+    return b->host.Present(syncInterval, flags, {s.wanted && s.temporal, runtimeFlatProfile(), s.frames,
+        s.wanted ? "flat anti-aliasing is off" : "fix.xess_frame_generation is off"});
 }
 
 void xessFgBeforeResize(UINT* width, UINT* height) {
@@ -1054,6 +1151,33 @@ void xessFgNoteCamera(const float rows[4][4], float frameMs) {
     b->host.NoteCamera(camera);
 }
 
+void fgD3d11PublishTemporalInputs(ID3D11DeviceContext* ctx, const FgD3d11TemporalInputs& frame) {
+    Bridge* b = g_bridge;
+    if (!b || ctx != b->context.Get() || !fgD3d11WantsTemporalInputs() || !frame.camera) return;
+    const uint32_t id = b->host.FrameId();
+    b->sources.temporalId = b->nativeInputsId = 0;
+    if (frame.xessSr && b->sharedXessQueue && b->nativeCandidateId == id) {
+        b->nativeInputsId = id;
+        return;
+    }
+    xessFgNoteCamera(frame.camera, frame.frameMs);
+    if (!frame.width || !frame.height || !frame.motion || !frame.depth) return;
+    FlatComputeInternalScope internal;
+    if (!makeRenderInputs(*b, frame.width, frame.height) || FAILED(waitForSharedWrites(*b))) return;
+    auto& inputs = b->renderInputs;
+    const auto copy = [&](SharedRenderTexture& texture, ID3D11Texture2D* source) {
+        const HRESULT hr = copyShared(*b, texture.d11.Get(), texture.key.Get(), source);
+        static unsigned lines = 0;
+        if (hr != S_OK && lines++ < 8)
+            Log::get().note("xess-fg: render input copy refused 0x%08X; presenting the game frame", unsigned(hr));
+        return hr == S_OK;
+    };
+    if (!copy(inputs.motion, frame.motion) || !copy(inputs.depth, frame.depth)) return;
+    inputs.jitter = {frame.jitterX, frame.jitterY};
+    inputs.reset = frame.reset || b->lastCopiedInputsId == 0 || b->lastCopiedInputsId + 1 != id;
+    b->sources.temporalId = id;
+}
+
 bool xessFgHudFollows(const XessFgShipPose& ship) {
     if (!xessFgWantsHudless()) return false;
     return g_bridge->host.HudDecision(ship, settings().hudThresholdDeg).motion == FgHudMotion::Follow;
@@ -1061,7 +1185,7 @@ bool xessFgHudFollows(const XessFgShipPose& ship) {
 
 bool xessFgWantsHudless() {
     const Bridge* b = g_bridge;
-    return b && b->host.Presenter() && !b->routes.Failed() && !b->routes.FellBack() && b->host.HudlessMode() && b->hudless11 && runtimeFlatProfile() && settings().wanted;
+    return b && b->host.HudlessMode() && b->hudless11 && fgD3d11WantsTemporalInputs();
 }
 
 void xessFgNoteHudless(ID3D11Resource* output) {
@@ -1082,7 +1206,7 @@ void xessFgNoteHudless(ID3D11Resource* output) {
         }
         return;
     }
-    b->hudlessId = b->host.FrameId();
+    b->sources.hudlessId = b->host.FrameId();
 }
 
 ID3D11UnorderedAccessView* xessFgUiTarget(uint32_t* width, uint32_t* height) {
@@ -1094,23 +1218,23 @@ ID3D11UnorderedAccessView* xessFgUiTarget(uint32_t* width, uint32_t* height) {
 }
 
 void xessFgNoteUiTexture() {
-    if (g_bridge) g_bridge->uiId = g_bridge->host.FrameId();
+    if (g_bridge) g_bridge->sources.uiId = g_bridge->host.FrameId();
 }
 
 // The on-foot HUD replay: the UI texture is empty for this frame (alpha 0), so the replayed HUD draws land on a clean texture.
 void xessFgClearUiTexture() {
     Bridge* b = g_bridge;
-    if (!b || !b->uiScratchRtv || !b->context || b->uiId == b->host.FrameId()) return;   // already this frame's: the layer's, or cleared
+    if (!b || !b->uiScratchRtv || !b->context || b->sources.HasUi(b->host.FrameId())) return;
     FlatComputeInternalScope internal;
     const FLOAT zero[4] = {0.f, 0.f, 0.f, 0.f};
     b->context->ClearRenderTargetView(b->uiScratchRtv.Get(), zero);
-    b->uiId = b->host.FrameId();
+    b->sources.uiId = b->host.FrameId();
 }
 
 // On foot, the HUD-less picture was taken this frame (HOLD), and the UI texture exists: the game's HUD draws into the display picture are replayed.
 bool xessFgOnFootHudWanted() {
     const Bridge* b = g_bridge;
-    return xessFgWantsHudless() && b->host.HudDecision().onFoot && b->hudlessId == b->host.FrameId() && b->uiScratchRtv;
+    return xessFgWantsHudless() && b->host.HudDecision().onFoot && b->sources.HasHudless(b->host.FrameId()) && b->uiScratchRtv;
 }
 
 ID3D11RenderTargetView* xessFgUiRenderTarget(uint32_t* width, uint32_t* height) {

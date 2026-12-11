@@ -490,13 +490,13 @@ void panelTable(const std::string& root, const std::string& gen) {
         check(same, "the Performance tab has the flat page's sixteen rows in their order (DittoSR's four rows under the DLSS preset, the two XeSS Frame Generation rows under those, HUD Anti-Aliasing directly under UI quality, "
                     "Window 3D distance directly under Optimized stations, Skip closed rooms under that)");
     }
-    // The XeSS Frame Generation rows (2026-11-12): read through the gate. The page omits them until Anti-aliasing is XeSS, and omits the frames row until
-    // Frame generation is on (aaDependentRowHidden). A copy still drawn dims. Frames above the GPU's maximum are disabled (every option enabled while the maximum is unknown).
+    // The XeSS Frame Generation rows (2026-11-12): read through the gate. The toggle is dimmed with AA Off. The frames row appears when
+    // temporal AA and Frame generation are on (aaDependentRowHidden). Frames above the GPU's maximum are disabled (every option enabled while the maximum is unknown).
     check(flatProfileReadsKey("fix.xess_frame_generation") && flatProfileReadsKey("fix.xess_generated_frames"), "the flat gate reads both XeSS Frame Generation keys");
     check(xessFgToggleRowDim(true, false) && !xessFgToggleRowDim(true, true) && !xessFgToggleRowDim(false, false) && !xessFgToggleRowDim(false, true),
-          "the XeSS Frame Generation toggle is dimmed in flat unless the AA mode is XeSS, and never for VR (which has none)");
+          "the XeSS Frame Generation toggle is dimmed in flat when AA is Off in flat, and never for VR (which has none)");
     check(xessFgFramesRowDim(true, false, true) && xessFgFramesRowDim(true, true, false) && !xessFgFramesRowDim(true, true, true),
-          "the frames row is dimmed unless the AA mode is XeSS and XeSS Frame Generation is on");
+          "the frames row is dimmed unless temporal AA and XeSS Frame Generation are on");
     check(xessFgFramesOptionEnabled(1, 0) && xessFgFramesOptionEnabled(3, 0) && xessFgFramesOptionEnabled(1, 1) && !xessFgFramesOptionEnabled(2, 1) &&
               xessFgFramesOptionEnabled(3, 3) && !xessFgFramesOptionEnabled(4, 3),
           "frames options above the GPU's maximum are disabled; with the maximum unknown (0) all are enabled");
@@ -504,7 +504,7 @@ void panelTable(const std::string& root, const std::string& gen) {
           "a stored frames value above the maximum is shown clamped");
     check(menuCpp.find("(xessToggleRow && xessFgToggleRowDisabled())") != std::string::npos && menuCpp.find("xessFgRowRefused(d, &why)") != std::string::npos &&
               menuCpp.find("syncXessFgRows") == std::string::npos &&
-              menuCpp.find("bool flatAntiAliasingIsXess() { return _stricmp(shownValue(\"fix\", \"temporal_aa\").c_str(), \"xess\") == 0; }") != std::string::npos &&
+              menuCpp.find("bool flatTemporalAaEnabled() { return temporalModeEnabled(shownValue(\"fix\", \"temporal_aa\")); }") != std::string::npos &&
               menuCpp.find("bool xessFgToggleOn() { return boolOf(shownValue(\"fix\", \"xess_frame_generation\"), false); }") != std::string::npos &&
               menuCpp.find("if (ch.disabled) list += \" (not supported)\";") != std::string::npos && menuCpp.find("items[next].disabled") != std::string::npos,
           "menu.cpp still dims a XeSS row that is on the page, from the values the panel shows, not Config, which lags an F8 change by a reload; refuses a change to a dimmed one, and skips disabled frames options when stepping");
@@ -517,10 +517,16 @@ void panelTable(const std::string& root, const std::string& gen) {
               !aaDependentRowHidden("dittosr_anti_shimmer", "dittosr", false) && !aaDependentRowHidden("dittosr_sharpen", "dittosr", false) &&
               aaDependentRowHidden("dittosr_sharpness", "dlss", false) && aaDependentRowHidden("dittosr_sharpen", "off", false),
           "DittoSR's rows are on the page only while Anti-aliasing is DittoSR");
-    check(!aaDependentRowHidden("xess_frame_generation", "xess", false) && aaDependentRowHidden("xess_frame_generation", "dlss", true) &&
-              !aaDependentRowHidden("xess_generated_frames", "xess", true) && aaDependentRowHidden("xess_generated_frames", "xess", false) &&
-              aaDependentRowHidden("xess_generated_frames", "off", true) && !aaDependentRowHidden("render_sharpness", "off", false),
-          "XeSS Frame Generation is on the page only for XeSS, its frames row only while that is on, and other rows are left alone");
+    for (const char* mode : {"dlss", "DLAA", "fsr", "fsr4", "on", "xess", "dittosr"}) {
+        check(!aaDependentRowHidden("xess_frame_generation", mode, false) &&
+              !aaDependentRowHidden("xess_generated_frames", mode, true) &&
+              aaDependentRowHidden("xess_generated_frames", mode, false),
+              "a flat temporal mode shows the FG toggle and reveals the multiplier when FG is on");
+    }
+    check(!aaDependentRowHidden("xess_frame_generation", "off", true) &&
+          aaDependentRowHidden("xess_generated_frames", "off", true) &&
+          !aaDependentRowHidden("render_sharpness", "off", false),
+          "AA Off leaves the FG toggle visible for its disabled hint and hides the multiplier");
     const size_t hiddenOnce = menuCpp.find("if (menuDependentRowHidden(d)) continue;");
     const size_t pageControlsAt = menuCpp.find("bool menuRowControlsPages(const MenuRowDef& d) {");
     const size_t pageControlsEnd = menuCpp.find("\n}", pageControlsAt);

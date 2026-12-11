@@ -220,7 +220,7 @@ void FgHost::TagRenderInputs(const FgRenderInputs& inputs) {
 void FgHost::CommitRenderInputs(bool submitted) {
     State& s = *state_;
     if (const uint32_t discarded = s.frames.CommitInputs(submitted))
-        Log::get().note("%s: frame %u: the render command list did not close; its tags are dropped", s.tag, discarded);
+        Log::get().note("%s: frame %u: render input tags discarded before presentation", s.tag, discarded);
 }
 
 FgPresentationTags FgHost::TagPresentation(const FgPresentationInputs& inputs) {

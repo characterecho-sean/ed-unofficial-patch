@@ -4,10 +4,9 @@
 //
 // A setting marked `restart` in edvr.ini is waiting once its value differs from the launch value (menu.cpp: rowPending). A few settings are live in
 // the file but only SOMETIMES need a restart; this is that table. XeSS Frame Generation is live once its bridge exists, but the bridge is made only as
-// the game starts, and only when Anti-aliasing is XeSS-SR then (xess_fg.cpp). So with Frame Generation on and XeSS-SR chosen but no bridge, the
-// frame generation rows wait for a restart, and so does the Anti-aliasing row when its value changed since the launch (the choice that made the
-// difference). When the bridge was made and then failed (xessFgProblem), a restart alone does not fix it: those rows are Stopped, which is not
-// pending.
+// the game starts with temporal AA enabled (fg_d3d11_feeder.cpp). With Frame Generation and temporal AA on but no bridge, the
+// frame generation rows wait for a restart. So does the Anti-aliasing row if the game launched with AA Off. A bridge failure
+// reports Stopped through xessFgProblem.
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
@@ -17,7 +16,7 @@ namespace edvr {
 // The condition a table entry is judged by.
 enum class RestartRule {
   XessFrameGeneration,   // fix.xess_frame_generation, fix.xess_generated_frames: the bridge was never made this launch
-  XessAntiAliasing,      // fix.temporal_aa: the choice (made since launch) that the bridge needs
+  TemporalAntiAliasing, // fix.temporal_aa: the choice (made since launch) that the bridge needs
 };
 
 struct ConditionalRestartEntry {
@@ -29,18 +28,18 @@ struct ConditionalRestartEntry {
 inline constexpr ConditionalRestartEntry kConditionalRestarts[] = {
     {"fix", "xess_frame_generation", RestartRule::XessFrameGeneration},
     {"fix", "xess_generated_frames", RestartRule::XessFrameGeneration},
-    {"fix", "temporal_aa", RestartRule::XessAntiAliasing},
+    {"fix", "temporal_aa", RestartRule::TemporalAntiAliasing},
 };
 
 enum class RestartState { NotPending, PendingRestart, Stopped };
 
 struct RestartInput {
   bool flatProfile = false;           // the rules are the flat profile's: VR has no XeSS Frame Generation
-  bool aaIsXess = false;              // Anti-aliasing is XeSS-SR now
+  bool temporalAa = false;           // a temporal anti-aliasing mode is selected now
   bool fgOn = false;                  // fix.xess_frame_generation is on now
   bool bridged = false;               // the bridge was made this launch (xessFgBridged)
   bool problemPresent = false;        // frame generation was tried and failed or stopped (xessFgProblem)
-  bool aaChangedSinceLaunch = false;  // fix.temporal_aa differs from its value at launch
+  bool aaEnabledSinceLaunch = false;  // temporal AA has been enabled since launch
 };
 
 inline const ConditionalRestartEntry* conditionalRestartFor(const char* section, const char* key) {
@@ -55,8 +54,8 @@ inline RestartState conditionalRestartState(const RestartInput& in, const char* 
   const ConditionalRestartEntry* e = conditionalRestartFor(section, key);
   if (!e || !in.flatProfile || !in.fgOn) return RestartState::NotPending;
   if (in.problemPresent) return e->rule == RestartRule::XessFrameGeneration ? RestartState::Stopped : RestartState::NotPending;
-  if (!in.aaIsXess || in.bridged) return RestartState::NotPending;
-  if (e->rule == RestartRule::XessAntiAliasing && !in.aaChangedSinceLaunch) return RestartState::NotPending;
+  if (!in.temporalAa || in.bridged) return RestartState::NotPending;
+  if (e->rule == RestartRule::TemporalAntiAliasing && !in.aaEnabledSinceLaunch) return RestartState::NotPending;
   return RestartState::PendingRestart;
 }
 

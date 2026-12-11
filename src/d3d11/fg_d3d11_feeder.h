@@ -5,7 +5,9 @@
 #include "fg_hud_motion.h"
 
 struct IUnknown;
+struct ID3D11DeviceContext;
 struct ID3D11Resource;
+struct ID3D11Texture2D;
 struct ID3D11UnorderedAccessView;
 struct ID3D11RenderTargetView;
 struct IDXGIOutput;
@@ -54,10 +56,24 @@ HRESULT xessFgGetLastPresentCount(UINT* count);
 // End of hookedPresent: XeLL's frame start (its sleep, then the frame's first markers).
 void xessFgFrameStart();
 
-// flat_mono_resolve.cpp, before xessEvaluate: the frame's camera as the
-// resolver's row-vector clip rows (b1[269..272]: clip = [p,1] * rows; rows[3][2]
-// is the reversed infinite projection's near plane).
+// Before xessEvaluate records its native tags on the shared D3D12 queue.
 void xessFgNoteCamera(const float rows[4][4], float frameMs);
+
+struct FgD3d11TemporalInputs {
+    ID3D11Texture2D* motion;
+    ID3D11Texture2D* depth;
+    uint32_t width, height;
+    const float (*camera)[4];  // unjittered row-vector clip rows, with the near plane used by depth
+    float jitterX, jitterY, frameMs;
+    bool reset, xessSr;
+};
+
+// Flat resolve success, on the feeder's immediate context. Motion is RG16F
+// current -> previous in render pixels. Depth is reversed infinite R32F.
+// Sources are borrowed for the copy recorded here. Only this Present may
+// consume the publication. A native XeSS-SR tag on the shared queue skips
+// the copy.
+void fgD3d11PublishTemporalInputs(ID3D11DeviceContext*, const FgD3d11TemporalInputs&);
 
 // The HUD-less picture (XEFG_SWAPCHAIN_UI_MODE_BACKBUFFER_HUDLESS): XeSS-FG takes the UI as the difference between the back buffer and this.
 // True while the bridge can use one this frame. The render thread's.
@@ -89,6 +105,6 @@ bool xessFgHudFollows(const XessFgShipPose& ship);
 bool fgD3d11HasFeeder();
 
 // The flat resolver keeps offscreen motion only when the feeder can use it.
-bool xessFgWanted();
+bool fgD3d11WantsTemporalInputs();
 
 }  // namespace edvr
