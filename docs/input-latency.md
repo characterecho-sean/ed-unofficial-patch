@@ -3,8 +3,9 @@
 ## Status
 
 This change contains native VR Reflex pacing, latency markers, mode controls
-and their regression tests. The narrowed source passed full native Windows
-validation. The optional input-response collector is outside this PR.
+and their regression tests. Earlier review fixes passed full native Windows
+validation. The 337337 head's GitHub workflows await maintainer approval.
+The optional input-response collector is outside this PR.
 
 The historical benchmark results below retain their original source-build
 provenance and software endpoints. In a six-pass GPU-saturated stationary VR
@@ -18,11 +19,12 @@ These are software VR measurements, not physical headset latency. The contributo
 also reports earlier physical testing with Bigscreen Beyond and Steam Frame
 headsets. Those sessions do not establish validation of the final review-fix
 DLL. See [PR 271](https://github.com/characterecho-sean/ed-unofficial-patch/pull/271)
-for final-DLL hardware validation. The compatibility checks cover Bigscreen
-Beyond followed by Steam Frame with matching source and binary hashes. There
-is no new runtime benchmark for the review fixes. A
-successful mode readback and ordinary frame timings are not input-latency
-measurements. Engine hooks support game build 337337 using its exact PE
+for the final-DLL Beyond reports, including the contributor's 337337 flight
+and two required log lines posted on 2026-12-10. Independent verification of
+that flight against a complete matching-build log remains pending. The final
+Steam Frame flight was not run. There is no new runtime benchmark for the
+review fixes. A successful mode readback and ordinary frame timings are not
+input-latency measurements. Engine hooks support game build 337337 using its exact PE
 identity and entry, callsite and scheduler-protocol pins. Other builds leave
 Reflex unavailable; this does not extend the existing address resolver.
 
