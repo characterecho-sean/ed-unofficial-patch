@@ -10,6 +10,7 @@
 #include "../common/log.h"
 #include "dlaa.h"          // kUpscalerSlots: one FSR 4 context per upscaler slot
 #include "fsr4_version.h"  // the pure decisions: version pick, refusal text, formats, flags, camera planes
+#include "upscaler_input_identity.h"
 
 // Bare `/D EDVR_HAVE_FSR4` (no value) would make `#if EDVR_HAVE_FSR4` below a syntax error rather than a clean 0. Pin it, as
 // fsr3_engine.cpp pins EDVR_HAVE_FSR3.
@@ -1355,22 +1356,23 @@ bool fsr4Evaluate(ID3D11DeviceContext* ctx, unsigned slot, ID3D11Texture2D* colo
                           cached->key.infiniteDepth == infiniteDepth && cached->key.hdr == hdr;
     const bool cachedOut = cached && cached->key.outW == outW && cached->key.outH == outH &&
                            cached->key.infiniteDepth == infiniteDepth && cached->key.hdr == hdr;
-    if (cachedIn && colour && colour == cached->color.d11.Get()) {
+    if (cachedIn && upscalerInputIdentityMatches(colour, slot, cached->color.d11.Get(), cached->slot)) {
         colourPlan = {static_cast<DXGI_FORMAT>(cached->key.colourFormat), true};
     } else if (!planInput(colour, Fsr4Role::Colour, w, h, "color", colourPlan, why)) {
         return false;
     }
-    if (cachedIn && depth && (depth == cached->depth.d11.Get() || depth == cached->depthAlt.d11.Get())) {
+    if (cachedIn && (upscalerInputIdentityMatches(depth, slot, cached->depth.d11.Get(), cached->slot) ||
+                     upscalerInputIdentityMatches(depth, slot, cached->depthAlt.d11.Get(), cached->slot))) {
         depthPlan = {static_cast<DXGI_FORMAT>(cached->key.depthFormat), true};
     } else if (!planInput(depth, Fsr4Role::Depth, w, h, "depth", depthPlan, why)) {
         return false;
     }
-    if (cachedIn && mv && mv == cached->motion.d11.Get()) {
+    if (cachedIn && upscalerInputIdentityMatches(mv, slot, cached->motion.d11.Get(), cached->slot)) {
         motionPlan = {static_cast<DXGI_FORMAT>(cached->key.motionFormat), true};
     } else if (!planInput(mv, Fsr4Role::Motion, w, h, "motion", motionPlan, why)) {
         return false;
     }
-    if (cachedOut && out && out == cached->output.d11.Get()) {
+    if (cachedOut && upscalerInputIdentityMatches(out, slot, cached->output.d11.Get(), cached->slot)) {
         outPlan = {static_cast<DXGI_FORMAT>(cached->key.outFormat), true};
     } else if (!planOutput(out, outW, outH, outPlan, why)) {
         return false;
@@ -1440,7 +1442,8 @@ bool fsr4Evaluate(ID3D11DeviceContext* ctx, unsigned slot, ID3D11Texture2D* colo
     // Sample GPU bridge and D3D12 dispatch timing 1 in 16 evaluations (index 0 always sampled) instead of issuing
     // 12 D3D11 query Ends + 2 D3D12 timestamps on every frame.
     const bool sampleTiming = (holder.timingSample++ & 15u) == 0;
-    SharedTexture& activeDepth = (feature.depthAlt.d11 && depth == feature.depthAlt.d11.Get()) ? feature.depthAlt : feature.depth;
+    SharedTexture& activeDepth = upscalerInputIdentityMatches(depth, slot, feature.depthAlt.d11.Get(), feature.slot)
+                                  ? feature.depthAlt : feature.depth;
 
     // Record the D3D12 command list BEFORE D3D11 Flush()/Signal(producer) so ExecuteCommandLists fires immediately after
     // the producer fence instead of adding ~0.17 ms of CPU recording delay to the cross-queue GPU wait bubble.
@@ -1522,9 +1525,9 @@ bool fsr4Evaluate(ID3D11DeviceContext* ctx, unsigned slot, ID3D11Texture2D* colo
     // Bridge timing opens before the input copies: total, then copy-in. The guard cancels them on any failure below.
     BridgeSet* bridge = sampleTiming ? beginBridge(holder, devPtr, ctx) : nullptr;
     BridgeGuard guard(bridge, ctx);
-    const bool directColor = colour == feature.color.d11.Get();
-    const bool directMotion = mv == feature.motion.d11.Get();
-    const bool directDepth = depth == activeDepth.d11.Get();
+    const bool directColor = upscalerInputIdentityMatches(colour, slot, feature.color.d11.Get(), feature.slot);
+    const bool directMotion = upscalerInputIdentityMatches(mv, slot, feature.motion.d11.Get(), feature.slot);
+    const bool directDepth = upscalerInputIdentityMatches(depth, slot, activeDepth.d11.Get(), feature.slot);
     if (!directColor) copyInput(ctx, feature.color.d11.Get(), colour, w, h, colourPlan.exact);
     if (!directMotion) copyInput(ctx, feature.motion.d11.Get(), mv, w, h, motionPlan.exact);
     if (!directDepth) copyInput(ctx, activeDepth.d11.Get(), depth, w, h, depthPlan.exact);
@@ -1592,7 +1595,7 @@ bool fsr4Evaluate(ID3D11DeviceContext* ctx, unsigned slot, ID3D11Texture2D* colo
     phase.end(kPhaseTakeOut);
     // FSR 4 wrote the output in the format the caller's texture has (the HDR route's R16G16B16A16_FLOAT, or the LDR route's
     // RGBA8): skip CopyResource completely when the caller reads feature.output.d11 directly.
-    const bool directOut = out == feature.output.d11.Get();
+    const bool directOut = upscalerInputIdentityMatches(out, slot, feature.output.d11.Get(), feature.slot);
     if (!directOut) ctx->CopyResource(out, feature.output.d11.Get());
     phase.end(kPhaseCopyOut);
     keepKeys(result);

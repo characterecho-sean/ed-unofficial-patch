@@ -20,6 +20,7 @@
 #include "../../src/common/temporal_mode.h"
 #include "../../src/d3d11/dittosr_math.h"
 #include "../../src/d3d11/temporal_history.h"
+#include "dl_scratch_checks.h"
 
 namespace {
 
@@ -83,6 +84,7 @@ bool same9(const float a[9], const float b[9]) { return memcmp(a, b, sizeof(floa
 }  // namespace
 
 int main() {
+    checkDlScratch(check);
     for (float scale : {0.5f, 0.65f, 0.999f}) {
         if (strcmp(edvr::temporalNvidiaLabel(scale), "DLSS")) { ++g_fails; puts("FAIL: upscaling label"); }
     }
