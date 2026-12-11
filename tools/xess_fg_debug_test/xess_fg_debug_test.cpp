@@ -1,6 +1,6 @@
 // The XeSS-FG debug view (advanced.xess_fg_debug_view, docs\xess-fg-artifacts-2026-11-28.md).
 // The pure logic of src\d3d11\xess_fg_debug_view.h -- the values, the three debug features each turns on, what a Present sends across a context
-// made again, a fallback and off, and the log line -- and a scan of its wiring in xess_fg.cpp and device_hook.cpp. No D3D12 and no SDK here: the
+// made again, a fallback and off, and the log line -- and a scan of its backend, host, feeder and hook wiring. No D3D12 and no SDK here: the
 // SDK calls are exercised in a flight. --self-test exits nonzero when any check fails. Run from the repository root, as build.bat's rigs are.
 #include "../../src/d3d11/xess_fg_debug_view.h"
 
@@ -239,31 +239,36 @@ size_t countOf(const std::string& t, const char* needle) {
 bool presentStepsFirst(const std::string& t) {
     const size_t fn = t.find("HRESULT xessFgPresent(IDXGISwapChain* hidden, UINT syncInterval, UINT flags) {\n    Bridge* b = g_bridge;");
     if (fn == npos) return false;
-    const size_t stepAt = t.find("\n    debugViewStep(b);", fn);
-    const size_t testAt = t.find("\n    if (flags & DXGI_PRESENT_TEST) {", fn);
-    const size_t fellAt = t.find("\n    if (b->fellBack) return plainPresentCounted(*b, hidden, syncInterval, flags);", fn);
+    const size_t stepAt = t.find("\n    b->host.BeforePresent(b->routes.Failed() || b->routes.FellBack());", fn);
+    const size_t testAt = t.find("\n    if (route == FgPresentRoute::Test)", fn);
+    const size_t fellAt = t.find("\n    if (route == FgPresentRoute::Plain) return plainPresentCounted(*b, hidden, syncInterval, flags);", fn);
     return stepAt != npos && testAt != npos && fellAt != npos && stepAt < testAt && stepAt < fellAt;
 }
 
 void testWiring() {
     const std::string fg = readWhole("src/d3d11/xess_fg.cpp");
+    const std::string feeder = readWhole("src/d3d11/fg_d3d11_feeder.cpp");
+    const std::string host = readWhole("src/d3d11/fg_host.cpp");
     const std::string hook = readWhole("src/d3d11/device_hook.cpp");
-    check(!fg.empty() && !hook.empty(), "wiring: xess_fg.cpp and device_hook.cpp are readable (run from the repository root)");
+    check(!fg.empty() && !feeder.empty() && !host.empty() && !hook.empty(), "wiring: backend, feeder, host and hook are readable (run from the repository root)");
     check(fg.find("#include \"xess_fg_debug_view.h\"") != npos && fg.find("#include <xess_fg/xefg_swapchain_debug.h>") != npos,
           "wiring: xess_fg.cpp includes this header and the SDK's debug header");
     const size_t required = fg.find("\"libxess_fg.dll lacks a required export\"");
-    const size_t optional = fg.find("loadProc(b.fgModule, \"xefgSwapChainEnableDebugFeature\", f.enableDebug);");
+    const size_t optional = fg.find("loadProc(fgModule, \"xefgSwapChainEnableDebugFeature\", f.enableDebug);");
     check(required != npos && optional != npos && required < optional,
           "wiring: the debug export is optional, resolved after the required exports' refusal and not among them");
     check(countOf(fg, "cfg.getString(\"advanced.xess_fg_debug_view\", \"off\")") == 1, "wiring: xess_fg.cpp reads the key, once, as text");
     check(countOf(fg, "void xessFgDebugViewUnbridged() {") == 2 && countOf(fg, "const char* xessFgDebugViewUnavailable() {") == 2,
           "wiring: the builds with and without the XeSS SDK both define the two public calls");
-    check(fg.find("void xessFgDebugViewUnbridged() {\n    if (g_bridge) return;") != npos,
+    check(fg.find("void xessFgDebugViewUnbridged() {\n    if (fgD3d11HasFeeder()) return;") != npos,
           "wiring: the unbridged call steps aside while a bridge exists (its own Present applies the view)");
-    check(presentStepsFirst(fg), "wiring: xessFgPresent runs the debug step before the test present and the fallen-back present");
-    std::string moved = fg;
-    const size_t at = moved.find("\n    debugViewStep(b);");
-    if (at != npos) moved.erase(at, std::strlen("\n    debugViewStep(b);"));
+    check(presentStepsFirst(feeder) &&
+          host.find("state_->backend->BeforePresent(stopped);") != npos &&
+          fg.find("void BeforePresent(bool stopped) override { debugViewStep(this, stopped); }") != npos,
+          "wiring: xessFgPresent runs the backend debug step before the test present and the fallen-back present");
+    std::string moved = feeder;
+    const size_t at = moved.find("\n    b->host.BeforePresent(b->routes.Failed() || b->routes.FellBack());");
+    if (at != npos) moved.erase(at, std::strlen("\n    b->host.BeforePresent(b->routes.Failed() || b->routes.FellBack());"));
     check(at != npos && !presentStepsFirst(moved), "wiring: control: a Present without the step is caught");
     const size_t call = hook.find("if (flatProfileNow && !xessFgOwns(self)) xessFgDebugViewUnbridged();");
     const size_t present = hook.find("const HRESULT hr = xessFgOwns(self) ? xessFgPresent(self, presentSync, flags)");

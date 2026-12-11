@@ -5,7 +5,7 @@
 #include "fsr4_engine.h"
 #include "dittosr_engine.h"
 #include "xess_engine.h"
-#include "xess_fg.h"   // xessFgNoteCamera: the frame's camera for XeSS Frame Generation
+#include "fg_d3d11_feeder.h"   // xessFgNoteCamera: the frame's camera for XeSS Frame Generation
 #include "map_easu.h"
 #include "map_smaa.h"
 #include "temporal_shader_bytecode.h"
@@ -1628,7 +1628,7 @@ bool flatMonoResolve(ID3D11Device* device,ID3D11DeviceContext* context,const Fla
         ID3D11SamplerState* sampler=g.sampler.Get();context->CSSetSamplers(0,1,&sampler);
         context->CSSetShader(g.taa.Get(),nullptr,0);context->Dispatch((f.outputWidth+7)/8,(f.outputHeight+7)/8,1);
     } else if(f.mode==FlatMonoResolveMode::Xess) {
-        xessFgNoteCamera(f.camera,f.deltaMs);   // XeSS Frame Generation's frame constants (xess_fg.h); nothing without its bridge
+        xessFgNoteCamera(f.camera,f.deltaMs);   // XeSS Frame Generation's frame constants (fg_d3d11_feeder.h); nothing without its bridge
         ok=xessEvaluate(context,f.slot,g.color.texture.Get(),g.depth[depthIndex].texture.Get(),
             g.motion.texture.Get(),g.output[0].texture.Get(),f.renderWidth,f.renderHeight,
             evalW,evalH,f.jitterX,f.jitterY,reset,hdr,reason);

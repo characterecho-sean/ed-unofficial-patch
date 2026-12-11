@@ -119,7 +119,8 @@ extern "C" IMAGE_DOS_HEADER __ImageBase;
 #include "vscreen_res.h"
 #include "celestial_motion.h"
 #include "desktop_vsync.h"  // in VR Elite's Present goes out with sync interval 0: the headset paces the frame, not the monitor
-#include "xess_fg.h"        // XeSS Frame Generation: the flat swap chain bridged to a D3D12 proxy on Elite's window
+#include "fg_d3d11_feeder.h" // hidden flat swap chain and its presenting window
+#include "xess_fg.h"        // XeSS Frame Generation status and debug view
 
 namespace edvr {
 namespace {

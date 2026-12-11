@@ -24,7 +24,7 @@
 #include "xess_engine.h"
 #include "fsr4_engine.h"
 #include "dittosr_engine.h"
-#include "xess_fg.h"   // xessFgWanted: the resolver keeps the edge strip's motion for frame generation
+#include "fg_d3d11_feeder.h"   // xessFgWanted: the resolver keeps the edge strip's motion for frame generation
 #include "flat_projection_recipes.h"
 #include "flat_shader_classifier.h"
 #include "flat_projection_ownership.h"
@@ -7938,7 +7938,7 @@ FlatRuntimeDrawScope::FlatRuntimeDrawScope(ID3D11DeviceContext* context, uint32_
         fgOnFootHud = true;
         fgOnFootHudPair = k.vs;
     }
-    // XeSS-FG's HUD-less picture (xess_fg.h): the output copy, whatever the UI layer does with it. A Draw, or a DrawInstanced that is the same as one.
+    // XeSS-FG's HUD-less picture (fg_d3d11_feeder.h): the output copy, whatever the UI layer does with it. A Draw, or a DrawInstanced that is the same as one.
     // For both kinds the first vertex is `base` (vscreen.cpp passes 0 as `start`).
     if (copy && (kind == 'D' || kind == 'N') && instances == 1 && startInstance == 0 && xessFgWantsHudless()) {
         fgHudless = true;
@@ -8363,7 +8363,7 @@ FlatRuntimeDrawScope::FlatRuntimeDrawScope(ID3D11DeviceContext* context, uint32_
     }
     fetchCelestialRecords(ctx, f);   // planet patch motion: this frame's records for the resolve's t18
     concoursePaneBakeFrame(ctx, f.color, f.depth, f.camera, f.renderWidth, f.renderHeight);   // TEMPORARY (docs\concourse-cull-2026-11-05.md): one relaxed load when no bake runs
-    f.keepOffscreenMotion = s.engine == FlatMonoResolveMode::Xess && xessFgWanted();   // frame generation's edge strip (xess_fg.h)
+    f.keepOffscreenMotion = s.engine == FlatMonoResolveMode::Xess && xessFgWanted();   // frame generation's edge strip (fg_d3d11_feeder.h)
     if (!flatMonoResolve(s.device.Get(), ctx, f, &outputView, &s.reason)) {
         const char* temporalReason=s.reason;
         const char* fallbackReason=nullptr;
@@ -8728,7 +8728,7 @@ void FlatRuntimeDrawScope::treatHdr(const FlatMonoFrame& selected, uint32_t srvS
     reach("resolve");   // the frame is the resolver's from here
     fetchCelestialRecords(ctx, f);   // planet patch motion: this frame's records for the resolve's t18
     concoursePaneBakeFrame(ctx, f.color, f.depth, f.camera, f.renderWidth, f.renderHeight);   // TEMPORARY (docs\concourse-cull-2026-11-05.md): one relaxed load when no bake runs
-    f.keepOffscreenMotion = s.engine == FlatMonoResolveMode::Xess && xessFgWanted();   // frame generation's edge strip (xess_fg.h)
+    f.keepOffscreenMotion = s.engine == FlatMonoResolveMode::Xess && xessFgWanted();   // frame generation's edge strip (fg_d3d11_feeder.h)
     if (!flatMonoResolve(s.device.Get(), ctx, f, &outputView, &s.reason)) {
         const char* temporalReason = s.reason;
         // The backend (or the route's own guard) refused before H was written. Recover the jitter into H, or decline.
@@ -8953,7 +8953,7 @@ void FlatRuntimeDrawScope::beginActualDraw(ID3D11Buffer* indirectArgs,UINT indir
         // goes into the layer as the plain lines the game drew (the module counts it).
         if(uiTaken&&uiBars)uiBarsBound=flatUiLayerBarsBegin(ctx,uiBarsVertices);
     }
-    // XeSS-FG's HUD-less picture (xess_fg.h): HOLD (the view still in the ship) is taken before the HUD layer's composite, so XeSS-FG holds the cockpit HUD
+    // XeSS-FG's HUD-less picture (fg_d3d11_feeder.h): HOLD (the view still in the ship) is taken before the HUD layer's composite, so XeSS-FG holds the cockpit HUD
     // where it is. FOLLOW (the view turning in the ship, xess_fg_hud_motion.h) is taken after it, so XeSS-FG moves the cockpit HUD with the cockpit.
     const bool fgTake = fgHudless && fgHudlessDraw;
     const bool fgFollow = fgTake && xessFgHudFollows(shipPoseForHud());
