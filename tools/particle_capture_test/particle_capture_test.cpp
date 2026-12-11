@@ -6,8 +6,10 @@
 //   P4 the probe: counts, the sampled mean, the clock's own cost taken off, "not exercised", the window, truncation
 //   P5 a smoke-free stretch after a plume: the bytes read from mapped memory, before and after
 //   P6 source pins (with a root argument): the probe and the retirement are wired where they run
+//   P7 the billboard CB uploads only when its payload bits change or its cached contents are invalid
 #include "particle_capture_core.h"
 #include "unmap_read_probe.h"
+#include "particle_cb_upload_cases.h"
 
 #include <cstdio>
 #include <cstring>
@@ -348,7 +350,7 @@ int main(int argc, char** argv) {
     if (argc < 2) return 2;
     const std::string mode = argv[1];
     if (mode == "--dry-run") {
-        std::puts("particle_capture_test: P1-P6 pure cases; no files, no GPU device");
+        std::puts("particle_capture_test: P1-P7 pure cases; no files, no GPU device");
         return 0;
     }
     if (mode != "--self-test") return 2;
@@ -358,7 +360,8 @@ int main(int argc, char** argv) {
     p4Probe();
     p5Session();
     if (argc > 2) p6Pins(argv[2]);
+    particleCbUploadCases(check);
     if (failures) { std::printf("particle_capture_test: %d FAILED\n", failures); return 1; }
-    std::puts("particle_capture_test: PASS P1-P6");
+    std::puts("particle_capture_test: PASS P1-P7");
     return 0;
 }
