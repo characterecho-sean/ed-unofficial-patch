@@ -1392,8 +1392,19 @@ const char* skinWiringProblem(const std::string& engine, const std::string& join
         const size_t span = text.rfind("GpuCensusScope census(ctx, GpuCensusSection::FrameEngineVelocity);", at);
         return span != std::string::npos && at - span < 1400;
     };
-    if (count(engine, "GpuCensusScope clearCensus(ctx, GpuCensusSection::FrameSkinSourceClear);") != 1) return "the source's target 7 clear is not begun exactly once in engine_velocity.cpp";
-    if (count(engine, "GpuCensusScope clearCensus(ctx, GpuCensusSection::FrameSkinEyeClear);") != 1) return "the eyes' target 7 clear is not begun exactly once in engine_velocity.cpp";
+    // The lazy clear has one owner; its selector still assigns the source and
+    // eye work to distinct census sections, with one scope around the clear.
+    if (count(engine, "eye == kEngineVelocitySourceEye ? GpuCensusSection::FrameSkinSourceClear :") != 1) return "the source's target 7 clear is not begun exactly once in engine_velocity.cpp";
+    if (count(engine, ": GpuCensusSection::FrameSkinEyeClear;") != 1) return "the eyes' target 7 clear is not begun exactly once in engine_velocity.cpp";
+    const std::string commonScope = "GpuCensusScope clearCensus(ctx, section);";
+    const std::string commonClear = "ctx->ClearRenderTargetView(e.skinRtv.Get(), zero);";
+    if (count(engine, commonScope.c_str()) != 1 || count(engine, commonClear.c_str()) != 1)
+        return "the target 7 common clear is not priced exactly once";
+    const size_t sectionAt = engine.find("const auto section = eye == kEngineVelocitySourceEye ?");
+    const size_t scopeAt = engine.find(commonScope);
+    const size_t clearAt = engine.find(commonClear);
+    if (!(sectionAt < scopeAt && scopeAt < clearAt && clearAt - sectionAt < 500))
+        return "the target 7 common clear is outside its selected census scope";
     if (!insideEngineSpan(engine, "FrameSkinSourceClear") || !insideEngineSpan(engine, "FrameSkinEyeClear")) return "a target 7 clear is not inside the engine velocity span";
     if (engine.find("GpuCensusSection::FrameSkinJoin") != std::string::npos || engine.find("GpuCensusSection::FrameSkinPose") != std::string::npos) return "the join or the pose table is begun outside skin_join_gpu.cpp";
     if (count(join, "GpuCensusScope joinCensus(ctx, GpuCensusSection::FrameSkinJoin);") != 1) return "the join is not begun exactly once in skin_join_gpu.cpp";
@@ -1433,8 +1444,21 @@ void skinWiringCases() {
         return text;
     };
     std::vector<Mutant> mutants;
-    mutants.push_back({"the source's clear not begun", without(engine, "GpuCensusScope clearCensus(ctx, GpuCensusSection::FrameSkinSourceClear);"), join, "source's target 7 clear"});
-    mutants.push_back({"the eyes' clear not begun", without(engine, "GpuCensusScope clearCensus(ctx, GpuCensusSection::FrameSkinEyeClear);"), join, "eyes' target 7 clear"});
+    mutants.push_back({"the source's clear not begun", without(engine, "eye == kEngineVelocitySourceEye ? GpuCensusSection::FrameSkinSourceClear :"), join, "source's target 7 clear"});
+    mutants.push_back({"the eyes' clear not begun", without(engine, "GpuCensusSection::FrameSkinEyeClear;"), join, "eyes' target 7 clear"});
+    mutants.push_back({"the common clear not begun", without(engine, "GpuCensusScope clearCensus(ctx, section);"), join, "common clear is not priced exactly once"});
+    mutants.push_back({"the common clear not issued", without(engine, "ctx->ClearRenderTargetView(e.skinRtv.Get(), zero);"), join, "common clear is not priced exactly once"});
+    mutants.push_back({"the common census duplicated", engine + "\nGpuCensusScope clearCensus(ctx, section);", join, "common clear is not priced exactly once"});
+    {
+        std::string moved = engine;
+        const std::string scope = "GpuCensusScope clearCensus(ctx, section);";
+        const size_t at = moved.find(scope);
+        if (at != std::string::npos) moved.erase(at, scope.size());
+        const std::string call = "ctx->ClearRenderTargetView(e.skinRtv.Get(), zero);";
+        const size_t clearAt = moved.find(call);
+        if (clearAt != std::string::npos) moved.insert(clearAt + call.size(), "\n" + scope);
+        mutants.push_back({"the common clear outside its scope", moved, join, "outside its selected census scope"});
+    }
     mutants.push_back({"the join not begun", engine, without(join, "GpuCensusScope joinCensus(ctx, GpuCensusSection::FrameSkinJoin);"), "join is not begun"});
     mutants.push_back({"the pose table not begun", engine, without(join, "GpuCensusScope poseCensus(ctx, GpuCensusSection::FrameSkinPose);"), "pose table is not begun"});
     mutants.push_back({"a probe of the join's clear back in the join", engine, join + "\n// GpuCensusSection::FrameSkinJoinClearProbe", "back in the call sites"});

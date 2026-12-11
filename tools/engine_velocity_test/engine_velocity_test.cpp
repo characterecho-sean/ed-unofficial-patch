@@ -49,6 +49,7 @@
 #include "overlay_depth_gpu_tests.h"
 #include "emit_tests.h"
 #include "math_tests.h"
+#include "skin_clear_tests.h"
 #include "consumer_tests.h"
 #include "capture_tests.h"
 #include "primary_copy_tests.h"
@@ -495,6 +496,7 @@ int wmain(int argc, wchar_t** argv) {
     shader_tests::run({device.Get(), context.Get(), &check});
     overlay_depth_gpu_tests::run(device.Get(), context.Get(), &check);
     emit_tests::run({&check});
+    skin_clear_tests::run(&check);
     math_tests::run({device.Get(), context.Get(), &check});
     consumer_tests::run({device.Get(), context.Get(), &check});
     for (const auto& primary : emit_tests::g_joinedPrimary)

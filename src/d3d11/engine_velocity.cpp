@@ -32,6 +32,7 @@
 #include "engine_velocity_families.h"
 #include "engine_velocity_unkeyed.h"
 #include "engine_velocity_state.h"
+#include "engine_velocity_skin_clear.h"
 #include "engine_motion_cpu.h"   // the CPU instrument: the draw side, apply, the tees and the lazy patches are timed here
 #include "exposure_fix.h"   // lookupShaderHash: the PS shadow probe reads the registry
 #include "flat_compute_readback.h"
@@ -239,7 +240,7 @@ struct SkinStats {
     uint64_t draws = 0;            // substituted draws that wrote target 7
     uint64_t drawsOff = 0;         // substituted draws of a skinned family whose pixel shader exports no E: it writes "no history" (exactly zero) to target 7
     uint64_t unsafeDeclined = 0;   // skinned family draws NOT substituted because their pixel shader could take neither write (patchedPsFor says which, once)
-    uint64_t eyeFrames = 0;        // eye-frames with target 7 bound
+    uint64_t eyeFrames = 0;        // eye target 7 clears, once per eye-frame with a bound skinned draw
     uint64_t slotTaken = 0;        // pass bindings where target 7 already held the game's own target
     uint64_t viewsGiven = 0, viewsLive = 0;   // compose requests that got the skin view, and of those the ones with a live join
     uint64_t sourceViews = 0, sourceLive = 0; // the on-foot source's views handed out with target 7 (the world route's, the screen motion's), and with a live join
@@ -322,14 +323,14 @@ struct Eye {
     Ptr<ID3D11RenderTargetView> slotsRtv;
     Ptr<ID3D11ShaderResourceView> slotsSrv;
     // F2 (VR eyes only): target 7, the skinned characters' E = previous - current position in centimetres and a valid flag, at the
-    // slot target's size. Cleared to zero (valid 0) with the slot target every eye-frame; written by the skinned pairs' draws.
+    // slot target's size. Cleared to zero (valid 0) before the eye-frame's first bound skinned draw; written by the skinned pairs' draws.
     Ptr<ID3D11Texture2D> skin;
     Ptr<ID3D11RenderTargetView> skinRtv;
     Ptr<ID3D11ShaderResourceView> skinSrv;
     bool skinBound = false;            // target 7 is bound with the slot target in the pass binding now in force
     bool skinFailed = false;           // its creation failed at this size
     uint32_t skinWrittenFrame = ~0u;   // the present frame a draw with target 7's write mask on was issued
-    uint32_t skinClearedFrame = ~0u;   // the present frame the source's target 7 was cleared (the source clears at its first skinned draw, not at the eye-frame's start)
+    uint32_t skinClearedFrame = ~0u;   // the present frame this eye/source's target 7 was cleared, at its first bound skinned draw
     Ptr<ID3D11Texture2D> overlayBase;
     Ptr<ID3D11ShaderResourceView> overlayBaseSrv;
     bool overlayGroup = false;
@@ -1517,6 +1518,7 @@ FlatMarkerPlane* flatMarkerPlane(ID3D11DeviceContext* ctx, ID3D11Texture2D* dept
 // (docs/vr-holo-me-head-flick-2026-11-05.md). A failure is remembered until the size changes and costs the eye its second skin only.
 void makeSkinTarget(ID3D11DeviceContext* ctx, Eye& e, int eye, unsigned width, unsigned height) {
     e.skin.Reset(); e.skinRtv.Reset(); e.skinSrv.Reset(); e.skinBound = false;
+    e.skinWrittenFrame = e.skinClearedFrame = ~0u;
     D3D11_TEXTURE2D_DESC d{};
     d.Width = width; d.Height = height; d.MipLevels = 1; d.ArraySize = 1; d.SampleDesc.Count = 1;
     d.Format = DXGI_FORMAT_R32G32B32A32_FLOAT;
@@ -2176,7 +2178,7 @@ void slowPath(ID3D11DeviceContext* ctx, bool rtv0Eye) {
         e.bindingStale = false;
         // In flat profile, flatMarkerPlane() already cleared the slot target on first use this frame and target 7 is
         // never created; skip opening a dead GpuTimer + census span around an empty no-op.
-        const bool needEyeClear = !runtimeFlatProfile() || (e.skinRtv && eye != kEngineVelocitySourceEye);
+        const bool needEyeClear = !runtimeFlatProfile();
         const float cleared[4] = {-1.0f, 0.0f, 0.0f, 0.0f};
         const int clearTimer = needEyeClear ? beginCapture(ctx, kCaptureClear) : -1;
         if (needEyeClear) {
@@ -2187,18 +2189,6 @@ void slowPath(ID3D11DeviceContext* ctx, bool rtv0Eye) {
             // pre-world foreign marker must survive the source's first draw.
             if(!runtimeFlatProfile())ctx->ClearRenderTargetView(e.slotsRtv.Get(), cleared);
             engineVelocityNoteStateCalls(1);
-            // F2: target 7 starts the eye-frame at zero: valid 0 everywhere, so a pixel no skinned draw wrote is "no history". The on-foot source's
-            // (3808x2142 in the F14 flight, 65 MB) is cleared at its first skinned draw instead (below): most frames on foot draw no character.
-            if (e.skinRtv && eye != kEngineVelocitySourceEye) {
-                const float zero[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-                {
-                    // (F16: this clear alone, nested in the engine velocity span above: the census prices it on its own line)
-                    GpuCensusScope clearCensus(ctx, GpuCensusSection::FrameSkinEyeClear);
-                    ctx->ClearRenderTargetView(e.skinRtv.Get(), zero);
-                }
-                engineVelocityNoteStateCalls(1);
-                ++g_skinStats.eyeFrames;
-            }
         }
         endCapture(ctx, clearTimer);
         const int snapTimer = beginCapture(ctx, kCaptureSnapshot);
@@ -2442,19 +2432,23 @@ void slowPath(ID3D11DeviceContext* ctx, bool rtv0Eye) {
         g_bound.skinSrvs = true;
         if (!sv.live) ++g_skinStats.notLive;
     }
-    if (skinDraw && e.skinBound) {
-        if (eye == kEngineVelocitySourceEye && e.skinClearedFrame != frame && e.skinRtv) {
-            const float zero[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-            GpuCensusScope census(ctx, GpuCensusSection::FrameEngineVelocity);
-            {
-                // (F16: this clear alone, nested in the engine velocity span above: the census prices it on its own line)
-                GpuCensusScope clearCensus(ctx, GpuCensusSection::FrameSkinSourceClear);
-                ctx->ClearRenderTargetView(e.skinRtv.Get(), zero);
-            }
-            engineVelocityNoteStateCalls(1);
-            e.skinClearedFrame = frame;
-            ++g_skinStats.sourceClears;
+    // Every accepted skinned draw writes E or "no history"; rigid substituted draws have target 7's write mask off.
+    // Clear before the first bound skinned draw so uncovered pixels have valid 0, including after frames with no skinned draw.
+    if (engineVelocitySkinClearNeeded(skinDraw, e.skinBound, e.skinRtv != nullptr, e.skinClearedFrame, frame)) {
+        const float zero[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+        GpuCensusScope census(ctx, GpuCensusSection::FrameEngineVelocity);
+        {
+            // This clear alone, nested in the engine velocity span: the census prices it on its own line.
+            const auto section = eye == kEngineVelocitySourceEye ? GpuCensusSection::FrameSkinSourceClear : GpuCensusSection::FrameSkinEyeClear;
+            GpuCensusScope clearCensus(ctx, section);
+            ctx->ClearRenderTargetView(e.skinRtv.Get(), zero);
         }
+        engineVelocityNoteStateCalls(1);
+        e.skinClearedFrame = frame;
+        if (eye == kEngineVelocitySourceEye) ++g_skinStats.sourceClears;
+        else ++g_skinStats.eyeFrames;
+    }
+    if (skinDraw && e.skinBound) {
         if (exportsE) { e.skinWrittenFrame = frame; ++g_skinStats.draws; }
         else ++g_skinStats.drawsOff;   // (it wrote "no history": zeroes)
     }
@@ -2547,7 +2541,7 @@ void skinSummaryLocked(ID3D11DeviceContext* ctx) {
     if (med < 0.0) { std::snprintf(medText, sizeof(medText), "-"); std::snprintf(p99Text, sizeof(p99Text), "-"); }
     else { std::snprintf(medText, sizeof(medText), "%.3g", med); std::snprintf(p99Text, sizeof(p99Text), "%.3g", p99); }
     Log::get().note("skin join: second skin this window: binds writing E %llu, writing no history %llu (a skinned pixel shader that exports no E: valid 0), not substituted %llu, "
-                    "eye-frames with target 7 %llu, target 7 taken by the game %llu, "
+                    "eye target 7 clears %llu, target 7 taken by the game %llu, "
                     "binds without a live join %llu, vertex patches refused %llu | compose: skinned pixels on the trained path (joined %llu, masked %llu), "
                     "|E| over the joined ones: median >= %s cm, p99 >= %s cm | views given %llu (live %llu) | on-foot source (F2 on foot): target 7 handed to the screen shader "
                     "and the world route %llu times (live %llu), cleared %llu times.",
