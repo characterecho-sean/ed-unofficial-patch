@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -18,6 +19,7 @@
 #include "../common/runtime_profile.h"
 #include "binding_shadow.h"
 #include "concourse_cull_core.h"
+#include "concourse_front_pair.h"
 #include "concourse_glass_layout.h"
 #include "concourse_vr_bake_core.h"   // TEMPORARY (the VR bake): the capture shader's inverse and its limits
 #include "depth_probe.h"              // TEMPORARY (the VR bake): each eye's scene depth, and a draw's eye by its depth view
@@ -202,9 +204,19 @@ std::atomic<bool> g_bdSceneCopied{false};           // a scene copy was taken si
 std::atomic<void*> g_bdSceneSource{nullptr};        // the render target resource the copy came from (identity only; a capture pass needs the same one bound)
 std::atomic<ID3D11Texture2D*> g_bdScene{nullptr}, g_bdDepth{nullptr};
 std::atomic<ID3D11ShaderResourceView*> g_bdSceneSrv{nullptr}, g_bdDepthSrv{nullptr};
-std::atomic<ID3D11Texture2D*> g_bdBack{nullptr}, g_bdFront{nullptr}, g_bdDistBack{nullptr}, g_bdDistFront{nullptr};
+std::atomic<ID3D11Texture2D*> g_bdBack{nullptr}, g_bdDistBack{nullptr};
 std::atomic<ID3D11UnorderedAccessView*> g_bdBackUav{nullptr}, g_bdDistBackUav{nullptr};
-std::atomic<ID3D11ShaderResourceView*> g_bdFrontSrv{nullptr}, g_bdDistFrontSrv{nullptr};
+bool g_bdBackPublished = false;                   // the render thread: this back pair has been copied to the front since its last clear or capture arm
+UINT g_bdBackSize = 0;                           // fixed at prepare, until this back pair is released
+std::atomic<uint32_t> g_bakeFrameHeight{0};       // the render height of the frame last resolved
+bool g_bdBackAbandoned = false;                   // the render thread: a finished, cancelled or refused writer has no remaining result to publish
+using BackdropFrontPair = cc::BackdropFrontPair<ID3D11Texture2D, ID3D11ShaderResourceView>;
+using BackdropFrontStore = cc::BackdropFrontStore<ID3D11Texture2D, ID3D11ShaderResourceView>;
+BackdropFrontStore& bdFrontPair() noexcept {
+    // Explicit station/device cleanup empties this store. Process termination must not release D3D objects under the loader lock.
+    static auto* const store = new BackdropFrontStore;
+    return *store;
+}
 std::atomic<ID3D11Buffer*> g_bdOrigin{nullptr};     // 16 bytes: the camera at the first capture of this visit (Buffer<float4> originBuf)
 std::atomic<ID3D11ShaderResourceView*> g_bdOriginSrv{nullptr};
 std::atomic<bool> g_bdOriginSet{false};             // g_bdOrigin holds this visit's origin
@@ -471,7 +483,7 @@ void shaderHashes(ID3D11DeviceContext* ctx, uint64_t* vs, uint64_t* ps) noexcept
 
 void releaseStates() noexcept {
     // The draw threads may hold the pointers for one more draw, and the old device owns the objects: not released (a device change is rare).
-    releaseBackdrop();   // the exception: the cube is about 230 MB
+    releaseBackdrop();   // the exception: the front pair is about 320 MiB, plus 240 MiB while the back pair is held
     releaseBackdropShaders();   // the device is gone or going: the shaders belong to it
     g_statesReady.store(false, std::memory_order_release);
     g_bsFactor.store(nullptr, std::memory_order_release);
@@ -1439,6 +1451,16 @@ void releaseAtomic(std::atomic<T*>& a) noexcept {
     if (p) p->Release();
 }
 
+void releaseBackPair() noexcept {
+    releaseAtomic(g_bdBackUav);
+    releaseAtomic(g_bdDistBackUav);
+    releaseAtomic(g_bdBack);
+    releaseAtomic(g_bdDistBack);
+    g_bdBackPublished = false;
+    g_bdBackSize = 0;
+    g_bdBackAbandoned = false;
+}
+
 void releaseBackdrop() noexcept {
     g_bakeBaked.store(false, std::memory_order_release);
     g_bdArmed.store(false, std::memory_order_release);
@@ -1454,14 +1476,8 @@ void releaseBackdrop() noexcept {
     releaseAtomic(g_bdDepth);
     releaseAtomic(g_bdOriginSrv);
     releaseAtomic(g_bdOrigin);
-    releaseAtomic(g_bdBackUav);
-    releaseAtomic(g_bdDistBackUav);
-    releaseAtomic(g_bdFrontSrv);
-    releaseAtomic(g_bdDistFrontSrv);
-    releaseAtomic(g_bdBack);
-    releaseAtomic(g_bdFront);
-    releaseAtomic(g_bdDistBack);
-    releaseAtomic(g_bdDistFront);
+    releaseBackPair();
+    bdFrontPair().store({});   // draw/copy snapshots retain the retired pair until their last use
     // The three backdrop pixel shaders are not released here: they are made per device, like g_csBake, and kept across the cube's release so a concourse entry does not
     // create them again (releaseBackdropShaders, from releaseStates, and makeBackdropShaders on a device change).
     releaseAtomic(g_bdSampler);
@@ -1516,38 +1532,87 @@ bool bdRefuse(const char* why) noexcept {
     return false;
 }
 
-UINT bdMipCount() noexcept {
-    UINT n = 1;
-    for (UINT s = cc::kBackdropCubeSize; s > 1; s >>= 1) ++n;
-    return n;
+UINT bdMipCount(UINT size) noexcept { return cc::backdropCubeMipCount(size); }
+
+UINT bdFrontSize() noexcept {
+    const auto pair = bdFrontPair().load();
+    D3D11_TEXTURE2D_DESC td{};
+    if (pair.tex[0]) pair.tex[0]->GetDesc(&td);
+    return td.Width ? td.Width : cc::backdropCubeSizeFor(g_bakeFrameHeight.load(std::memory_order_relaxed));
+}
+
+bool makeFrontPair(ID3D11Device* device, UINT size, BackdropFrontPair& pair) noexcept {
+    for (int k = 0; k < 2; ++k) {
+        D3D11_TEXTURE2D_DESC td{};
+        td.Width = td.Height = size;
+        td.MipLevels = bdMipCount(size);
+        td.ArraySize = 6;
+        td.Format = k == 0 ? DXGI_FORMAT_R16G16B16A16_FLOAT : DXGI_FORMAT_R16_FLOAT;
+        td.SampleDesc.Count = 1;
+        td.Usage = D3D11_USAGE_DEFAULT;
+        td.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+        td.MiscFlags = D3D11_RESOURCE_MISC_TEXTURECUBE | D3D11_RESOURCE_MISC_GENERATE_MIPS;
+        if (FAILED(device->CreateTexture2D(&td, nullptr, &pair.tex[k])) || !pair.tex[k]) return bdRefuse("a front cube could not be made");
+        D3D11_SHADER_RESOURCE_VIEW_DESC sd{};
+        sd.Format = td.Format;
+        sd.ViewDimension = D3D11_SRV_DIMENSION_TEXTURECUBE;
+        sd.TextureCube.MipLevels = td.MipLevels;
+        if (FAILED(device->CreateShaderResourceView(pair.tex[k], &sd, &pair.srv[k])) || !pair.srv[k]) return bdRefuse("a front cube view could not be made");
+    }
+    return true;
+}
+
+void storeFrontPair(BackdropFrontPair& pair) noexcept {
+    bdFrontPair().store(std::move(pair));
 }
 
 // The back textures' mip 0 goes into the front ones slice by slice (their mip counts differ, so not CopyResource), then the front mips are built. Unwritten texels are zero
 // in every channel and written ones have alpha 1, so each mip is premultiplied by coverage (its alpha), in the colour cube and in the distance cube alike.
-void backdropPublishFront(ID3D11DeviceContext* imm) noexcept {
+bool backdropPublishFront(ID3D11DeviceContext* imm) noexcept {
     ID3D11Texture2D* back = g_bdBack.load(std::memory_order_acquire);
-    ID3D11Texture2D* front = g_bdFront.load(std::memory_order_acquire);
     ID3D11Texture2D* dback = g_bdDistBack.load(std::memory_order_acquire);
-    ID3D11Texture2D* dfront = g_bdDistFront.load(std::memory_order_acquire);
-    ID3D11ShaderResourceView* srv = g_bdFrontSrv.load(std::memory_order_acquire);
-    ID3D11ShaderResourceView* dsrv = g_bdDistFrontSrv.load(std::memory_order_acquire);
-    if (!imm || !back || !front || !dback || !dfront || !srv || !dsrv) return;
+    const auto current = bdFrontPair().load();
+    ID3D11Texture2D* front = current.tex[0];
+    ID3D11Texture2D* dfront = current.tex[1];
+    ID3D11ShaderResourceView* srv = current.srv[0];
+    ID3D11ShaderResourceView* dsrv = current.srv[1];
+    if (!imm || !back || !front || !dback || !dfront || !srv || !dsrv) return false;
+    BackdropFrontPair replacement;
+    D3D11_TEXTURE2D_DESC frontDesc{};
+    front->GetDesc(&frontDesc);
+    const bool resize = frontDesc.Width != g_bdBackSize;
+    if (resize) {
+        ID3D11Device* device = nullptr;
+        back->GetDevice(&device);
+        const bool made = device && makeFrontPair(device, g_bdBackSize, replacement);
+        if (device) device->Release();
+        if (!made) return false;   // keep displaying the previous bake if allocation fails
+        front = replacement.tex[0];
+        dfront = replacement.tex[1];
+        srv = replacement.srv[0];
+        dsrv = replacement.srv[1];
+    }
     FlatComputeInternalScope internal;
-    const UINT mips = bdMipCount();
+    const UINT mips = bdMipCount(g_bdBackSize);
     for (UINT slice = 0; slice < 6; ++slice) {
         imm->CopySubresourceRegion(front, D3D11CalcSubresource(0, slice, mips), 0, 0, 0, back, D3D11CalcSubresource(0, slice, 1), nullptr);
         imm->CopySubresourceRegion(dfront, D3D11CalcSubresource(0, slice, mips), 0, 0, 0, dback, D3D11CalcSubresource(0, slice, 1), nullptr);
     }
     imm->GenerateMips(srv);
     imm->GenerateMips(dsrv);
+    if (resize) storeFrontPair(replacement);   // both cubes and their mips are ready before any view changes
+    g_bdBackPublished = true;
+    return true;
 }
+
+bool ensureBackPair(ID3D11Device* device, UINT size, bool seedFromFront) noexcept;
 
 // A new visit (treat rose): the back cubes are emptied, the front ones follow, the origin is forgotten.
 void backdropReset(ID3D11Device* device) noexcept {
     const bool had = g_bdCubeValid.load(std::memory_order_relaxed) || g_bdOriginSet.load(std::memory_order_relaxed);
-    ID3D11UnorderedAccessView* u1 = g_bdBackUav.load(std::memory_order_acquire);
-    ID3D11UnorderedAccessView* u2 = g_bdDistBackUav.load(std::memory_order_acquire);
-    if (had && device && u1 && u2) {
+    if (had && device && ensureBackPair(device, bdFrontSize(), false)) {
+        ID3D11UnorderedAccessView* u1 = g_bdBackUav.load(std::memory_order_acquire);
+        ID3D11UnorderedAccessView* u2 = g_bdDistBackUav.load(std::memory_order_acquire);
         ID3D11DeviceContext* imm = nullptr;
         device->GetImmediateContext(&imm);
         if (imm) {
@@ -1556,9 +1621,12 @@ void backdropReset(ID3D11Device* device) noexcept {
                 const FLOAT zero[4] = {};
                 imm->ClearUnorderedAccessViewFloat(u1, zero);
                 imm->ClearUnorderedAccessViewFloat(u2, zero);
+                g_bdBackPublished = false;
             }
             backdropPublishFront(imm);
             imm->Release();
+        } else {
+            g_bdBackAbandoned = true;   // allocation succeeded, but no reset can be submitted
         }
     }
     g_bdCubeValid.store(false, std::memory_order_release);
@@ -1629,52 +1697,30 @@ bool bdFormatOk(ID3D11Device* device, DXGI_FORMAT fmt, const char* name) noexcep
     return true;
 }
 
-// The cube pairs, the views, the origin buffer, the sampler and both shaders; made once per device (releaseBackdrop undoes it). A refusal is one log line and leaves nothing
-// half-made.
+// The front pair, its views, the origin buffer, the sampler and the shaders. The back pair is made separately, only for a bake or capture.
 bool makeBackdropResources(ID3D11Device* device) noexcept {
-    if (g_bdBack.load() && g_bdFront.load() && g_bdDistBack.load() && g_bdDistFront.load() && g_bdBackUav.load() && g_bdDistBackUav.load() && g_bdFrontSrv.load() &&
-        g_bdDistFrontSrv.load() && g_bdOrigin.load() && g_bdOriginSrv.load() && g_psBdCapture.load() && g_psBdShow.load() && g_psBdProbe.load() && g_bdSampler.load())
+    if (bdFrontPair().load().complete() && g_bdOrigin.load() && g_bdOriginSrv.load() && g_psBdCapture.load() && g_psBdShow.load() && g_psBdProbe.load() && g_bdSampler.load())
         return true;
     releaseBackdrop();
     const DXGI_FORMAT cfmt = DXGI_FORMAT_R16G16B16A16_FLOAT, dfmt = DXGI_FORMAT_R16_FLOAT;
     if (!bdFormatOk(device, cfmt, "R16G16B16A16_FLOAT") || !bdFormatOk(device, dfmt, "R16_FLOAT")) return false;
-    const UINT size = cc::kBackdropCubeSize;
-    const UINT mips = bdMipCount();
-    // No initial data: the back pair used to be uploaded as 12 subresources of zeros (a 33.5 MB vector, about 240 MB of copies, on every entry). They are cleared on the GPU below instead,
-    // before the first read of either (backdropPublishFront reads the back pair; the front pair, never given data, is wholly written by it).
-    ID3D11Texture2D* tex[4] = {};   // colour back, colour front, distance back, distance front
-    HRESULT h[4] = {};
-    for (int k = 0; k < 4; ++k) {
-        const bool isBack = (k % 2) == 0;
-        D3D11_TEXTURE2D_DESC td{};
-        td.Width = td.Height = size;
-        td.MipLevels = isBack ? 1u : mips;
-        td.ArraySize = 6;
-        td.Format = k < 2 ? cfmt : dfmt;
-        td.SampleDesc.Count = 1;
-        td.Usage = D3D11_USAGE_DEFAULT;
-        td.BindFlags = isBack ? D3D11_BIND_UNORDERED_ACCESS : (D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE);
-        td.MiscFlags = D3D11_RESOURCE_MISC_TEXTURECUBE | (isBack ? 0u : D3D11_RESOURCE_MISC_GENERATE_MIPS);
-        h[k] = device->CreateTexture2D(&td, nullptr, &tex[k]);
-    }
-    ID3D11UnorderedAccessView* uav[2] = {};
-    ID3D11ShaderResourceView* srv[2] = {};
-    HRESULT hv[4] = {E_FAIL, E_FAIL, E_FAIL, E_FAIL};
-    if (tex[0] && tex[1] && tex[2] && tex[3]) {
+    const UINT size = cc::backdropCubeSizeFor(g_bakeFrameHeight.load(std::memory_order_relaxed));
+    const UINT mips = bdMipCount(size);
+    BackdropFrontPair pair;
+    if (!makeFrontPair(device, size, pair)) return false;
+    auto& tex = pair.tex;
+    auto& srv = pair.srv;
+    ID3D11RenderTargetView* rtv[2] = {};   // temporary views to clear mip 0 of all six front faces
+    HRESULT hv[2] = {E_FAIL, E_FAIL};
+    if (tex[0] && tex[1]) {
         for (int k = 0; k < 2; ++k) {
-            D3D11_UNORDERED_ACCESS_VIEW_DESC ud{};
-            ud.Format = k == 0 ? cfmt : dfmt;
-            ud.ViewDimension = D3D11_UAV_DIMENSION_TEXTURE2DARRAY;
-            ud.Texture2DArray.MipSlice = 0;
-            ud.Texture2DArray.FirstArraySlice = 0;
-            ud.Texture2DArray.ArraySize = 6;
-            hv[k] = device->CreateUnorderedAccessView(tex[k * 2], &ud, &uav[k]);
-            D3D11_SHADER_RESOURCE_VIEW_DESC sd{};
-            sd.Format = k == 0 ? cfmt : dfmt;
-            sd.ViewDimension = D3D11_SRV_DIMENSION_TEXTURECUBE;
-            sd.TextureCube.MostDetailedMip = 0;
-            sd.TextureCube.MipLevels = static_cast<UINT>(-1);
-            hv[2 + k] = device->CreateShaderResourceView(tex[k * 2 + 1], &sd, &srv[k]);
+            D3D11_RENDER_TARGET_VIEW_DESC rd{};
+            rd.Format = k == 0 ? cfmt : dfmt;
+            rd.ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2DARRAY;
+            rd.Texture2DArray.MipSlice = 0;
+            rd.Texture2DArray.FirstArraySlice = 0;
+            rd.Texture2DArray.ArraySize = 6;
+            hv[k] = device->CreateRenderTargetView(tex[k], &rd, &rtv[k]);
         }
     }
     // The origin: 16 bytes, a copy destination for the camera's row of the game's constant buffer.
@@ -1704,29 +1750,33 @@ bool makeBackdropResources(ID3D11Device* device) noexcept {
     smd.MaxLOD = D3D11_FLOAT32_MAX;
     ID3D11SamplerState* smp = nullptr;
     const HRESULT h5 = device->CreateSamplerState(&smd, &smp);
-    bool good = smp && origin && originSrv && uav[0] && uav[1] && srv[0] && srv[1];
-    for (int k = 0; k < 4; ++k) good = good && tex[k] != nullptr && SUCCEEDED(h[k]);
+    ID3D11DeviceContext* imm = nullptr;
+    device->GetImmediateContext(&imm);
+    bool good = smp && origin && originSrv && srv[0] && srv[1] && rtv[0] && rtv[1] && imm && SUCCEEDED(ho) && SUCCEEDED(hos) && SUCCEEDED(h5);
+    for (int k = 0; k < 2; ++k) good = good && SUCCEEDED(hv[k]);
     if (!good) {
         char why[220];
-        std::snprintf(why, sizeof(why), "the cubes could not be made (textures hr %08X %08X %08X %08X, views %08X %08X %08X %08X, origin %08X %08X, sampler %08X)", static_cast<unsigned>(h[0]),
-                      static_cast<unsigned>(h[1]), static_cast<unsigned>(h[2]), static_cast<unsigned>(h[3]), static_cast<unsigned>(hv[0]), static_cast<unsigned>(hv[1]),
-                      static_cast<unsigned>(hv[2]), static_cast<unsigned>(hv[3]), static_cast<unsigned>(ho), static_cast<unsigned>(hos), static_cast<unsigned>(h5));
-        for (auto* p : tex) if (p) p->Release();
-        for (auto* p : uav) if (p) p->Release();
-        for (auto* p : srv) if (p) p->Release();
+        std::snprintf(why, sizeof(why), "the front resources could not be made (clear views %08X %08X, origin %08X %08X, sampler %08X, context %d)",
+                      static_cast<unsigned>(hv[0]), static_cast<unsigned>(hv[1]), static_cast<unsigned>(ho), static_cast<unsigned>(hos), static_cast<unsigned>(h5), imm ? 1 : 0);
+        for (auto* p : rtv) if (p) p->Release();
         if (origin) origin->Release();
         if (originSrv) originSrv->Release();
         if (smp) smp->Release();
+        if (imm) imm->Release();
         return bdRefuse(why);
     }
-    g_bdBack.store(tex[0], std::memory_order_release);
-    g_bdFront.store(tex[1], std::memory_order_release);
-    g_bdDistBack.store(tex[2], std::memory_order_release);
-    g_bdDistFront.store(tex[3], std::memory_order_release);
-    g_bdBackUav.store(uav[0], std::memory_order_release);
-    g_bdDistBackUav.store(uav[1], std::memory_order_release);
-    g_bdFrontSrv.store(srv[0], std::memory_order_release);
-    g_bdDistFrontSrv.store(srv[1], std::memory_order_release);
+    {
+        // The display can bind the front pair before a first capture succeeds. Initialize it without allocating a back pair.
+        FlatComputeInternalScope internal;
+        const FLOAT zero[4] = {};
+        for (int k = 0; k < 2; ++k) {
+            imm->ClearRenderTargetView(rtv[k], zero);
+            imm->GenerateMips(srv[k]);
+            rtv[k]->Release();
+        }
+    }
+    imm->Release();
+    storeFrontPair(pair);
     g_bdOrigin.store(origin, std::memory_order_release);
     g_bdOriginSrv.store(originSrv, std::memory_order_release);
     g_bdSampler.store(smp, std::memory_order_release);
@@ -1734,26 +1784,72 @@ bool makeBackdropResources(ID3D11Device* device) noexcept {
         releaseBackdrop();
         return false;
     }
-    ID3D11DeviceContext* imm = nullptr;
-    device->GetImmediateContext(&imm);
-    if (!imm) {
-        releaseBackdrop();
-        return bdRefuse("the cubes could not be cleared (no immediate context)");
-    }
-    {
-        // Both back cubes (one mip, six faces: the UAVs cover all of each) start as zero everywhere (alpha 0: nothing captured), as the uploaded zeros were. Their first reader is
-        // backdropPublishFront just below, in this call; no capture or bake pass can come earlier, as the cube is not published until this returns.
-        FlatComputeInternalScope internal;
-        const FLOAT zero[4] = {};
-        imm->ClearUnorderedAccessViewFloat(uav[0], zero);
-        imm->ClearUnorderedAccessViewFloat(uav[1], zero);
-    }
-    backdropPublishFront(imm);   // the front mips start as zero too: this copies the cleared back mip 0 into front mip 0 and builds the rest
-    imm->Release();
-    uint64_t texels = static_cast<uint64_t>(size) * size * 6u;
-    const uint64_t mb = (texels * (8u + 2u) + texels * (8u + 2u) * 4u / 3u) >> 20;
-    Log::get().note("concourse backdrop: cubes made: %u square x 6, colour R16G16B16A16_FLOAT and distance R16_FLOAT, %u mips on the front pair, about %u MB", static_cast<unsigned>(size),
+    const uint64_t texels = static_cast<uint64_t>(size) * size * 6u;
+    const uint64_t mb = (texels * (8u + 2u) * 4u / 3u) >> 20;
+    Log::get().note("concourse backdrop: front cubes made: %u square x 6, colour R16G16B16A16_FLOAT and distance R16_FLOAT, %u mips, about %u MiB", static_cast<unsigned>(size),
                     static_cast<unsigned>(mips), static_cast<unsigned>(mb));
+    return true;
+}
+
+// A bake chooses its size at prepare and clears the back pair itself. Incremental captures keep the published size and restore its mip 0, or start empty.
+bool ensureBackPair(ID3D11Device* device, UINT size, bool seedFromFront) noexcept {
+    if (g_bdBackSize == size && g_bdBack.load() && g_bdDistBack.load() && g_bdBackUav.load() && g_bdDistBackUav.load()) return true;
+    releaseBackPair();
+    const auto pair = bdFrontPair().load();
+    const auto& front = pair.tex;
+    if (!device || !front[0] || !front[1]) return bdRefuse("the back cubes need the front pair and a device");
+    D3D11_TEXTURE2D_DESC frontDesc[2] = {};
+    ID3D11Texture2D* tex[2] = {};
+    ID3D11UnorderedAccessView* uav[2] = {};
+    HRESULT ht[2] = {E_FAIL, E_FAIL}, hv[2] = {E_FAIL, E_FAIL};
+    for (int k = 0; k < 2; ++k) {
+        front[k]->GetDesc(&frontDesc[k]);
+        D3D11_TEXTURE2D_DESC td = frontDesc[k];
+        td.Width = td.Height = size;
+        td.MipLevels = 1;
+        td.BindFlags = D3D11_BIND_UNORDERED_ACCESS;
+        td.MiscFlags = D3D11_RESOURCE_MISC_TEXTURECUBE;
+        ht[k] = device->CreateTexture2D(&td, nullptr, &tex[k]);
+        if (tex[k]) {
+            D3D11_UNORDERED_ACCESS_VIEW_DESC ud{};
+            ud.Format = td.Format;
+            ud.ViewDimension = D3D11_UAV_DIMENSION_TEXTURE2DARRAY;
+            ud.Texture2DArray.MipSlice = 0;
+            ud.Texture2DArray.FirstArraySlice = 0;
+            ud.Texture2DArray.ArraySize = td.ArraySize;
+            hv[k] = device->CreateUnorderedAccessView(tex[k], &ud, &uav[k]);
+        }
+    }
+    ID3D11DeviceContext* imm = nullptr;
+    if (seedFromFront) device->GetImmediateContext(&imm);
+    if (!tex[0] || !tex[1] || !uav[0] || !uav[1] || FAILED(ht[0]) || FAILED(ht[1]) || FAILED(hv[0]) || FAILED(hv[1]) || (seedFromFront && !imm)) {
+        char why[180];
+        std::snprintf(why, sizeof(why), "the back cubes could not be made (textures hr %08X %08X, views %08X %08X, seed %d context %d)", static_cast<unsigned>(ht[0]),
+                      static_cast<unsigned>(ht[1]), static_cast<unsigned>(hv[0]), static_cast<unsigned>(hv[1]), seedFromFront ? 1 : 0, imm ? 1 : 0);
+        for (auto* p : uav) if (p) p->Release();
+        for (auto* p : tex) if (p) p->Release();
+        if (imm) imm->Release();
+        return bdRefuse(why);
+    }
+    if (seedFromFront) {
+        FlatComputeInternalScope internal;
+        if (g_bdCubeValid.load(std::memory_order_acquire) && frontDesc[0].Width == size && frontDesc[0].Height == size &&
+            frontDesc[1].Width == size && frontDesc[1].Height == size) {
+            for (int k = 0; k < 2; ++k)
+                for (UINT slice = 0; slice < frontDesc[k].ArraySize; ++slice)
+                    imm->CopySubresourceRegion(tex[k], D3D11CalcSubresource(0, slice, 1), 0, 0, 0, front[k], D3D11CalcSubresource(0, slice, frontDesc[k].MipLevels), nullptr);
+        } else {
+            const FLOAT zero[4] = {};
+            imm->ClearUnorderedAccessViewFloat(uav[0], zero);
+            imm->ClearUnorderedAccessViewFloat(uav[1], zero);
+        }
+    }
+    if (imm) imm->Release();
+    g_bdBack.store(tex[0], std::memory_order_release);
+    g_bdDistBack.store(tex[1], std::memory_order_release);
+    g_bdBackUav.store(uav[0], std::memory_order_release);
+    g_bdDistBackUav.store(uav[1], std::memory_order_release);
+    g_bdBackSize = size;
     return true;
 }
 
@@ -2625,7 +2721,8 @@ bool ConcoursePaneScope::beginProbePass() noexcept {
     if (g_bdArmed.load(std::memory_order_acquire) || !g_bdCubeValid.load(std::memory_order_acquire)) return false;
     ID3D11Query* q = g_tests[testSlot_].qProbe;
     ID3D11PixelShader* ps = g_psBdProbe.load(std::memory_order_acquire);
-    ID3D11ShaderResourceView* mine[kBdSrvCount] = {g_bdFrontSrv.load(std::memory_order_acquire), g_bdDistFrontSrv.load(std::memory_order_acquire), g_bdOriginSrv.load(std::memory_order_acquire)};
+    const auto front = bdFrontPair().load();   // held through setSrv; the context then owns the bound views through the probe draw
+    ID3D11ShaderResourceView* mine[kBdSrvCount] = {front.srv[0], front.srv[1], g_bdOriginSrv.load(std::memory_order_acquire)};
     ID3D11SamplerState* smp = g_bdSampler.load(std::memory_order_acquire);
     ID3D11BlendState* noColour = g_bsMark.load(std::memory_order_acquire);
     ID3D11Buffer* cb = (keyN_ == g_bayN.load(std::memory_order_relaxed) ? g_cbGlowBay : g_cbGlow).load(std::memory_order_acquire);
@@ -2753,14 +2850,17 @@ bool ConcoursePaneScope::beginMirrorSlow() noexcept {
     ID3D11PixelShader* skyPs = nullptr;
     ID3D11Buffer* steadyCb = nullptr;
     ID3D11ShaderResourceView* cubeSrvs[kBdSrvCount] = {};   // mirror-backdrop: the colour cube, the distance cube and the origin, with the sampler (null: not this pass)
+    BackdropFrontPair front;   // keep this generation alive until setSrv returns, for both flat and VR pane draws
     ID3D11SamplerState* cubeSmp = nullptr;
     if (planSteady_ && !planTint_) {
         skyPs = g_psSky.load(std::memory_order_acquire);
         steadyCb = (keyN_ == g_bayN.load(std::memory_order_relaxed) ? g_cbGlowBay : g_cbGlow).load(std::memory_order_acquire);
         if (planBackdrop_) {
             ID3D11PixelShader* show = g_psBdShow.load(std::memory_order_acquire);
-            ID3D11ShaderResourceView* srv = g_bdFrontSrv.load(std::memory_order_acquire);
-            ID3D11ShaderResourceView* dsrv = g_bdDistFrontSrv.load(std::memory_order_acquire);
+            auto snapshot = bdFrontPair().load();
+            front.swap(snapshot);
+            ID3D11ShaderResourceView* srv = front.srv[0];
+            ID3D11ShaderResourceView* dsrv = front.srv[1];
             ID3D11ShaderResourceView* osrv = g_bdOriginSrv.load(std::memory_order_acquire);
             ID3D11SamplerState* smp = g_bdSampler.load(std::memory_order_acquire);
             if (show && srv && dsrv && osrv && smp) {
@@ -3350,14 +3450,18 @@ void backdropTick(ID3D11Device* device, uint32_t frame) noexcept {
     }
     if (phase == ConcourseBackdropPhase::kIdle && g_bdArmRequested.exchange(false, std::memory_order_acq_rel)) {
         if (!device) {
+            g_bdBackAbandoned = true;
             bdRefuse("no device");
             g_bdPhase.store(static_cast<uint8_t>(ConcourseBackdropPhase::kRefused), std::memory_order_relaxed);
             if (g_bdToast.load(std::memory_order_relaxed)) queueToast("Windows: capture refused");
-        } else if (!makeBackdropResources(device) || !g_statesReady.load(std::memory_order_acquire)) {
+        } else if (!makeBackdropResources(device) || !ensureBackPair(device, bdFrontSize(), true) || !g_statesReady.load(std::memory_order_acquire)) {
+            g_bdBackAbandoned = true;
             if (g_statesReady.load(std::memory_order_acquire) == false && g_bdBack.load() != nullptr) bdRefuse("the pane states are not made (the cull is not treating panes)");
             g_bdPhase.store(static_cast<uint8_t>(ConcourseBackdropPhase::kRefused), std::memory_order_relaxed);
             if (g_bdToast.load(std::memory_order_relaxed)) queueToast("Windows: capture refused");
         } else {
+            g_bdBackPublished = false;
+            g_bdBackAbandoned = false;
             g_bdPaneDraws.store(0, std::memory_order_relaxed);
             g_bdSceneCopied.store(false, std::memory_order_relaxed);
             g_bdOriginSetNow.store(false, std::memory_order_relaxed);
@@ -3378,13 +3482,13 @@ void backdropTick(ID3D11Device* device, uint32_t frame) noexcept {
         g_bdArmed.store(false, std::memory_order_release);
         ID3D11DeviceContext* imm = nullptr;
         if (device) device->GetImmediateContext(&imm);
-        if (g_bdBack.load(std::memory_order_acquire) && g_bdFront.load(std::memory_order_acquire) && imm) {
-            backdropPublishFront(imm);   // back to front, mip 0 slice by slice, then the mips of both cubes
+        if (backdropPublishFront(imm)) {
             g_bdCaptures.fetch_add(1, std::memory_order_relaxed);
             g_bdCubeValid.store(true, std::memory_order_release);
             g_bdPhase.store(static_cast<uint8_t>(ConcourseBackdropPhase::kDone), std::memory_order_relaxed);
             if (g_bdToast.load(std::memory_order_relaxed)) queueToast("Windows: view captured");
         } else {
+            g_bdBackAbandoned = true;
             bdRefuse("the cube could not be copied (no immediate context or texture)");
             g_bdPhase.store(static_cast<uint8_t>(ConcourseBackdropPhase::kRefused), std::memory_order_relaxed);
             if (g_bdToast.load(std::memory_order_relaxed)) queueToast("Windows: capture refused");
@@ -3392,6 +3496,7 @@ void backdropTick(ID3D11Device* device, uint32_t frame) noexcept {
         if (imm) imm->Release();
     } else if (g_bdFramesWaited >= cc::kBackdropWaitFrames) {
         g_bdArmed.store(false, std::memory_order_release);
+        g_bdBackAbandoned = true;
         g_bdPhase.store(static_cast<uint8_t>(ConcourseBackdropPhase::kEmpty), std::memory_order_relaxed);
         if (g_bdToast.load(std::memory_order_relaxed)) queueToast("Windows: nothing captured");
     }
@@ -3406,8 +3511,8 @@ std::atomic<bool> g_bakeHoldSave{false};       // each Present keeps the back bu
 std::atomic<bool> g_bakeHoldShow{false};       // each Present puts the kept image back
 bool g_bakeArmedNow = false, g_bakeReady = false, g_bakeReleasing = false, g_bakeHeldValid = false, g_bakeAtCentre = false, g_bakeSaidRefused = false;
 std::atomic<bool> g_bakeWantRelease{false};
-std::atomic<uint32_t> g_bakeFrameHeight{0};    // the render height of the frame last resolved
 uint32_t g_bakeCapHeight = 0;                  // the height the bake's frames had
+uint32_t g_bakePendingHeight = 0;              // committed only when the new bake is published
 uint32_t g_bakeHeightSeen = 0;                 // for the settling of a change of g_bakeFrameHeight
 uint64_t g_bakeHeightMs = 0;
 float g_bakeCentre[3] = {};
@@ -3423,12 +3528,14 @@ ID3D11Device* g_bakeDevice = nullptr;          // not held: compared only
 ID3D11ComputeShader* g_csBake = nullptr;
 ID3D11Buffer* g_cbBake = nullptr;
 ID3D11Texture2D* g_bakeHeld = nullptr;
-struct BakeConstants {
+struct alignas(16) BakeConstants {
     float m[16];       // the position relative to the camera to clip: the frame's own camera rows
     float inv[16];     // clip over w back to that position
     float rel[4];      // the camera less the origin
     float size[4];     // width, height, the near limit, the far limit
+    uint32_t cubeSize[4];   // face size, padding to a constant-buffer row
 };
+static_assert(sizeof(BakeConstants) == 176 && offsetof(BakeConstants, cubeSize) == 160);
 
 // One cube texel a thread, not one pixel: where its direction falls in this frame, from the frame's own camera rows, and what is there. Every texel the frame covers gets a colour, so no
 // holes are left for the mips to fill (Flight 25: a forward splat of 1080p across 90 degrees filled about one in four). The camera is at the origin in these frames, so a texel's direction
@@ -3484,7 +3591,8 @@ void bakeTick(ID3D11Device* device, uint64_t nowMs) noexcept {
     }
     if (g_bakeWantPrepare.exchange(false, std::memory_order_acq_rel)) {
         const uint64_t t0 = GetTickCount64();
-        g_bakeReady = device && makeBackdropResources(device) && bakeMakeCompute(device);
+        const UINT size = cc::backdropCubeSizeFor(g_bakeFrameHeight.load(std::memory_order_relaxed));
+        g_bakeReady = device && makeBackdropResources(device) && ensureBackPair(device, size, false) && bakeMakeCompute(device);
         if (g_bakeReady) {
             ID3D11UnorderedAccessView* u1 = g_bdBackUav.load(std::memory_order_acquire);
             ID3D11UnorderedAccessView* u2 = g_bdDistBackUav.load(std::memory_order_acquire);
@@ -3495,12 +3603,26 @@ void bakeTick(ID3D11Device* device, uint64_t nowMs) noexcept {
                 const FLOAT zero[4] = {};
                 imm->ClearUnorderedAccessViewFloat(u1, zero);
                 imm->ClearUnorderedAccessViewFloat(u2, zero);
+                g_bdBackPublished = false;
             } else {
                 g_bakeReady = false;
             }
             if (imm) imm->Release();
         }
+        g_bdBackAbandoned = !g_bakeReady;
         Log::get().note("concourse bake: armed: the cube is %s after %llu ms", g_bakeReady ? "ready and empty" : "NOT READY", static_cast<unsigned long long>(GetTickCount64() - t0));
+    }
+    const bool captureArmed = static_cast<ConcourseBackdropPhase>(g_bdPhase.load(std::memory_order_acquire)) == ConcourseBackdropPhase::kArmed;
+    const bool hasBack = g_bdBack.load(std::memory_order_acquire) || g_bdDistBack.load(std::memory_order_acquire) ||
+                         g_bdBackUav.load(std::memory_order_acquire) || g_bdDistBackUav.load(std::memory_order_acquire);
+    if (!hasBack) {
+        g_bdBackPublished = false;
+        g_bdBackAbandoned = false;
+        g_bakeReady = false;
+    } else if (cc::backdropBackPairMayRelease(g_bdBackPublished, g_bakeArmedNow, g_bakeWatch.load(std::memory_order_acquire), vrBakeHoldsCube(), captureArmed, g_bdBackAbandoned)) {
+        releaseBackPair();
+        g_bakeReady = false;
+        Log::get().note("concourse backdrop: the idle back pair is released");
     }
     if (!g_bakeHoldShow.load(std::memory_order_acquire)) return;
     if (nowMs - g_bakeHoldStartMs > 1000) {
@@ -3533,6 +3655,8 @@ void concoursePaneBakeArm(bool on) noexcept {
         g_bakeHoldSave.store(true, std::memory_order_release);
     } else if (!on && g_bakeArmedNow) {
         g_bakeHoldSave.store(false, std::memory_order_release);
+        if (!vrBakeHoldsCube()) g_bakeWantPrepare.store(false, std::memory_order_release);
+        g_bdBackAbandoned = true;   // a following begin retains it through g_bakeWatch
     }
     g_bakeArmedNow = on;
 }
@@ -3587,11 +3711,13 @@ void concoursePaneBakeFinish() noexcept {
     g_bakeCapturing.store(false, std::memory_order_release);
     const bool peopleWere = g_bakePeopleOff.exchange(false, std::memory_order_acq_rel);
     if (!g_bakeWatch.load(std::memory_order_acquire)) return;
+    g_bdBackAbandoned = true;
     const uint64_t now = GetTickCount64();
     ID3D11DeviceContext* imm = nullptr;
     if (g_bakeDevice) g_bakeDevice->GetImmediateContext(&imm);
-    if (g_bakeCaps > 0 && imm) {
-        backdropPublishFront(imm);
+    const bool published = g_bakeCaps > 0 && backdropPublishFront(imm);
+    if (published) {
+        g_bakeCapHeight = g_bakePendingHeight;
         g_bdCaptures.store(1, std::memory_order_release);
         g_bdCubeValid.store(true, std::memory_order_release);
         g_bakeBaked.store(true, std::memory_order_release);
@@ -3601,7 +3727,7 @@ void concoursePaneBakeFinish() noexcept {
     if (imm) imm->Release();
     Log::get().note("concourse bake: finished after %llu ms: %u frames captured, of %u seen at the centre; %s; the people's draws left out over its frames: %llu%s",
                     static_cast<unsigned long long>(now - g_bakeHoldStartMs), g_bakeCaps, g_bakeSeenAtCentre,
-                    g_bakeCaps > 0 ? "the windows show it now" : "NOTHING CAPTURED, the cube is as it was (is an anti-aliasing mode on? the capture sits in its path)",
+                    published ? "the windows show it now" : "NOT PUBLISHED, the cube is as it was",
                     static_cast<unsigned long long>(g_bakePeopleLeft.load(std::memory_order_relaxed)), peopleWere ? "" : " (the people were not being left out: no begin)");
     g_bakeReleaseTicks = 0;
     g_bakeSeenAway = 0;
@@ -3610,10 +3736,12 @@ void concoursePaneBakeFinish() noexcept {
 }
 
 void concoursePaneBakeCancel() noexcept {
+    g_bakeWantPrepare.store(false, std::memory_order_release);
     g_bakeHoldSave.store(false, std::memory_order_release);
     g_bakeCapturing.store(false, std::memory_order_release);
     g_bakePeopleOff.store(false, std::memory_order_release);
     g_bakeArmedNow = false;
+    g_bdBackAbandoned = true;
     if (g_bakeHoldShow.load(std::memory_order_acquire)) {
         g_bakeReleaseTicks = 0;
         g_bakeSeenAway = 0;
@@ -3680,6 +3808,7 @@ void concoursePaneBakeFrame(ID3D11DeviceContext* ctx, ID3D11ShaderResourceView* 
     k.size[1] = static_cast<float>(height);
     k.size[2] = g_bakeNearM;
     k.size[3] = cc::kBackdropFarM;
+    k.cubeSize[0] = g_bdBackSize;
     {
         FlatComputeInternalScope internal;
         ID3D11ComputeShader* oldCs = nullptr;
@@ -3699,7 +3828,8 @@ void concoursePaneBakeFrame(ID3D11DeviceContext* ctx, ID3D11ShaderResourceView* 
         ctx->CSSetSamplers(0, 1, &smp);
         ctx->CSSetShaderResources(0, 2, srv);
         ctx->CSSetUnorderedAccessViews(0, 2, uav, nullptr);
-        ctx->Dispatch(cc::kBackdropCubeSize / 32u, cc::kBackdropCubeSize / 32u, 6);
+        const UINT groups = cc::backdropCubeDispatchGroups(g_bdBackSize);
+        ctx->Dispatch(groups, groups, 6);
         ctx->CSSetShader(oldCs, nullptr, 0);
         ctx->CSSetConstantBuffers(0, 1, &oldCb);
         ctx->CSSetSamplers(0, 1, &oldSmp);
@@ -3711,7 +3841,7 @@ void concoursePaneBakeFrame(ID3D11DeviceContext* ctx, ID3D11ShaderResourceView* 
         for (auto* p : oldSrv) if (p) p->Release();
         for (auto* p : oldUav) if (p) p->Release();
     }
-    g_bakeCapHeight = height;
+    g_bakePendingHeight = height < g_bdBackSize ? height : g_bdBackSize;
     g_bakeCapMask |= dirBit;
     ++g_bakeCaps;
     if (g_bakeCaps <= 16) {
@@ -3817,13 +3947,15 @@ VrRowSlot g_vrRowSlot[2][kVrSlots];
 uint32_t g_vrSnapFrame[2] = {0xFFFFFFFFu, 0xFFFFFFFFu};
 uint32_t g_vrToneFrame = 0xFFFFFFFFu, g_vrToneNext = 0, g_vrSeq = 0;
 uint32_t g_vrOrder[4] = {}, g_vrOrderFrame = 0xFFFFFFFFu, g_vrLastOrder[4] = {};
-struct VrBakeConstants {
+struct alignas(16) VrBakeConstants {
     float faceR[5][4], faceU[5][4], faceF[5][4];
     float origin[4];
     float size[4];     // width, height, the room's cut, the far limit
     float lim[4];      // the at-centre limit, the face slack, the least forward dot, 0
     uint32_t ctl[4];   // the faces wanted, the other eye's rows are this frame's, the eye, 0
+    uint32_t cubeSize[4];   // face size, padding to a constant-buffer row
 };
+static_assert(sizeof(VrBakeConstants) == 320 && offsetof(VrBakeConstants, cubeSize) == 304);
 VrBakeConstants g_vrK{};
 std::atomic<uint64_t> g_vrToneDraws{0}, g_vrDisp[2], g_vrNoRows{0}, g_vrNoDepth{0}, g_vrRefused{0}, g_vrSnaps[2], g_vrSnapNoCb{0}, g_vrLost{0};
 ConcourseVrBakeRows g_vrRowsOut[kVrOutCap];
@@ -4143,6 +4275,7 @@ void concoursePaneVrBakeToneDraw(ID3D11DeviceContext* ctx, char kind, uint32_t c
     const int eye = g_vrToneNext < 2 ? static_cast<int>(g_vrToneNext) : -1;
     ++g_vrToneNext;
     if (eye < 0) return;
+    g_bakeFrameHeight.store(ta.hdrH, std::memory_order_relaxed);
     ID3D11Texture2D* depth = nullptr;
     const bool depthOk = depthProbeSceneDepth(ta.hdrW, ta.hdrH, eye, &depth) && depth;
     if (!g_vrToneSeen.load(std::memory_order_relaxed) && depthOk) {
@@ -4195,6 +4328,7 @@ void concoursePaneVrBakeToneDraw(ID3D11DeviceContext* ctx, char kind, uint32_t c
     }
     g_vrK.size[0] = static_cast<float>(ta.hdrW);
     g_vrK.size[1] = static_cast<float>(ta.hdrH);
+    g_vrK.cubeSize[0] = g_bdBackSize;
     g_vrK.ctl[1] = other ? 1u : 0u;
     g_vrK.ctl[2] = static_cast<uint32_t>(eye);
     g_vrK.ctl[3] = vrAimWrites(frame) ? 1u : 0u;   // an aimed dwell frame writes the cube (the union of a face's frames); the rest only count (TEMPORARY counters, H58-H61)
@@ -4216,7 +4350,8 @@ void concoursePaneVrBakeToneDraw(ID3D11DeviceContext* ctx, char kind, uint32_t c
     ctx->CSSetSamplers(0, 1, &smp);
     ctx->CSSetShaderResources(0, 4, srv);
     ctx->CSSetUnorderedAccessViews(0, 3, uav, nullptr);
-    ctx->Dispatch(cc::kBackdropCubeSize / 32u, cc::kBackdropCubeSize / 32u, 6);
+    const UINT groups = cc::backdropCubeDispatchGroups(g_bdBackSize);
+    ctx->Dispatch(groups, groups, 6);
     ctx->CSSetShader(oldCs, nullptr, 0);
     ctx->CSSetConstantBuffers(0, 1, &oldCb);
     ctx->CSSetSamplers(0, 1, &oldSmp);
@@ -4250,6 +4385,10 @@ void concoursePaneVrBakeArm(bool on) noexcept {
     if (on && !g_vrArmedNow) {
         g_bakeWantPrepare.store(true, std::memory_order_release);   // the cube, made and cleared by the bake's own prepare (bakeTick)
         g_vrWantPrepare.store(true, std::memory_order_release);
+    } else if (!on && g_vrArmedNow) {
+        if (!g_bakeArmedNow) g_bakeWantPrepare.store(false, std::memory_order_release);
+        g_vrWantPrepare.store(false, std::memory_order_release);
+        g_bdBackAbandoned = true;   // a running VR bake still holds the pair until its end
     }
     g_vrArmedNow = on;
 }
@@ -4340,20 +4479,20 @@ bool concoursePaneVrBakeEnd(bool publish, const char* line) noexcept {
     const bool wasRunning = g_vrRunning.exchange(false, std::memory_order_acq_rel);
     vrSetHooks();
     if (!wasRunning) return false;
+    g_bdBackAbandoned = true;
     bool published = false;
     if (publish && wasCapturing) {
         ID3D11DeviceContext* imm = nullptr;
         if (g_bakeDevice) g_bakeDevice->GetImmediateContext(&imm);
-        if (imm) {
-            backdropPublishFront(imm);
+        if (backdropPublishFront(imm)) {
             g_bdCaptures.store(1, std::memory_order_release);
             g_bdCubeValid.store(true, std::memory_order_release);
             g_bakeBaked.store(true, std::memory_order_release);
             g_bdAutoOn.store(false, std::memory_order_relaxed);
             setMode(kModeBackdrop, "the VR bake", false);
             published = true;
-            imm->Release();
         }
+        if (imm) imm->Release();
     }
     Log::get().note("concourse bake: %s; %s; the people's draws left out over its frames: %llu%s", line ? line : "vr: ended",
                     published ? "the windows show it now" : publish ? "NOT PUBLISHED (no immediate context, or it never captured)" : "nothing is published",

@@ -2929,6 +2929,7 @@ if not exist "%OBJ%\optimizedstation" mkdir "%OBJ%\optimizedstation"
     /link /INCREMENTAL:NO kernel32.lib
 if errorlevel 1 ( echo [edup] ERROR: optimized station test build failed & exit /b 1 )
 "%BUILD%\optimized_station_test.exe" --self-test || exit /b 1
+python "tools\test_concourse_back_pair.py" --self-test || exit /b 1
 exit /b 0
 
 :rig_game_build_test
