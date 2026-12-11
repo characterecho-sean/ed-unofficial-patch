@@ -98,6 +98,7 @@
 #include "../../src/d3d11/ui_quality_math.h"
 #include "../../src/d3d11/ui_sizing_math.h"
 #include "../../src/common/game_build_core.h"  // the signature table's types, for its identity of build 337337
+#include "ui_smaa_weights_pool_test.h"
 
 // The known build's identity (the installed executable's check below), from the one table that names it.
 namespace uiqsig {
@@ -4775,6 +4776,7 @@ int main(int argc, char** argv) {
         return 0;
     }
     if (argc == 2 && std::strcmp(argv[1], "--flat-cpu") == 0) {
+        smaaweightstest::testAll(check);
         testFlatLayerRules();
         testGlowFeedFilter();
         starglowtest::testAll();
@@ -4800,6 +4802,7 @@ int main(int argc, char** argv) {
         return 2;
     }
     testRenderState();
+    smaaweightstest::testAll(check);
     testSeedCensusCpu();
     testSeedWriterRule();
     testSeedKeepsDepthRule();

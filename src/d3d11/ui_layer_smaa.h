@@ -5,12 +5,13 @@
 // ui_layer_smaa_shader.h's edge entry and the map's weights and blend (map_smaa_shader.h), all built offline (tools/temporal_shader_build) with SMAA.hlsl
 // as upstream wrote it; the lookup textures are map_smaa.cpp's. Nothing here logs: ui_layer.cpp reads the state and the failure this returns and says it.
 //
-// One UiLayerSmaa belongs to one eye's layer. uiLayerSmaaEnsure makes what is missing at the layer's size (the targets are re-made when the size moves), and a
+// One UiLayerSmaa belongs to one eye's layer, borrowing weights scratch shared by device, size and format. uiLayerSmaaEnsure makes what is missing at the layer's size, and a
 // creation that fails at a size is remembered for that size: every later call there answers kStoodDown without trying again. uiLayerSmaaRun is the three
 // dispatches. Everything a pass touches on the compute stage is put back by the caller except the two samplers, which this puts back itself.
 
 #include "map_smaa.h"
 #include "temporal_shader_bytecode.h"
+#include "ui_smaa_weights_pool.h"
 
 #include <d3d11.h>
 #include <wrl/client.h>
@@ -32,6 +33,17 @@ enum class UiLayerSmaaState : uint8_t {
     kStoodDown,  // not usable; a creation already failed at this size and was said
 };
 
+struct UiLayerSmaaWeights {
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> texture;
+    Microsoft::WRL::ComPtr<ID3D11UnorderedAccessView> uav;
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> srv;
+};
+
+inline UiSmaaWeightsPool<UiLayerSmaaWeights>& uiLayerSmaaWeightsPool() {
+    static UiSmaaWeightsPool<UiLayerSmaaWeights> pool;
+    return pool;
+}
+
 struct UiLayerSmaa {
     template <class T>
     using Ptr = Microsoft::WRL::ComPtr<T>;
@@ -41,8 +53,10 @@ struct UiLayerSmaa {
     Ptr<ID3D11SamplerState> linear, point;
     Ptr<ID3D11Texture2D> area, search;
     Ptr<ID3D11ShaderResourceView> areaSrv, searchSrv;
-    // Per layer size: the metrics (1/w, 1/h, w, h), the edges (R8G8), the weights and the blended output (R8G8B8A8),
+    // Per layer size: the metrics (1/w, 1/h, w, h), the edges (R8G8) and the blended output (R8G8B8A8),
     // plus the 32x8 tile-culling buffers (indirect args, per-tile edge/dirty flags, active tile lists, dedup bitmask).
+    // Weights are aliases of one shared scratch allocation per device, size and format. Only the lease participates in the pool.
+    std::shared_ptr<UiLayerSmaaWeights> weightsLease;
     Ptr<ID3D11Buffer> metrics;
     Ptr<ID3D11Texture2D> edges, weights, out;
     Ptr<ID3D11UnorderedAccessView> edgesUav, weightsUav, outUav;
@@ -65,6 +79,7 @@ struct UiLayerSmaa {
         outUav.Reset();
         edgesSrv.Reset();
         weightsSrv.Reset();
+        weightsLease.reset();
         outSrv.Reset();
         indirectArgs.Reset();
         tileEdge.Reset();
@@ -102,7 +117,7 @@ struct UiLayerSmaa {
         searchSrv.Reset();
         failedW = failedH = 0;
     }
-    bool ready() const { return outSrv && indirectArgsUav && w && h; }
+    bool ready() const { return weightsLease && outSrv && indirectArgsUav && w && h; }
 };
 
 namespace uilayersmaa_detail {
@@ -274,8 +289,14 @@ inline UiLayerSmaaState uiLayerSmaaEnsure(UiLayerSmaa& s, ID3D11Device* dev, uin
         if (FAILED(hr = dev->CreateBuffer(&bd, &init, s.metrics.GetAddressOf()))) return stand("the metrics constant buffer could not be created");
     }
     if (!makeTarget(dev, w, h, DXGI_FORMAT_R8G8_UNORM, s.edges, s.edgesUav, s.edgesSrv, &hr)) return stand("the edges texture (R8G8) could not be created");
-    if (!makeTarget(dev, w, h, DXGI_FORMAT_R8G8B8A8_UNORM, s.weights, s.weightsUav, s.weightsSrv, &hr))
+    s.weightsLease = uiLayerSmaaWeightsPool().acquire({dev, w, h, static_cast<uint32_t>(DXGI_FORMAT_R8G8B8A8_UNORM)}, [&](UiLayerSmaaWeights& weights) {
+        return makeTarget(dev, w, h, DXGI_FORMAT_R8G8B8A8_UNORM, weights.texture, weights.uav, weights.srv, &hr);
+    });
+    if (!s.weightsLease)
         return stand("the weights texture (R8G8B8A8) could not be created");
+    s.weights = s.weightsLease->texture;
+    s.weightsUav = s.weightsLease->uav;
+    s.weightsSrv = s.weightsLease->srv;
     if (!makeTarget(dev, w, h, DXGI_FORMAT_R8G8B8A8_UNORM, s.out, s.outUav, s.outSrv, &hr)) return stand("the smoothed output (R8G8B8A8) could not be created");
     const uint32_t tilesX = (w + 31u) / 32u, tilesY = (h + 7u) / 8u;
     const uint32_t numTiles = tilesX * tilesY;
@@ -301,6 +322,9 @@ inline UiLayerSmaaState uiLayerSmaaEnsure(UiLayerSmaa& s, ID3D11Device* dev, uin
 // Returns the output's view, valid until the next run, or null when there is nothing to run. The compute shader, constant buffer 0, resource slots 0-2 and
 // unordered-access slot 0 are left as the last pass set them (slots 0-2 and unordered-access slot 0 null); the caller saves and restores those. The two
 // samplers, resource slot 3 and unordered-access slots 1-5 are saved and put back here.
+// Calls sharing weights must run serially on the immediate context: pass 2 writes every weight that pass 3 can read in this run.
+// The tiled blend guards each weights load (including right/down neighbours) with this run's tile-edge flags; the full-screen fallback writes every pixel.
+// Weights carry no cross-frame history. Edges, output and the tile-edge/dirty flags remain per layer, and the output survives for XeSS-FG.
 inline ID3D11ShaderResourceView* uiLayerSmaaRun(UiLayerSmaa& s, ID3D11DeviceContext* ctx, ID3D11ShaderResourceView* layer) {
     if (!ctx || !layer || !s.ready() || !s.edgesCs || !s.weightsCs || !s.blendCs) return nullptr;
     ID3D11SamplerState* savedSamplers[2] = {};

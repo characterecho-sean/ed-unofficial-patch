@@ -3610,14 +3610,14 @@ ID3D11UnorderedAccessView* inPlaceUavFor(Eye& e, ID3D11Device* dev, ID3D11Textur
 
 // The layer's SMAA resources for this composite, or null: a creation that failed is said once per size (the stand-down line) and the composite reads the raw
 // layer; a creation that succeeded says so once (the ready line). Two profiles run it (2026-11-03): the flat lines keep their wording ("flat ui layer smaa:"), and
-// VR's name the eye ("ui layer smaa (left eye):"), each eye having its own resources.
+// VR's name the eye ("ui layer smaa (left eye):"). Each eye keeps its history; weights scratch is shared by device and size.
 UiLayerSmaa* edgeSmoothingFor(Eye& e, uint32_t eye, ID3D11Device* dev) {
     UiLayerSmaaFail fail;
     const char* who = runtimeFlatProfile() ? "flat ui layer smaa" : eye == 0 ? "ui layer smaa (left eye)" : "ui layer smaa (right eye)";
     switch (uiLayerSmaaEnsure(e.smaa, dev, e.w, e.h, &fail)) {
         case UiLayerSmaaState::kMade:
-            Log::get().note("%s: ready at %ux%u -- edges R8G8, weights and output R8G8B8A8, %.1f MB", who, e.w, e.h,
-                            uiLayerMB(uiLayerBytes(e.w, e.h, 10)));
+            Log::get().note("%s: ready at %ux%u -- edges R8G8 and output R8G8B8A8, %.1f MB per layer; shared weights R8G8B8A8, %.1f MB per device/size", who, e.w, e.h,
+                            uiLayerMB(uiLayerBytes(e.w, e.h, 6)), uiLayerMB(uiLayerBytes(e.w, e.h, 4)));
             return &e.smaa;
         case UiLayerSmaaState::kReady:
             return &e.smaa;
@@ -3793,7 +3793,7 @@ ID3D11Texture2D* compositeInner(Eye& e, uint32_t eye, ID3D11Texture2D* frame,
                         eye == 0 ? "left" : "right", rw, rh, viewName(view),
                         uiLayerMB(uiLayerBytes(rw, rh)));
     }
-    // The HUD layer's edge smoothing (fix.hud_antialiasing; both profiles since 2026-11-03): the FXAA or SMAA resources for the layer's size are made here (per eye)
+    // The HUD layer's edge smoothing (fix.hud_antialiasing; both profiles since 2026-11-03): the FXAA or SMAA resources for the layer's size are made here (per eye, except shared SMAA weights)
     // and run inside the timed span below, so VR's "ui quality: layer" price line includes their cost. Inactive pass resources are released promptly.
     UiLayerSmaa* smaa = nullptr;
     UiLayerFxaa* fxaa = nullptr;
@@ -8586,6 +8586,7 @@ void releaseDeviceObjects() {
         e.smaa.releaseAll();
         e.fxaa.releaseAll();
     }
+    uiLayerSmaaWeightsPool().reset();
     for (RouteSlot& s : g_route) {
         s.timer.reset();
         s.inUse = false;
