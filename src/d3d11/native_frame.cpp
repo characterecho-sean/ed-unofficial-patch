@@ -10,6 +10,7 @@
 #include "../common/log.h"
 #include "../common/openxr_resolution_entries.h"
 #include "journal_watch.h"
+#include "native_frame_config_cache.h"
 #include "native_on_foot.h"
 #include "native_render_labels.h"
 
@@ -177,7 +178,7 @@ bool rigidPose(const float* m) {
 // beginFrame runs on every frame, and three lists a frame is waste: the lists
 // are parsed only when a key's text or the worn headset changes, the resolved
 // triple is cached, and the log line goes out once per change of it.
-constexpr size_t kTrimCount = 3;
+constexpr size_t kTrimCount = edvr::kNativeFrameTrimCount;
 const char* const kTrimKeys[kTrimCount] = {
     "experimental.fov_trim_vertical", "experimental.fov_trim_outer",
     "experimental.fov_trim_nasal"};
@@ -187,10 +188,6 @@ const char* const kTrimNames[kTrimCount] = {"vertical", "outer", "nasal"};
 constexpr size_t kTrimNamedMax = 32;
 
 struct TrimState {
-    bool        resolved = false;            // the cache below has been filled
-    std::string values[kTrimCount];          // the ini text it was filled from
-    std::string rt, sys;                     // the worn tokens it was filled from
-    bool        headset = false;
     uint32_t    degrees[kTrimCount] = {0, 0, 0};
     // What the log has already said, so a note goes out once per change of the
     // resolved triple rather than once per frame.
@@ -203,25 +200,35 @@ struct TrimState {
 };
 // Guarded by g_mutex: every reader is inside beginFrame, which holds it.
 TrimState g_trim;
+edvr::NativeFrameConfigCache<sizeof(NativeRenderLabels::runtimeToken)> g_frameConfig;
+
+void refreshFrameConfig() {
+    edvr::Config& cfg = edvr::Config::get();
+    // Read the generation BEFORE the values (config.h). A reload between
+    // these reads then costs one more refresh rather than leaving stale values.
+    const uint32_t generation = cfg.generation();
+    if (!g_frameConfig.needsRead(generation)) return;
+    // Literal keys keep the config contract and settings schema discoverable.
+    const std::string values[kTrimCount] = {
+        cfg.getString("experimental.fov_trim_vertical", ""),
+        cfg.getString("experimental.fov_trim_outer", ""),
+        cfg.getString("experimental.fov_trim_nasal", "")};
+    const bool weaponStability = cfg.getBool("fix.weapon_stability", true);
+    const bool turboMode = cfg.getBool("fix.turbo_mode", false);
+    g_frameConfig.update(generation, values, weaponStability, turboMode);
+}
 
 void resolveTrim(uint32_t out[kTrimCount]) {
     using namespace edvr::native_render;
     NativeRenderLabels labels{};
     const bool haveHeadset = nativeRenderLabels(&labels);
-    const std::string rt = haveHeadset ? std::string(labels.runtimeToken) : std::string();
-    const std::string sys = haveHeadset ? std::string(labels.systemToken) : std::string();
-    // Read literally, one call per key: the config contract and the settings
-    // schema both find a key by the string in the call that reads it.
-    const std::string values[kTrimCount] = {
-        edvr::Config::get().getString("experimental.fov_trim_vertical", ""),
-        edvr::Config::get().getString("experimental.fov_trim_outer", ""),
-        edvr::Config::get().getString("experimental.fov_trim_nasal", "")};
-    if (g_trim.resolved && g_trim.headset == haveHeadset && g_trim.rt == rt &&
-        g_trim.sys == sys && g_trim.values[0] == values[0] &&
-        g_trim.values[1] == values[1] && g_trim.values[2] == values[2]) {
+    if (!g_frameConfig.needsTrimResolution(haveHeadset, labels.runtimeToken, labels.systemToken)) {
         for (size_t i = 0; i < kTrimCount; ++i) out[i] = g_trim.degrees[i];
         return;
     }
+    const std::string rt = g_frameConfig.runtimeToken;
+    const std::string sys = g_frameConfig.systemToken;
+    const auto& values = g_frameConfig.trimValues;
 
     HeadsetEntry entries[kTrimCount][kHeadsetEntryMax];
     size_t counts[kTrimCount] = {0, 0, 0};
@@ -282,12 +289,8 @@ void resolveTrim(uint32_t out[kTrimCount]) {
         g_trim.headsetNoted = false;
     }
 
-    g_trim.resolved = true;
-    g_trim.headset = haveHeadset;
-    g_trim.rt = rt;
-    g_trim.sys = sys;
+    g_frameConfig.finishTrimResolution();
     for (size_t i = 0; i < kTrimCount; ++i) {
-        g_trim.values[i] = values[i];
         g_trim.degrees[i] = degrees[i];
         out[i] = degrees[i];
     }
@@ -487,6 +490,7 @@ HRESULT WINAPI beginFrame(void* context, const EdvrNativeFrameInput* input,
 
     // The worn headset's entry in each of the three lists, resolved from the
     // last render-settings query's labels and cached between changes.
+    refreshFrameConfig();
     uint32_t trim[kTrimCount] = {0, 0, 0};
     resolveTrim(trim);
     result.trimVerticalDeg = static_cast<float>(trim[0]);
@@ -505,8 +509,7 @@ HRESULT WINAPI beginFrame(void* context, const EdvrNativeFrameInput* input,
     // eye's Submit (deferred pacing, OpenXR Toolkit's "Turbo mode"), which
     // is what holds the weapon steady on mouse turns. Off, in a ship, or
     // with the watcher off, the wait stays in WaitGetPoses.
-    const bool weaponStability = edvr::Config::get().getBool(
-        "fix.weapon_stability", true);
+    const bool weaponStability = g_frameConfig.weaponStability;
     // F36: while native HMD stereo on foot is active, weapon stability steps aside (its pacing and its motion-vector gate); the key is untouched.
     const bool stepAside = edvr::nativeOnFootActive();
     if (weaponStability && stepAside != state->lastStepAside) {
@@ -516,7 +519,7 @@ HRESULT WINAPI beginFrame(void* context, const EdvrNativeFrameInput* input,
     // fix.turbo_mode (experimental): the deferred wait everywhere, ships included, for a
     // runtime whose own wait halves the refresh when a deadline is missed. Native on foot
     // keeps the runtime's pacing, as it does for weapon stability.
-    const bool turboMode = edvr::Config::get().getBool("fix.turbo_mode", false);
+    const bool turboMode = g_frameConfig.turboMode;
     result.deferredPacing =
         ((turboMode && !stepAside) ||
          (weaponStability && !stepAside && edvr::journalOnFootKnown() && edvr::journalOnFoot()))
@@ -628,6 +631,9 @@ HRESULT WINAPI invalidate(void* context) {
     state->cachedDecision = {};
     state->held = false;
     ++state->invalidationCount;
+    // Origin/frame invalidation does not change settings or headset labels.
+    // Keep the last resolved trim available until beginFrame refreshes it;
+    // Config::generation() and the label comparison detect actual changes.
     edvr::clearGlitchFrame();
     return S_OK;
 }
@@ -648,6 +654,7 @@ HRESULT WINAPI close(void* context) {
     state->began = false;
     state->latched = false;
     if (g_current == state) g_current = nullptr;
+    g_frameConfig.reset();
     g_worldScaleGiven.store(edvr::kWorldScaleDefault, std::memory_order_relaxed);   // no runtime is applying any scale now
     edvr::Log::get().note(
         "native frame: close begins=%u latches=%u invalidations=%u.",
@@ -666,7 +673,7 @@ namespace edvr {
 void nativeFrameFovTrimDegrees(uint32_t out[3]) {
     std::lock_guard<std::mutex> lock(g_mutex);
     out[0] = out[1] = out[2] = 0;
-    if (g_trim.resolved) {
+    if (g_frameConfig.hasTrim()) {
         for (size_t i = 0; i < kTrimCount; ++i) out[i] = g_trim.degrees[i];
     }
 }

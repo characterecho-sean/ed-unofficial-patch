@@ -355,9 +355,20 @@ int wmain(int argc, wchar_t** argv) {
     check(table.invalidate(table.context) == S_OK &&
               table.beginFrame(table.context, &lost, &lostOutput) == E_INVALIDARG,
           "invalidate refuses the old sequence");
+    uint32_t retainedTrim[3] = {99, 99, 99};
+    edvr::nativeFrameFovTrimDegrees(retainedTrim);
+    check(retainedTrim[0] == 0 && retainedTrim[1] == 7 && retainedTrim[2] == 0,
+          "invalidation preserves the last resolved trim before the next frame");
+    edvr::Config::get().set("experimental.fov_trim_outer", "oculus/meta-quest-3:9");
     EdvrNativeFrameInput next = input(41, 7, 4);
     check(table.beginFrame(table.context, &next, &lostOutput) == S_OK,
           "greater sequence recovers after invalidation");
+    edvr::nativeFrameFovTrimDegrees(retainedTrim);
+    check(lostOutput.trimVerticalDeg == 0.0f && lostOutput.trimOuterDeg == 9.0f &&
+              lostOutput.trimNasalDeg == 0.0f && retainedTrim[0] == 0 &&
+              retainedTrim[1] == 9 && retainedTrim[2] == 0,
+          "the next frame refreshes changed trim after invalidation");
+    edvr::Config::get().set("experimental.fov_trim_outer", "oculus/meta-quest-3:7");
 
     // An explicit camera hold is unaffected by a stale fix.transition_flash line (retired 2026-10-13; see the block
     // before the close below), and a prepared frame that never reaches Submit does not consume the hold.
@@ -6359,7 +6370,10 @@ int wmain(int argc, wchar_t** argv) {
         g_onFoot = false;   // in a ship
         edvr::Config::get().set("fix.weapon_stability", "1");
         check(pacing() == 0, "turbo mode off (the default): a ship stays on the runtime's pacing");
+        const uint32_t beforeTurbo = edvr::Config::get().generation();
         edvr::Config::get().set("fix.turbo_mode", "on");
+        check(edvr::Config::get().generation() != beforeTurbo,
+              "setting turbo mode publishes a different config generation");
         check(pacing() == 1, "fix.turbo_mode = on defers pacing in a ship");
         edvr::Config::get().set("fix.weapon_stability", "0");
         check(pacing() == 1, "fix.turbo_mode does not depend on fix.weapon_stability");
@@ -6367,6 +6381,7 @@ int wmain(int argc, wchar_t** argv) {
         check(pacing() == 0, "fix.turbo_mode steps aside while native on foot is active");
         edvr::g_nativeOnFootActive.store(false);
         edvr::Config::get().set("fix.turbo_mode", "off");
+        check(pacing() == 0, "setting turbo mode off reaches the next native frame");
         edvr::Config::get().set("fix.weapon_stability", "1");
         g_journalActive = g_onFootKnown = g_onFoot = false;
     }
@@ -6486,8 +6501,20 @@ int wmain(int argc, wchar_t** argv) {
         cfg.set("visual.world_scale", "");
     }
 
+    edvr::Config::get().set("experimental.fov_trim_vertical", "oculus:3");
+    EdvrNativeFrameInput closingFrame = input(41, 7, 2000);
+    EdvrNativeFrameOutput closingOutput{sizeof(closingOutput), EDVR_NATIVE_FRAME_VERSION_8};
+    const HRESULT closingBegin = table.beginFrame(table.context, &closingFrame, &closingOutput);
+    edvr::nativeFrameFovTrimDegrees(retainedTrim);
+    check(closingBegin == S_OK && retainedTrim[0] == 3 && retainedTrim[1] == 0 && retainedTrim[2] == 0,
+          "session resolves nonzero trim before close");
     check(table.close(table.context) == S_OK && !edvr::glitchConsumerPresent(),
           "close retires announced consumer");
+    retainedTrim[0] = retainedTrim[1] = retainedTrim[2] = 99;
+    edvr::nativeFrameFovTrimDegrees(retainedTrim);
+    check(retainedTrim[0] == 0 && retainedTrim[1] == 0 && retainedTrim[2] == 0,
+          "session close clears the resolved trim");
+    edvr::Config::get().set("experimental.fov_trim_vertical", "");
     check(table.close(table.context) == S_FALSE, "close is idempotent");
     check(table.beginFrame(table.context, &next, &lostOutput) == E_INVALIDARG,
           "closed context rejects callbacks");
