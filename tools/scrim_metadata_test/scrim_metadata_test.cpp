@@ -160,7 +160,10 @@ int eyeKeyGenerationChecks() {
 int evKeyAndPointerKeyChecks() {
     using edvr::BindSlot;
     int checks = 0;
-    const auto isEv = [](BindSlot s) { return s == BindSlot::Vs || s == BindSlot::Ps || s == BindSlot::Rtv0 || s == BindSlot::Dsv0 || s == BindSlot::Blend; };
+    const auto isEv = [](BindSlot s) {
+        return s == BindSlot::Vs || s == BindSlot::Ps || s == BindSlot::Rtv0 || s == BindSlot::Dsv0 || s == BindSlot::Blend ||
+               s == BindSlot::DepthStencil;
+    };
     const auto isSrv = [](BindSlot s) { return s == BindSlot::PsSrv0 || s == BindSlot::PsSrv1 || s == BindSlot::PsSrv2 || s == BindSlot::PsSrv3; };
     const auto isEye = [](BindSlot s) {
         return s == BindSlot::Vs || s == BindSlot::Ps || s == BindSlot::PsSrv0 || s == BindSlot::PsSrv1 || s == BindSlot::PsSrv2 || s == BindSlot::PsSrv3 ||
@@ -175,7 +178,7 @@ int evKeyAndPointerKeyChecks() {
         const BindSlot slot = static_cast<BindSlot>(i);
         uint32_t ev = edvr::bindingEvKeyGeneration(), pk = edvr::bindingEyeKeyGeneration();
         edvr::bindingSet(slot, a);
-        check((edvr::bindingEvKeyGeneration() != ev) == isEv(slot), isEv(slot) ? "ev key moves on a set of one of its five slots" : "ev key stays on a set of another slot");
+        check((edvr::bindingEvKeyGeneration() != ev) == isEv(slot), isEv(slot) ? "ev key moves on a set of one of its six slots" : "ev key stays on a set of another slot");
         check(edvr::bindingEvKeyGeneration() != 0, "ev key is never 0 after a set");
         edvr::bindingSet(slot, b);   // a pointer change, then back, so the next set is a same-pointer one
         edvr::bindingSet(slot, a);
@@ -194,12 +197,12 @@ int evKeyAndPointerKeyChecks() {
         ev = edvr::bindingEvKeyGeneration();
         pk = edvr::bindingEyeKeyGeneration();
         edvr::bindingInvalidate(slot);
-        check((edvr::bindingEvKeyGeneration() != ev) == isEv(slot), "ev key follows an invalidate exactly when the slot is one of its five");
+        check((edvr::bindingEvKeyGeneration() != ev) == isEv(slot), "ev key follows an invalidate exactly when the slot is one of its six");
         check((edvr::bindingEyeKeyGeneration() != pk) == isEye(slot), "eye key moves on an invalidate of an eye slot, always (an SRV included)");
         ev = edvr::bindingEvKeyGeneration();
         pk = edvr::bindingEyeKeyGeneration();
         edvr::bindingSetShader(slot, a, 0x77u);
-        check((edvr::bindingEvKeyGeneration() != ev) == isEv(slot), "ev key follows a shader set exactly when the slot is one of its five");
+        check((edvr::bindingEvKeyGeneration() != ev) == isEv(slot), "ev key follows a shader set exactly when the slot is one of its six");
         check((edvr::bindingEyeKeyGeneration() != pk) == isEye(slot), "eye key moves on a shader set of an eye slot, always");
         checks += 9;
     }
@@ -242,7 +245,7 @@ int visorVsChecks() {
     check(edvr::remlokOnFootVisorVsBound(), "D: the visor's vertex shader hash on the vertex shader slot is the inline test's yes");
     edvr::bindingSetShader(BindSlot::Vs, p, 0xB553BB479B7C0B96ull);
     check(!edvr::remlokOnFootVisorVsBound(), "D: a hash one apart is a no");
-    edvr::bindingSetShader(BindSlot::Vs, p, 0x68ABCB9FEF6CA66Cull);
+    edvr::bindingSetShader(BindSlot::Vs, p, 0x4699FD1D4843BE5Cull);
     edvr::bindingSetShader(BindSlot::Ps, p, 0xB553BB479B7C0B97ull);
     check(!edvr::remlokOnFootVisorVsBound(), "D: the visor's vertex shader hash on the pixel shader slot is a no");
     edvr::bindingSetShader(BindSlot::Vs, p, 0xB553BB479B7C0B97ull);

@@ -113,13 +113,13 @@ struct FlatMonoResolveFrame {
     // vendor's queried ranges; the resolver uses it only when the route
     // itself is not refused.
     uint32_t evalWidth = 0, evalHeight = 0;
-    float camera[6][4] = {}, previousCamera[6][4] = {}; // b1[270..275], unjittered unless rowsJitter* below says otherwise
+    float camera[6][4] = {}, previousCamera[6][4] = {}; // b1[269..274], unjittered unless rowsJitter* below says otherwise
     // Actual raster phases in render pixels, positive right/down. Camera rows
     // and engine scene snapshots above remain raw and unjittered. Zero defaults
     // preserve the current runtime until projection coverage is qualified.
     float jitterX = 0, jitterY = 0, previousJitterX = 0, previousJitterY = 0;
     // The raster phase the ROWS THEMSELVES carry, same unit and sign as the phases
-    // above. Nonzero only when the game derived b1[270..275] from a jittered
+    // above. Nonzero only when the game derived b1[269..274] from a jittered
     // frustum (the upstream camera injector, flat_camera_phase.h): rows 0..3 then
     // hold x += ndcX*w, y += ndcY*w, and the resolver removes it from camera,
     // previousCamera and the engine's scene snapshots before any reprojection.
@@ -241,11 +241,15 @@ struct FlatMonoResolveFrame {
     // only after computing world reprojection from the original raw depth.
     float foregroundDepthNear = 0;
     // XeSS Frame Generation (xess_fg.h; docs/xess-frame-generation-2026-11-12.md, F4): a pixel refused only because its previous position is off
-    // the screen keeps its camera motion in the motion the backend receives, instead of 0 (not a stale-slot pixel, nor one inside the vehicle
-    // volume: their vectors are unconfirmed). Its rejection mask entry stands, but XeSS-SR takes no mask, so XeSS-SR gets that motion too, as
+    // the screen keeps its camera motion in the motion the backend receives, instead of 0, except inside the vehicle volume, where its vector
+    // is unconfirmed. Its rejection mask entry stands, but XeSS-SR takes no mask, so XeSS-SR gets that motion too, as
     // it would from an engine. Frame generation has no rejection input and reads 0 as "not moving", which misplaces the strip a turn brings into
     // view. Only the flat runtime sets it, under XeSS-SR while the bridge generates; false (the default) leaves every pixel as before.
     bool keepOffscreenMotion = false;
+    // The journal says the player is on foot (journalFlatOnFoot: known and on foot). With keepOffscreenMotion, a stale slot's pixel keeps its
+    // off-screen camera motion only when the vehicle frame is in play or this is true: in a vehicle with no vehicle frame, a stale cockpit
+    // surface cannot be told from the world, so it keeps motion 0. Set by the flat runtime with the vehicle frame (fillVehicleFrame).
+    bool onFootKnown = false;
     // The upscaler feature slot the backend evaluates on (dlaa.h, kUpscalerSlots; dlaa.cpp and fsr3_engine.cpp keep one
     // feature, one size key and one history per slot). 0 is the flat profile's and eye 0's -- the default, and every
     // caller before the VR world route. The VR world route passes 2 (vr_world_route.h, kVrWorldFeatureSlot), because its two

@@ -226,6 +226,11 @@ void vScreenForceRefreshConfig();
 // of one.
 void vScreenFrameBoundary();
 
+// A resource was just created at res (device_hook.cpp's create hooks, any thread): the Map hook's memo forgets what it
+// remembered for that address, so a resource re-created where a destroyed one lived is described afresh at its next
+// Map (draw_fast_path.h, MapMemoEntry). Safe before install and after shutdown: the memo is static storage.
+void vScreenMapMemoForget(const void* res);
+
 
 // Called about once a second from the frame path: verify the context-vtable
 // entries this module patched still hold its thunks, and re-patch the ones

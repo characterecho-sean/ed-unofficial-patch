@@ -35,14 +35,14 @@ struct Rows { float v[6][4]; };
 
 inline Rows rowsOf(const lifecycle_tests::Game& g, float shift) {
     Rows r{};
-    std::memcpy(r.v, &g.rows[0][270 * 4], sizeof(r.v));
+    std::memcpy(r.v, &g.rows[0][269 * 4], sizeof(r.v));
     r.v[5][0] += shift;   // the camera's position, so two frames differ
     return r;
 }
 // The game's cb1 as it would hold `r` (the watch follows the writes, as vscreen tees them).
 inline std::vector<float> sceneOf(const lifecycle_tests::Game& g, const Rows& r) {
     std::vector<float> c = g.rows[0];
-    std::memcpy(&c[270 * 4], r.v, sizeof(r.v));
+    std::memcpy(&c[269 * 4], r.v, sizeof(r.v));
     return c;
 }
 
@@ -119,8 +119,8 @@ inline void run(const lifecycle_tests::Harness& h) {
                     "source-free: the pool is one structured record");
             const auto now = readBuffer(h, v2.sceneNow), prev = readBuffer(h, v2.scenePrev);
             h.check(now.size() >= 277 * 4 && prev.size() >= 277 * 4 &&
-                        std::memcmp(&now[270 * 4], r2.v, sizeof(r2.v)) == 0 && std::memcmp(&prev[270 * 4], r1.v, sizeof(r1.v)) == 0,
-                    "source-free: the current constants hold this frame's rows 270..275 and the other the last frame's");
+                        std::memcmp(&now[269 * 4], r2.v, sizeof(r2.v)) == 0 && std::memcmp(&prev[269 * 4], r1.v, sizeof(r1.v)) == 0,
+                    "source-free: the current constants hold this frame's rows 269..274 and the other the last frame's");
             uint32_t nowStamp = 0, prevStamp = 0;
             if (now.size() >= 277 * 4) std::memcpy(&nowStamp, &now[276 * 4], 4);
             if (prev.size() >= 277 * 4) std::memcpy(&prevStamp, &prev[276 * 4], 4);
@@ -146,8 +146,8 @@ inline void run(const lifecycle_tests::Harness& h) {
             h.check(v3.scenePrev == nowFirst && v3.sceneNow == prevFirst,
                     "source-free: the two constant buffers alternate: this frame's previous is the last frame's current");
             const auto now = readBuffer(h, v3.sceneNow), prev = readBuffer(h, v3.scenePrev);
-            h.check(now.size() >= 277 * 4 && std::memcmp(&now[270 * 4], r3.v, sizeof(r3.v)) == 0 &&
-                        std::memcmp(&prev[270 * 4], r2.v, sizeof(r2.v)) == 0,
+            h.check(now.size() >= 277 * 4 && std::memcmp(&now[269 * 4], r3.v, sizeof(r3.v)) == 0 &&
+                        std::memcmp(&prev[269 * 4], r2.v, sizeof(r2.v)) == 0,
                     "source-free: and they hold the third frame's rows and the second's");
         }
         release(v3);
@@ -164,7 +164,7 @@ inline void run(const lifecycle_tests::Harness& h) {
         h.check(given, "source-free: a pool-bearing frame after source-free ones gives its views");
         if (given) {
             const auto prev = readBuffer(h, vp.scenePrev);
-            h.check(prev.size() >= 277 * 4 && std::memcmp(&prev[270 * 4], r3.v, sizeof(r3.v)) == 0,
+            h.check(prev.size() >= 277 * 4 && std::memcmp(&prev[269 * 4], r3.v, sizeof(r3.v)) == 0,
                     "source-free: its previous constants are the source-free frame's");
             UINT w = 0;
             ComPtr<ID3D11Resource> slotsRes;
@@ -181,8 +181,8 @@ inline void run(const lifecycle_tests::Harness& h) {
         EngineVelocityViews again{};
         if (game.sourceViews(&again)) {
             const auto now = readBuffer(h, again.sceneNow);
-            h.check(now.size() >= 277 * 4 && std::memcmp(&now[270 * 4], &game.rows[0][270 * 4], sizeof(r1.v)) == 0 &&
-                        std::memcmp(&now[270 * 4], ignored.v, sizeof(ignored.v)) != 0,
+            h.check(now.size() >= 277 * 4 && std::memcmp(&now[269 * 4], &game.rows[0][269 * 4], sizeof(r1.v)) == 0 &&
+                        std::memcmp(&now[269 * 4], ignored.v, sizeof(ignored.v)) != 0,
                     "source-free: and leaves the pool draw's scene constants as they were");
         }
         release(again);
@@ -207,7 +207,7 @@ inline void run(const lifecycle_tests::Harness& h) {
             for (size_t i = 0; i + 1 < slots.size(); i += 2) stale += slots[i] != -1.0f;
             h.check(stale == 0, "source-free: the markers of the pool-bearing frame before are gone: the plane was cleared for this frame");
             const auto prev = readBuffer(h, v.scenePrev);
-            h.check(prev.size() >= 277 * 4 && std::memcmp(&prev[270 * 4], &game.rows[0][270 * 4], sizeof(r1.v)) == 0,
+            h.check(prev.size() >= 277 * 4 && std::memcmp(&prev[269 * 4], &game.rows[0][269 * 4], sizeof(r1.v)) == 0,
                     "source-free: its previous constants are the pool-bearing frame's");
         }
         release(v);

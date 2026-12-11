@@ -8,7 +8,7 @@
 #include "flat_dof_blur.h"    // the depth-of-field blur's average
 #include "flat_dof_blur_math.h"
 #include "ui_layer.h"          // UiGlowStar: the first level's star input
-#include "vscreen.h"           // vScreenReissueNormalSpaceDust: counted dust replay
+#include "vscreen.h"           // vScreenReissueNormalSpaceDust: counted dust replay; the raw state setters (on-foot HUD replay)
 #include "flat_sdk_bench_probe.h"
 #include "flat_capture_policy.h"
 #include "flat_runtime_model.h"
@@ -81,6 +81,7 @@
 #include "cockpit_glass.h"
 #include "vehicle_frame.h"
 #include "vehicle_rig.h"
+#include "vehicle_rig_core.h"   // vrig::unpackQuat: the cockpit rig root's quaternion for xessFgHudFollows
 #include "journal_watch.h"   // the map's GuiFocus (flatRuntimeMapFocusFrame): temporal AA off on the maps, and the map families' gate
 #include "dlaa.h"
 #include "flat_sharpen.h"
@@ -500,7 +501,7 @@ struct State {
     bool refusalView = false, refusalViewRead = false;
     // advanced.flat_cpu_timing: the census's clocks. Read once a Present; cpuTimingRead makes the first read say its state in the log.
     bool cpuTimingRead = false;
-    // The camera term's translation precision (design doc section 104): row 275 is the render origin the camera term subtracts
+    // The camera term's translation precision (design doc section 104): row 274 is the render origin the camera term subtracts
     // frame to frame (cameraBefore, flat_mono_shader_source.h). One 5 s window over the non-reset frames handed to the resolver.
     struct CameraOriginWindow { uint64_t frames = 0, moved = 0; float maxAbs = 0, maxStep = 0, minStep = 0; float last[3] = {}; };
     CameraOriginWindow origin;
@@ -1028,7 +1029,7 @@ bool flatRuntimeMapOpenFrame() {
     const MapFocusWatch& w = mapFocusWatch();
     return flatUiMapFamiliesOpen(w.frameKnown, w.frameFocus);
 }
-// Row 275's size and its frame-to-frame step (design doc section 104). The float32 spacing at that size is the finest step the camera
+// Row 274's size and its frame-to-frame step (design doc section 104). The float32 spacing at that size is the finest step the camera
 // term can see: a walking step near it reaches the upscaler quantised.
 // The vehicle frame (vehicle_frame.h, vehicle_rig.cpp's cockpit rig root; FlatMonoResolveFrame::vehicleFrame), at both treatment sites. The gate asks the FLAT journal reader,
 // journalFlatOnFoot: the VR-side known-status helper goes through journalWatchActive(), which is false in the flat profile, so a gate on it never opened. The frame is taken only in a vehicle
@@ -1038,6 +1039,7 @@ static void fillVehicleFrame(FlatMonoResolveFrame& f) {
     bool onFoot=false;
     const bool known=journalFlatOnFoot(&onFoot);
     g_vehicleGateSeen=vframe::gate(known,onFoot);
+    f.onFootKnown=known && onFoot;
     f.vehicleFrame=false;
     if(g_vehicleGateSeen!=vframe::Gate::kOn)return;
     VehicleFrameRead frame;
@@ -1047,6 +1049,20 @@ static void fillVehicleFrame(FlatMonoResolveFrame& f) {
     for(int i=0;i<2;++i){f.vehicleQuat[0][i]=frame.frame.now.quat[i];f.vehicleQuat[1][i]=frame.frame.prev.quat[i];}
     std::memcpy(f.vehicleSphere,frame.sphere,sizeof(f.vehicleSphere));
     f.vehicleFrame=true;
+}
+
+// The cockpit rig's pose for XeSS-FG's HUD (xess_fg_hud_motion.h). Not behind fillVehicleFrame's journal gate: that wants a known "in a vehicle",
+// and with no status the HUD would never follow. Only a known "on foot" holds.
+static XessFgShipPose shipPoseForHud() {
+    XessFgShipPose p;
+    bool onFoot=false;
+    if(journalFlatOnFoot(&onFoot)&&onFoot){p.onFoot=true;return p;}
+    VehicleFrameRead frame;
+    if(vehicleRigFrameTake(engineVelocityPresentClock(),&frame)!=vframe::Why::kOk)return p;
+    vrig::unpackQuat(frame.frame.now.quat,p.quatNow);
+    vrig::unpackQuat(frame.frame.prev.quat,p.quatPrev);
+    p.valid=true;
+    return p;
 }
 
 static void noteCameraOrigin(State& s, const FlatMonoResolveFrame& f) {
@@ -1076,8 +1092,8 @@ static void retireDomainCandidate(State& s,State::DomainCandidate& candidate) {
     s.foregroundRetiredCaptureStats.add(candidate.motion.stats());
     candidate=State::DomainCandidate{};
 }
-static State::DomainCandidate* observeDomainCandidate(State& s,const void* depth) {
-    const auto found=s.foregroundRoute.observe(depth,s.prefix.frame);
+static State::DomainCandidate* observeDomainCandidate(State& s,const void* depth,uint32_t width,uint32_t height) {
+    const auto found=s.foregroundRoute.observe(depth,s.prefix.frame,width,height);
     if(found.slot<0)return nullptr;
     auto& candidate=s.foregroundCandidates[found.slot];
     if(found.created)retireDomainCandidate(s,candidate);
@@ -1302,10 +1318,11 @@ static void reportForegroundDomain(State& s) {
         (unsigned long long)n.worldUnmarked,
         (unsigned long long)n.surfacePreserving,(unsigned long long)n.surfacePreservingForeign,
         (unsigned long long)n.hAttempts,(unsigned long long)n.hQualified);
-    Log::get().note("flat foreground SDK domain (3/3): H-qualified-with-per-pixel-refusals=%llu per-pixel-refused-draws=%llu (occurrence-cap=%llu history-budget=%llu other=%llu) windowed-priors=%llu naming-vetoes=%llu naming-veto-releases=%llu naming-veto-bounded=%llu last-refusal=%s",
+    Log::get().note("flat foreground SDK domain (3/3): H-qualified-with-per-pixel-refusals=%llu per-pixel-refused-draws=%llu (occurrence-cap=%llu history-budget=%llu other=%llu) windowed-priors=%llu ordinal-paired=%llu ordinal-count-changed=%llu ordinal-shifted=%llu naming-vetoes=%llu naming-veto-releases=%llu naming-veto-bounded=%llu last-refusal=%s",
         (unsigned long long)n.hCoveredFrames,
         (unsigned long long)n.coveredDraws,(unsigned long long)captures.coveredOccurrence,(unsigned long long)captures.coveredBudget,
         (unsigned long long)captures.coveredOther,(unsigned long long)captures.windowed,
+        (unsigned long long)captures.ordinalPaired,(unsigned long long)captures.ordinalCountChanged,(unsigned long long)captures.ordinalShifted,
         (unsigned long long)s.namingVetoes,(unsigned long long)s.namingVetoReleases,(unsigned long long)s.namingVetoBounded,
         s.foregroundHRefusalWindow?s.foregroundHRefusalWindow:"none");
     // last-refusal is the most recent H refusal since the previous line. The per-frame field clears at every frame start, so it read
@@ -2224,8 +2241,8 @@ constexpr LocalRows kLocalRowsA[] = {
 };
 constexpr LocalRows kLocalRowsB[] = {
     {false,0,4,8,"vs-b0-local-clip"},
-    {false,1,125,1,"vs-b1-local-origin"}, {false,1,275,1,"vs-b1-scene-origin"},
-    {false,1,277,3,"vs-b1-camera-axes"}, {false,2,0,2,"vs-b2-local-scale"},
+    {false,1,125,1,"vs-b1-local-origin"}, {false,1,274,1,"vs-b1-scene-origin"},
+    {false,1,276,3,"vs-b1-camera-axes"}, {false,2,0,2,"vs-b2-local-scale"},
     {true,1,90,1,"ps-b1-exposure"}, {true,1,126,1,"ps-b1-depth-scale"},
     {true,1,210,1,"ps-b1-viewport-scale"}, {true,2,0,3,"ps-b2-material-scale"}
 };
@@ -2274,7 +2291,7 @@ uint32_t captureCameraConflict(State& s, const FlatRuntimeDraw& draw) {
             attempt,names[i],present?"present":"unavailable",present?hex:"unavailable");
     }
     bool complete=actualMatches && namedPresent && s.projection && s.projectionContext;
-    const UINT slots[]={0,1},rows[]={4,270},counts[]={4,6};
+    const UINT slots[]={0,1},rows[]={4,269},counts[]={4,6};
     for(uint32_t i=0;i<2;++i){
         Ptr<ID3D11Buffer> buffer;UINT first=0,count=0;
         if(s.projectionContext)s.projectionContext->VSGetConstantBuffers1(slots[i],1,&buffer,&first,&count);
@@ -2883,7 +2900,7 @@ void captureHdrProjectionDispatch(State& s) {
 }
 void captureLocalProjection(State& s, uint64_t vs, uint64_t ps) {
     const uint32_t pair=vs==0x4D516EF05C68FFA5ull && ps==0x147E748F4CD3AE9Aull ? 0u :
-        vs==0x5E417E9DF2E7F9E6ull && ps==0xBD801F2FB02522EBull ? 1u : 2u;
+        vs==0x3424B5F5874AD629ull && ps==0xBD801F2FB02522EBull ? 1u : 2u;
     if(pair==2 || !s.projection || !s.projectionContext || !s.projectionFrames)return;
     auto& sample=s.localSamples[pair];
     if(sample.attempts==2 || (sample.attempts && s.prefix.frame-sample.firstFrame<90))return;
@@ -2994,7 +3011,7 @@ void recordProjectionReference(State& s, State::AuditOutcome& outcome,
     FlatProjectionOwnershipInput input{};
     uint32_t bytes=0;
     if(request.stage==FlatProjectionStage::Vertex && request.slot==1 &&
-       patch.byteOffset==270u*16u && patch.layout==FlatProjectionPatchLayout::ForwardColumns) {
+       patch.byteOffset==269u*16u && patch.layout==FlatProjectionPatchLayout::ForwardColumns) {
         input.layout=FlatProjectionOwnershipLayout::CanonicalVsB1;bytes=kFlatCameraBytes;
     } else if(request.stage==FlatProjectionStage::Vertex && patch.layout==FlatProjectionPatchLayout::ForwardDp4) {
         input.layout=FlatProjectionOwnershipLayout::ForwardDp4;bytes=64;
@@ -4900,6 +4917,7 @@ void flatRuntimePresent(IDXGISwapChain* swap, uint64_t frame, HRESULT hr, UINT f
     flatUiLayerNoteDevice(s.device.Get());
     flatStarGlowNoteDevice(s.device.Get());
     flatDofBlurNoteDevice(s.device.Get());
+    flatFgOnFootHudNoteDevice(s.device.Get());
     // Stand-down (flat_standdown.h): what the frame that just ended showed about its
     // chain, and the mode of the frame that starts now. Before anything below reads s.work.
     bool engineConfiguredPaused = enginePausedThen;
@@ -5153,7 +5171,7 @@ void flatRuntimePresent(IDXGISwapChain* swap, uint64_t frame, HRESULT hr, UINT f
             s.traceDumpFrame=frame+kFlatTraceFrames;
             // Refresh exact creation bytecode once per manual arm, or emit
             // an explicit missing-cache result; no inferred shader admission.
-            captureFlatProbeShader('v',0x5EAFFCD01B97D0C4ull);
+            captureFlatProbeShader('v',0x4A82105E63EEBC33ull);
             captureFlatProbeShader('p',0xDD371C57C9093BB8ull);
             captureFlatProbeShader('v',kHdrCopyVs);
             captureFlatProbeShader('p',kHdrCopyPs);
@@ -5169,12 +5187,12 @@ void flatRuntimePresent(IDXGISwapChain* swap, uint64_t frame, HRESULT hr, UINT f
             // Exact unknown scene pairs observed in build 0150638a. These
             // creation-cache probes run once per manual F10 arm, never per draw.
             constexpr uint64_t unknownVs[]={0xA1B7CFCD0BE7493Eull,0xCE24A73943632F55ull,
-                0x41E245D488BFE83Eull,0xB12F7A618E1BDE98ull,0x203DF51758AADC4Dull,
-                0x98397963AAEC45D3ull,0xB75A6FF2CA9FA5D6ull,0x124D7F3F649138D4ull,
-                0x5C1D8EF529324A22ull,0x820E5C131B99361Dull};
+                0x41E245D488BFE83Eull,0x2943865EDBA6E60Dull,0xB83C108DD3EECC4Bull,
+                0xB38FE3C0DB06E947ull,0xB75A6FF2CA9FA5D6ull,0xCCA13AFCA326AE80ull,
+                0xADDFAD4A6ABE2A97ull,0xBA25E5C3C5001497ull};
             constexpr uint64_t unknownPs[]={0x2DB678B6B558B604ull,0x1F64463B15189104ull,
-                0x6EF82262EB12A037ull,0x42AC0CACC9CDF72Bull,0xEEAAC839A9F09448ull,
-                0xCAB49794BB439D03ull,0xD56F859BE4781431ull,0x8085AE8DD1906CDCull,
+                0x6EF82262EB12A037ull,0xD3DFF7ED9AD76FB3ull,0x8E88218C7D01FB3Aull,
+                0xCAB49794BB439D03ull,0xCFABD28247E7DA9Eull,0x8085AE8DD1906CDCull,
                 0xC49F999F7D3C801Dull,0x6EAA86EFE135B2D4ull};
             for(uint32_t i=0;i<10;++i){captureFlatProbeShader('v',unknownVs[i]);captureFlatProbeShader('p',unknownPs[i]);}
         } else {finishLightAudit(s,"arm-refused-projection-unavailable");s.projection.reset();s.projectionContext.Reset();s.projectionFrames=0;
@@ -5263,6 +5281,23 @@ void flatRuntimePresent(IDXGISwapChain* swap, uint64_t frame, HRESULT hr, UINT f
         s.hdrProjectionCapture.uncertain|=s.prefix.uncertain || foreignWork.load(std::memory_order_acquire);
         reportHdrProjectionCapture(s,"frame-end");s.hdrProjectionCapture.finishFrame();
         if(s.hdrProjectionCapture.exhausted())reportHdrProjectionCapture(s,"budget-complete");
+    }
+    // Evict stale foreground depth candidates (old supersampling sizes past the grace window,
+    // or untouched past the idle limit) so old-resolution game depth textures and their motion
+    // maps are released promptly without churning intermittent native-size depths.
+    {
+        const uint32_t activeW=s.haveResolvePlan?s.plannedResolve.renderWidth:0u;
+        const uint32_t activeH=s.haveResolvePlan?s.plannedResolve.renderHeight:0u;
+        const uint32_t outputW=d.Width;
+        const uint32_t outputH=d.Height;
+        engineVelocityNoteFlatOutputExtent(outputW, outputH);
+        s.foregroundRoute.evict(frame,activeW,activeH,outputW,outputH,[&](const FlatDomainDepthRoute<State::kDomainCandidateCap>::Evicted& ev) {
+            retireDomainCandidate(s,s.foregroundCandidates[ev.slot]);
+            Log::get().note("flat foreground candidate: evicted slot %u depth %p (%ux%u) at frame %llu (%s; age %llu, active %ux%u).",
+                static_cast<unsigned>(ev.slot),ev.depth,ev.width,ev.height,static_cast<unsigned long long>(frame),
+                ev.reason==FlatDepthEvictReason::Idle?"idle":"size-mismatch",
+                static_cast<unsigned long long>(ev.age),activeW,activeH);
+        });
     }
     if (s.work != FlatWork::Paused) s.prefix = FlatRuntimePrefix{};
     s.prefix.frame = frame + 1;
@@ -5377,7 +5412,7 @@ void flatRuntimePresent(IDXGISwapChain* swap, uint64_t frame, HRESULT hr, UINT f
             Log::get().note("flat vehicle frame 30s: gate=%s rig=\"%s\" sphereR=%.3f asked=%llu with-frame=%llu from-older-rig=%llu no-frame[missing=%llu not-adjacent=%llu changed=%llu]%s",
                 vframe::gateName(g_vehicleGateSeen),vw.rigKnown?vw.name:"none",vw.rigKnown?vw.sphereRadius:0.0f,(unsigned long long)vw.asked,(unsigned long long)vw.with,(unsigned long long)vw.fromOlder,
                 (unsigned long long)vw.missing,(unsigned long long)vw.notAdjacent,(unsigned long long)vw.changed,
-                !vw.live?" hook=not-installed(a build other than 334925, or the SetTarget signature or a data address did not resolve; see the vehicle_rig: not installed line: no frame can exist)":"");
+                !vw.live?" hook=not-installed(a build other than 337337, or the SetTarget signature or a data address did not resolve; see the vehicle_rig: not installed line: no frame can exist)":"");
             }
         }
         {
@@ -5410,7 +5445,7 @@ void flatRuntimePresent(IDXGISwapChain* swap, uint64_t frame, HRESULT hr, UINT f
                     (unsigned long long)steady.counts[kFlatMonoRefusalStaleKept],(unsigned long long)steady.skinned,s.refusalView?"on":"off",
                     used?classes:"none",usedReasons?reasons:"none");
             }
-            // The camera term's translation precision (section 104): float32 spacing at row 275's size against its per-frame step.
+            // The camera term's translation precision (section 104): float32 spacing at row 274's size against its per-frame step.
             // A spacing near a walking step (a few centimetres a frame) quantises the motion the camera term hands the upscaler.
             if(s.origin.frames) {
                 const State::CameraOriginWindow& o=s.origin;
@@ -7073,7 +7108,7 @@ FlatRuntimeDrawScope::FlatRuntimeDrawScope(ID3D11DeviceContext* context, uint32_
         flatcpu::Scope captureCost(flatcpu::kCopyCapture, true);
         return captureCameraConflict(s, d);
     }() : 0u;
-    if(s.weaponFootprint.active() && k.vs==0x025B4B9FF54622EDull &&
+    if(s.weaponFootprint.active() && k.vs==0xD82FF0374080640Dull &&
        k.ps==0x46F92DC71BF8DFA5ull) {
         const FlatRuntimeTarget* target=nullptr;
         for(uint32_t i=0;i<s.prefix.targetsUsed;++i)
@@ -7567,7 +7602,7 @@ FlatRuntimeDrawScope::FlatRuntimeDrawScope(ID3D11DeviceContext* context, uint32_
     // still the pixel's. A draw that cannot write depth changes no surface.
     const bool nativeDepthExtent=k.depthWidth==s.prefix.width && k.depthHeight==s.prefix.height;
     if(s.engine!=FlatMonoResolveMode::Taa && s.work==FlatWork::Full && k.depth && (sceneExtent || nativeDepthExtent)) {
-        auto* candidate=observeDomainCandidate(s,k.depth);
+        auto* candidate=observeDomainCandidate(s,k.depth,k.depthWidth,k.depthHeight);
         domainProtectedOverlay=overlayPlanned && d.overlayProtected && !d.effectiveDepthWrite &&
             (!d.effectiveStencilWrite || effectiveDepth.StencilWriteMask==0x04u);
         if(domainProtectedOverlay) {
@@ -7896,6 +7931,19 @@ FlatRuntimeDrawScope::FlatRuntimeDrawScope(ID3D11DeviceContext* context, uint32_
         if (flatUiTargetClass(k.color && k.color == s.prefix.output, k.width, k.height, k.format,
                               s.prefix.width, s.prefix.height, sceneRw, sceneRh) == FlatUiTarget::kHdr)
             flatRuntimeNoteMapCanvasDraw(s.prefix.frame);
+    }
+    // The on-foot HUD replay (docs\xess-fg-artifacts-2026-11-28.md, A8): the on-foot HUD's composites into the display picture, after the output copy.
+    // Pair, target and on-foot HOLD together; a menu draws the same pairs into the same target but not on foot.
+    if (!copy && k.color && k.color == s.prefix.output && flatOnFootHudPair(k.vs, k.ps) && xessFgOnFootHudWanted()) {
+        fgOnFootHud = true;
+        fgOnFootHudPair = k.vs;
+    }
+    // XeSS-FG's HUD-less picture (xess_fg.h): the output copy, whatever the UI layer does with it. A Draw, or a DrawInstanced that is the same as one.
+    // For both kinds the first vertex is `base` (vscreen.cpp passes 0 as `start`).
+    if (copy && (kind == 'D' || kind == 'N') && instances == 1 && startInstance == 0 && xessFgWantsHudless()) {
+        fgHudless = true;
+        fgHudlessCount = count;
+        fgHudlessStart = static_cast<uint32_t>(base);
     }
     // fix.ui_quality's flat layer (flat_ui_layer.h): the cockpit HUD families out of H and into the shared layer as eye 0,
     // the game's tonemap re-issued over it, and at the output copy the door and the composite. Every decision is made
@@ -8741,6 +8789,155 @@ static void __stdcall foregroundOriginalDraw(ID3D11DeviceContext* ctx,UINT count
     UINT start,INT base,UINT startInstance) {
     ctx->DrawIndexedInstanced(count,instances,start,base,startInstance);
 }
+// XeSS-FG's HUD-less picture: the output copy once more than the game asks, with the picture as it stands at this point (HOLD: before the HUD layer's
+// composite, so the cockpit HUD is not in it; FOLLOW: after, so it is). Menus are drawn later, so they are in neither. The game's own issue right after
+// overwrites all of it. The real Draw, past the hook.
+void FlatRuntimeDrawScope::takeFgHudless() {
+    FlatComputeInternalScope internal;
+    fgHudlessDraw(ctx, fgHudlessCount, fgHudlessStart);
+    Ptr<ID3D11RenderTargetView> target;
+    ctx->OMGetRenderTargets(1, &target, nullptr);
+    Ptr<ID3D11Resource> output;
+    if (target) target->GetResource(&output);
+    if (output) xessFgNoteHudless(output.Get());
+}
+
+// The on-foot HUD replay: the three pairs of the on-foot HUD's composites (docs\xess-fg-artifacts-2026-11-28.md, A8).
+bool flatOnFootHudPair(uint64_t vs, uint64_t ps) {
+    return (vs == 0x40A7736ED56EF38Full && ps == 0xDB899F4BD577F2E5ull) ||
+           (vs == 0xB232077D472397FDull && ps == 0x72B92CF7CB0182D0ull) ||
+           (vs == 0xF8B8F9BD03EE64A5ull && ps == 0x015EF9349EC097E8ull);
+}
+namespace {
+// The game's blend state with the alpha made coverage (ONE / INV_SRC_ALPHA) and every channel written; the game's depth-stencil
+// state with its writes off. The clones are keyed by their description, not by the game's pointer, which a later state may reuse.
+struct OnFootHudReplay {
+    Ptr<ID3D11Device> device;   // held, so a new device never matches the old one's address
+    std::map<std::string, Ptr<ID3D11BlendState>> blends;
+    std::map<std::string, Ptr<ID3D11DepthStencilState>> depths;
+    ID3D11RenderTargetView* gameRtvs[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT] = {};   // every slot, held: End binds them all back
+    Ptr<ID3D11DepthStencilView> gameDsv;
+    Ptr<ID3D11BlendState> gameBlend;
+    Ptr<ID3D11DepthStencilState> gameDepth;   // null: D3D11's default state, which End binds back as null
+    FLOAT factor[4] = {};
+    UINT mask = ~0u, ref = 0;
+    bool active = false;
+};
+// Driver objects retire on the owner Present; never release under loader lock (as state() does).
+OnFootHudReplay& onFootHud() { static OnFootHudReplay* p = new OnFootHudReplay; return *p; }
+
+template <class Desc>
+std::string descKey(const Desc& d) { return std::string(reinterpret_cast<const char*>(&d), sizeof(d)); }
+}  // namespace
+
+void flatFgOnFootHudNoteDevice(ID3D11Device* device) {
+    auto& r = onFootHud();
+    if (r.active || r.device.Get() == device) return;
+    r.blends.clear();
+    r.depths.clear();
+    r.device = device;
+}
+
+bool flatFgOnFootHudBegin(ID3D11DeviceContext* ctx, uint64_t vs) {
+    auto& r = onFootHud();
+    if (!ctx || r.active) return false;
+    FlatComputeInternalScope internal;
+    xessFgOnFootHudCount(XessFgOnFootHud::Draw, nullptr);
+    uint32_t w = 0, h = 0;
+    ID3D11RenderTargetView* ui = xessFgUiRenderTarget(&w, &h);
+    if (!ui) { xessFgOnFootHudCount(XessFgOnFootHud::NoRenderTarget, nullptr); return false; }
+    Ptr<ID3D11RenderTargetView> game;
+    Ptr<ID3D11DepthStencilView> dsv;
+    ctx->OMGetRenderTargets(1, &game, &dsv);
+    Ptr<ID3D11Resource> res;
+    if (game) game->GetResource(&res);
+    Ptr<ID3D11Texture2D> tex;
+    D3D11_TEXTURE2D_DESC td{};
+    if (!res || FAILED(res.As(&tex))) { xessFgOnFootHudCount(XessFgOnFootHud::NoRenderTarget, nullptr); return false; }
+    tex->GetDesc(&td);
+    if (td.Width != w || td.Height != h) { xessFgOnFootHudCount(XessFgOnFootHud::SizeMismatch, nullptr); return false; }
+    Ptr<ID3D11Device> dev;
+    ctx->GetDevice(&dev);
+    if (!dev) { xessFgOnFootHudCount(XessFgOnFootHud::NoRenderTarget, nullptr); return false; }
+    flatFgOnFootHudNoteDevice(dev.Get());
+    Ptr<ID3D11BlendState> gameBlend;
+    Ptr<ID3D11DepthStencilState> gameDepth;
+    FLOAT factor[4] = {};
+    UINT mask = ~0u, ref = 0;
+    ctx->OMGetBlendState(&gameBlend, factor, &mask);
+    ctx->OMGetDepthStencilState(&gameDepth, &ref);
+    if (!gameBlend) { xessFgOnFootHudCount(XessFgOnFootHud::NoBlend, nullptr); return false; }
+    D3D11_BLEND_DESC bd{};
+    gameBlend->GetDesc(&bd);
+    D3D11_RENDER_TARGET_BLEND_DESC& t = bd.RenderTarget[0];
+    if (!t.BlendEnable) { xessFgOnFootHudCount(XessFgOnFootHud::NoBlend, nullptr); return false; }
+    t.SrcBlendAlpha = D3D11_BLEND_ONE;
+    t.DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
+    t.BlendOpAlpha = D3D11_BLEND_OP_ADD;
+    t.RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+    const std::string blendKey = descKey(bd);
+    auto blendAt = r.blends.find(blendKey);
+    if (blendAt == r.blends.end()) {
+        Ptr<ID3D11BlendState> made;
+        if (FAILED(dev->CreateBlendState(&bd, &made)) || !made) { xessFgOnFootHudCount(XessFgOnFootHud::NoBlend, nullptr); return false; }
+        blendAt = r.blends.emplace(blendKey, made).first;
+    }
+    // The depth-stencil state with its writes off. A null state is D3D11's default, which writes depth: it gets the same clone.
+    D3D11_DEPTH_STENCIL_DESC dd{};
+    if (gameDepth) {
+        gameDepth->GetDesc(&dd);
+    } else {
+        dd.DepthEnable = TRUE;
+        dd.DepthFunc = D3D11_COMPARISON_LESS;
+        dd.StencilReadMask = D3D11_DEFAULT_STENCIL_READ_MASK;
+        dd.FrontFace = {D3D11_STENCIL_OP_KEEP, D3D11_STENCIL_OP_KEEP, D3D11_STENCIL_OP_KEEP, D3D11_COMPARISON_ALWAYS};
+        dd.BackFace = dd.FrontFace;
+    }
+    dd.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
+    dd.StencilWriteMask = 0;
+    const std::string depthKey = descKey(dd);
+    auto depthAt = r.depths.find(depthKey);
+    if (depthAt == r.depths.end()) {
+        Ptr<ID3D11DepthStencilState> made;
+        // A state that cannot be made counts as no-blend, as the blend state's does.
+        if (FAILED(dev->CreateDepthStencilState(&dd, &made)) || !made) { xessFgOnFootHudCount(XessFgOnFootHud::NoBlend, nullptr); return false; }
+        depthAt = r.depths.emplace(depthKey, made).first;
+    }
+    xessFgClearUiTexture();   // alpha 0 first, unless the layer already wrote this frame's texture: then the HUD is drawn over it
+    ctx->OMGetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, r.gameRtvs, nullptr);
+    r.gameDsv = dsv;
+    r.gameBlend = gameBlend;
+    r.gameDepth = gameDepth;
+    for (int i = 0; i < 4; ++i) r.factor[i] = factor[i];
+    r.mask = mask;
+    r.ref = ref;
+    ID3D11RenderTargetView* views[1] = {ui};
+    vScreenSetRenderTargetsRaw(ctx, 1, views, dsv.Get());
+    vScreenOMSetBlendStateRaw(ctx, blendAt->second.Get(), r.factor, r.mask);
+    vScreenOMSetDepthStencilStateRaw(ctx, depthAt->second.Get(), r.ref);
+    r.active = true;
+    const char* name = vs == 0x40A7736ED56EF38Full ? "B10B032B/DB899F4B" : vs == 0xB232077D472397FDull ? "C4B4B334/0146ABCC" : "A888D510/015EF934";
+    xessFgOnFootHudCount(XessFgOnFootHud::Replayed, name);
+    return true;
+}
+
+void flatFgOnFootHudEnd(ID3D11DeviceContext* ctx) {
+    auto& r = onFootHud();
+    if (!r.active || !ctx) return;
+    FlatComputeInternalScope internal;
+    vScreenSetRenderTargetsRaw(ctx, D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, r.gameRtvs, r.gameDsv.Get());
+    vScreenOMSetBlendStateRaw(ctx, r.gameBlend.Get(), r.factor, r.mask);
+    vScreenOMSetDepthStencilStateRaw(ctx, r.gameDepth.Get(), r.ref);
+    for (ID3D11RenderTargetView*& v : r.gameRtvs) {
+        if (v) v->Release();
+        v = nullptr;
+    }
+    r.gameDsv.Reset();
+    r.gameBlend.Reset();
+    r.gameDepth.Reset();
+    r.active = false;
+}
+
 void FlatRuntimeDrawScope::beginActualDraw(ID3D11Buffer* indirectArgs,UINT indirectOffset) {
     if(!ctx)return;
     flatcpu::Scope callbacks(flatcpu::kIssueCallbacks);
@@ -8756,9 +8953,23 @@ void FlatRuntimeDrawScope::beginActualDraw(ID3D11Buffer* indirectArgs,UINT indir
         // goes into the layer as the plain lines the game drew (the module counts it).
         if(uiTaken&&uiBars)uiBarsBound=flatUiLayerBarsBegin(ctx,uiBarsVertices);
     }
+    // XeSS-FG's HUD-less picture (xess_fg.h): HOLD (the view still in the ship) is taken before the HUD layer's composite, so XeSS-FG holds the cockpit HUD
+    // where it is. FOLLOW (the view turning in the ship, xess_fg_hud_motion.h) is taken after it, so XeSS-FG moves the cockpit HUD with the cockpit.
+    const bool fgTake = fgHudless && fgHudlessDraw;
+    const bool fgFollow = fgTake && xessFgHudFollows(shipPoseForHud());
+    if(fgTake && !fgFollow) takeFgHudless();
     if(uiComposite) {
         auto& s=state();
         flatUiLayerAtCopy(ctx,s.prefix.frame,s.treated||s.hdrTreated,s.prefix.width,s.prefix.height,&original,&replaced,ownedOutput);
+    }
+    if(fgFollow) takeFgHudless();
+    // On HOLD, what the HUD-less picture lacks is also given to XeSS-FG as a UI texture with alpha.
+    if(fgTake && !fgFollow && uiComposite) {
+        uint32_t uiW=0,uiH=0;
+        if(ID3D11UnorderedAccessView* uiTarget=xessFgUiTarget(&uiW,&uiH)) {
+            FlatComputeInternalScope internal;
+            if(uiLayerFlatUiTexture(ctx,state().prefix.frame,uiTarget,uiW,uiH)) xessFgNoteUiTexture();
+        }
     }
     // The bloom chain's first level reads H' (the HUD's light added) in place of H for this one draw; endActualDraw puts the game's view back.
     if(uiGlow && !glowOriginal) {

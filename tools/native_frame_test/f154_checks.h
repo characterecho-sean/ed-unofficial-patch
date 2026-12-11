@@ -142,16 +142,16 @@ inline void run154(Check&& check) {
     const double p0[3] = {-0.02, 0.05, 0.65};
     const double ahead[3] = {0.0, 0.0, 0.65};
     {   // the build's addresses and the screen-space test
-        check(y::kOwnerRva == 0x47299F0 && y::kOwnerSlotRva == 0x5607E68 && y::kOwnerStolen == 7 && y::kOffEntryScale == 0xE0 && y::kOffOutPos == 0x40 &&
+        check(y::kOwnerRva == 0x47C7B30 && y::kOwnerSlotRva == 0x56C1DB0 && y::kOwnerStolen == 7 && y::kOffEntryScale == 0xE0 && y::kOffOutPos == 0x40 &&
                   y::kOffOutScale == 0x50 && y::kOffOwnerCount == 0x1B0 && y::kOffOwnerArray == 0x1B8 && y::kOffScreenFlag == 0x1C0 && y::kOffOwnerService == 0x8 &&
                   y::kOffServiceRender == 0x830 && y::kOffServiceCamera == 0x838 && y::kCameraObjectToCm == 0x10 && y::kCmToC1 == 0x70 && y::kOffC1Fov == 0x260 &&
                   y::kOffRenderUi == 0x18 && y::kOffUiFov == 0x17C && y::kOffRenderMode == 0x3694 && y::kOwnerPrologue[0] == 0x4C && y::kOwnerPrologue[1] == 0x8B &&
                   y::kOwnerPrologue[2] == 0xDC && y::kOwnerPrologue[3] == 0x49 && y::kOwnerPrologue[4] == 0x89 && y::kOwnerPrologue[5] == 0x5B && y::kOwnerPrologue[6] == 0x18 &&
                   y::kOwnerPrologue[15] == 0x41 && sizeof(y::kOwnerPrologue) == 16,
-              "F154: the hook is at exe+0x47299F0 behind the owner vtable's slot at exe+0x5607E68; its 16-byte pin starts with mov r11,rsp (4C 8B DC) and mov [r11+0x18],rbx "
+              "F154: the hook is at exe+0x47C7B30 behind the owner vtable's slot at exe+0x56C1DB0; its 16-byte pin starts with mov r11,rsp (4C 8B DC) and mov [r11+0x18],rbx "
               "(49 89 5B 18), 7 bytes are moved; the lever and cross-check offsets are the RE's");
-        check(y::screenSpace(y::kOwnerRva, 2, 1) && !y::screenSpace(0x4526E40, 2, 1) && !y::screenSpace(y::kOwnerRva, 0, 1) && !y::screenSpace(y::kOwnerRva, 2, 0),
-              "F155: the screen-space test wants the pinned owner function, a count above 0 and the flag set; the upright owner (exe+0x4526E40) is not screen-space");
+        check(y::screenSpace(y::kOwnerRva, 2, 1) && !y::screenSpace(0x45B4460, 2, 1) && !y::screenSpace(y::kOwnerRva, 0, 1) && !y::screenSpace(y::kOwnerRva, 2, 0),
+              "F155: the screen-space test wants the pinned owner function, a count above 0 and the flag set; the upright owner (exe+0x45B4460) is not screen-space");
     }
     {   // the lever undo inverts the forward lever
         const double rhos[] = {-2.0, -1.87, 2.0, 1.0};

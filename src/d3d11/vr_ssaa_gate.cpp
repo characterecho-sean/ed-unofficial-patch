@@ -24,7 +24,7 @@
 
 namespace edvr {
 
-// vr_window_trampolines.cpp's and vr_ssaa_hold.cpp's: whether gameRva finds every address they need (always on build 334925); the
+// vr_window_trampolines.cpp's and vr_ssaa_hold.cpp's: whether gameRva finds every address they need (always on build 337337); the
 // first it does not in *firstMissing.
 bool vrWindowTrampolinesFound(uint32_t* firstMissing);
 bool vrSsaaHoldFound(uint32_t* firstMissing);
@@ -34,7 +34,7 @@ namespace {
 constexpr uint32_t kSetterLinesFirst = 64;  // every setter call logs while the count is at or under this
 constexpr uint32_t kSetterLinesMax = 512;   // the hard cap on setter lines, change-only past the first 64
 
-std::atomic<bool> g_on{false};              // build 334925 checked; every entry point below is a no-op until then
+std::atomic<bool> g_on{false};              // build 337337 checked; every entry point below is a no-op until then
 std::atomic<bool> g_started{false};         // vrSsaaGateStartup has run
 std::atomic<uint32_t> g_presents{0};        // the game's Presents entered: the frame number the other lines carry
 std::atomic<bool> g_presentLogged{false};
@@ -65,7 +65,7 @@ double nowSeconds() {
 }
 
 // The game build: its PE header readable (gameBuildIdentity), and every address the trampolines this gate installs and the hold
-// need found (gameRva: build 334925's own; an unknown build's by signature). *missing: the first that was not, 0 when the header
+// need found (gameRva: build 337337's own; an unknown build's by signature). *missing: the first that was not, 0 when the header
 // was unreadable.
 bool gameBuildChecked(uint32_t* missing) {
     *missing = 0;
@@ -125,7 +125,7 @@ void vrSsaaGateStartup() {
     uint32_t missing = 0;
     if (!gameBuildChecked(&missing)) {
         if (missing)
-            Log::get().note("vr ssaa gate: %s, and 0x%X in build 334925 was not found by signature; instruments off", gameBuildText(),
+            Log::get().note("vr ssaa gate: %s, and 0x%X in build 337337 was not found by signature; instruments off", gameBuildText(),
                             missing);
         else
             Log::get().note("vr ssaa gate: game build not checked; instruments off");

@@ -5,6 +5,8 @@
 #include <dxgi.h>
 
 #include <algorithm>
+#include <array>
+#include <cctype>
 #include <cwctype>
 #include <set>
 #include <vector>
@@ -65,7 +67,7 @@ std::wstring regString(HKEY root, const wchar_t* subkey, const wchar_t* value, D
     return std::wstring(buf);
 }
 
-// Every subdirectory of `dir`, or nothing if it cannot be listed.
+// Every subdirectory of `dir` in deterministic case-insensitive order, or nothing if it cannot be listed.
 std::vector<std::wstring> subdirs(const std::wstring& dir) {
     std::vector<std::wstring> out;
     WIN32_FIND_DATAW fd{};
@@ -78,6 +80,8 @@ std::vector<std::wstring> subdirs(const std::wstring& dir) {
         out.push_back(name);
     } while (FindNextFileW(h, &fd));
     FindClose(h);
+    std::sort(out.begin(), out.end(),
+              [](const std::wstring& a, const std::wstring& b) { return lower(a) < lower(b); });
     return out;
 }
 
@@ -91,7 +95,94 @@ std::vector<std::wstring> filesMatching(const std::wstring& dir, const std::wstr
         out.push_back(fd.cFileName);
     } while (FindNextFileW(h, &fd));
     FindClose(h);
+    std::sort(out.begin(), out.end(),
+              [](const std::wstring& a, const std::wstring& b) { return lower(a) < lower(b); });
     return out;
+}
+
+bool asciiContainsNoCase(const std::string& hay, const char* needle) {
+    if (hay.empty() || !needle || !*needle) return false;
+    std::string h = hay;
+    std::string n = needle;
+    for (char& c : h) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    for (char& c : n) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return h.find(n) != std::string::npos;
+}
+
+unsigned long long fileWriteTimeTicks(const std::wstring& path) {
+    WIN32_FILE_ATTRIBUTE_DATA data{};
+    if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &data)) return 0;
+    if (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) return 0;
+    return (static_cast<unsigned long long>(data.ftLastWriteTime.dwHighDateTime) << 32) |
+           static_cast<unsigned long long>(data.ftLastWriteTime.dwLowDateTime);
+}
+
+bool isOdysseyProduct(const std::wstring& dir, const std::wstring& product,
+                      const ProductVersionInfo* verInfo) {
+    const std::wstring exePath = joinPath(dir, kGameExe);
+    // 1. The executable's own PE version strings are authoritative when present.
+    if (eliteExeIsLegacy(exePath)) return false;
+    if (eliteExeIsOdyssey(exePath)) return true;
+
+    // 2. VersionInfo.txt "name" identifies Odyssey even in a custom-named folder.
+    if (verInfo && verInfo->hasName && asciiContainsNoCase(verInfo->name, "odyssey"))
+        return true;
+
+    // 3. Folder leaf name: standard Odyssey names and Frontier's Odyssey SKU
+    //    prefix (FORC-FDEV-DO-*, e.g. FORC-FDEV-DO-1000; legacy SKUs use FORC-FDEV-D-*).
+    const std::wstring low = lower(product);
+    if (low.find(L"odyssey") != std::wstring::npos) return true;
+    const std::wstring kOdysseySkuPrefix = L"forc-fdev-do-";
+    if (low.size() > kOdysseySkuPrefix.size() &&
+        low.compare(0, kOdysseySkuPrefix.size(), kOdysseySkuPrefix) == 0) {
+        return true;
+    }
+    return false;
+}
+
+GameInstall makeGameInstall(const std::wstring& dir, const std::wstring& source,
+                            const std::wstring& product) {
+    GameInstall gi;
+    gi.dir = canonicalPath(dir);
+    gi.source = source;
+    gi.product = product.empty() ? leafOf(gi.dir) : product;
+    ProductVersionInfo verInfo;
+    const bool haveVer = readProductVersionInfo(gi.dir, &verInfo);
+    if (haveVer && verInfo.hasVersion) gi.version = verInfo.version;
+    gi.exeWriteTime = fileWriteTimeTicks(joinPath(gi.dir, kGameExe));
+    gi.odyssey = isOdysseyProduct(gi.dir, gi.product, haveVer ? &verInfo : nullptr);
+    gi.openvrDir = findOpenvrDir(gi.dir);
+    return gi;
+}
+
+std::vector<GameInstall> deduplicateInstalls(const std::vector<GameInstall>& found) {
+    std::vector<GameInstall> unique;
+    std::set<std::wstring> seen;
+    for (const GameInstall& gi : found) {
+        if (!seen.insert(lower(gi.dir)).second) continue;
+        unique.push_back(gi);
+    }
+    return unique;
+}
+
+struct InstallRankKey {
+    bool odyssey = false;
+    bool hasVersion = false;
+    std::array<long long, 4> version{};
+    unsigned long long exeWriteTime = 0;
+};
+
+InstallRankKey rankKeyOf(const GameInstall& gi) {
+    InstallRankKey key;
+    key.odyssey = gi.odyssey;
+    std::vector<long long> parts;
+    if (parseGameVersion(gi.version, &parts)) {
+        key.hasVersion = true;
+        for (size_t i = 0; i < parts.size() && i < key.version.size(); ++i)
+            key.version[i] = parts[i];
+    }
+    key.exeWriteTime = gi.exeWriteTime;
+    return key;
 }
 
 // A store told us where it put the game. Confirm it, and add every product
@@ -102,21 +193,24 @@ std::vector<std::wstring> filesMatching(const std::wstring& dir, const std::wstr
 void addFromRoot(const std::wstring& root, const std::wstring& source,
                  std::vector<GameInstall>* out) {
     if (root.empty()) return;
+    const std::wstring clean = canonicalPath(root);
 
-    auto push = [&](const std::wstring& dir, const std::wstring& product) {
-        GameInstall gi;
-        gi.dir = canonicalPath(dir);
-        gi.source = source;
-        gi.product = product;
-        gi.odyssey = lower(product).find(L"odyssey") != std::wstring::npos;
-        gi.openvrDir = findOpenvrDir(gi.dir);
-        out->push_back(gi);
+    if (gameDirLooksRight(clean)) {
+        // The root IS a product folder: name it by its own leaf.
+        out->push_back(makeGameInstall(clean, source, leafOf(clean)));
+        return;
+    }
+
+    auto scanProducts = [&](const std::wstring& products) {
+        if (!dirExists(products)) return;
+        for (const std::wstring& p : subdirs(products)) {
+            const std::wstring dir = joinPath(products, p);
+            if (gameDirLooksRight(dir)) out->push_back(makeGameInstall(dir, source, p));
+        }
     };
 
-    if (gameDirLooksRight(root)) {
-        // The root IS a product folder: name it by its own leaf.
-        const size_t slash = root.find_last_of(L"\\/");
-        push(root, slash == std::wstring::npos ? root : root.substr(slash + 1));
+    if (lower(leafOf(clean)) == L"products") {
+        scanProducts(clean);
         return;
     }
 
@@ -124,17 +218,12 @@ void addFromRoot(const std::wstring& root, const std::wstring& source,
     // Products\. Both shapes appear in the wild, and Steam adds one more level
     // (the library, then "Elite Dangerous").
     const std::wstring candidates[] = {
-        root,
-        joinPath(root, L"Elite Dangerous"),
-        joinPath(root, L"EDLaunch"),
+        clean,
+        joinPath(clean, L"Elite Dangerous"),
+        joinPath(clean, L"EDLaunch"),
     };
     for (const std::wstring& c : candidates) {
-        const std::wstring products = joinPath(c, L"Products");
-        if (!dirExists(products)) continue;
-        for (const std::wstring& p : subdirs(products)) {
-            const std::wstring dir = joinPath(products, p);
-            if (gameDirLooksRight(dir)) push(dir, p);
-        }
+        scanProducts(joinPath(c, L"Products"));
     }
 }
 
@@ -241,7 +330,7 @@ std::vector<std::wstring> frontierInstallRoots() {
     }
 
     // And the places it has installed itself to by default, on every fixed
-    // drive. Cheap: three directory probes per drive, no walking.
+    // drive. Cheap: five directory probes per drive, no walking.
     const std::wstring progFiles86 = env(L"ProgramFiles(x86)");
     const std::wstring progFiles = env(L"ProgramFiles");
     if (!progFiles86.empty()) roots.push_back(joinPath(progFiles86, L"Frontier"));
@@ -255,6 +344,8 @@ std::vector<std::wstring> frontierInstallRoots() {
         const std::wstring d(root);
         roots.push_back(d + L"Frontier");
         roots.push_back(d + L"Games\\Frontier");
+        roots.push_back(d + L"EDLaunch");
+        roots.push_back(d + L"Games\\EDLaunch");
         roots.push_back(d + L"Program Files (x86)\\Frontier");
     }
     return roots;
@@ -418,14 +509,130 @@ std::wstring findOpenvrDir(const std::wstring& gameDir) {
     return std::wstring();
 }
 
+bool readProductVersionInfo(const std::wstring& productDir, ProductVersionInfo* out) {
+    if (productDir.empty() || !out) return false;
+    std::string bytes = readTextFileImpl(joinPath(productDir, L"VersionInfo.txt"), 1u << 20);
+    if (bytes.empty()) return false;
+    if (bytes.compare(0, 3, "\xEF\xBB\xBF") == 0) bytes.erase(0, 3);
+    JsonValue json;
+    if (!parseJson(bytes, &json, nullptr) || !json.isObject()) return false;
+
+    ProductVersionInfo parsed;
+    if (const JsonValue* version = json.findNoCase("Version"); version && version->isString()) {
+        parsed.version = version->text;
+        parsed.hasVersion = true;
+    }
+    if (const JsonValue* exe = json.findNoCase("executable"); exe && exe->isString()) {
+        parsed.executable = exe->text;
+        parsed.hasExecutable = true;
+    }
+    if (const JsonValue* name = json.findNoCase("name"); name && name->isString()) {
+        parsed.name = name->text;
+        parsed.hasName = true;
+    }
+    if (!parsed.hasName && !parsed.hasVersion && !parsed.hasExecutable) return false;
+
+    // This file writes booleans as strings as well: its useWatchDog64 is "true".
+    const JsonValue* aware = json.findNoCase("steamaware");
+    if (aware && aware->type == JsonValue::Type::Bool) parsed.steamAware = aware->boolean;
+    else if (aware && aware->isString()) parsed.steamAware = _stricmp(aware->text.c_str(), "false") != 0;
+    const JsonValue* offline = json.findNoCase("offline");
+    parsed.offline = offline && offline->type == JsonValue::Type::Bool && offline->boolean;
+    *out = std::move(parsed);
+    return true;
+}
+
+bool parseGameVersion(const std::string& text, std::vector<long long>* parts) {
+    if (!parts) return false;
+    parts->clear();
+    if (text.empty()) return false;
+    size_t start = 0;
+    for (;;) {
+        const size_t end = text.find('.', start);
+        const std::string piece =
+            text.substr(start, end == std::string::npos ? std::string::npos : end - start);
+        if (piece.empty() || piece.size() > 9) return false;
+        long long value = 0;
+        for (char c : piece) {
+            if (c < '0' || c > '9') return false;
+            value = value * 10 + (c - '0');
+        }
+        parts->push_back(value);
+        if (end == std::string::npos) break;
+        start = end + 1;
+    }
+    return parts->size() >= 2 && parts->size() <= 4;
+}
+
+bool installRanksBefore(const GameInstall& a, const GameInstall& b) {
+    const InstallRankKey ka = rankKeyOf(a);
+    const InstallRankKey kb = rankKeyOf(b);
+    if (ka.odyssey != kb.odyssey) return ka.odyssey;
+    if (ka.hasVersion != kb.hasVersion) return ka.hasVersion;
+    if (ka.hasVersion && ka.version != kb.version) return ka.version > kb.version;
+    if (ka.exeWriteTime != kb.exeWriteTime) return ka.exeWriteTime > kb.exeWriteTime;
+    return false;
+}
+
+void rankInstalls(std::vector<GameInstall>* installs) {
+    if (!installs || installs->size() < 2) return;
+    std::stable_sort(installs->begin(), installs->end(), installRanksBefore);
+}
+
+std::vector<GameInstall> findInstallsUnder(const std::wstring& root, const std::wstring& source,
+                                           bool (*isLegacyExe)(const std::wstring&),
+                                           bool keepLegacyWhenOnly) {
+    if (root.empty()) return {};
+    std::vector<GameInstall> found;
+    addFromRoot(root, source, &found);
+    std::vector<GameInstall> unique = deduplicateInstalls(found);
+    if (unique.empty()) return {};
+    bool (*legacyCheck)(const std::wstring&) = isLegacyExe ? isLegacyExe : eliteExeIsLegacy;
+    std::vector<GameInstall> supported = withoutLegacyInstalls(unique, legacyCheck);
+    if (!supported.empty()) {
+        rankInstalls(&supported);
+        return supported;
+    }
+    if (!keepLegacyWhenOnly) return {};
+    rankInstalls(&unique);
+    return unique;
+}
+
+std::wstring selectProductDir(const std::wstring& root,
+                              bool (*isLegacyExe)(const std::wstring&)) {
+    const std::vector<GameInstall> found =
+        findInstallsUnder(root, std::wstring(), isLegacyExe, true);
+    return found.empty() ? std::wstring() : found.front().dir;
+}
+
+std::vector<GameInstall> siblingProductInstalls(const std::wstring& gameDir,
+                                                bool (*isLegacyExe)(const std::wstring&)) {
+    if (gameDir.empty()) return {};
+    const std::wstring clean = canonicalPath(gameDir);
+    const std::wstring parent = parentOf(clean);
+    if (parent.empty() || lower(leafOf(parent)) != L"products" || !dirExists(parent))
+        return {};
+    bool (*legacyCheck)(const std::wstring&) = isLegacyExe ? isLegacyExe : eliteExeIsLegacy;
+    std::vector<GameInstall> found;
+    for (const std::wstring& p : subdirs(parent)) {
+        const std::wstring dir = joinPath(parent, p);
+        if (sameDir(dir, clean) || !gameDirLooksRight(dir)) continue;
+        found.push_back(makeGameInstall(dir, std::wstring(), p));
+    }
+    std::vector<GameInstall> supported =
+        withoutLegacyInstalls(deduplicateInstalls(found), legacyCheck);
+    rankInstalls(&supported);
+    return supported;
+}
+
 bool describeDir(const std::wstring& dir, const std::wstring& source, GameInstall* out) {
     return describeDirWithInstalls(dir, source, findInstalls(), out);
 }
 
 bool describeDirWithInstalls(const std::wstring& dir, const std::wstring& source,
                              const std::vector<GameInstall>& installs, GameInstall* out) {
-    std::vector<GameInstall> found;
-    addFromRoot(canonicalPath(dir), source, &found);
+    if (dir.empty() || !out) return false;
+    const std::vector<GameInstall> found = findInstallsUnder(dir, source, nullptr, true);
     if (found.empty()) return false;
     *out = found.front();
     for (const GameInstall& install : installs) {
@@ -449,7 +656,9 @@ std::vector<GameInstall> findEpicInstalls(const std::wstring& manifestDir) {
         if (!location || !location->isString() || location->text.empty()) continue;
         addFromRoot(fromUtf8(location->text), L"Epic", &found);
     }
-    return found;
+    std::vector<GameInstall> unique = deduplicateInstalls(found);
+    rankInstalls(&unique);
+    return unique;
 }
 
 namespace {
@@ -533,14 +742,8 @@ std::vector<GameInstall> findEpicJournal(const std::wstring& journalPath) {
     for (const Snapshot& snap : current) {
         if (!snap.dir.empty()) addFromRoot(fromUtf8(snap.dir), L"Epic", &found);
     }
-    std::vector<GameInstall> unique;
-    std::set<std::wstring> seen;
-    for (const GameInstall& gi : found) {
-        std::wstring key = gi.dir;
-        for (wchar_t& c : key) c = static_cast<wchar_t>(towlower(c));
-        if (!seen.insert(key).second) continue;
-        unique.push_back(gi);
-    }
+    std::vector<GameInstall> unique = deduplicateInstalls(found);
+    rankInstalls(&unique);
     return unique;
 }
 
@@ -617,20 +820,10 @@ std::vector<GameInstall> findInstalls(size_t* legacyLeftOut) {
     // One install can be reachable through more than one store record (an Epic
     // manifest and the uninstall registry can name the same folder). Keep the
     // first, which is the more specific source.
-    std::vector<GameInstall> unique;
-    std::set<std::wstring> seen;
-    for (const GameInstall& gi : found) {
-        if (!seen.insert(lower(gi.dir)).second) continue;
-        unique.push_back(gi);
-    }
-
-    // Odyssey first, for a folder whose executable does not settle which it is.
-    std::stable_sort(unique.begin(), unique.end(),
-                     [](const GameInstall& a, const GameInstall& b) {
-                         return a.odyssey && !b.odyssey;
-                     });
+    std::vector<GameInstall> unique = deduplicateInstalls(found);
     std::vector<GameInstall> supported = withoutLegacyInstalls(unique, eliteExeIsLegacy);
     if (legacyLeftOut) *legacyLeftOut = unique.size() - supported.size();
+    rankInstalls(&supported);
     return supported;
 }
 

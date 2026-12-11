@@ -6,14 +6,14 @@
 // WHY. In supercruise the game's camera rows keep the head's rotation and lose the ship's translation, so the
 // world path (temporal_shader_source.h, decision path 2) gives a planet the camera's motion alone while the ship
 // closes on it at several km a frame. Elite draws a body near range as cube-sphere surface patches (VS
-// 72BDD292154158AD, colour pass; depth pass ACE405F428C17EF6) whose constants say exactly where the body is each
+// E409CC47AB266661, colour pass; depth pass C57D51F9B5CAC21F) whose constants say exactly where the body is each
 // frame. This file turns two frames of those constants into one rigid motion per body, and a coverage volume.
 //
-// THE PATCH VS (disassembly of vs_72BDD292154158AD, the CB2 rows used):
+// THE PATCH VS (disassembly of vs_E409CC47AB266661, the CB2 rows used):
 //   X  = rotate(q = cb2[10], lerp(cb2[4], cb2[5], h)) + cb2[2]            camera-relative, head axes (+Z forward)
 //   X2 = rotate(q, rotate(cb2[23], lerp(cb2[6], cb2[7], h2)) + cb2[8]) + cb2[2]   the LOD-morph target
 //   X' = X + (X2 - X) * saturate(|X - cb2[3]|^2 * cb2[0].z + cb2[0].w)
-//   world-aligned = cb0[9..11] . (X', 1)   (the camera rows' 3x3; w = 0)        clip = cb1[270..273] . that
+//   world-aligned = cb0[9..11] . (X', 1)   (the camera rows' 3x3; w = 0)        clip = cb1[269..272] . that
 //   cb2[12] = (the body's centre, world-aligned and camera-relative; its radius): bit-equal on every patch of a
 //   body, distinct between bodies (checked on eye dump 180540: |A c - centre| is the radius within 5 km).
 // Everything a patch needs for placement is therefore c, q, the two boxes (cb2[4..7], also the patch's identity

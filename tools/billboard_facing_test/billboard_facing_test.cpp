@@ -202,7 +202,7 @@ struct Vertices {
 };
 struct Constants {
     float cb0[12][4] = {};
-    float cb1[280][4] = {};
+    float cb1[279][4] = {};   // b1 at the build 337337 rows (each row from 222 up one lower than on 334925)
     float cb2[3][4] = {};
     float cbp[2][4] = {};
 };
@@ -327,15 +327,15 @@ static void setCamera(Constants& c, V3 f, float roll) {
     const V3 right0 = norm(cross({0, 1, 0}, f));
     const V3 up0 = cross(f, right0);
     const V3 up = right0 * -std::sin(roll) + up0 * std::cos(roll);
-    setRow(c.cb1[278], up, 0.0f);
-    setRow(c.cb1[279], f, 0.0f);
+    setRow(c.cb1[277], up, 0.0f);
+    setRow(c.cb1[278], f, 0.0f);
 }
 // Identity camera-relative transform and clip rows, so SV_POSITION.xyz is the corner's position itself.
 static void identityRows(Constants& c) {
     std::memset(&c, 0, sizeof c);
     setRow(c.cb0[9], {1, 0, 0}, 0);  setRow(c.cb0[10], {0, 1, 0}, 0);  setRow(c.cb0[11], {0, 0, 1}, 0);
-    setRow(c.cb1[270], {1, 0, 0}, 0); setRow(c.cb1[271], {0, 1, 0}, 0); setRow(c.cb1[272], {0, 0, 1}, 0); setRow(c.cb1[273], {0, 0, 0}, 1);
-    c.cb1[222][2] = 1.0f;
+    setRow(c.cb1[269], {1, 0, 0}, 0); setRow(c.cb1[270], {0, 1, 0}, 0); setRow(c.cb1[271], {0, 0, 1}, 0); setRow(c.cb1[272], {0, 0, 0}, 1);
+    c.cb1[221][2] = 1.0f;
     setCamera(c, {0, 0, 1}, 0.0f);
     // The near fade: a fade distance of 2 over 0.3 of it, and the soft-depth term's scale; both well inside "visible".
     c.cb2[0][1] = 0.0f;  c.cb2[1][3] = 2.0f;  c.cb2[2][0] = 0.3f;
@@ -351,9 +351,9 @@ static void randomConstants(Constants& c, std::mt19937& rng) {
     // vertex behind the camera, which the rasteriser discards) a zero fade times infinity is a NaN or a 0 depending on
     // the operand order the compiler happened to pick -- WARP's multiply is not symmetric there, and neither shader's
     // result in that regime is ever seen.
-    for (int r = 270; r <= 272; ++r) setRow(c.cb1[r], {u(rng), u(rng), u(rng)}, 0.02f * u(rng));
-    setRow(c.cb1[273], {u(rng), u(rng), u(rng)}, 50.0f);
-    c.cb1[222][2] = 0.5f + std::fabs(u(rng));
+    for (int r = 269; r <= 271; ++r) setRow(c.cb1[r], {u(rng), u(rng), u(rng)}, 0.02f * u(rng));
+    setRow(c.cb1[272], {u(rng), u(rng), u(rng)}, 50.0f);
+    c.cb1[221][2] = 0.5f + std::fabs(u(rng));
     V3 f = norm({u(rng), u(rng), u(rng) + 2.0f});
     setCamera(c, f, u(rng) * 3.0f);
     c.cb2[0][1] = (u(rng) > 0) ? 0.0f : 1.5f * std::fabs(u(rng));
@@ -672,7 +672,13 @@ int main(int argc, char** argv) {
 
     // The five, with the twins side by side: 9F4B / AFBC (12 in, the same outputs; AFBC has no b2 and no fade) and BBAD / 4BDE
     // (10 in, the same outputs; 4BDE has b2[1] and no fade), and 9AEC, which resembles AFBC more than AFBC's own twin does.
-    const char* names[5] = {"9F4BBCFCD3B68BC9", "BBAD1CA808E1E292", "9AEC596A2B036EA6", "AFBCD3ADB9092F78", "4BDE4DBF88C2BA27"};
+    // The fixtures are the build 337337 form of each shader, named by that content hash. Each was made from the build 334925
+    // bytecode (the hash after it, which particle_fix.cpp and the short names here still use) by the b1 row shift alone: every
+    // immediate cb1 row from 222 up one lower, CB1's declared size one smaller, and the container checksum recomputed; their
+    // disassemblies differ in those operands and that declaration and nowhere else.
+    const char* names[5] = {"5FE3BC280DFEFE15" /* 334925: 9F4BBCFCD3B68BC9 */, "8176C9726939E516" /* BBAD1CA808E1E292 */,
+                            "479789D0AA4876DF" /* 479789D0AA4876DF */, "655BAD446020636C" /* 655BAD446020636C */,
+                            "801966BC89187690" /* 801966BC89187690 */};
     std::vector<std::vector<uint8_t>> originals;
     for (const char* n : names) originals.push_back(readFile(rootDir + "\\tools\\billboard_facing_test\\fixtures\\vs_" + n + ".dxbc"));
     const Case cases[5] = {
@@ -695,7 +701,7 @@ int main(int argc, char** argv) {
             check(countOf(gen, sym) == 1, std::string("F7.generator-builds-") + sym);
         }
         // The fireball puffs left the roll-free list: each hash is written once in particle_fix.cpp, as its own variant's.
-        check(countOf(pf, "0xAFBCD3ADB9092F78ull") == 1 && countOf(pf, "0x4BDE4DBF88C2BA27ull") == 1,
+        check(countOf(pf, "0x655BAD446020636Cull") == 1 && countOf(pf, "0x801966BC89187690ull") == 1,
               "F7.the-fireball-twins-are-transcribed-and-no-longer-in-the-roll-free-list");
         check(countOf(pf, "kWitchspaceStarsVs && g_hideWitchspaceStars") == 1, "F7.starfield-stays-gated-by-fix.witchspace_stars");
     }

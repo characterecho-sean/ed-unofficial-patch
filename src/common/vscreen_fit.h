@@ -270,9 +270,9 @@ inline Decision decide(const Inputs& in) {
 // The composite's vertex shader (docs/shaders/composite-vs.asm), exactly:
 //   r0.xy = POSITION.xy * SIZE.xy ; r0.z = POSITION.z ; r0.w = 1
 //   X = dot(cb0[9], r0)  Y = dot(cb0[10], r0)  Z = dot(cb0[11], r0)
-//   SV_POSITION = X * cb1[270] + Y * cb1[271] + Z * cb1[272] + cb1[273]
+//   SV_POSITION = X * cb1[269] + Y * cb1[270] + Z * cb1[271] + cb1[272]
 // So the four corners' NDC positions follow from the quad (four vertices, 20 byte stride: float3 position, float2 UV), the
-// per-instance SIZE (float2), cb0 rows 9..11 (twelve floats) and cb1 rows 270..273 (sixteen floats: the clip matrix's
+// per-instance SIZE (float2), cb0 rows 9..11 (twelve floats) and cb1 rows 269..272 (sixteen floats: the clip matrix's
 // COLUMNS).
 struct Footprint {
     bool valid = false;

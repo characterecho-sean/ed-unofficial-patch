@@ -20,9 +20,9 @@ namespace {
 
 using namespace skinjoin;
 
-constexpr uintptr_t kSkinJobsRva = 0x4C56BA0;
+constexpr uintptr_t kSkinJobsRva = 0x4D042C0;
 constexpr size_t kPrologueBytes = 28;
-// `mov rax,rsp; push rbp; push rbx; push r13; lea rbp,[rax-5Fh]; sub rsp,0C0h; mov r13,[rcx+0A8h]; mov rbx,rcx`, read from the build-334925
+// `mov rax,rsp; push rbp; push rbx; push r13; lea rbp,[rax-5Fh]; sub rsp,0C0h; mov r13,[rcx+0A8h]; mov rbx,rcx`, read from the build-337337
 // executable with the PE headers. No rip-relative byte; the boundaries are 3, 4, 5, 7, 11, 18, 25, 28,
 // so CodeHook steals 5 (`mov rax,rsp`, `push rbp`, `push rbx`) and the trampoline re-runs them.
 constexpr uint8_t kPrologue[kPrologueBytes] = {0x48, 0x8B, 0xC4, 0x55, 0x53, 0x41, 0x55, 0x48, 0x8D, 0x68, 0xA1, 0x48, 0x81, 0xEC,
@@ -83,7 +83,7 @@ struct Reader {
     bool operator()(uint64_t address, void* out, size_t bytes) const noexcept { return guardedRead(static_cast<uintptr_t>(address), out, bytes); }
 };
 
-// The prologue is read under SEH and compared outside it (gamePinMatches: an exact compare on build 334925, the masked fields skipped elsewhere).
+// The prologue is read under SEH and compared outside it (gamePinMatches: an exact compare on build 337337, the masked fields skipped elsewhere).
 __declspec(noinline) bool checkBytes(uintptr_t address, const uint8_t* expected, size_t n) noexcept {
     uint8_t got[kPrologueBytes] = {};
     if (n > sizeof(got) || !guardedRead(address, got, n)) return false;
@@ -261,7 +261,7 @@ SkinHookState skinEntityHookArm(char* whyOut, size_t cap) {
     if (!target) {
         const uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
         if (!base) return stood("the game module could not be resolved");
-        // Build 334925: kSkinJobsRva itself. An unknown build: where the signature resolver found the job assembly (0 = not found).
+        // Build 337337: kSkinJobsRva itself. An unknown build: where the signature resolver found the job assembly (0 = not found).
         const bool identityRead = gameBuildIdentity(nullptr, nullptr);
         at = identityRead ? gameRva(static_cast<uint32_t>(kSkinJobsRva)) : 0;
         if (at == 0) {
@@ -269,7 +269,7 @@ SkinHookState skinEntityHookArm(char* whyOut, size_t cap) {
             if (!identityRead)
                 std::snprintf(b, sizeof(b), "the game build differs (the PE header is unreadable); EliteDangerous64.exe+0x%llX was not touched", static_cast<unsigned long long>(kSkinJobsRva));
             else
-                std::snprintf(b, sizeof(b), "%s, and the skinning job assembly (0x4C56BA0 in build 334925) was not found by signature; nothing was touched", gameBuildText());
+                std::snprintf(b, sizeof(b), "%s, and the skinning job assembly (0x4D042C0 in build 337337) was not found by signature; nothing was touched", gameBuildText());
             return stood(b);
         }
         target = base + at;
@@ -277,9 +277,9 @@ SkinHookState skinEntityHookArm(char* whyOut, size_t cap) {
     if (!checkBytes(target, kPrologue, kPrologueBytes)) {
         char b[320];
         if (gameBuildKnown())
-            std::snprintf(b, sizeof(b), "the game build differs (the %zu bytes at EliteDangerous64.exe+0x%llX are not build 334925's job-assembly prologue)", kPrologueBytes, static_cast<unsigned long long>(kSkinJobsRva));
+            std::snprintf(b, sizeof(b), "the game build differs (the %zu bytes at EliteDangerous64.exe+0x%llX are not build 337337's job-assembly prologue)", kPrologueBytes, static_cast<unsigned long long>(kSkinJobsRva));
         else
-            std::snprintf(b, sizeof(b), "%s: the skinning job assembly was found by signature at 0x%llX, but its %zu bytes are not build 334925's job-assembly prologue outside the masked fields", gameBuildText(), static_cast<unsigned long long>(at), kPrologueBytes);
+            std::snprintf(b, sizeof(b), "%s: the skinning job assembly was found by signature at 0x%llX, but its %zu bytes are not build 337337's job-assembly prologue outside the masked fields", gameBuildText(), static_cast<unsigned long long>(at), kPrologueBytes);
         return stood(b);
     }
     s->target = target;
@@ -297,13 +297,13 @@ SkinHookState skinEntityHookArm(char* whyOut, size_t cap) {
     char b[480];
     if (gameBuildKnown())
         std::snprintf(b, sizeof(b),
-                      "skin join: hook armed: EliteDangerous64.exe+0x%llX (the skinning job assembly, build 334925) at 0x%llX, stolen=%zu bytes, prologue %zu/%zu bytes verified, relay at 0x%llX; "
+                      "skin join: hook armed: EliteDangerous64.exe+0x%llX (the skinning job assembly, build 337337) at 0x%llX, stolen=%zu bytes, prologue %zu/%zu bytes verified, relay at 0x%llX; "
                       "READ ONLY: the original runs first, then the entry list is read under SEH, nothing is written in game memory",
                       static_cast<unsigned long long>(kSkinJobsRva), static_cast<unsigned long long>(target), s->hook.stolenBytes(), kPrologueBytes, kPrologueBytes,
                       static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(s->relay)));
     else
         std::snprintf(b, sizeof(b),
-                      "skin join: hook armed: the skinning job assembly (0x4C56BA0 in build 334925) was found by signature on %s at 0x%llX, stolen=%zu bytes, prologue %zu/%zu bytes verified, relay at 0x%llX; "
+                      "skin join: hook armed: the skinning job assembly (0x4D042C0 in build 337337) was found by signature on %s at 0x%llX, stolen=%zu bytes, prologue %zu/%zu bytes verified, relay at 0x%llX; "
                       "READ ONLY: the original runs first, then the entry list is read under SEH, nothing is written in game memory",
                       gameBuildText(), static_cast<unsigned long long>(at), s->hook.stolenBytes(), kPrologueBytes, kPrologueBytes,
                       static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(s->relay)));
@@ -386,12 +386,12 @@ bool skinEntityHookNextEvent(char* line, size_t cap) {
 
 #ifdef EDVR_SKIN_HOOK_TEST
 // ---- the self-test: a synthetic game function with the real prologue, a fake heap laid out as the decompile says ------------------------
-// The rig links no resolver (src\common\game_build.cpp); these stand in for it. They play build 334925 (an address is where it is, a pin is an
+// The rig links no resolver (src\common\game_build.cpp); these stand in for it. They play build 337337 (an address is where it is, a pin is an
 // exact compare) until the H2 check clears g_rigResolves to play an unknown build in which nothing is found by signature.
 bool g_rigResolves = true;
 bool gameBuildIdentity(uint32_t* stamp, uint32_t* size) noexcept { if (stamp) *stamp = 0; if (size) *size = 0; return true; }
 bool gameBuildKnown() noexcept { return g_rigResolves; }
-const char* gameBuildText() noexcept { return g_rigResolves ? "build 334925" : "unknown build (rig)"; }
+const char* gameBuildText() noexcept { return g_rigResolves ? "build 337337" : "unknown build (rig)"; }
 uintptr_t gameRva(uint32_t knownRva) noexcept { return g_rigResolves ? knownRva : 0; }
 bool gamePinMatches(uint32_t, const uint8_t* got, const uint8_t* pin, size_t n) noexcept { return std::memcmp(got, pin, n) == 0; }
 namespace {
@@ -466,7 +466,7 @@ unsigned skinEntityHookSelfTest(char* detail, size_t cap) {
     if (g_state.load() != nullptr) fail("H1.a", "a state exists before arming");
     skinjoin::Snapshot snap;
     if (skinEntityHookLatest(snap)) fail("H1.b", "a snapshot before arming");
-    // a build that is not 334925 stands down: the test target bypasses the PE check, so check the prologue refusal instead
+    // a build that is not 337337 stands down: the test target bypasses the PE check, so check the prologue refusal instead
     {
         auto* wrong = static_cast<uint8_t*>(VirtualAlloc(nullptr, 4096, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE));
         std::memcpy(wrong, kPrologue, kPrologueBytes);

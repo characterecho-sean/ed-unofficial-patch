@@ -1,6 +1,7 @@
 #include "logbundle.h"
 
 #include <windows.h>
+#include <shellapi.h>
 #include <shlobj.h>
 
 #include <cstring>
@@ -453,7 +454,7 @@ static bool requestHostFolder(const std::wstring& directory, const std::wstring&
     return opened;
 }
 
-bool showFolderOnHost(const std::wstring& folder) {
+static bool showFolderOnHost(const std::wstring& folder) {
     const std::wstring requests = folderRequestDirectory();
     if (!requests.empty() && dirExists(requests)) return requestHostFolder(requests, folder);
     wchar_t system[MAX_PATH]{};
@@ -463,14 +464,29 @@ bool showFolderOnHost(const std::wstring& folder) {
         const std::wstring full = joinPath(system, L"winebrowser.exe");
         if (fileExists(full)) exe = full;
     }
-    std::wstring command = L"\"" + exe + L"\" \"" + folder + L"\"";
+    // Keep a trailing backslash (as in a drive root) from escaping the closing quote.
+    const std::wstring argument = folder.back() == L'\\' ? folder + L"." : folder;
+    std::wstring command = L"\"" + exe + L"\" \"" + argument + L"\"";
     STARTUPINFOW si{};
     si.cb = sizeof(si);
     PROCESS_INFORMATION pi{};
     if (!CreateProcessW(nullptr, command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) return false;
     CloseHandle(pi.hThread);
+    // A helper that exits with an error refused the handoff. A desktop
+    // handler can stay alive after accepting it, so keep the wait bounded.
+    const DWORD wait = WaitForSingleObject(pi.hProcess, 2000);
+    DWORD exitCode = 0;
+    const bool opened = wait == WAIT_TIMEOUT ||
+                        (wait == WAIT_OBJECT_0 && GetExitCodeProcess(pi.hProcess, &exitCode) && exitCode == 0);
     CloseHandle(pi.hProcess);
-    return true;
+    return opened;
+}
+
+bool openFolderInFileManager(HWND owner, const std::wstring& folder) {
+    if (folder.empty() || !dirExists(folder)) return false;
+    if (runningUnderWine()) return showFolderOnHost(folder);
+    return reinterpret_cast<INT_PTR>(
+               ShellExecuteW(owner, L"open", folder.c_str(), nullptr, nullptr, SW_SHOWNORMAL)) > 32;
 }
 
 bool writeZip(const std::wstring& zipPath, const std::vector<std::wstring>& files,

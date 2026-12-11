@@ -3,7 +3,7 @@
 //
 // Header only, no game or D3D11 state, so native_frame_test and the reticle depth rig run the very functions the hook uses.
 //
-// Conventions. b0 rows 4, 5, 7 of the marker composite ("composite rows" B) and the world rows b1 270..273 of an eye's scene ("scene rows" W) are
+// Conventions. b0 rows 4, 5, 7 of the marker composite ("composite rows" B) and the world rows b1 269..272 of an eye's scene ("scene rows" W) are
 // kept as 3x4 matrices in COLUMN form: clip_k = sum_i R[k][i] * v_i + R[k][3], k = 0 (x), 1 (y), 2 (w). The composite's v is X0 - o_hud, the
 // scene's is P - o_world. The composite camera K maps the former to the latter (K: v -> P - o_world, 3x3 K3 and translation k4), so
 //     B = A . W . K            with A the display affine (sigma, the principal points; lambda the w-row scale),
@@ -89,7 +89,7 @@ inline Rows rowsOfComposite(const float r4[4], const float r5[4], const float r7
     }
     return o;
 }
-// The scene rows b1 270..273 in row-vector form (clip_j = v0 rows[j] + v1 rows[4 + j] + v2 rows[8 + j] + rows[12 + j]): x, y, w are the columns 0, 1, 3.
+// The scene rows b1 269..272 in row-vector form (clip_j = v0 rows[j] + v1 rows[4 + j] + v2 rows[8 + j] + rows[12 + j]): x, y, w are the columns 0, 1, 3.
 inline Rows rowsOfWorld(const float rows[16]) noexcept {
     static const int kWhich[3] = {0, 1, 3};
     Rows o;
@@ -389,7 +389,7 @@ inline double wOfDepth(double depth, double A, double B) noexcept {
     return w > 0.0 ? w : 1e30;
 }
 struct MarchView {
-    const float* rows = nullptr;   // b1 270..273 (16 floats, row-vector form)
+    const float* rows = nullptr;   // b1 269..272 (16 floats, row-vector form)
     double ow[3] = {}, A = 0.0, B = 0.0;
     uint32_t width = 0, height = 0;
     const float* depth = nullptr;  // width * height values

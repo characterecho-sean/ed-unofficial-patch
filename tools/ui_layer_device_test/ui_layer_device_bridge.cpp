@@ -222,8 +222,8 @@ void backOffReset(RuntimeProfile profile) {
     g_flatBackOffStep = 0;
     g_flatBackOffLastMs = 0;
     g_flatBackOffs = 0;
-    g_flatBackOffUntilMs = g_crispBackOffUntilMs = g_weaponsBackOffUntilMs = 0;
-    g_crispStoodDown = g_weaponsStoodDown = g_stoodDown = false;
+    g_flatBackOffUntilMs = g_crispBackOffUntilMs = g_weaponsBackOffUntilMs = g_layerBackOffUntilMs = g_rippleBackOffUntilMs = 0;
+    g_crispStoodDown = g_weaponsStoodDown = g_stoodDown = g_rippleStoodDown = g_ripplePermanent = false;
     for (Eye& e : g_eye) { e.hdrMissStreak = 0; e.wMissStreak = 0; }
     Config& cfg = Config::get();
     cfg.set("fix.temporal_aa", "dlss");
@@ -396,6 +396,116 @@ const char* toneSlotsDescribeTheReadTextures(ID3D11DeviceContext* ctx) {
     }
     ctx->ClearState();
     return bad;
+}
+
+// Issue #171: VR layer standDown() backs off on the escalating 2/4/8/16/30 s ladder and re-arms at the frame boundary
+// for transient faults/refusals, while preserving permanent stand-down on untrusted hologram state (g_uiLayerIssueBlocked)
+// and F30's event-driven re-arm on swapped eyes (g_eyeStoodDown).
+const char* vrLayerStandDownBacksOffAndRearms(ID3D11DeviceContext* ctx) {
+    backOffReset(RuntimeProfile::Vr);
+    detail::g_uiLayerIssueBlocked = false;
+    g_eyeStoodDown = false;
+    const uint64_t expectMs[2] = {2000, 4000};
+    for (int round = 0; round < 2; ++round) {
+        if (!detail::g_uiQualityLive) return "VR layer is not live before transient standDown";
+        standDown("a transient composite refusal");
+        if (!g_stoodDown || detail::g_uiQualityLive) return "stood down, but VR layer still reads as live";
+        g_backOffSkewMs += expectMs[round] - 300;
+        uiLayerFrameBoundary(ctx);
+        if (!g_stoodDown || detail::g_uiQualityLive) return "VR layer re-armed before its back-off elapsed";
+        g_backOffSkewMs += 600;
+        uiLayerFrameBoundary(ctx);
+        if (g_stoodDown || !detail::g_uiQualityLive) return "VR layer did not re-arm at the frame boundary after its back-off";
+    }
+    // Untrusted hologram state (g_uiLayerIssueBlocked) must NEVER re-arm on a timer.
+    detail::g_uiLayerIssueBlocked = true;
+    standDown("untrusted hologram shader state");
+    g_backOffSkewMs += 60000;
+    uiLayerFrameBoundary(ctx);
+    const bool stayedBlocked = g_stoodDown;
+    detail::g_uiLayerIssueBlocked = false;
+    g_stoodDown = false;
+    refreshLive();
+    if (!stayedBlocked) return "untrusted hologram stand-down re-armed on a timer";
+
+    // F30 swapped-eye stand-down (g_eyeStoodDown) stays down across timer elapsed (only native mode edge / toggle re-arms it).
+    g_eyeStoodDown = true;
+    standDown("the eye check found the layer's eyes swapped");
+    g_backOffSkewMs += 60000;
+    uiLayerFrameBoundary(ctx);
+    const bool stayedSwapped = g_stoodDown && g_eyeStoodDown;
+    if (!stayedSwapped) {
+        g_eyeStoodDown = false;
+        g_stoodDown = false;
+        refreshLive();
+        return "swapped-eye stand-down re-armed on a blind timer instead of waiting for render-mode edge";
+    }
+    // Live fix.ui_quality toggle clears g_eyeStoodDown immediately (before the next frame boundary),
+    // so a subsequent transient standDown arms the back-off timer normally.
+    Config& cfg = Config::get();
+    cfg.set("fix.ui_quality", "off");
+    uiLayerConfigure(cfg);
+    cfg.set("fix.ui_quality", "100");
+    uiLayerConfigure(cfg);
+    if (g_stoodDown || g_eyeStoodDown) return "fix.ui_quality toggle did not clear g_eyeStoodDown immediately";
+    standDown("transient fault right after toggle");
+    const bool armedAfterToggle = g_stoodDown && !g_eyeStoodDown && g_layerBackOffUntilMs != 0;
+    g_layerBackOffUntilMs = 0;
+    g_stoodDown = false;
+    refreshLive();
+    if (!armedAfterToggle) return "transient standDown after toggle did not arm back-off timer";
+    return nullptr;
+}
+
+// Issue #171: transient shield ripple stand-downs back off on the escalating ladder, re-arm at the frame boundary
+// (resetting R1 check=3 -> 0 and retrying a missing CS), and clear on a live fix.ui_quality toggle.
+const char* rippleBackOffAndRearms(ID3D11DeviceContext* ctx) {
+    backOffReset(RuntimeProfile::Vr);
+    g_rippleStoodDown = false;
+    g_rip.check = 0;
+    refreshLive();
+    const uint64_t expectMs[2] = {2000, 4000};
+    for (int round = 0; round < 2; ++round) {
+        if (!g_rippleLive) return "shield ripple is not live before transient standDown";
+        g_rip.check = 3;
+        rippleStandDown("a transient displacement-layer allocation failure");
+        if (!g_rippleStoodDown || g_rippleLive) return "stood down, but shield ripple still reads as live";
+        g_backOffSkewMs += expectMs[round] - 300;
+        uiLayerFrameBoundary(ctx);
+        if (!g_rippleStoodDown || g_rippleLive) return "shield ripple re-armed before its back-off elapsed";
+        g_backOffSkewMs += 600;
+        uiLayerFrameBoundary(ctx);
+        if (g_rippleStoodDown || !g_rippleLive) return "shield ripple did not re-arm at the frame boundary after its back-off";
+        if (g_rip.check != 0) return "shield ripple re-arm did not reset failed R1 check state";
+    }
+    // Live fix.ui_quality toggle clears a transient ripple stand-down at once.
+    g_rip.check = 3;
+    rippleStandDown("another transient refusal");
+    Config& cfg = Config::get();
+    cfg.set("fix.ui_quality", "off");
+    uiLayerConfigure(cfg);
+    cfg.set("fix.ui_quality", "100");
+    uiLayerConfigure(cfg);
+    if (g_rippleStoodDown || !g_rippleLive || g_rip.check != 0 || g_rippleBackOffUntilMs)
+        return "fix.ui_quality toggle did not clear transient shield ripple stand-down";
+
+    // Permanent device-capability refusal (no R32G32_FLOAT filtering): stays down across timers and toggle,
+    // and clears on uiLayerDeviceReset (new device).
+    rippleStandDown("this GPU does not filter R32G32_FLOAT, which the UV ramp needs", true);
+    if (!g_rippleStoodDown || !g_ripplePermanent || g_rippleBackOffUntilMs)
+        return "permanent ripple stand-down set a back-off timer";
+    g_backOffSkewMs += 60000;
+    uiLayerFrameBoundary(ctx);
+    cfg.set("fix.ui_quality", "off");
+    uiLayerConfigure(cfg);
+    cfg.set("fix.ui_quality", "100");
+    uiLayerConfigure(cfg);
+    if (!g_rippleStoodDown || g_rippleLive)
+        return "permanent ripple stand-down was cleared by a timer or fix.ui_quality toggle";
+    uiLayerDeviceReset();
+    if (g_rippleStoodDown || g_ripplePermanent || !g_rippleLive)
+        return "uiLayerDeviceReset did not clear permanent ripple stand-down for a new device";
+    return nullptr;
 }
 
 }  // namespace devtest

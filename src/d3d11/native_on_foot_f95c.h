@@ -2,14 +2,14 @@
 // functions the avatar visibility job's hook (native_on_foot.cpp, eyeProbeHooked) and the fade hook (native_on_foot_hooks.cpp, headHideStep) use. Journal: the arc doc,
 // 2026-10-24, F95c.
 //
-// The game's avatar visibility job (EliteDangerous64.exe+0x3DA58A0, build 334925; rcx = the AvatarModelComponent, rdx = the job context; read with capstone on the
-// 334925 exe) zeroes every part instance's view mask (AMC+0x17A0 + idx*0x680 + 8k), then walks the context's views (at +0x40, 0x6A0 bytes each, the count at
+// The game's avatar visibility job (EliteDangerous64.exe+0x3E2ED00 on build 337337, 0x3DA58A0 on 334925; rcx = the AvatarModelComponent, rdx = the job context; read with capstone on the
+// 334925 exe; 337337 moves the AMC fields from +0x498 up by 0x10) zeroes every part instance's view mask (AMC+0x17B0 + idx*0x680 + 8k), then walks the context's views (at +0x40, 0x6A0 bytes each, the count at
 // +0x1A940) and ORs the view's bit (view+0x580) into the mask of every instance whose part admits that view. The part's visibility class (its entry +0x670, so
-// AMC+0x1820 + idx*0x680; the census's `st`) decides, at 0x3DA5D9A..0x3DA5DE7: 1 every view, 2 the shadow views only, 3 the main views only, anything else none.
-// A view's flags (view+0x688) classify it with the game's own test 0x2856680, (flags & 0x7FF0) != 0: class 2 takes such a view when it also has a bit of 0x1030,
+// AMC+0x1830 + idx*0x680; the census's `st`) decides, at 0x3E2F1FA..0x3E2F247: 1 every view, 2 the shadow views only, 3 the main views only, anything else none.
+// A view's flags (view+0x688) classify it with the game's own test 0x289BA00, (flags & 0x7FF0) != 0: class 2 takes such a view when it also has a bit of 0x1030,
 // class 3 takes the views without one. The game gives class 2 to a part of this very avatar on its own (EVASuit_Gear_Back, st=2 in the 2026-10-24 13:55 census).
-// The class is written only from the avatar's pending requests (0x3D9CA90 and the item apply it calls, 0x3D9D560, each writing it when it differs); the
-// visibility job is the only reader found in the avatar code (0x3D90000..0x3DF0000, every +0x670 and +0x1820 operand).
+// The class is written only from the avatar's pending requests (0x3E25EF0 and the item apply it calls, 0x3E269C0, each writing it when it differs); the
+// visibility job is the only reader found in the avatar code (0x3D90000..0x3DF0000, every +0x670 and +0x1820 operand, on 334925).
 //
 // EDVR hides the head by zeroing its masks after the fade (headHideStep), which takes it out of the shadow views too: the shadow is headless. F95c gives the head
 // parts class 2 for the length of the local third-person avatar's visibility call and puts the game's class back when it returns, so the game's own rule puts the
@@ -30,9 +30,9 @@ constexpr uint32_t kViewCountOff = 0x1A940; // the view count, a qword
 constexpr uint32_t kViewBitOff = 0x580;     // the view's bit, a qword ORed into an admitted instance's mask
 constexpr uint32_t kViewFlagsOff = 0x688;   // the view's flags, a dword
 constexpr uint32_t kMaxViews = 64;          // a mask is 64 bits; a larger count is not a context this reads
-constexpr uint32_t kShadowish = 0x7FF0;     // 0x2856680: the view is shadow-ish
-constexpr uint32_t kShadowCast = 0x1030;    // class 2's second test (0x3DA5DDD)
-constexpr uint32_t kOffPartClass = 0x1820;  // AMC + this + idx*0x680: the part's visibility class (avatar_hooks_core.h, kOffAmcPartState)
+constexpr uint32_t kShadowish = 0x7FF0;     // 0x289BA00: the view is shadow-ish
+constexpr uint32_t kShadowCast = 0x1030;    // class 2's second test (0x3E2F23D)
+constexpr uint32_t kOffPartClass = 0x1830;  // AMC + this + idx*0x680: the part's visibility class (avatar_hooks_core.h, kOffAmcPartState)
 
 // ---- the part classes ----------------------------------------------------------------------------------------------------------------------------------------------
 constexpr int32_t kClassAll = 1, kClassShadow = 2, kClassMain = 3, kClassNever = 0;

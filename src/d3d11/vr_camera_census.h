@@ -13,7 +13,7 @@
 //   - per distinct camera (the first 64): its kind, caller, view and field signature, and any later change of it;
 //   - the FULL call sequence of the first three on-foot frames, one line a call, with the rows the composer produced, what
 //     the detour decided for the call (inj, role) and, in the sequence's header, the phase the route chose for the frame;
-//   - at the eye composite draw of the first four on-foot frames (eight draws): the eye's b1 rows 270..273 read back
+//   - at the eye composite draw of the first four on-foot frames (eight draws): the eye's b1 rows 269..272 read back
 //     from the GPU, what EDVR advertised for that eye, the leak measure and the frame's phase.
 // An on-foot frame is one in which the world route's detector saw the tone AND Elite's journal, when it is read, says on
 // foot (vrCensusSamplesFrame in the core): the detector draws the same tone in a cockpit, a hangar and a menu, and those
@@ -26,7 +26,7 @@
 // the census could see neither a map nor the cockpit. An episode is ONE frame sampled 30 frames after a trigger (the journal's on-foot reading flips,
 // the naming of the 2D screen's source flips and holds three frames, Status.json's GuiFocus changes, or the census turns on), whatever the frame is, at
 // most ten a session: every refresh call of it, aboard ones included, tallied by kind and caller; at its first draw into each kind of depth the screen's
-// size or an eye's, the vertex and pixel shader, whether the draw writes depth, the b1 size and the b1 rows 270..273 read back and matched to the calls;
+// size or an eye's, the vertex and pixel shader, whether the draw writes depth, the b1 size and the b1 rows 269..272 read back and matched to the calls;
 // and the temporal pass's chosen rows matched to the calls' view axes. The 5 s line is unchanged; three companion lines follow it in each window: the
 // episodes' counters (taken, triggers, skipped and state, zeros included), the on-foot naming runs and the observer halves' own CPU. Every part runs with
 // the key on only: with it off nothing is installed, allocated, timed or logged, and the per-draw hook below is never set.
@@ -55,7 +55,7 @@ bool vrCameraCensusWanted();
 // vrWorldRouteWorldPhase() is that frame's).
 void vrCameraCensusFrameBoundary();
 // At each eye composite draw (2 a frame), after the game's own draw: logs, for the first few on-foot frames, the eye's VS b1
-// rows 270..273 and the frustum and shift EDVR advertised for that eye this sequence. Render thread.
+// rows 269..272 and the frustum and shift EDVR advertised for that eye this sequence. Render thread.
 void vrCameraCensusEyeDraw(ID3D11DeviceContext* ctx, uint32_t eye);
 
 // What EDVR advertised for `eye` this sequence (native_temporal.cpp, beside nativeTemporalDrawJitter): the frustum

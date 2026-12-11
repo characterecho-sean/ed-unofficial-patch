@@ -1,7 +1,7 @@
 // F85c / F86d (native on-foot VR): depth lines. A thread marches a line O + d u through an eye's scene depth and writes where it meets a surface. The same
 // procedure as nofoot::f85::marchCpu (native_on_foot_f85.h) and nofoot::f86::marchRangeCpu (native_on_foot_f86.h), which the rigs compare it with.
 //
-// A line is projected through the eye's scene rows (b1 270..273 in row-vector form, clip = p.x R0 + p.y R1 + p.z R2 + R3 for p = point - the rows'
+// A line is projected through the eye's scene rows (b1 269..272 in row-vector form, clip = p.x R0 + p.y R1 + p.z R2 + R3 for p = point - the rows'
 // origin) and compared with the buffered surface in view depth: the depth value is linearized as w = B / (depth - A), the rows' own z column
 // (A = 0, B = near for reversed-Z with an infinite far plane; the sky, depth 0, is infinitely far). 32 geometric steps over d in [dmin, dmax]; the first step
 // behind the surface brackets the hit and ten bisection steps refine it. A first step already behind a surface is a surface nearer than dmin: status 2.

@@ -1,6 +1,6 @@
 // C1a: the crisp reticle (docs\design-vr-scope-magnification-2026-10-28.md, section 12).
 //
-// Every weapon draws one gunsight quad per eye with the pair the optical chevron uses (VS 025B4B9FF54622ED, PS 46F92DC71BF8DFA5, 6 indices in 1 instance, additive); only the
+// Every weapon draws one gunsight quad per eye with the pair the optical chevron uses (VS D82FF0374080640D, PS 46F92DC71BF8DFA5, 6 indices in 1 instance, additive); only the
 // per-weapon instance scale differs. ui_layer_math.h names that draw kScopeMark and takes it out of the scene into the eye's weapons layer, which is composited after the upscaler
 // by the tonemap difference (stock brightness, out of the bloom input). The family is named only while its arming says so: scopeZoomMarkArmed (the lens qualifies) and, from C1,
 // scopeZoomCrispArmed (this file's gate, published by the frame thread each tick). The gate arms the quad of every weapon the scope lens does not name, for the whole press of the

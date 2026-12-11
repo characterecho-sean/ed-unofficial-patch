@@ -28,8 +28,8 @@ namespace identity_fusion_replay { namespace {
 constexpr uint32_t kMaxFrames=4,kMaxShaders=5,kMaxGeometry=64,kMaxResources=16,kMaxDraws=64;
 constexpr uint32_t kMaxVertices=131072,kMaxBlob=16*1024*1024,kMaxFile=256*1024*1024;
 constexpr uint64_t kFamilies[kMaxShaders]={
-    0x7B0DC42D383F694Cull,0x8B589D25B2A0ADDCull,0x114AF608F86D9ED8ull,
-    0xAACFDCF2FB9AD809ull,0x174E8D76363BE337ull};
+    0xB959D660CFF69FDFull,0x67AE6A496923EFE7ull,0x9431170286419DBAull,
+    0xB2652AC486875E77ull,0xE4CC5ED18EE4BDCFull};
 
 void require(bool value,const char* what){if(!value)throw std::runtime_error(what);}
 void hr(HRESULT value,const char* what){if(FAILED(value)){char text[192]{};std::snprintf(text,sizeof(text),"%s (HRESULT %08X)",what,unsigned(value));throw std::runtime_error(text);}}
@@ -108,7 +108,7 @@ void reflect(Shader& shader){
         const auto structured=line.find("dcl_resource_structured");if(structured!=std::string::npos){const auto name=line.find('t',structured+23),comma=line.find(',',name);require(name!=std::string::npos&&comma!=std::string::npos,"malformed replay structured-resource declaration");const unsigned slot=unsigned(std::stoul(line.substr(name+1,comma-name-1))),stride=unsigned(std::stoul(line.substr(comma+1)));require((slot==33&&stride==336)||(slot==38&&stride==48),"replay VS declares unsupported structured resource");unsigned& target=slot==33?t33:t38;require(!target,"duplicate replay structured resource");target=stride;continue;}
         require(line.find("dcl_resource")==std::string::npos&&line.find("dcl_sampler")==std::string::npos&&line.find("dcl_uav")==std::string::npos,"replay VS declares an uncaptured resource");
     }
-    const unsigned expectedCb2=shader.hash==0xAACFDCF2FB9AD809ull?6u:(shader.hash==0x174E8D76363BE337ull?7u:10u);
+    const unsigned expectedCb2=shader.hash==0xB2652AC486875E77ull?6u:(shader.hash==0xE4CC5ED18EE4BDCFull?7u:10u);
     require(cb1==276&&cb2==expectedCb2&&t33==336&&t38==48,"replay VS declaration contract is incomplete");shader.cb1=cb1*16;shader.cb2=cb2*16;
 }
 

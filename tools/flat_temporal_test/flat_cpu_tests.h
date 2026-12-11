@@ -453,17 +453,30 @@ inline int flatCpuTests() {
             for (unsigned i = 0; i < flatcpu::kEmNameCount; ++i) listed += r.emRenderMs[flatcpu::kEmNames[i].part];
             expect(nearly(folded, listed), "the by-part tokens cover exactly the parts the hooks total folds");
             // Every name carries the "engine " the by-part tokens drop, and every part has its own token, in order, with its own figures
-            // (the other threads' list holds the same names behind "engine ", so each is looked for behind the separator that only this list uses).
+            // (a token wrapped onto a continuation line starts behind "(cont.): " instead of ", ").
             bool prefixes = true, tokens = true;
+            const std::string header = "engine motion hooks by part (render thread, per clocked frame): ";
+            size_t pos = text.find(header);
+            tokens = pos != std::string::npos;
+            if (tokens) pos += header.size();
             for (unsigned i = 0; i < flatcpu::kEmNameCount; ++i) {
                 prefixes = prefixes && std::strncmp(flatcpu::kEmNames[i].name, "engine ", 7) == 0;
                 const unsigned p = flatcpu::kEmNames[i].part;
                 char ms[32], calls[32];
                 std::snprintf(ms, sizeof(ms), "%.3f", r.emRenderMs[p] / 20.0);
                 flatcpu::callsText(calls, sizeof(calls), static_cast<double>(r.emRenderCalls[p]) / 20.0);
-                const std::string token = std::string(i ? ", " : "engine motion hooks by part (render thread, per clocked frame): ") +
-                                          (flatcpu::kEmNames[i].name + 7) + " " + ms + " ms (calls " + calls + ")";
-                tokens = tokens && has(text, token);
+                const std::string body = std::string(flatcpu::kEmNames[i].name + 7) + " " + ms + " ms (calls " + calls + ")";
+                if (!tokens) continue;
+                if (i == 0) {
+                    tokens = text.compare(pos, body.size(), body) == 0;
+                    if (tokens) pos += body.size();
+                } else {
+                    const size_t byComma = text.find(", " + body, pos);
+                    const size_t byCont = text.find("(cont.): " + body, pos);
+                    const size_t next = byComma < byCont ? byComma : byCont;
+                    tokens = next != std::string::npos;
+                    if (tokens) pos = next + (next == byComma ? 2 : 9) + body.size();
+                }
             }
             expect(prefixes && tokens, "all eight by-part tokens are there, in order, each with its own figures");
         }

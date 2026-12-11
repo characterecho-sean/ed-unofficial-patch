@@ -15,9 +15,12 @@
 //   3  a frame that moved (the root's pose last frame differs): the blocks take the root's own motion, not zero
 //   4  a sphere so large that the far block is inside it: still not taken, the far block is 25 m away
 //   5  no frame this resolve (the field false, with the pose still in the frame struct): the old path exactly
+//   6  frame generation's off-screen strip (keepOffscreenMotion) with a camera move that puts every block's previous position off the screen and last frame's
+//      depth changed: the three near blocks inside the sphere (kind 0 and the stale slot) keep motion 0, the block outside the sphere keeps its camera term
 // Beside them: the pose ring (adjacent stamps, a missing stamp, a stamp that is not adjacent, a torn read, a vehicle change) and the gate (unknown, on foot, in a vehicle).
 // And, as mutation checks on the shader source (the mutated prep is compiled here and the scenario must FAIL): the prep never takes the frame; the near camera check is gone,
-// or applies without the frame; the frame's motion is not validated; far pixels ride it; the sphere is ignored; last frame's pose is the current one.
+// or applies without the frame; the frame's motion is not validated; far pixels ride it; the sphere is ignored; last frame's pose is the current one; the off-screen
+// strip ignores the vehicle volume.
 #pragma once
 #include <algorithm>
 #include <atomic>
@@ -85,6 +88,7 @@ struct Rig {
     std::vector<uint32_t> rgba;
     uint32_t records[4][84]{};
     edvr::FlatMonoResolveFrame f{};
+    float cameraMove = .5f;   // this frame's camera translation in frames(): .5 is about ten texels at the near blocks' depth
 
     Rig(ID3D11Device* d, ID3D11DeviceContext* c) : device(d), context(c), fx(d, c), z(N * N, .01f), slots(N * N * 2), rgba(N * N, 0xff808080u) {
         depth = texture(d, N, N, DXGI_FORMAT_R32_FLOAT, D3D11_BIND_SHADER_RESOURCE, z.data(), N * 4);
@@ -159,7 +163,7 @@ struct Rig {
         run("vehicle frame: last frame");
         std::fill(z.begin(), z.end(), .001f);
         for (Spot s : {kNone, kUnmarked, kStale, kOutside}) fillBlock(s, .01f);
-        f.camera[5][0] = widen ? 0.0f : 0.5f;
+        f.camera[5][0] = widen ? 0.0f : cameraMove;
         f.vehicleFrame = frame; f.staleRecordTerm = true; f.refusalCensus = census;
         const Out o = run("vehicle frame: this frame");
         f.camera[5][0] = 0; f.vehicleFrame = wasFrame; f.staleRecordTerm = false; f.refusalCensus = false;
@@ -308,6 +312,20 @@ inline void frameScenario(Rig& r, edvr::FlatMonoResolveMode mode) {
         const Out old = r.frames(false, .01f);
         check(same(old, off), "vehicle frame: with no frame this resolve (the pose still in the struct) the output is the old path's, every time");
     }
+
+    // 6. Frame generation's off-screen strip: a camera move of about a hundred texels puts every block's previous position off the right edge, and last frame's
+    // depth changed, so the root does not keep the near blocks. Inside the sphere a near surface may ride the vehicle, so its camera vector is not kept.
+    {
+        r.cameraMove = 5.0f; r.f.keepOffscreenMotion = true;
+        const Out strip = r.frames(true, .02f);
+        r.cameraMove = .5f; r.f.keepOffscreenMotion = false;
+        check(float(kOutside.x) + .5f + strip.meanX(kOutside) > float(N),
+              "vehicle frame (off-screen strip): the outside block's camera term points off the screen, so every block's previous position is off it (test setup)");
+        check(strip.refused(kOutside) == 16 && strip.refused(kNone) == 16 && strip.refused(kUnmarked) == 16 && strip.refused(kStale) == 16,
+              "vehicle frame (off-screen strip): the four near blocks are refused");
+        check(strip.maxMotion(kNone) == 0 && strip.maxMotion(kUnmarked) == 0 && strip.maxMotion(kStale) == 0,
+              "vehicle frame (off-screen strip): the near blocks inside the sphere keep motion 0, the kind-0 ones and the stale one");
+    }
     r.f.steadyDetail = false;
 }
 
@@ -335,6 +353,7 @@ inline void mutationChecks(Rig& r) {
         {"a far pixel rides the vehicle frame", "if((debug.w&32)==0 || !vehicleNear(depth))return 0;", "if((debug.w&32)==0)return 0;"},
         {"the sphere is ignored", "if(!all(isfinite(d)) || !(dot(d,d)<=vehicleSphere.w*vehicleSphere.w))return 0;", "if(!all(isfinite(d)))return 0;"},
         {"last frame's pose is the current one", "r.data[18].yzw=asuint(vehiclePosPrev.xyz);", "r.data[18].yzw=asuint(vehiclePosNow.xyz);"},
+        {"the off-screen strip ignores the vehicle volume", "offscreenOnly=!valid && sane && vehicleState==0 &&", "offscreenOnly=!valid && sane &&"},
     };
     const std::string shipped = edvr::kFlatMonoShaderSource;
     int caught = 0;

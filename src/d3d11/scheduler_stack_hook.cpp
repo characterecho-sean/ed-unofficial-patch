@@ -24,11 +24,11 @@ alignas(8) std::atomic<SchedulerStackProbe*> observer{nullptr};
 static_assert(decltype(observer)::is_always_lock_free,
               "The x64 relay reads the aligned atomic pointer directly.");
 
-// The prologues, from the hash-verified exe (SHA-256 ed5a8f8c...e264b63;
+// The prologues, from the hash-verified exe (SHA-256 acfbf3b2...cbb18fd;
 // verified 2026-09-21 against analysis/EliteDangerous64.exe and against
-// tools/build_diff_targets.json's prologue_hex for 0x36A3BB0):
-//   0x42E2560: mov [rsp+8],rbx; mov [rsp+10h],rsi; push rdi; sub rsp,28h
-//   0x36A3BB0: mov [rsp+8],rcx; push rbx; push rsi; push rdi; sub rsp,28h
+// tools/build_diff_targets.json's prologue_hex for 0x37117F0):
+//   0x436CFA0: mov [rsp+8],rbx; mov [rsp+10h],rsi; push rdi; sub rsp,28h
+//   0x37117F0: mov [rsp+8],rcx; push rbx; push rsi; push rdi; sub rsp,28h
 constexpr uint8_t kDrainPrologue[14]={
     0x48,0x89,0x5C,0x24,0x10,0x48,0x89,0x74,0x24,0x18,0x57,0x48,0x83,0xEC};
 constexpr uint8_t kResetPrologue[14]={
@@ -52,9 +52,9 @@ __declspec(noinline) uintptr_t __fastcall resetObserved(uintptr_t,uintptr_t,
                                                         uintptr_t,uintptr_t) noexcept;
 
 HookEntry g_entries[2]={
-    {"scheduler-drain-1442e2560",SchedulerStackProbe::kHookRvas[0],kDrainPrologue,
+    {"scheduler-drain-14436cfa0",SchedulerStackProbe::kHookRvas[0],kDrainPrologue,
      reinterpret_cast<void*>(&drainObserved)},
-    {"scheduler-reset-1436a3bb0",SchedulerStackProbe::kHookRvas[1],kResetPrologue,
+    {"scheduler-reset-1437117f0",SchedulerStackProbe::kHookRvas[1],kResetPrologue,
      reinterpret_cast<void*>(&resetObserved)},
 };
 
@@ -152,16 +152,16 @@ void noteUnknownBuildRefusal(HookEntry& entry,uintptr_t found) noexcept {
     if(entry.refusalLogged)return;
     entry.refusalLogged=true;
     if(!found)
-        Log::get().note("scheduler stack hook: refused: %s, and %s (0x%llX in build 334925) was not found by signature; "
+        Log::get().note("scheduler stack hook: refused: %s, and %s (0x%llX in build 337337) was not found by signature; "
                         "the scheduler stack probe stands down.",
                         gameBuildText(),entry.name,static_cast<unsigned long long>(entry.rva));
     else
         Log::get().note("scheduler stack hook: refused: %s: %s was found by signature at 0x%llX, but its prologue bytes are not "
-                        "build 334925's outside the masked fields; the scheduler stack probe stands down.",
+                        "build 337337's outside the masked fields; the scheduler stack probe stands down.",
                         gameBuildText(),entry.name,static_cast<unsigned long long>(found));
 }
 
-// The scan's upper bound, an RVA. Build 334925: the probe's constant, as it always was. Another build: the end of its own executable
+// The scan's upper bound, an RVA. Build 337337: the probe's constant, as it always was. Another build: the end of its own executable
 // section, from its PE header (read under __try).
 bool scanBoundRva(uintptr_t base,uintptr_t* hi) noexcept {
     if(gameBuildKnown()){*hi=SchedulerStackProbe::kRangeHi;return true;}
@@ -205,7 +205,7 @@ bool installOne(HookEntry& entry,uintptr_t base) noexcept {
     }
     entry.ready.store(true,std::memory_order_release);
     if(!gameBuildKnown())
-        Log::get().note("scheduler stack hook: %s (0x%llX in build 334925) was found by signature on %s at 0x%llX and is detoured; "
+        Log::get().note("scheduler stack hook: %s (0x%llX in build 337337) was found by signature on %s at 0x%llX and is detoured; "
                         "the scheduler stack probe observes it.",
                         entry.name,static_cast<unsigned long long>(entry.rva),gameBuildText(),
                         static_cast<unsigned long long>(found));

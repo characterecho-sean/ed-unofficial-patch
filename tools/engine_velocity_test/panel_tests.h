@@ -229,11 +229,11 @@ O main(uint id : SV_VertexID) { O o; float2 p = float2((id << 1) & 2, id & 2); o
     cbuffer(rowsPrev.data(), 277 * 16, oldCb);
     cbuffer(rowsNow.data(), 277 * 16, senCb);
     cbuffer(rowsPrev.data(), 277 * 16, sebCb);
-    std::vector<float> model(12 * 4, 0.0f), eye(274 * 4, 0.0f);
+    std::vector<float> model(12 * 4, 0.0f), eye(273 * 4, 0.0f);
     model[9 * 4 + 0] = 1.0f; model[10 * 4 + 1] = 1.0f; model[11 * 4 + 2] = 1.0f;
-    eye[270 * 4 + 0] = 1.0f; eye[271 * 4 + 1] = 1.0f; eye[273 * 4 + 3] = 1.0f;
+    eye[269 * 4 + 0] = 1.0f; eye[270 * 4 + 1] = 1.0f; eye[272 * 4 + 3] = 1.0f;
     cbuffer(model.data(), 12 * 16, modelCb);
-    cbuffer(eye.data(), 274 * 16, eyeCb);
+    cbuffer(eye.data(), 273 * 16, eyeCb);
     float settings[12] = {0, 0, 0, 0, float(kDim), float(kDim), 0, 0, 0, 0, 0, 0};
     cbuffer(settings, sizeof(settings), settingsCb);
     ComPtr<ID3D11Buffer> counts, countsStaging;

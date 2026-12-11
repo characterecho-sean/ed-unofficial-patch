@@ -1318,7 +1318,7 @@ void sourcePins() {
     curveBoundaryControls(rt);
     // The census's eye draw: the screen composite's own shader pair, read only with the census key on.
     const std::string census = functionBody(vs, "__declspec(noinline) void cameraCensusEyeDraw(");
-    check(!census.empty() && census.find("0x5C36AF051B98B9F1ull") != std::string::npos && census.find("0xCFE84157BC76E921ull") != std::string::npos &&
+    check(!census.empty() && census.find("0x354FFA688F456FB6ull") != std::string::npos && census.find("0xCFE84157BC76E921ull") != std::string::npos &&
               census.find("vrCameraCensusEyeDraw(self,") != std::string::npos &&
               vs.find("if (g_vrWorldWants && vrCameraCensusWanted()) cameraCensusEyeDraw(self);") != std::string::npos &&
               count(vs, "cameraCensusEyeDraw(self)") == 1,

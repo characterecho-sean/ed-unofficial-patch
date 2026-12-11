@@ -1,5 +1,5 @@
 // The concourse camera test (TEMPORARY): see concourse_camera_test.h. This file is exact-build code (hook_signatures.py AUDIT_EXEMPT): it installs only when gameBuildKnown(),
-// so its RVAs are build 334925's and go through no resolver. Its relay is a copy of kinematic_eval_hook.cpp's (that file stays untouched).
+// so its RVAs are build 337337's and go through no resolver. Its relay is a copy of kinematic_eval_hook.cpp's (that file stays untouched).
 #include "concourse_camera_test.h"
 #include "../common/code_hook.h"
 #include "../common/game_build.h"
@@ -98,17 +98,17 @@ bool installOne(HookEntry& entry,uintptr_t base) noexcept {
 
 // ---- TEMPORARY concourse camera test (docs\concourse-cull-2026-11-05.md "Flight 22 results"). Flight 22 showed that moving flat's camera where it is made moves the whole picture. This is
 // the look test: the camera goes to the room's centre and steps through six directions. Offsets READ in analysis\decomp\verify_20261107_flat_camera_build.txt:
-//   0x2874290 (H, pose record*, camera*): the single flat producer of the main camera. Integer arguments only (READ in the disassembly, and it reads nothing else on entry). One direct
-//            caller, 0x281D190, call at 0x281D254, return 0x281D259. THE WRITE POINT, after it returns: the camera is a stack local of 0x281D190, which then copies it to the camera set,
+//   0x28B9EB0 (H, pose record*, camera*): the single flat producer of the main camera. Integer arguments only (READ in the disassembly, and it reads nothing else on entry). One direct
+//            caller, 0x2862E50, call at 0x2862F14, return 0x2862F19. THE WRITE POINT, after it returns: the camera is a stack local of 0x2862E50, which then copies it to the camera set,
 //            and from there to the view node (+0x20) and the RenderView (+0x310). Moved here, every copy moves together, and the pose record, which game logic may read, is not touched.
 //            The local is rebuilt each frame, so nothing is put back. Layout, READ as this function's stores: rows +0x00 +0x10 +0x20, position +0x30, +0x230 flags (left dirty by the
 //            producer, so the derived rows and the view-projection rebuild on the copy; not touched here).
-//   0x1EA9C0 (this, RenderView*[], count): read only, after the forward: which entry is view 0 and what its slot holds (offsets as in Flight 20, READ; the slot index is INFERRED).
+//   0x1EC0A0 (this, RenderView*[], count): read only, after the forward: which entry is view 0 and what its slot holds (offsets as in Flight 20, READ; the slot index is INFERRED).
 // Nothing in a hook takes a lock or logs: the tick reads the snapshot. A fault in a read or write is caught.
-constexpr uintptr_t kHkViews = 0x1EA9C0u, kHkProducer = 0x2874290u, kCtProducerRet = 0x281D259u;
+constexpr uintptr_t kHkViews = 0x1EC0A0u, kHkProducer = 0x28B9EB0u, kCtProducerRet = 0x2862F19u;
 constexpr uintptr_t kCtFlagsOff = 0x18, kCtCamOff = 0x310, kCtPosOff = 0x30, kCtCtxOff = 0xF4Bu * 8u, kCtCountOff = 0x1A940, kCtSlotsOff = 0x40, kCtSlotStride = 0x6A0,
                     kCtSlotPosOff = 0x540, kCtSlotFlagsOff = 0x688;
-constexpr uint32_t kCtDropFlags = (1u << 24) | (1u << 18) | (1u << 17) | (1u << 15), kCtBit16 = 1u << 16;   // 0x1068000, 0x10000: RenderView+0x18 bits that leave the first context (READ in 0x1EA9C0)
+constexpr uint32_t kCtDropFlags = (1u << 24) | (1u << 18) | (1u << 17) | (1u << 15), kCtBit16 = 1u << 16;   // 0x1092FA0, 0x10000: RenderView+0x18 bits that leave the first context (READ in 0x1EC0A0)
 enum : int { kIdxViews, kIdxProducer, kIdxCount };
 alignas(8) std::atomic<uintptr_t> camTestGate{0};
 std::atomic<uint32_t> g_ctMode{0};
@@ -138,7 +138,7 @@ const Pin kPins[kIdxCount]={
 
 bool ctFiniteSmall(float v) noexcept {return std::fabs(v)<1.0e9f;}   // false for NaN too
 
-// 0x1EA9C0 after the forward: which entry is view 0 and what its slot holds. Read only.
+// 0x1EC0A0 after the forward: which entry is view 0 and what its slot holds. Read only.
 void ctReadViews(uintptr_t self,uintptr_t views,uintptr_t count) noexcept {
     __try {
         g_ctRvCount.store(static_cast<uint32_t>(count),std::memory_order_relaxed);
@@ -186,11 +186,11 @@ void ctTurn90(float* v,const float* a) noexcept {
     v[0]=x;v[1]=y;v[2]=z;
 }
 
-// 0x2874290 after it returns: the read, and in the window the write. The camera is read in log only too: the RenderView's camera against it says, with no write at all, that this is view 0's.
-// The value every main camera's near plane comes from: a float in .data holding 0.025, read at 15 places and written by none (a rip-relative scan of build 334925). 0x287AAE0 stores it over
-// the four view owners' cameras right after the views take their slots (0x287AEC4 and on, camera object +0x254, dirty bits 0xD), which is why Flight 27's write to the camera's own near
+// 0x28B9EB0 after it returns: the read, and in the window the write. The camera is read in log only too: the RenderView's camera against it says, with no write at all, that this is view 0's.
+// The value every main camera's near plane comes from: a float in .data holding 0.025, read at 15 places and written by none (a rip-relative scan of build 337337). 0x28C0710 stores it over
+// the four view owners' cameras right after the views take their slots (0x28C0AF4 and on, camera object +0x254, dirty bits 0xD), which is why Flight 27's write to the camera's own near
 // never reached cb1. Raised at the producer, so it goes with the camera it was written for; each tick while the bake is not acting puts it back.
-constexpr uintptr_t kCtNearValueRva=0x5E85B8Cu;
+constexpr uintptr_t kCtNearValueRva=0x5F4AE28u;
 constexpr float kCtNearValue=0.025f;
 std::atomic<float*> g_ctNearAt{nullptr};
 std::atomic<bool> g_ctNearRaised{false};
@@ -258,8 +258,8 @@ void ctCameraEdit(uintptr_t cam,uint32_t mode) noexcept {
                     rows[2][i]=fw[i];
                 }
                 const float fov=g_ctAimFov.load(std::memory_order_relaxed);
-                if(fov>0.0f)*reinterpret_cast<float*>(cam+0x260u)=fov;   // the vertical field of view (READ, 0x4F30F0); the producer leaves the camera dirty, so the projection is built from it
-                // The near plane: this camera's own (+0x234, READ in 0x4F30F0) and the value the game stores over it (above). Whatever is nearer is clipped by the hardware, whatever its name
+                if(fov>0.0f)*reinterpret_cast<float*>(cam+0x260u)=fov;   // the vertical field of view (READ, 0x4F42B0); the producer leaves the camera dirty, so the projection is built from it
+                // The near plane: this camera's own (+0x234, READ in 0x4F42B0) and the value the game stores over it (above). Whatever is nearer is clipped by the hardware, whatever its name
                 // and however large its record, so what is behind it is drawn and captured: Flight 26's Floor07, r 1018 m, with a surface 44 m from the centre, cannot be culled by record.
                 const float nearM=g_ctAimNear.load(std::memory_order_relaxed);
                 if(nearM>0.0f) {
@@ -326,7 +326,7 @@ bool ctAlreadyPatched(uintptr_t at) noexcept {
 std::atomic<uint32_t> g_ctHooked{0};
 } // namespace
 
-// Installed once, only when hotkey.concourse_camera_test is bound (the caller decides), and only on build 334925. Each hook installs alone; true when at least one is in.
+// Installed once, only when hotkey.concourse_camera_test is bound (the caller decides), and only on build 337337. Each hook installs alone; true when at least one is in.
 // A refusal is one log line naming the hook.
 bool concourseCameraTestInstall(const char** why) noexcept {
     const char* sink=nullptr;
@@ -335,7 +335,7 @@ bool concourseCameraTestInstall(const char** why) noexcept {
     try {
         std::lock_guard<std::mutex> lock(g_installMutex);
         if(g_ctHooked.load(std::memory_order_acquire)!=0)return true;
-        if(!gameBuildKnown()){*why="the game build is not 334925, the build these offsets were read on";return false;}
+        if(!gameBuildKnown()){*why="the game build is not 337337, the build these offsets were read on";return false;}
         const uintptr_t base=reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
         if(!base){*why="the module base could not be read";return false;}
         g_ctBase=base;
@@ -396,13 +396,13 @@ void concourseCameraTestAim(const float centre[3],const float forward[3],const f
 }
 
 bool concourseCameraTestHooked() noexcept {return g_ctHooked.load(std::memory_order_acquire)!=0;}
-// The look and the bake move flat's camera only through the producer hook (producerObserved, 0x2874290). Flight 55: after a switch from VR to flat the automatic
-// install found 0x2874290 "already patched by another EDVR module" and skipped it, yet the other hooks went in, so "hooked" was true and two bakes held the screen with
+// The look and the bake move flat's camera only through the producer hook (producerObserved, 0x28B9EB0). Flight 55: after a switch from VR to flat the automatic
+// install found 0x28B9EB0 "already patched by another EDVR module" and skipped it, yet the other hooks went in, so "hooked" was true and two bakes held the screen with
 // the camera never moved. This is the test that matters.
 bool concourseCameraTestCanMove() noexcept {return (g_ctHooked.load(std::memory_order_acquire)&(1u<<kIdxProducer))!=0;}
 
-// TEMPORARY (the concourse cull's VR bake, docs\concourse-cull-2026-11-05.md): the same .data float, for VR, where the flat hooks are never installed. 0x2845730 passes it to
-// 0x283FA20 as the eye cameras' near (analysis\decomp\decomp_2845730_334925.txt: DAT_145e85b8c, and 0x287B330 stores that argument at camera +0x234). Its address is checked
+// TEMPORARY (the concourse cull's VR bake, docs\concourse-cull-2026-11-05.md): the same .data float, for VR, where the flat hooks are never installed. 0x288AAB0 passes it to
+// 0x2884DA0 as the eye cameras' near (analysis\decomp\decomp_2845730_334925.txt: DAT_145f4ae28, and 0x28C0F60 stores that argument at camera +0x234). Its address is checked
 // exactly as flat's install checks it (the build, then the 0.025 that was read), and the write and the put-back are flat's own ctNearRaise and ctNearRestore.
 bool concourseNearValueResolve(const char** why) noexcept {
     const char* sink=nullptr;
@@ -411,7 +411,7 @@ bool concourseNearValueResolve(const char** why) noexcept {
     try {
         std::lock_guard<std::mutex> lock(g_installMutex);
         if(g_ctNearAt.load(std::memory_order_relaxed))return true;
-        if(!gameBuildKnown()){*why="the game build is not 334925, the build the near value's address was read on";return false;}
+        if(!gameBuildKnown()){*why="the game build is not 337337, the build the near value's address was read on";return false;}
         const uintptr_t base=reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
         if(!base){*why="the module base could not be read";return false;}
         if(!ctNearValueOk(base+kCtNearValueRva)){*why="the value there is not the 0.025 that was read";return false;}

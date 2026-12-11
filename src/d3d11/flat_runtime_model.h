@@ -1330,13 +1330,13 @@ inline FlatMonoFrame flatRuntimeObserve(FlatRuntimePrefix& p, const FlatRuntimeD
             // family) draws into the scene HDR/depth with its own qualified
             // second projection -- same position and orientation, narrower
             // FOV, near 0.0675 versus 0.025; its b0[4..7] transposes its own
-            // b1[270..273]. A differing weapon projection neither sets nor
+            // b1[269..272]. A differing weapon projection neither sets nor
             // vetoes the scene camera; its pixels fail strict depth ownership
             // at resolve and fall back to current colour. This exact pair may
             // set H's scene camera only when an earlier supported pool source
             // on the same depth proves identical current camera bytes.
             const bool laserPair =
-                k.vs == 0x88DCF1164C640EC3ull && k.ps == 0x494506A63091DF8Cull;
+                k.vs == 0x69791899DF4B9F7Eull && k.ps == 0x494506A63091DF8Cull;
             const bool otherCamera = t->hdrCamera && !flatRuntimeSameCamera(t->tone, d);
             // The weapon's glow pass where the copy route judges it (FlatRuntimeDraw::alternateHdr): the laser pair's exemption by flag,
             // for a second camera and only for a draw that writes no depth (a flag on a draw that writes depth is no flag: it conflicts

@@ -5,7 +5,9 @@
 // frame, to the right of the screen. Such a pixel is refused (reject 1, kClassRange) either way. Without FlatMonoResolveFrame::keepOffscreenMotion
 // its motion is 0, as it always was; with it the motion is the camera term, (prev - rawUv) * size, which points off the screen, while the
 // rejection stays 1. A pixel well inside the screen is the same in both. The same scenario against the prep with the bit's test removed must
-// FAIL (a scenario that cannot fail proves nothing).
+// FAIL (a scenario that cannot fail proves nothing). A stale-slot pixel (kind 3) in the strip keeps the camera term as well when the player is on
+// foot (Flight 29, B7), and 0 with no vehicle frame and no on-foot status. The fixture runs with the vehicle frame off; the vehicle-volume
+// exclusion under the bit is case 6 of flat_vehicle_frame_gpu_tests.h.
 #pragma once
 #include "flat_steady_depth_gpu_tests.h"
 
@@ -55,18 +57,27 @@ inline void scenario(Rig& r) {
         }
     }
 
-    // A stale-slot pixel (kind 3, steady detail on) in the strip: its camera term stands only once last frame's depth confirms it, which an
-    // off-screen previous position cannot, so with the bit set it keeps motion 0. Its plain neighbour in the strip keeps the camera term.
-    r.fillZ(.01f); r.noSlots(); r.setRecord(0); r.phases(0, 0, 0, 0);
-    r.put(edgeX, y, 1, .5f);
-    r.f.steadyDetail = true; r.f.keepOffscreenMotion = true; r.f.camera[5][0] = .9375f;
-    const Seen stale = r.run("off-screen motion: the bit set, a stale-slot pixel in the strip");
-    r.f.camera[5][0] = 0; r.f.keepOffscreenMotion = false; r.f.steadyDetail = false; r.noSlots();
-    check(refused(stale, edgeX, y), "off-screen motion (stale slot): the stale strip pixel is refused");
-    check(mx(stale, edgeX, y) == 0 && my(stale, edgeX, y) == 0,
-          "off-screen motion (stale slot): a stale-slot pixel in the strip keeps motion 0 with the bit set (its vector is unconfirmed)");
-    check(std::fabs(mx(stale, W - 1, y) - termX) < .05f && std::fabs(my(stale, W - 1, y)) < .05f,
-          "off-screen motion (stale slot): the plain strip pixel beside it still keeps the camera term");
+    // A stale-slot pixel (kind 3, steady detail on) in the strip, with the bit set: last frame's depth cannot confirm its camera term off the
+    // screen, so it stays refused either way. On foot it keeps the camera term as its motion (a static settlement wall coming into view, Flight
+    // 29). With no vehicle frame and no on-foot status it may be a cockpit surface, so it keeps 0, while the plain strip pixel beside it keeps
+    // the camera term. With the bit clear a refused pixel's motion is 0 whatever its kind, which the plain strip pixel above already shows.
+    for (int onFoot = 0; onFoot < 2; ++onFoot) {
+        r.fillZ(.01f); r.noSlots(); r.setRecord(0); r.phases(0, 0, 0, 0);
+        r.put(edgeX, y, 1, .5f);
+        r.f.steadyDetail = true; r.f.keepOffscreenMotion = true; r.f.onFootKnown = onFoot != 0; r.f.camera[5][0] = .9375f;
+        const Seen s = r.run(onFoot ? "off-screen motion: a stale-slot pixel in the strip, on foot" : "off-screen motion: a stale-slot pixel in the strip, no vehicle frame");
+        r.f.camera[5][0] = 0; r.f.keepOffscreenMotion = false; r.f.onFootKnown = false; r.f.steadyDetail = false; r.noSlots();
+        check(refused(s, edgeX, y), "off-screen motion (stale slot): the stale strip pixel is refused");
+        if (onFoot) {
+            check(std::fabs(mx(s, edgeX, y) - termX) < .05f && std::fabs(my(s, edgeX, y)) < .05f,
+                  "off-screen motion (stale slot, on foot): the stale-slot strip pixel keeps the camera term (about +3, 0 render pixels)");
+        } else {
+            check(mx(s, edgeX, y) == 0 && my(s, edgeX, y) == 0,
+                  "off-screen motion (stale slot, no vehicle frame): the stale-slot strip pixel keeps motion 0 (it may be a cockpit surface)");
+            check(std::fabs(mx(s, W - 1, y) - termX) < .05f && std::fabs(my(s, W - 1, y)) < .05f,
+                  "off-screen motion (stale slot, no vehicle frame): the plain strip pixel beside it keeps the camera term");
+        }
+    }
 }
 
 inline void mutationCheck(Rig& r) {
@@ -84,22 +95,6 @@ inline void mutationCheck(Rig& r) {
     mutationFailures = nullptr;
     std::printf("flat mono resolve: off-screen motion mutation (the bit ignored): %d checks fail; first: %s\n", failed, mutationFirst.c_str());
     check(failed > 0, "off-screen motion mutation: a prep that ignores the bit is caught by the scenario");
-    edvr::flatMonoResolveTestPrepBytecode(nullptr, 0);
-    edvr::flatMonoResolveReset();
-
-    // The shader without the stale-slot and vehicle-volume exclusion (every sane off-screen pixel kept) must fail it too.
-    bool guardOnce = false;
-    const std::string unguarded = fpgpu::replaceOnce(shipped, "sane && kind!=3 && !(kind==0 && vehicleState!=0)", "sane", &guardOnce);
-    check(guardOnce, "off-screen motion mutation: the exclusion is in the shader source exactly once");
-    std::vector<unsigned char> guardBytes;
-    if (!guardOnce || !fpgpu::compilePrep(unguarded, guardBytes)) { check(false, "off-screen motion mutation: the unguarded prep compiles"); return; }
-    edvr::flatMonoResolveTestPrepBytecode(guardBytes.data(), guardBytes.size());
-    edvr::flatMonoResolveReset();
-    failed = 0; mutationFailures = &failed; mutationFirst.clear();
-    scenario(r);
-    mutationFailures = nullptr;
-    std::printf("flat mono resolve: off-screen motion mutation (no stale-slot exclusion): %d checks fail; first: %s\n", failed, mutationFirst.c_str());
-    check(failed > 0, "off-screen motion mutation: a prep that keeps a stale-slot pixel's unconfirmed vector is caught by the scenario");
     edvr::flatMonoResolveTestPrepBytecode(nullptr, 0);
     edvr::flatMonoResolveReset();
 }

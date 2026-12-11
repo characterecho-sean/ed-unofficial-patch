@@ -3,7 +3,7 @@
 
 Eye dump 180540 (build v0.18.2-56-geccfce7a, Frontier install, a supercruise approach to a moon at 3.9 Mm,
 docs/terrain-motion-dispatch-cost-2026-09-17.md 2026-10-06) holds 19 frames of the planet patch draws in
-drawstate_180540.bin (VS 72BDD292154158AD, the colour pass: 36 draws per eye per frame = 6 bodies x 6 faces) and the
+drawstate_180540.bin (VS E409CC47AB266661, the colour pass: 36 draws per eye per frame = 6 bodies x 6 faces) and the
 camera rows, tangents and jitter of 16 of those frames in eye_180540_motion.csv. Drawstate frame N is motion.csv
 frame N-1 (the dump's frame counter is one ahead; cb0[9..11] of drawstate frame N equals motion.csv's `now`
 rotation of frame N-1).
@@ -14,7 +14,7 @@ rotation of frame N-1).
   python tools\\celestial_fixture.py --info [fixture]     what is in it
 
 THE FIXTURE (little-endian, about 200 KB). Header 'EDVRCEL1', version, eye-frames, references. Per eye-frame: frame,
-eye, patches, hasMotion, A (cb0[9..11].xyz), cb1[270..273] (the per-eye clip columns the game projects with), the
+eye, patches, hasMotion, A (cb0[9..11].xyz), cb1[269..272] (the per-eye clip columns the game projects with; cb1[270..273] on build 334925), the
 pass's tanNow, tanPrev and jitter for that frame (motion.csv), then the patches: c, q, rows (cb2[4..7]), o, q2, body
 (cb2[12]). Then the references, per eye, per frame with a motion row on it and the one before, per body (the near
 moon, radius 679444.9, and the far body of radius 835951.4 at 6.4e8 m):
@@ -36,7 +36,7 @@ from pathlib import Path
 
 MAGIC = b'EDVRCEL1'
 VERSION = 1
-VS = 0x72BDD292154158AD
+VS = 0xE409CC47AB266661
 W, H = 2016, 1949                     # the eye dump's render size
 MOON = 679444.875                     # cb2[12].w of the near body, as a float32
 FAR = 835951.4375                     # a far body, 6.4e8 m
@@ -87,7 +87,7 @@ def world(patch, A):
 
 
 def clip_pixel(cb1, X):
-    """The game's projection: world-aligned camera-relative X through cb1[270..273] to a pixel (px, py)."""
+    """The game's projection: world-aligned camera-relative X through cb1[269..272] to a pixel (px, py)."""
     c = [X[0] * cb1[0][k] + X[1] * cb1[1][k] + X[2] * cb1[2][k] + cb1[3][k] for k in range(4)]
     return ((c[0] / c[3] + 1) / 2 * W, (1 - c[1] / c[3]) / 2 * H)
 
@@ -176,7 +176,7 @@ def extract(drawstate, motion_csv, out):
         ef = frames.setdefault((d['frame'], eye), dict(patches=[]))
         if 'A' not in ef:
             ef['A'] = [row(d, 0, 9 + i)[j] for i in range(3) for j in range(3)]
-            ef['cb1'] = [v for i in range(4) for v in row(d, 1, 270 + i)]
+            ef['cb1'] = [v for i in range(4) for v in row(d, 1, 269 + i)]
         ef['patches'].append(dict(c=row(d, 2, 2)[:3], q=row(d, 2, 10),
                                   rows=tuple(v for i in (4, 5, 6, 7) for v in row(d, 2, i)),
                                   o=row(d, 2, 8)[:3], q2=row(d, 2, 23), body=row(d, 2, 12)))

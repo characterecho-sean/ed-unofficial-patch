@@ -1,14 +1,14 @@
 #pragma once
 // Coverage-only transcriptions of the captured ring and orbital materials.
 // The original game colour/depth draw is never changed. Ring opacity follows
-// PS 42AC0CACC9CDF72B; orbital alpha follows PS 6EEF165A350DA30F, recovered
+// PS D3DFF7ED9AD76FB3; orbital alpha follows PS 6EEF165A350DA30F, recovered
 // from the Steam Effects2 archive and verified against its captured hash. The orbital
 // strip's half-width is the game's own literal 2 times the factor in VS b13 (orbital_width.h).
 namespace edvr {
 constexpr char kRingCoverage[] = R"HLSL(
 Texture2D<float4> Bands:register(t0); Texture2D<float4> Radial:register(t1);
 Texture2D<float4> Detail:register(t3); SamplerState SampleRing:register(s1);
-cbuffer Scene:register(b1){float4 scene[294];}
+cbuffer Scene:register(b1){float4 scene[293];}
 cbuffer Material:register(b2){float4 material[7];}
 cbuffer Motion:register(b12){uint4 motionInfo;}
 cbuffer P:register(b13){float4 floorAndStrength;float4 sceneProjection;}
@@ -40,7 +40,7 @@ float4 main(In i,out float2 motion:SV_Target1):SV_Target0 {
 )HLSL";
 
 constexpr char kOrbitalCoverageVs[] = R"HLSL(
-cbuffer Scene:register(b1){float4 scene[333];}
+cbuffer Scene:register(b1){float4 scene[332];}
 cbuffer Motion:register(b12){uint4 motionInfo;}
 // x = 2 x the factor the game's own draw of this line was made with (orbital_width.h, fix.ui_quality): the game's
 // literal 2 below at f = 1, the half-width scaled with the panels' density otherwise, so this footprint is the visible line's.
@@ -58,16 +58,16 @@ float3 turn(float4 q,float3 v) {
 Out main(In i) {
     Out o; o.colour=i.colour; o.record=motionInfo.x+i.instance+1;
     precise float3 relative=turn(i.rotation,float3(i.vertex.xy,0)*i.scale)+i.translation.xyz;
-    relative=relative-scene[275].xyz;
-    precise float4 p=relative.x*scene[270]+relative.y*scene[271];
-    p=p+relative.z*scene[272];p=p+scene[273];
+    relative=relative-scene[274].xyz;
+    precise float4 p=relative.x*scene[269]+relative.y*scene[270];
+    p=p+relative.z*scene[271];p=p+scene[272];
     float sign=(i.vertexId&1)?-1:1; o.distance=p.w*sign;
     float3 tangent=turn(i.rotation,float3(i.vertex.zw,0)*i.scale);
-    float3 v=float3(dot(scene[277].xyz,tangent),dot(scene[278].xyz,tangent),dot(scene[279].xyz,tangent));
+    float3 v=float3(dot(scene[276].xyz,tangent),dot(scene[277].xyz,tangent),dot(scene[278].xyz,tangent));
     v=normalize(v);
-    float2 projected=v.xy-v.z/dot(scene[279].xyz,relative)*float2(dot(scene[277].xyz,relative),dot(scene[278].xyz,relative));
+    float2 projected=v.xy-v.z/dot(scene[278].xyz,relative)*float2(dot(scene[276].xyz,relative),dot(scene[277].xyz,relative));
     projected=normalize(projected);
-    p.xy+=float2(-projected.y,projected.x)*sign*i.translation.w*(scene[332].zw*width.x*p.w);
+    p.xy+=float2(-projected.y,projected.x)*sign*i.translation.w*(scene[331].zw*width.x*p.w);
     o.pos=p;return o;
 }
 )HLSL";

@@ -15,6 +15,8 @@
 //               Another reader exists, so VsCb1 is recorded whatever the AA mode.
 // bindingAudit (vscreen.cpp) reads the VS shadow only; ui_layer.cpp reads PsSrv0..1; the PS-set self-marking
 // note (engineVelocityNoteSelfMarkingPs) is the draw-path census's counter, so it stays on the PS hook.
+#include <atomic>
+#include <cstddef>
 #include <cstdint>
 
 namespace edvr {
@@ -58,6 +60,59 @@ inline size_t mapMemoIndex(const void* res) noexcept {
     static_assert(kMapMemoSlots == 1024, "the shift below takes 10 bits");
     return static_cast<size_t>(
         (static_cast<uint64_t>(reinterpret_cast<uintptr_t>(res)) * 0x9E3779B97F4A7C15ull) >> 54);
+}
+
+// One slot: the address it describes, and that resource's ByteWidth and StructureByteStride (both 0 for a texture).
+//
+// THE ADDRESS IS NOT AN IDENTITY. The game destroys a buffer and creates another at the same address, and a memo that
+// trusts the address keeps the destroyed buffer's size (a 337337 flight: the on-foot marker composite's instance stream
+// re-created four times at one address, 557,056 to 655,360 bytes, and every Map reported 21,400). So every create that
+// can hand back a mappable resource forgets its address (mapMemoForget, from device_hook.cpp's create hooks), and the
+// next Map of that address asks the resource again.
+//
+// Threads. Map reaches the memo on the owner's immediate context only (hookedMap passes any other context through
+// before it, by context identity), and the game drives that context from one thread at a time, the rule every field of
+// vscreen's State already rests on. So byteWidth and stride have one writer and one reader and stay plain. A create
+// runs on any thread and touches res alone, as an atomic. Relaxed is enough: a Map of the new resource is ordered after
+// its create by the game's own hand-off of the pointer, and coherence then gives that Map the forget's store or a later
+// one. A Map cannot race a create of its own address, since the resource it maps is alive. The relaxed loads and stores
+// here are plain moves on x64; the compare-exchange in mapMemoForget is a locked cmpxchg that runs only on an address
+// match.
+struct MapMemoEntry {
+    std::atomic<void*> res{nullptr};
+    uint32_t byteWidth = 0;
+    uint32_t stride = 0;
+};
+
+// hookedMap's lookup, Map thread only. A miss asks describe(res, &byteWidth, &stride) (vscreen.cpp's mapBufferDesc,
+// which leaves both 0 for a texture) and publishes the address after the sizes, so a forget racing the fill can only
+// turn it into a later miss. A null resource gets an empty entry, never the slot: a forgotten slot holds null with the
+// forgotten resource's sizes still in it.
+template <class Describe>
+inline const MapMemoEntry& mapMemoLookup(MapMemoEntry* table, void* res, Describe&& describe) {
+    if (!res) {
+        static const MapMemoEntry kEmpty{};
+        return kEmpty;
+    }
+    MapMemoEntry& e = table[mapMemoIndex(res)];
+    if (e.res.load(std::memory_order_relaxed) != res) {
+        e.byteWidth = 0;
+        e.stride = 0;
+        describe(res, &e.byteWidth, &e.stride);
+        e.res.store(res, std::memory_order_relaxed);
+    }
+    return e;
+}
+
+// A resource was just created at res: forget whatever its slot remembers for that address. Any thread. The slot is
+// cleared only while it still holds res (compare-exchange), so a Map that has meanwhile filled the slot for another
+// address that shares it keeps its entry. One relaxed load when the slot holds anything else, which is nearly always.
+inline void mapMemoForget(MapMemoEntry* table, const void* res) {
+    if (!res) return;
+    MapMemoEntry& e = table[mapMemoIndex(res)];
+    void* expected = const_cast<void*>(res);
+    if (e.res.load(std::memory_order_relaxed) != expected) return;
+    e.res.compare_exchange_strong(expected, nullptr, std::memory_order_relaxed, std::memory_order_relaxed);
 }
 
 }  // namespace edvr

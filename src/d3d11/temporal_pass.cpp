@@ -6245,14 +6245,14 @@ void temporalPassTick(ID3D11DeviceContext* ctx) {
 }
 
 void temporalPassNoteSceneWrite(const void* res, const void* data, uint32_t bytes) {
-    // The true view matrix lives at float offset 932 of the big scene
+    // The true view matrix lives at float offset 928 (row 232; 932 on build 334925) of the big scene
     // block (measured by the sun-glare fix's two-shot dump: three 3x4
     // rows, rotation plus translation). Every write of every block of
     // that size goes into the ring, stamped with the frame and the order;
     // chooseCameraRows picks the frame's at its first treat. Kept only
     // when the rows are a rotation.
-    if (!detail::g_temporalPassWantedFssChrome || !data || bytes < 944 * 4) return;
-    const float* f = static_cast<const float*>(data) + 932;
+    if (!detail::g_temporalPassWantedFssChrome || !data || bytes < 940 * 4) return;
+    const float* f = static_cast<const float*>(data) + 928;
     const float* pz = static_cast<const float*>(data) + 792;
     const bool rowsValid = temporalRowsAreRotation(f);
     ++g_rowsObservedWrites;
@@ -6607,7 +6607,7 @@ void temporalPassFrameBoundary() {
             g_camNoted = true;
             Log::get().note(
                 "temporal aa: the game's camera is being read -- the view "
-                "rows at float 932 of the scene block, the write of the frame that "
+                "rows at float 928 of the scene block, the write of the frame that "
                 "follows last frame's (the block bound at the scene's first draw is "
                 "at VS b%d / PS b%d, -1 = not seen); they are the full view with the "
                 "headset in it, read view->world for the world path.",

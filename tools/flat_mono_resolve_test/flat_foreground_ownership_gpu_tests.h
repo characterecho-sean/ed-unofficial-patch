@@ -74,8 +74,8 @@ inline int flatForegroundOwnershipGpuTests(ID3D11Device* device, ID3D11DeviceCon
     struct FlightPs {const char* hash;size_t bytes;};
     const FlightPs flightShaders[]={
         {"B40B0462256E31C2",384},{"8A08FF781272C5F6",216},
-        {"7268762D11A610F2",7104},{"CF534B32F491561A",3456},
-        {"0DF03E64DF9DBEF1",7208}
+        {"A63F538442BEB4F0",7104},{"BE4D858CA791CEC9",3456},
+        {"634A942BBE49F2BD",7208}
     };
     for(const auto& fixture:flightShaders) {
         const std::string path=std::string("tools/flat_temporal_test/fixtures/ps_")+
@@ -446,23 +446,23 @@ inline int flatForegroundOwnershipGpuTests(ID3D11Device* device, ID3D11DeviceCon
             return edvr::flatUntrustedNomination(draw,namedDepth,worldBytes,true,true,seq,42,
                                                   namesWorldSource);
         };
-        const auto cfca=nomination(10,0xCFCA8FFC6B058630ull,0x8A08FF781272C5F6ull,
+        const auto cfca=nomination(10,0x29A981F1A8AC3462ull,0x8A08FF781272C5F6ull,
                                    alternateBytes,false);
-        const auto sevenB=nomination(12,0x7B0DC42D383F694Cull,0x0DF03E64DF9DBEF1ull,
+        const auto sevenB=nomination(12,0xB959D660CFF69FDFull,0x634A942BBE49F2BDull,
                                      alternateBytes,false);
-        const auto eightB=nomination(13,0x8B589D25B2A0ADDCull,0x7268762D11A610F2ull,
+        const auto eightB=nomination(13,0x67AE6A496923EFE7ull,0xA63F538442BEB4F0ull,
                                      alternateBytes,false);
-        const auto aacf=nomination(14,0xAACFDCF2FB9AD809ull,0xCF534B32F491561Aull,
+        const auto aacf=nomination(14,0xB2652AC486875E77ull,0xBE4D858CA791CEC9ull,
                                    alternateBytes,true);
-        const auto worldNomination=nomination(11,0xEB5234DB6ADB491Dull,0x22,
+        const auto worldNomination=nomination(11,0x2778CA603B194DB9ull,0x22,
                                               worldBytes,true);
         check(cfca.admissible() && sevenB.admissible() && eightB.admissible() &&
               aacf.admissible() && worldNomination.admissible() &&
               cfca.preWorld && sevenB.preWorld && eightB.preWorld &&
-              !nomination(15,0xCFCA8FFC6B058630ull,0x8A08FF781272C5F6ull,
+              !nomination(15,0x29A981F1A8AC3462ull,0x8A08FF781272C5F6ull,
                           worldBytes,false,liveDepth.Get()).candidate,
               "the constructor's shared nomination admits unsupported pre-world geometry and a world-camera bucket without admitting a post-name world draw");
-        check(!nomination(11,0xEB5234DB6ADB491Dull,0x22,worldBytes,true,
+        check(!nomination(11,0x2778CA603B194DB9ull,0x22,worldBytes,true,
                           nullptr,true).candidate,
               "the first supported world source is named and observed without competing with its MRT6 substitution");
         edvr::FlatShaderPairClassification inertPair{};
@@ -481,7 +481,7 @@ inline int flatForegroundOwnershipGpuTests(ID3D11Device* device, ID3D11DeviceCon
         bind(liveRtv.Get(),liveDsv.Get());
         const bool firstPlanned=cfca.admissible() &&
             unionCapture.plan(42,10,liveColor.Get(),liveDepth.Get(),liveDsv.Get(),
-                              0xCFCA8FFC6B058630ull,0x8A08FF781272C5F6ull,
+                              0x29A981F1A8AC3462ull,0x8A08FF781272C5F6ull,
                               alternateBytes,cfca.admissible());
         const bool firstBegan=firstPlanned && unionCapture.beginDraw(context,42);
         if(firstBegan){context->Draw(3,0);unionCapture.endDraw(context);}
@@ -507,7 +507,7 @@ inline int flatForegroundOwnershipGpuTests(ID3D11Device* device, ID3D11DeviceCon
         context->OMSetBlendState(nullptr,nullptr,~0u);
         const bool worldPlanned=worldNomination.admissible() &&
             unionCapture.plan(42,11,liveColor.Get(),liveDepth.Get(),liveDsv.Get(),
-                              0xEB5234DB6ADB491Dull,0x22,worldBytes,
+                              0x2778CA603B194DB9ull,0x22,worldBytes,
                               worldNomination.admissible());
         const bool worldBegan=worldPlanned && unionCapture.beginDraw(context,42);
         if(worldBegan){context->Draw(3,0);unionCapture.endDraw(context);}
@@ -531,7 +531,7 @@ inline int flatForegroundOwnershipGpuTests(ID3D11Device* device, ID3D11DeviceCon
         context->RSSetScissorRects(1,&secondRect);
         const bool nextPlanned=sevenB.admissible() &&
             unionCapture.plan(42,12,liveColor.Get(),liveDepth.Get(),liveDsv.Get(),
-                              0x7B0DC42D383F694Cull,0x0DF03E64DF9DBEF1ull,
+                              0xB959D660CFF69FDFull,0x634A942BBE49F2BDull,
                               alternateBytes,sevenB.admissible());
         const bool nextBegan=nextPlanned && unionCapture.beginDraw(context,42);
         if(nextBegan){context->Draw(3,0);unionCapture.endDraw(context);}
@@ -545,7 +545,7 @@ inline int flatForegroundOwnershipGpuTests(ID3D11Device* device, ID3D11DeviceCon
         context->RSSetScissorRects(1,&secondRect);
         const bool eighthPlanned=eightB.admissible() &&
             unionCapture.plan(42,13,liveColor.Get(),liveDepth.Get(),liveDsv.Get(),
-                              0x8B589D25B2A0ADDCull,0x7268762D11A610F2ull,
+                              0x67AE6A496923EFE7ull,0xA63F538442BEB4F0ull,
                               alternateBytes,eightB.admissible());
         const bool eighthBegan=eighthPlanned && unionCapture.beginDraw(context,42);
         if(eighthBegan){context->Draw(3,0);unionCapture.endDraw(context);}
@@ -559,7 +559,7 @@ inline int flatForegroundOwnershipGpuTests(ID3D11Device* device, ID3D11DeviceCon
         context->RSSetScissorRects(1,&secondRect);
         const bool aacfPlanned=aacf.admissible() &&
             unionCapture.plan(42,14,liveColor.Get(),liveDepth.Get(),liveDsv.Get(),
-                              0xAACFDCF2FB9AD809ull,0xCF534B32F491561Aull,
+                              0xB2652AC486875E77ull,0xBE4D858CA791CEC9ull,
                               alternateBytes,aacf.admissible());
         const bool aacfBegan=aacfPlanned && unionCapture.beginDraw(context,42);
         if(aacfBegan){context->Draw(3,0);unionCapture.endDraw(context);}
@@ -578,7 +578,7 @@ inline int flatForegroundOwnershipGpuTests(ID3D11Device* device, ID3D11DeviceCon
         edvr::FlatContractRecord represented{};
         represented.key.color=liveColor.Get();represented.key.depth=liveDepth.Get();
         represented.key.dsv=liveDsv.Get();represented.key.width=w;represented.key.height=h;
-        represented.key.vs=0xCFCA8FFC6B058630ull;
+        represented.key.vs=0x29A981F1A8AC3462ull;
         represented.key.ps=0x8A08FF781272C5F6ull;
         std::memcpy(represented.camera,alternateBytes,sizeof(represented.camera));
         represented.key.camera=represented.camera;
@@ -619,13 +619,13 @@ inline int flatForegroundOwnershipGpuTests(ID3D11Device* device, ID3D11DeviceCon
         bind(liveRtv.Get(),liveDsv.Get());
         const bool unknownPlanned=unsupportedOnly.plan(
             44,20,liveColor.Get(),liveDepth.Get(),liveDsv.Get(),
-            0x7B0DC42D383F694Cull,0x0DF03E64DF9DBEF1ull,
+            0xB959D660CFF69FDFull,0x634A942BBE49F2BDull,
             alternateBytes,sevenB.admissible());
         const bool unknownBegan=unknownPlanned && unsupportedOnly.beginDraw(context,44);
         if(unknownBegan){context->Draw(3,0);unsupportedOnly.endDraw(context);}
         const bool failedWorldPlan=unsupportedOnly.plan(
             44,21,liveColor.Get(),liveDepth.Get(),liveDsv.Get(),
-            0xEB5234DB6ADB491Dull,0x22,worldBytes,false);
+            0x2778CA603B194DB9ull,0x22,worldBytes,false);
         const bool unknownSelected=unsupportedOnly.select(liveDepth.Get(),liveDsv.Get(),
                                                             worldBytes,0,0);
         check(unknownBegan && !failedWorldPlan && unknownSelected &&
@@ -638,7 +638,7 @@ inline int flatForegroundOwnershipGpuTests(ID3D11Device* device, ID3D11DeviceCon
         const auto* thirdBytes=reinterpret_cast<const unsigned char*>(thirdRows);
         const bool thirdPlanned=unsupportedOnly.plan(
             44,22,liveColor.Get(),liveDepth.Get(),liveDsv.Get(),
-            0x8B589D25B2A0ADDCull,0x7268762D11A610F2ull,
+            0x67AE6A496923EFE7ull,0xA63F538442BEB4F0ull,
             thirdBytes,true);
         check(!thirdPlanned && unsupportedOnly.failure() && !unsupportedOnly.view(),
               "a third camera bucket exceeds the bounded mask budget and refuses treatment");
@@ -733,7 +733,7 @@ inline int flatForegroundOwnershipGpuTests(ID3D11Device* device, ID3D11DeviceCon
             edvr::FlatUntrustedObservedCamera observed[4]{};
             uint32_t used=0;clearPair();
             const auto prepass=submit(capture,observed,used,frame,1,alternateBytes,
-                0xCFCA8FFC6B058630ull,0x8A08FF781272C5F6ull,
+                0x29A981F1A8AC3462ull,0x8A08FF781272C5F6ull,
                 vs.Get(),ps.Get(),full,false,true,true);
             ComPtr<ID3D11RenderTargetView> restoredRtv;
             ComPtr<ID3D11DepthStencilView> restoredDsv;
@@ -759,21 +759,21 @@ inline int flatForegroundOwnershipGpuTests(ID3D11Device* device, ID3D11DeviceCon
                 edvr::FlatOverlayMutationOp::ClearRtv,"flatRuntimeWritten"),2);
             const auto afterClear=captureMask(capture);
             const auto material=submit(capture,observed,used,frame,3,alternateBytes,
-                0x7B0DC42D383F694Cull,0x0DF03E64DF9DBEF1ull,
+                0xB959D660CFF69FDFull,0x634A942BBE49F2BDull,
                 secondVs.Get(),secondPs.Get(),secondRect,false);
             const auto supported=submit(capture,observed,used,frame,4,alternateBytes,
-                0xAACFDCF2FB9AD809ull,0xCF534B32F491561Aull,
+                0xB2652AC486875E77ull,0xBE4D858CA791CEC9ull,
                 secondVs.Get(),secondPs.Get(),secondRect,true);
             const auto afterMaterials=captureMask(capture);
             const auto world=submit(capture,observed,used,frame,5,worldBytes,
-                0xEB5234DB6ADB491Dull,0x22ull,
+                0x2778CA603B194DB9ull,0x22ull,
                 vs.Get(),secondPs.Get(),full,true);
             const auto afterWorld=captureMask(capture);
             edvr::FlatContractRecord record{};
             record.key.color=liveColor.Get();record.key.depth=liveDepth.Get();
             record.key.dsv=liveDsv.Get();record.key.width=w;record.key.height=h;
-            record.key.vs=0xAACFDCF2FB9AD809ull;
-            record.key.ps=0xCF534B32F491561Aull;
+            record.key.vs=0xB2652AC486875E77ull;
+            record.key.ps=0xBE4D858CA791CEC9ull;
             std::memcpy(record.camera,alternateBytes,sizeof(record.camera));
             record.key.camera=record.camera;record.first=record.last=4;record.draws=1;
             const bool qualified=capture.qualifies(record,worldBytes,0,0);
@@ -806,7 +806,7 @@ inline int flatForegroundOwnershipGpuTests(ID3D11Device* device, ID3D11DeviceCon
             edvr::FlatUntrustedObservedCamera observed[4]{};
             uint32_t used=0;clearPair();
             const auto prepass=submit(capture,observed,used,96,1,alternateBytes,
-                0xCFCA8FFC6B058630ull,0x8A08FF781272C5F6ull,
+                0x29A981F1A8AC3462ull,0x8A08FF781272C5F6ull,
                 vs.Get(),ps.Get(),full,false,true,true);
             const FLOAT poolClear[4]={0,0,0,0};
             context->ClearRenderTargetView(baselineRtv.Get(),poolClear);
@@ -816,7 +816,7 @@ inline int flatForegroundOwnershipGpuTests(ID3D11Device* device, ID3D11DeviceCon
             capture.noteMutation(liveColor.Get(),edvr::FlatMutationDetails::named(
                 edvr::FlatOverlayMutationOp::ClearRtv,"flatRuntimeWritten"),2);
             const auto unsupported=submit(capture,observed,used,96,3,alternateBytes,
-                0x7B0DC42D383F694Cull,0x0DF03E64DF9DBEF1ull,
+                0xB959D660CFF69FDFull,0x634A942BBE49F2BDull,
                 secondVs.Get(),unregisteredPs.Get(),secondRect,false);
             check(prepass.began && unsupported.nominee && !unsupported.began &&
                   !capture.select(liveDepth.Get(),liveDsv.Get(),worldBytes,0,0) &&
@@ -830,7 +830,7 @@ inline int flatForegroundOwnershipGpuTests(ID3D11Device* device, ID3D11DeviceCon
             edvr::FlatUntrustedObservedCamera observed[4]{};
             uint32_t used=0;clearPair();
             const auto alternate=submit(capture,observed,used,97,1,alternateBytes,
-                0xAACFDCF2FB9AD809ull,0xCF534B32F491561Aull,
+                0xB2652AC486875E77ull,0xBE4D858CA791CEC9ull,
                 secondVs.Get(),secondPs.Get(),secondRect,true);
             const FLOAT nonzero[4]={.125f,.375f,.625f,1};
             context->ClearRenderTargetView(baselineRtv.Get(),nonzero);
@@ -861,7 +861,7 @@ inline int flatForegroundOwnershipGpuTests(ID3D11Device* device, ID3D11DeviceCon
                 edvr::FlatUntrustedObservedCamera observed[4]{};
                 uint32_t used=0;clearPair();
                 const auto alternate=submit(capture,observed,used,87+i,1,alternateBytes,
-                    0xAACFDCF2FB9AD809ull,0xCF534B32F491561Aull,
+                    0xB2652AC486875E77ull,0xBE4D858CA791CEC9ull,
                     secondVs.Get(),secondPs.Get(),secondRect,true);
                 capture.noteMutation(refusals[i].resource,refusals[i].detail,2);
                 check(alternate.began && !capture.select(liveDepth.Get(),liveDsv.Get(),worldBytes,0,0) &&
@@ -876,7 +876,7 @@ inline int flatForegroundOwnershipGpuTests(ID3D11Device* device, ID3D11DeviceCon
             uint32_t used=0;
             clearPair();
             const auto alternate=submit(foreign,observed,used,95,1,alternateBytes,
-                0xAACFDCF2FB9AD809ull,0xCF534B32F491561Aull,
+                0xB2652AC486875E77ull,0xBE4D858CA791CEC9ull,
                 secondVs.Get(),secondPs.Get(),secondRect,true);
             foreign.invalidate("untrusted-foreign-mutation");
             check(alternate.began && !foreign.select(liveDepth.Get(),liveDsv.Get(),worldBytes,0,0) &&
@@ -891,25 +891,25 @@ inline int flatForegroundOwnershipGpuTests(ID3D11Device* device, ID3D11DeviceCon
             uint32_t used=0;
             clearPair();
             const auto firstWorld=submit(capture,observed,used,frame,1,worldBytes,
-                0xEB5234DB6ADB491Dull,scenario?0xABCDEF01ull:0ull,
+                0x2778CA603B194DB9ull,scenario?0xABCDEF01ull:0ull,
                 vs.Get(),scenario?explicitDepthPs.Get():nullptr,full,false);
             const char* firstFailure=capture.failure();
             const bool worldFailedAsExpected=firstFailure &&
                 std::strstr(firstFailure,scenario?"non-colour PS output":"shader-identity");
             Submitted secondWorld{};
             if(scenario)secondWorld=submit(capture,observed,used,frame,2,worldBytes,
-                0xEB5234DB6ADB491Dull,0,vs.Get(),nullptr,full,false);
+                0x2778CA603B194DB9ull,0,vs.Get(),nullptr,full,false);
             const auto cfcaDraw=submit(capture,observed,used,frame,3,alternateBytes,
-                0xCFCA8FFC6B058630ull,0x8A08FF781272C5F6ull,
+                0x29A981F1A8AC3462ull,0x8A08FF781272C5F6ull,
                 vs.Get(),ps.Get(),full,false);
             const auto sevenDraw=submit(capture,observed,used,frame,4,alternateBytes,
-                0x7B0DC42D383F694Cull,0x0DF03E64DF9DBEF1ull,
+                0xB959D660CFF69FDFull,0x634A942BBE49F2BDull,
                 secondVs.Get(),secondPs.Get(),secondRect,false);
             const auto eightDraw=submit(capture,observed,used,frame,5,alternateBytes,
-                0x8B589D25B2A0ADDCull,0x7268762D11A610F2ull,
+                0x67AE6A496923EFE7ull,0xA63F538442BEB4F0ull,
                 secondVs.Get(),secondPs.Get(),secondRect,false);
             const auto aacfDraw=submit(capture,observed,used,frame,6,alternateBytes,
-                0xAACFDCF2FB9AD809ull,0xCF534B32F491561Aull,
+                0xB2652AC486875E77ull,0xBE4D858CA791CEC9ull,
                 secondVs.Get(),secondPs.Get(),secondRect,true);
             const bool accepted=capture.select(liveDepth.Get(),liveDsv.Get(),worldBytes,0,0);
             ComPtr<ID3D11Resource> maskResource;
@@ -932,7 +932,7 @@ inline int flatForegroundOwnershipGpuTests(ID3D11Device* device, ID3D11DeviceCon
                   scenario?"explicit-depth then null H-camera shader failures leave complete alternate coverage":
                            "world-first null PS is bucket-local and all alternate originals remain accounted");
             const auto omitted=submit(capture,observed,used,frame,7,alternateBytes,
-                0x7B0DC42D383F694Cull,0x0DF03E64DF9DBEF1ull,
+                0xB959D660CFF69FDFull,0x634A942BBE49F2BDull,
                 secondVs.Get(),secondPs.Get(),secondRect,false,false);
             check(omitted.observed && !omitted.planned &&
                   !edvr::flatUntrustedObservationAccounted(observed[1],capture,&completed) &&
@@ -945,10 +945,10 @@ inline int flatForegroundOwnershipGpuTests(ID3D11Device* device, ID3D11DeviceCon
             edvr::FlatUntrustedObservedCamera observed[4]{};
             uint32_t used=0;clearPair();
             const auto bad=submit(capture,observed,used,frame,1,alternateBytes,
-                0x7B0DC42D383F694Cull,failing?0xABCDEF01ull:0ull,
+                0xB959D660CFF69FDFull,failing?0xABCDEF01ull:0ull,
                 vs.Get(),failing?explicitDepthPs.Get():nullptr,full,false);
             const auto good=submit(capture,observed,used,frame,2,alternateBytes,
-                0xAACFDCF2FB9AD809ull,0xCF534B32F491561Aull,
+                0xB2652AC486875E77ull,0xBE4D858CA791CEC9ull,
                 secondVs.Get(),secondPs.Get(),secondRect,true);
             check(bad.nominee && !bad.began && good.nominee && !good.began &&
                   !capture.select(liveDepth.Get(),liveDsv.Get(),worldBytes,0,0) &&
@@ -966,9 +966,9 @@ inline int flatForegroundOwnershipGpuTests(ID3D11Device* device, ID3D11DeviceCon
             edvr::FlatUntrustedObservedCamera observed[4]{};
             uint32_t used=0;clearPair();
             const auto bad=submit(capture,observed,used,70,1,worldLikeBytes,
-                0xEB5234DB6ADB491Dull,0,vs.Get(),nullptr,full,false);
+                0x2778CA603B194DB9ull,0,vs.Get(),nullptr,full,false);
             const auto alternate=submit(capture,observed,used,70,2,alternateBytes,
-                0x7B0DC42D383F694Cull,0x0DF03E64DF9DBEF1ull,
+                0xB959D660CFF69FDFull,0x634A942BBE49F2BDull,
                 vs.Get(),ps.Get(),full,false);
             check(bad.nominee && !bad.began && alternate.began && used==2 &&
                   !capture.select(liveDepth.Get(),liveDsv.Get(),worldBytes,0,0) &&
@@ -980,21 +980,21 @@ inline int flatForegroundOwnershipGpuTests(ID3D11Device* device, ID3D11DeviceCon
             edvr::FlatUntrustedObservedCamera observed[4]{};
             uint32_t used=0;clearPair();
             const auto worldFailure=submit(capture,observed,used,80,1,worldBytes,
-                0xEB5234DB6ADB491Dull,0,vs.Get(),nullptr,full,false);
+                0x2778CA603B194DB9ull,0,vs.Get(),nullptr,full,false);
             capture.diagnosePlanShader(context,1,[](void*) {return uint64_t(0);});
             const auto alternateFailure=submit(capture,observed,used,80,2,alternateBytes,
-                0x7B0DC42D383F694Cull,0xABCDEF01ull,
+                0xB959D660CFF69FDFull,0xABCDEF01ull,
                 secondVs.Get(),explicitDepthPs.Get(),secondRect,false);
             const auto supported=submit(capture,observed,used,80,3,alternateBytes,
-                0xAACFDCF2FB9AD809ull,0xCF534B32F491561Aull,
+                0xB2652AC486875E77ull,0xBE4D858CA791CEC9ull,
                 secondVs.Get(),secondPs.Get(),secondRect,true);
             edvr::FlatContractRecord supportedRecord{};
             supportedRecord.key.color=liveColor.Get();
             supportedRecord.key.depth=liveDepth.Get();
             supportedRecord.key.dsv=liveDsv.Get();
             supportedRecord.key.width=w;supportedRecord.key.height=h;
-            supportedRecord.key.vs=0xAACFDCF2FB9AD809ull;
-            supportedRecord.key.ps=0xCF534B32F491561Aull;
+            supportedRecord.key.vs=0xB2652AC486875E77ull;
+            supportedRecord.key.ps=0xBE4D858CA791CEC9ull;
             std::memcpy(supportedRecord.camera,alternateBytes,sizeof(supportedRecord.camera));
             supportedRecord.key.camera=supportedRecord.camera;
             supportedRecord.first=supportedRecord.last=3;supportedRecord.draws=1;
@@ -1056,7 +1056,7 @@ inline int flatForegroundOwnershipGpuTests(ID3D11Device* device, ID3D11DeviceCon
             edvr::FlatUntrustedObservedCamera observed[4]{};
             uint32_t used=0;clearPair();
             const auto alternate=submit(capture,observed,used,82,1,alternateBytes,
-                0xAACFDCF2FB9AD809ull,0xCF534B32F491561Aull,
+                0xB2652AC486875E77ull,0xBE4D858CA791CEC9ull,
                 secondVs.Get(),secondPs.Get(),secondRect,true);
             const bool selected=capture.select(liveDepth.Get(),liveDsv.Get(),worldBytes,0,0);
             auto stencilOnly=edvr::FlatMutationDetails::clearDepth(
@@ -1077,8 +1077,8 @@ inline int flatForegroundOwnershipGpuTests(ID3D11Device* device, ID3D11DeviceCon
                   first->details.depth==.8f && first->details.stencil==0x35u &&
                   first->resource==liveDepth.Get() && !first->color && first->depth &&
                   first->afterSequence==2 && first->nominee.sequence==1 &&
-                  first->nominee.vs==0xAACFDCF2FB9AD809ull &&
-                  first->nominee.ps==0xCF534B32F491561Aull && first->pending==1 &&
+                  first->nominee.vs==0xB2652AC486875E77ull &&
+                  first->nominee.ps==0xBE4D858CA791CEC9ull && first->pending==1 &&
                   first->completed==1 && first->ready && !first->planned && !first->open &&
                   !first->consumer && sameOriginal(),
                   "stencil-only clear retains the completed alternate nominee and exact post-draw payload while refusing coverage");
@@ -1143,9 +1143,9 @@ inline int flatForegroundOwnershipGpuTests(ID3D11Device* device, ID3D11DeviceCon
             edvr::FlatUntrustedObservedCamera observed[4]{};
             uint32_t used=0;clearPair();
             const auto world=submit(capture,observed,used,84,1,worldBytes,
-                0xEB5234DB6ADB491Dull,0x11223344ull,vs.Get(),ps.Get(),full,false);
+                0x2778CA603B194DB9ull,0x11223344ull,vs.Get(),ps.Get(),full,false);
             const auto alternate=submit(capture,observed,used,84,2,alternateBytes,
-                0xAACFDCF2FB9AD809ull,0xCF534B32F491561Aull,
+                0xB2652AC486875E77ull,0xBE4D858CA791CEC9ull,
                 secondVs.Get(),secondPs.Get(),secondRect,true);
             const auto unknown=edvr::FlatMutationDetails::named(
                 edvr::FlatOverlayMutationOp::Written,"unknown-writer");
@@ -1172,7 +1172,7 @@ inline int flatForegroundOwnershipGpuTests(ID3D11Device* device, ID3D11DeviceCon
             edvr::FlatUntrustedObservedCamera observed[4]{};
             uint32_t used=0;clearPair();
             const auto alternate=submit(capture,observed,used,85,1,alternateBytes,
-                0xAACFDCF2FB9AD809ull,0xCF534B32F491561Aull,
+                0xB2652AC486875E77ull,0xBE4D858CA791CEC9ull,
                 secondVs.Get(),secondPs.Get(),secondRect,true);
             for(uint32_t i=0;i<16;++i) {
                 auto detail=edvr::FlatMutationDetails::clearDepth(D3D11_CLEAR_STENCIL,.8f,i);
@@ -1214,7 +1214,7 @@ inline int flatForegroundOwnershipGpuTests(ID3D11Device* device, ID3D11DeviceCon
             edvr::FlatUntrustedCoverage capture;capture.beginFrame(81);
             context->PSSetShader(explicitDepthPs.Get(),nullptr,0);
             check(!capture.plan(81,1,liveColor.Get(),liveDepth.Get(),liveDsv.Get(),
-                  0xEB5234DB6ADB491Dull,0,worldBytes),
+                  0x2778CA603B194DB9ull,0,worldBytes),
                   "an untracked nonnull shader still fails nominal shader identity");
             capture.diagnosePlanShader(context,1,[](void*) {return uint64_t(0);});
             context->PSSetShader(nullptr,nullptr,0);

@@ -173,8 +173,8 @@ static bool wiredCoverage(const std::string& t) {
     const size_t ps = t.find("constexpr char kOrbitalCoveragePs[]");
     if (!found(vs) || !found(ps) || vs > ps) return false;
     const std::string twin = t.substr(vs, ps - vs);
-    return found(twin.find("cbuffer Width:register(b13){float4 width;}")) && found(twin.find("scene[332].zw*width.x*p.w")) &&
-           !found(twin.find("scene[332].zw*2*p.w"));
+    return found(twin.find("cbuffer Width:register(b13){float4 width;}")) && found(twin.find("scene[331].zw*width.x*p.w")) &&
+           !found(twin.find("scene[331].zw*2*p.w"));
 }
 
 static bool wiredBuild(const std::string& t) {
@@ -256,7 +256,7 @@ static void wiringCases() {
           "control: a bars decision that never asks the private pass trips the pin");
 
     check(wiredCoverage(coverage), "stellar_coverage.h: the twin's half-width is the factor in b13, not the literal 2");
-    check(!wiredCoverage(replaced(coverage, "scene[332].zw*width.x*p.w", "scene[332].zw*2*p.w")), "control: a twin with the literal 2 back trips the pin");
+    check(!wiredCoverage(replaced(coverage, "scene[331].zw*width.x*p.w", "scene[331].zw*2*p.w")), "control: a twin with the literal 2 back trips the pin");
     check(!wiredCoverage(replaced(coverage, "cbuffer Width:register(b13){float4 width;}", "")), "control: a twin without its b13 trips the pin");
 
     check(wiredBuild(build), "build.bat: the module is in the DLL's compile list and this rig has its label");

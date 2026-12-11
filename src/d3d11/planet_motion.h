@@ -5,7 +5,7 @@
 #include "vscreen.h"
 
 namespace edvr {
-constexpr uint64_t kPlanetSurfaceVs=0x71DD9863DCFC0986ull,kPlanetSurfacePs=0x43E5E6EB67AC751Bull;
+constexpr uint64_t kPlanetSurfaceVs=0x753E92EE407A5E9Aull,kPlanetSurfacePs=0xE36CA776858F585Dull;
 constexpr uint64_t kSolarSurfaceVs=0x4D516EF05C68FFA5ull,kSolarSurfacePs=0x147E748F4CD3AE9Aull;
 // Original VS and raster state, original visible depth, no game colour/depth
 // writes. The planet PS has no discard/depth export. The solar colour PS

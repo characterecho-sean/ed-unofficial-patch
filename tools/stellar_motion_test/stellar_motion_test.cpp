@@ -56,7 +56,8 @@ int main(int argc,char** argv){
         std::vector<float> v(d.ByteWidth/4);std::memcpy(v.data(),m.pData,d.ByteWidth);ctx->Unmap(stage.Get(),0);return v;
     };
     compile(kRingCoverage,"ps_5_0");compile(kOrbitalCoverageVs,"vs_5_0");compile(kOrbitalCoveragePs,"ps_5_0");
-    float model[32]{},scene[1104]{},material[16]{};unsigned char stream[4096]{};
+    // scene: 275 rows, holo_motion.h's b1 minimum (build 337337; 276 rows on 334925).
+    float model[32]{},scene[1100]{},material[16]{};unsigned char stream[4096]{};
     auto cb0=buffer(sizeof(model),D3D11_BIND_CONSTANT_BUFFER),cb1=buffer(sizeof(scene),D3D11_BIND_CONSTANT_BUFFER),cb2=buffer(sizeof(material),D3D11_BIND_CONSTANT_BUFFER);
     auto vb0=buffer(6776,D3D11_BIND_VERTEX_BUFFER),vb1=buffer(sizeof(stream),D3D11_BIND_VERTEX_BUFFER),ib=buffer(2400,D3D11_BIND_INDEX_BUFFER);
     auto coronaVs=compile("struct V{float3 p:POSITION;float2 uv:TEXCOORD;};float4 main(V v):SV_Position{return float4(v.p,1);}","vs_5_0");
@@ -102,7 +103,7 @@ int main(int argc,char** argv){
     v=run(4,1,6,1);check(v[59]==1,"solar history uses the stable t1 art surface");
     motion.frameBoundary();v=run(4,1,6,1,true);check(v[59]==1,"solar history ignores per-eye t0 changes");
     motion.frameBoundary();v=run(4,1,6,1,false,true);check(v[59]==0,"solar history rejects a changed t1 art surface");
-    motion=HoloMotion{};scene[270*4]=scene[271*4+1]=scene[272*4+3]=1;scene[273*4+2]=.025f;
+    motion=HoloMotion{};scene[269*4]=scene[270*4+1]=scene[271*4+3]=1;scene[272*4+2]=.025f;
     float* instances=reinterpret_cast<float*>(stream);
     for(int i=0;i<2;++i){float* p=instances+i*15;p[2]=1e9f;p[3]=2;p[7]=1;p[8]=p[9]=float(i+1)*1e8f;p[10]=1;}
     run(2,2,64);motion.frameBoundary();for(int i=0;i<2;++i)instances[i*15+2]-=1e6f;

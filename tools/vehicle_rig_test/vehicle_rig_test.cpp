@@ -1,5 +1,5 @@
 // Test rig for the vehicle rig's pure half (src/d3d11/vehicle_rig_core.h, issue 186), on plain memory: a fake game address space with fault injection, laid out at the offsets the exe
-// showed (R = *(I+0x2F0), the record array at *(R+0x280), count at *(R+0x298), stride 0x2F0). No DLL and no game. `--self-test` is the only mode; it writes nothing.
+// showed (R = *(I+0x318) on build 337337, *(I+0x2F0) on 334925; the record array at *(R+0x280), count at *(R+0x298), stride 0x2F0). No DLL and no game. `--self-test` is the only mode; it writes nothing.
 #include "../../src/d3d11/vehicle_rig_core.h"
 
 #include <chrono>
@@ -48,7 +48,7 @@ struct FakeMem {
 };
 
 // One rig laid out in a FakeMem: handle block H (E at +0xC8), interface I (vtable, state, R pointer), rig R (name, world, array, count), records, nodes, models, transforms.
-constexpr uint64_t kVtable = 0x140000000ull + 0x55956B0;
+constexpr uint64_t kVtable = 0x140000000ull + 0x564DB90;
 struct Rig {
     uint64_t H, E, I, R, arr, count, nameStr;
 };
@@ -66,7 +66,7 @@ Rig buildRig(FakeMem& m, uint64_t at, uint64_t count, const char* name, float sc
     m.put<int32_t>(r.H + vr::kHandleState, 5);
     m.put<uint64_t>(r.I, kVtable);
     m.put<uint32_t>(r.I + vr::kIfaceState, 4);
-    m.put<uint64_t>(r.I + vr::kIfaceRig, r.R);              // THE POINTER: R is not I+0x2F0
+    m.put<uint64_t>(r.I + vr::kIfaceRig, r.R);              // THE POINTER: R is not I+0x318
     m.put<uint64_t>(r.R + vr::kRigNamePtr, namePtrCell);
     m.put<uint64_t>(namePtrCell, r.nameStr);
     m.putBytes(r.nameStr, name, std::strlen(name) + 1);
@@ -108,9 +108,9 @@ void testReadRig() {
     const Rig a = buildRig(m, kBase + 0x1000, 5, "Cobra Mk V");
     vr::RigRead rr;
     check(vr::readRig(m, a.H, a.E, a.I, kVtable, &rr) == vr::Status::kOk, "a ready rig reads ok");
-    check(rr.R == a.R && rr.lo == a.arr && rr.hi == a.arr + 5 * 0x2F0 && rr.count == 5, "R is the pointer at I+0x2F0, the array and its end are read through it");
-    // Reading R as I+0x2F0 itself (the note's literal text) would land elsewhere: the layout above proves the pointer is what is read.
-    check(rr.R != a.I + vr::kIfaceRig, "R is not the address I+0x2F0");
+    check(rr.R == a.R && rr.lo == a.arr && rr.hi == a.arr + 5 * 0x2F0 && rr.count == 5, "R is the pointer at I+0x318, the array and its end are read through it");
+    // Reading R as I+0x318 itself (the note's literal text) would land elsewhere: the layout above proves the pointer is what is read.
+    check(rr.R != a.I + vr::kIfaceRig, "R is not the address I+0x318");
 
     // Zero records: ready, empty, no range.
     FakeMem m0(1 << 20);
@@ -131,7 +131,7 @@ void testReadRig() {
     check(vr::readRig(mt, t.H, t.E, t.I, kVtable, &rr) == vr::Status::kEntityGone, "a handle whose entity changed is stale");
     mt.put<uint64_t>(t.H + vr::kHandleEntity, t.E);
     mt.put<uint32_t>(t.I + vr::kIfaceState, 5);
-    check(vr::readRig(mt, t.H, t.E, t.I, kVtable, &rr) == vr::Status::kNotReady, "I+0x328 != 4 is not ready");
+    check(vr::readRig(mt, t.H, t.E, t.I, kVtable, &rr) == vr::Status::kNotReady, "I+0x350 != 4 is not ready");
     mt.put<uint32_t>(t.I + vr::kIfaceState, 4);
     mt.put<uint64_t>(t.I + vr::kIfaceRig, 0);
     check(vr::readRig(mt, t.H, t.E, t.I, kVtable, &rr) == vr::Status::kNotReady, "a null R is not ready");

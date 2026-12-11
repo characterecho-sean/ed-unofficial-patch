@@ -16,7 +16,9 @@
   pool pairs keyed, VR), F2 (skinned characters: the game's previous palette,
   a read-only job-list hook, a cloned second skin) in Explorer Cam AND on the
   first-person panel. Sean: "NPCs looked good"; panel "sharp, like Explorer
-  Cam". Cost about +0.1-0.2 ms a frame; target 7 +62-68 MB VRAM.
+  Cam". Cost then about +0.1-0.2 ms a frame; target 7 +62-68 MB with half float.
+  The later float32 format doubles the texel sizes: see
+  [current target 7 sizes](kinematic-motion-injection-2026-09-19.md#skin-target-7-current-format-and-sizes).
 - **Decisions (Sean):** D1 (write the free camera's pose, press its lock),
   calling game functions, the fade global, the read-only skinning-job hook.
 - **Open:** C (VR weapon refusals, three world-route releases; predates the

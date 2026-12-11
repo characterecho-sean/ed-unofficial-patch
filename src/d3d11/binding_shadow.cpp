@@ -14,7 +14,7 @@ namespace edvr {
 namespace detail {
 BindingSlot g_bindingSlots[static_cast<size_t>(BindSlot::Count)];
 uint32_t g_bindingEyeKeyGen = 0;
-// Build 5, item 4: engine velocity's aggregate over its five slots. Starts at 1 and never takes 0 (the increment skips it): engine_velocity.h's DrawCache holds
+// Build 5, item 4: engine velocity's aggregate over its six slots. Starts at 1 and never takes 0 (the increment skips it): engine_velocity.h's DrawCache holds
 // 0 when fresh or reset and has no valid flag, so 0 must never equal a live value. The per-slot generations start at 1 for the same reason.
 uint32_t g_bindingEvKeyGen = 1;
 }  // namespace detail
@@ -33,8 +33,9 @@ constexpr uint32_t kEyeKeySlots = slotBit(BindSlot::Vs) | slotBit(BindSlot::Ps) 
                                   slotBit(BindSlot::Rtv0) | slotBit(BindSlot::Dsv0);
 static_assert(static_cast<uint32_t>(BindSlot::Count) <= 32, "the eye key's slot mask is one word");
 
-// The five slots engine velocity's draw cache follows (bindingEvKeyGeneration): the vertex and pixel shaders, render target 0, the depth view and the blend.
-constexpr uint32_t kEvKeySlots = slotBit(BindSlot::Vs) | slotBit(BindSlot::Ps) | slotBit(BindSlot::Rtv0) | slotBit(BindSlot::Dsv0) | slotBit(BindSlot::Blend);
+// The six slots engine velocity's draw cache follows (bindingEvKeyGeneration): the vertex and pixel shaders, render target 0, the depth view, the blend and the depth-stencil state.
+constexpr uint32_t kEvKeySlots = slotBit(BindSlot::Vs) | slotBit(BindSlot::Ps) | slotBit(BindSlot::Rtv0) | slotBit(BindSlot::Dsv0) |
+                                 slotBit(BindSlot::Blend) | slotBit(BindSlot::DepthStencil);
 
 void bumpEvKey() {
     if (++detail::g_bindingEvKeyGen == 0) detail::g_bindingEvKeyGen = 1;

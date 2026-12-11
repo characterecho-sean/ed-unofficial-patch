@@ -31,8 +31,8 @@ inline unsigned run() {
         if(n==0)bad.owner=9;if(n==1)bad.originalVs=9;if(n==2)bad.originalPs=9;if(n==3)bad.shadowVs=9;if(n==4)bad.shadowPs=9;
         if(n==5)bad.actualVs=9;if(n==6)bad.actualPs=9;if(n==7)bad.currentVsGeneration=9;if(n==8)bad.currentPsGeneration=9;if(n==9)bad.context=0;
         expect(!cloneReceipt(bad),"wrong-context/stale/mixed-stage clone receipt refuses");}
-    expect(typedRole(0xEB5234DB6ADB491Dull,0xB7D50283329322C3ull)==Role::Origin&&
-        typedRole(0xEB5234DB6ADB491Dull,0xBAD)==Role::Unknown,"exact observed colour-only pool PS certified; other family PS unknown");
+    expect(typedRole(0x2778CA603B194DB9ull,0xD6EF0CB9E2044EFFull)==Role::Origin&&
+        typedRole(0x2778CA603B194DB9ull,0xBAD)==Role::Unknown,"exact observed colour-only pool PS certified; other family PS unknown");
     Authority authority{900,4,2,3,5,true};
     expect(authority.affected(900,2)&&authority.affected(900,3)&&authority.affected(900,0),"post-donation raw/linear/unknown mutation revokes");
     expect(!authority.affected(901,2)&&!authority.affected(900,4)&&!authority.affected(900,99),"new frame/H accumulation/unrelated MRT preserve authority");
@@ -64,11 +64,11 @@ inline unsigned run() {
         if(retainedIdentityOwns||flatRuntimeOwnsForwardCamera(p,light.key.color))
             flatRuntimeMarkUncertain(p,FlatRuntimeUncertainCause::ForwardRefusal,light.key.color,nullptr,0,0,static_cast<uint32_t>(Reason::Ambiguous));
         apply(light);expect(!flatRuntimeOwnsForwardCamera(p,light.key.color),"failed candidate never acquires typed authority");
-        auto ordinary=draw(light.key.color,26,light.key.depth,light.key.dsv,0x68DDDEF04D9894AFull,0x06332CA168B6DA63ull);
+        auto ordinary=draw(light.key.color,26,light.key.depth,light.key.dsv,0x31CB1843F539317Aull,0x06332CA168B6DA63ull);
         camera(ordinary,p.frame,p.sequence+1);apply(ordinary);
         const auto* target=flatRuntimeTarget(p,light.key.color);
         expect(target->hdrCamera&&!target->tone.forwardLightCamera,"ordinary current H camera establishes independently of failed donation");
-        auto laser=draw(light.key.color,26,light.key.depth,light.key.dsv,0x88DCF1164C640EC3ull,0x494506A63091DF8Cull);
+        auto laser=draw(light.key.color,26,light.key.depth,light.key.dsv,0x69791899DF4B9F7Eull,0x494506A63091DF8Cull);
         camera(laser,p.frame,p.sequence+1,.0675f);apply(laser);
         auto consumer=draw(token(0x6000),27,nullptr,nullptr,0xF9CFC798F21E9AEAull,0xFEE777E92850B390ull);
         flatRuntimeObserve(p,consumer);const void* srv[4]={light.key.color,nullptr,nullptr,nullptr};
@@ -80,7 +80,7 @@ inline unsigned run() {
     // Same runtime attestation -> reducer -> inherited H -> image handoff. Its
     // b1 stays null: donor provenance is separate from actual light bindings.
     auto replay=[&](unsigned negative){auto prefix=std::make_unique<FlatRuntimePrefix>();auto& p=*prefix;p.frame=900;
-        auto src=draw(token(0x1000),23,token(0x2000),token(0x2001),0xBFE51414CC3024B4ull,0xDB79AE788E049DFDull);
+        auto src=draw(token(0x1000),23,token(0x2000),token(0x2001),0x1393C4A69E90B3F7ull,0x0082491602416C98ull);
         src.key.kind=kFlatContractPool;src.supported=true;laser_scene_tone_test::camera(src,900,1);flatRuntimeObserve(p,src);
         if(negative==1){auto conflict=src;conflict.camera[80]^=1;conflict.key.cameraHash=flatCameraHash(conflict.camera);flatRuntimeObserve(p,conflict);}
         auto gap=draw(token(0x9000),28,nullptr,nullptr,1,2);flatRuntimeObserve(p,gap);

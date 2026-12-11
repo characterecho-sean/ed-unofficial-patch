@@ -58,7 +58,7 @@ inline Result replay(Scenario scenario) {
     };
     if (scenario != Scenario::MissingSource && scenario != Scenario::LateSource) {
         auto source = draw(pool,23,depth,scenario == Scenario::WrongDsv ? token(0x2BAD) : dsv,
-                           0xBFE51414CC3024B4ull,0xDB79AE788E049DFDull);
+                           0x1393C4A69E90B3F7ull,0x0082491602416C98ull);
         source.key.kind = kFlatContractPool; source.supported = true;
         if (scenario == Scenario::WrongLayout) source.key.width = source.key.depthWidth = 1919;
         source.firstPersonCohort = scenario == Scenario::FirstPersonSource;
@@ -83,7 +83,7 @@ inline Result replay(Scenario scenario) {
     apply(h);
     if (scenario == Scenario::LateSource) {
         // A valid donor observed after H began may not certify H's earlier writers.
-        auto late = draw(pool,23,depth,dsv,0xBFE51414CC3024B4ull,0xDB79AE788E049DFDull);
+        auto late = draw(pool,23,depth,dsv,0x1393C4A69E90B3F7ull,0x0082491602416C98ull);
         late.key.kind = kFlatContractPool; late.supported = true;
         camera(late,frame,p->sequence+1);
         apply(late);
@@ -92,7 +92,7 @@ inline Result replay(Scenario scenario) {
     imageSource.imageSourceCameraIndependentVerified = true;
     if (scenario != Scenario::NoImageSource) apply(imageSource);
     if (scenario == Scenario::DepthMutation) flatRuntimeWritten(*p,depth);
-    auto laser = draw(hdr,26,depth,dsv,0x88DCF1164C640EC3ull,0x494506A63091DF8Cull);
+    auto laser = draw(hdr,26,depth,dsv,0x69791899DF4B9F7Eull,0x494506A63091DF8Cull);
     laser.key.kind = kFlatContractScreen;
     camera(laser,frame,p->sequence+1,scenario == Scenario::ChangedCamera ? .0675f : .025f);
     if (scenario == Scenario::SameHashDifferentBytes) {

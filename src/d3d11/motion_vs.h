@@ -14,12 +14,12 @@ struct ScreenMotionPair {
 
 // Flight 14:40:54, final LDR draws 932..938: GUI composites, not the earlier HDR cockpit/world effects or the GUI atlas builders.
 constexpr ScreenMotionPair kScreenMotionUiPairs[] = {
-    {0xB10B032BDFD46700ull, 0xDB899F4BD577F2E5ull},
-    {0xC4B4B334B26E81A9ull, 0x0146ABCC53240479ull},
-    {0xA888D51024D9798Eull, 0x015EF9349EC097E8ull},
+    {0x40A7736ED56EF38Full, 0xDB899F4BD577F2E5ull},
+    {0xB232077D472397FDull, 0x72B92CF7CB0182D0ull},
+    {0xF8B8F9BD03EE64A5ull, 0x015EF9349EC097E8ull},
 };
 // The 2D screen's composite, the draw that names the world's source (screenMotionRecognize).
-constexpr ScreenMotionPair kScreenMotionRecognizePair = {0x5C36AF051B98B9F1ull, 0xCFE84157BC76E921ull};
+constexpr ScreenMotionPair kScreenMotionRecognizePair = {0x354FFA688F456FB6ull, 0xCFE84157BC76E921ull};
 
 inline bool screenMotionUiPair(uint64_t vs, uint64_t ps) {
     for (const ScreenMotionPair& p : kScreenMotionUiPairs)
@@ -37,7 +37,7 @@ inline bool screenMotionRecognizePair(uint64_t vs, uint64_t ps) {
 
 // The first-person weapon and tool vertex shaders whose animated vertices the weapon motion pass re-reads.
 constexpr uint64_t kWeaponMotionFamilyVs[] = {
-    0x7B0DC42D383F694Cull, 0x8B589D25B2A0ADDCull, 0x114AF608F86D9ED8ull, 0xAACFDCF2FB9AD809ull, 0x174E8D76363BE337ull,
+    0xB959D660CFF69FDFull, 0x67AE6A496923EFE7ull, 0x9431170286419DBAull, 0xB2652AC486875E77ull, 0xE4CC5ED18EE4BDCFull,
 };
 inline bool weaponMotionFamilyHash(uint64_t vs) {
     for (uint64_t v : kWeaponMotionFamilyVs)

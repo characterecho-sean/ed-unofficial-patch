@@ -2,6 +2,7 @@
 
 ## Status
 
+- **2026-12-03: the layer composes above display size (#260), FLOWN OK.** The door arms for a picture at least D on both axes, so the `U = R` branch below is built (entry at the end).
 - **2026-10-28: the Sharp weapons setting is RETIRED** (`fix.sharp_weapons`): its flat row is gone, and the HUD Anti-Aliasing row no longer sits under it.
 - **State: SHIPPED (2026-10-09); B390 cockpit proof gap fixed locally (10-11).**
   Steam flat XeSS/UI 125: user reports HUD and menus stable. Correct 4b7bfec4
@@ -15,11 +16,7 @@
     every counter, Sean: "works great"). Copy route last flown on 75cd495c;
     eced5813's flat admission change not yet flown there.
   - Not flown: 100% at SS 1.0.
-- **2026-10-15, RC1 flat report (EDHM chained): built, not flown.** The cockpit
-  tone PS 0D4329BDF65DE8F7 was in no table, so the layer never armed and the
-  panels ghosted. It joins E894 in `flatUiSourceTonePair`, and (Sean) any unknown
-  pair on a tone VS that passes the full physical shape now grants proof
-  (`flatUiLayerShapeToneCandidate`). Entries at the end.
+- **2026-10-15, RC1 flat report (EDHM chained): built, not flown.** Cockpit tone PS 0D4329BDF65DE8F7 was in no table, so the layer never armed and panels ghosted; it joins E894 in `flatUiSourceTonePair`, and any unknown pair on a tone VS passing the full physical shape now grants proof (`flatUiLayerShapeToneCandidate`). Entries at the end.
 - **The key:** `fix.ui_quality = off | 100 | 125 | 150 | 200`, default 100 in
   flat (the code's fallback and the flat ini template), the fourth flat F8 row.
   100: the panels at display size and the cockpit HUD out of temporal history,
@@ -116,6 +113,10 @@ when the input is below a vendor limit. None of these choices lowers U.
 At D=2560x1440: R=1280x720 gives U=2560x1440; R=3840x2160 gives U=3840x2160 and
 one spatial downsample. DLSS negotiation below its input limit may make E<D,
 but U remains D.
+
+The flat profile builds the `U = R` branch (issue #260): `flatUiLayerDoorArms`
+arms for a picture at least D on both axes, and the layer is sized from the
+picture the door hands on. It was first built only for `R = D`.
 
 The existing E-to-D route presents the world. UI renders separately at U and
 converts to D; TAA at E=D does not require enlarging the world to U. No UI
@@ -1233,3 +1234,38 @@ Sean asked for the orbit lines to go the way of the bars and the dust. Flat draw
   and `asked=2792 decided=2699 taken=2699 refused=93`, every refusal `not-hdr-target`: about three draws a second of the same pair go to a target
   that is not the scene's HDR one, are left to the game as before, and are outside the history anyway. `no-camera-rows`, `other-shift` and
   `depth-stencil-test` never appeared. `flat ui layer smaa: key=on smoothed=2699 raw-fault=0`.
+
+## 2026-12-03: the layer above display size (#260, FLOWN OK)
+
+Before the fix, the door armed only for a picture of exactly D. With game
+Supersampling above 1.0, the flat route resolves at R and hands on a picture
+larger than D, so the layer refused every frame and the HUD stayed in the
+temporal history.
+
+- **The fault, flown (2026-11-29, XeSS-SR, render 2880x1620, display
+  2560x1440):** the speed numbers of the flight HUD smeared. The resolve's
+  input colour (Shift+NumLock pixel capture, `mode: xess`) held the whole
+  flight HUD. Until the game's supersampling setter ran (`before 0.6500
+  after 0.7500`), every window had `door-armed` equal to `copies`. After the
+  route became `xess-native-aa-supersample R=2880x1620 E=2880x1620
+  D=2560x1440`, every frame was `door-refused-size`, with `composites=0`.
+- **The origin:** the door rule came with phase 2 (commit 130f62b0,
+  2026-10-09). This design planned `U = R` for `R > D` (## Resolution
+  policy), but the built layer never took that branch. The flights that
+  shipped it ran at Supersampling 1.0 and 0.5.
+- **The fix, flown (log `edvr_gfx_20261203_230901`, build `6B11E6CC`, the
+  same predicate as this change):** XeSS-SR with frame generation on, display
+  2560x1440, Supersampling 0.5, 0.75, 1.0, 1.25 and 0.65. By eye, the HUD
+  did not smear at any of them. Before the fix, 0.75 smeared.
+  - Every 30 s window has `door-refused-size=0` and `door-armed` equal to
+    `copies`, for pictures of 2560x1440, 2880x1620, 3840x2160 and
+    4800x2700. `composites` equals `copies`, apart from frames at a menu
+    change.
+  - The layer follows the picture at `fix.ui_quality = 150`: 3840x2160
+    (33.2 MB) at 2560x1440, 4320x2430 (42.0 MB) at 2880x1620, 5760x3240
+    (74.6 MB) at 3840x2160 and 7200x4050 (116.6 MB) at 4800x2700.
+  - The GPU cost of the composite is about 0.35 ms a frame at 2880x1620,
+    0.8 to 1.0 ms at 3840x2160 and 1.1 ms at 4800x2700. The first window
+    after a change reads 3.5 ms, while the layer is made.
+- **Not covered:** other upscalers above display size (DLSS, DLAA, FSR) and
+  other displays than 2560x1440 were not flown.

@@ -10,7 +10,7 @@
 //   R8       the setting off changes nothing: the production family rule against a FROZEN copy of the rule as it stood before the
 //            second shader was named, over every combination of target, vertex shader, pixel shader and SRV facts -- the same family
 //            and the same reason for everything but the new shader, which answers exactly as the stock one does.
-//   R9       the pair the scene keeps on purpose (2026-10-01, the flight of 15:09): the engine's null-output quad (vs B018D143700AB803 /
+//   R9       the pair the scene keeps on purpose (2026-10-01, the flight of 15:09): the engine's null-output quad (vs 96E5335E27592314 /
 //            ps 258B95AC99520C1F, a pixel shader that writes zero and reads nothing, which ui depth excludes by hash) is KEPT, not left:
 //            seen, in its own table and its own clause, never in the pairs left, and only the exact pair with no family; the line
 //            with it, with a pair left beside it and with the overflow; the rule's answer for it (nothing, when excluded -- and what
@@ -58,12 +58,12 @@ void check(bool ok, const char* label) {
 
 // The pair the disassembly named (docs\ui-layer-2026-09-23.md, 2026-10-01) and the stock pair it replaces.
 constexpr uint64_t kGuiFxVs = 0x1989E6D3B405FDE0ull, kGuiFxPs = 0xEAB8A1C95A13FFBEull;
-constexpr uint64_t kStockVs = 0x81216C77F90DEDD6ull, kStockPs = 0xA2965EC2931A39C8ull;
+constexpr uint64_t kStockVs = 0x9A80F437CC6C9D3Cull, kStockPs = 0xA2965EC2931A39C8ull;
 // The pair the game draws the same panels with close to a planet's surface (docs\ui-layer-2026-09-23.md, 2026-10-31: log edvr_gfx_20261031_135903.log, 22.00 draws a frame, no family).
 constexpr uint64_t kNoShadowVs = 0x925ACEDA0153AA5Bull, kNoShadowPs = 0x738A98ED038E58B7ull;
-// The null-output quad (Frontier shader dump of 2026-09-06: vs_B018D143700AB803.dxbc a position-only mesh vertex shader, ps_258B95AC99520C1F.dxbc `mov o0.xyzw, l(0,0,0,0)` with
+// The null-output quad (Frontier shader dump of 2026-09-06: vs_96E5335E27592314.dxbc a position-only mesh vertex shader, ps_258B95AC99520C1F.dxbc `mov o0.xyzw, l(0,0,0,0)` with
 // no input): the pair the 15:09 flight's census named as a composite left in the scene (log edvr_gfx_20261001_150919.log, 2.00 draws a frame on the loading screen).
-constexpr uint64_t kNullVs = 0xB018D143700AB803ull, kNullPs = 0x258B95AC99520C1Full;
+constexpr uint64_t kNullVs = 0x96E5335E27592314ull, kNullPs = 0x258B95AC99520C1Full;
 
 // ---- R1: the family rule --------------------------------------------------------------------------------------------------------
 UiFamilyFacts hdr(uint64_t vs) {
@@ -109,7 +109,7 @@ void caseR1() {
               "R1e: a draw that is not into an eye target is no family, whatever its shaders");
     }
     check(kHoloGuiFxOffVs == kGuiFxVs && kHoloGuiFxOffPs == kGuiFxPs && kUiVsHoloGuiFxOff == kGuiFxVs && kUiVsHolo == kStockVs,
-          "R1f: the hashes are the disassembled ones: vs 1989E6D3B405FDE0 / ps EAB8A1C95A13FFBE with the setting on, vs 81216C77F90DEDD6 without");
+          "R1f: the hashes are the disassembled ones: vs 1989E6D3B405FDE0 / ps EAB8A1C95A13FFBE with the setting on, vs 9A80F437CC6C9D3C without");
     check(kHoloNoShadowVs == kNoShadowVs && kHoloNoShadowPs == kNoShadowPs && kUiVsHoloNoShadow == kNoShadowVs,
           "R1k: the hashes are the disassembled ones: vs 925ACEDA0153AA5B / ps 738A98ED038E58B7 close to a planet's surface");
     check(holoSurfaceSlot(kNoShadowPs) == 1 && holoSurfaceSlot(kHoloUnlitPs) == 1 && holoSurfaceSlot(kGuiFxPs) == 2 && holoSurfaceSlot(kStockPs) == 2,
@@ -199,7 +199,7 @@ void caseR4() {
     for (int i = 0; i < 50; ++i) m.noteLeft(kGuiFxVs, kGuiFxPs, 0);
     const std::string two = uiSceneCompositeText(m, 100, true);
     check(two == "ui quality: composites left in the scene: 80 of 80 composite draws (0.80 a frame) in 100 frames (100 live) -- vs "
-                 "81216C77F90DEDD6 ps A2965EC2931A39C8 (cockpit holo panels, not taken) 0.30 a frame; vs 1989E6D3B405FDE0 ps EAB8A1C95A13FFBE (no family) 0.50 a frame.",
+                 "9A80F437CC6C9D3C ps A2965EC2931A39C8 (cockpit holo panels, not taken) 0.30 a frame; vs 1989E6D3B405FDE0 ps EAB8A1C95A13FFBE (no family) 0.50 a frame.",
           "R4b: a named family is said with its census name and \"not taken\", pairs come in the order first left, separated by semicolons");
     check(line.find('\n') == std::string::npos && two.find('\n') == std::string::npos, "R4c: one line");
     // The rate is draws a FRAME, never draws a composite: 4 of 400 draws over 8 frames is 0.50, not 0.01.
@@ -287,7 +287,7 @@ UiLayerFamily frozenFamilyFor(const UiFamilyFacts& f, UiFamilyWhy* why) {
               : f.vs == kUiVsSprite    ? UiLayerFamily::kSprite
               : (uiHoloGenericHash(f.vs) ||
                  (f.vs == kHoloTargetSphere &&
-                  (f.ps == 0xEA02FAC2BD6C643Cull || f.ps == 0xE95634B0F61D218Full)))
+                  (f.ps == 0xF98A4172A82672DDull || f.ps == 0xE6E29EE4A860F7BEull)))
                   ? UiLayerFamily::kHoloGeneric : UiLayerFamily::kNone;
         if (out != UiLayerFamily::kNone) w = UiFamilyWhy::kDirect;
     } else if (f.excluded) {
@@ -327,8 +327,8 @@ void caseR8() {
                                kHoloIconCore, kHoloIconStalkA, kHoloIconStalkB, kHoloContactA, kHoloContactB, kHoloContactC, kHoloContactD,
                                kHoloContactE, kHoloTargetSphere, kHoloCoronaFamily, kHoloCanopy, kHoloWorldMarkerReticle, kGuiFxVs ^ 1ull,
                                kStockVs ^ 1ull, kNoShadowVs ^ 1ull, 0x1234ull, 0ull};
-    const uint64_t psList[] = {0ull, kUiPanelPs[0], kUiPanelPs[1], kUiPanelPs[2], kUiPanelPs[3], kUiLoaderPs[0], kUiLoaderPs[1], 0xEA02FAC2BD6C643Cull,
-                               0xE95634B0F61D218Full, 0x2D037A047171BF3Bull, kStockPs, kGuiFxPs, kNoShadowPs, 0xDEADBEEFCAFEF00Dull};
+    const uint64_t psList[] = {0ull, kUiPanelPs[0], kUiPanelPs[1], kUiPanelPs[2], kUiPanelPs[3], kUiLoaderPs[0], kUiLoaderPs[1], 0xF98A4172A82672DDull,
+                               0xE6E29EE4A860F7BEull, 0x2D037A047171BF3Bull, kStockPs, kGuiFxPs, kNoShadowPs, 0xDEADBEEFCAFEF00Dull};
     unsigned compared = 0, differing = 0, effectsOffAsStock = 0, effectsOffBefore = 0;
     for (int kind = 0; kind <= 2; ++kind)
         for (uint64_t vs : vsList)
@@ -368,7 +368,7 @@ void caseR8() {
 void caseR9() {
     check(kUiSceneKeptCount == 1 && kUiSceneKeptPairs[0].vs == kNullVs && kUiSceneKeptPairs[0].ps == kNullPs &&
               std::strcmp(kUiSceneKeptPairs[0].name, "null-output quad") == 0,
-          "R9a: the kept table names exactly one pair, the null-output quad: vs B018D143700AB803 / ps 258B95AC99520C1F (the dumped shaders' hashes)");
+          "R9a: the kept table names exactly one pair, the null-output quad: vs 96E5335E27592314 / ps 258B95AC99520C1F (the dumped shaders' hashes)");
     UiSceneCompositeWindow w;
     w.noteLeft(kNullVs, kNullPs, 0);
     check(w.seen == 1 && w.left == 0 && w.kept == 1 && w.keptDraws[0] == 1 && w.used == 0 && w.pastTable == 0,
@@ -398,7 +398,7 @@ void caseR9() {
     for (int i = 0; i < 5394; ++i) l.noteLeft(kNullVs, kNullPs, 0);
     check(uiSceneCompositeText(l, 2697, true) ==
               "ui quality: composites left in the scene: 0 of 16182 composite draws (0.00 a frame) in 2697 frames (2697 live) -- none: every interface composite drawn into "
-              "an eye went into the layer; vs B018D143700AB803 ps 258B95AC99520C1F (null-output quad, kept in the scene by design) 5394 draws, 2.00 a frame.",
+              "an eye went into the layer; vs 96E5335E27592314 ps 258B95AC99520C1F (null-output quad, kept in the scene by design) 5394 draws, 2.00 a frame.",
           "R9f: with only the kept pair left the line says 0 left and none, then its own clause with its draws and draws a frame -- the headline counts the left, the clause the kept");
     UiSceneCompositeWindow m;
     m.framesLive = 100;
@@ -407,7 +407,7 @@ void caseR9() {
     for (int i = 0; i < 200; ++i) m.noteLeft(kNullVs, kNullPs, 0);
     check(uiSceneCompositeText(m, 100, true) ==
               "ui quality: composites left in the scene: 50 of 350 composite draws (0.50 a frame) in 100 frames (100 live) -- vs 1989E6D3B405FDE0 ps EAB8A1C95A13FFBE (no family) "
-              "0.50 a frame; vs B018D143700AB803 ps 258B95AC99520C1F (null-output quad, kept in the scene by design) 200 draws, 2.00 a frame.",
+              "0.50 a frame; vs 96E5335E27592314 ps 258B95AC99520C1F (null-output quad, kept in the scene by design) 200 draws, 2.00 a frame.",
           "R9g: a pair left beside the kept one: the pair left leads and the kept clause follows, no \"none\"; the headline's left count and rate leave the kept out");
     UiSceneCompositeWindow p;
     p.framesLive = 10;
@@ -415,14 +415,14 @@ void caseR9() {
     for (int i = 0; i < 40; ++i) p.noteLeft(0x7777, 0x6666, 0);
     for (int i = 0; i < 10; ++i) p.noteLeft(kNullVs, kNullPs, 0);
     const std::string past = uiSceneCompositeText(p, 10, true);
-    check(past.find("; 40 draws of pairs past the table's 8 (4.00 a frame); vs B018D143700AB803 ps 258B95AC99520C1F (null-output quad, kept in the scene by design) 10 draws, 1.00 a frame.") !=
+    check(past.find("; 40 draws of pairs past the table's 8 (4.00 a frame); vs 96E5335E27592314 ps 258B95AC99520C1F (null-output quad, kept in the scene by design) 10 draws, 1.00 a frame.") !=
               std::string::npos && past.find("(null-output quad") == past.rfind("(null-output quad"),
           "R9h: the kept clause follows the overflow clause, once, and the kept pair takes no room of the table (the overflow counts only draws of pairs left)");
     UiSceneCompositeWindow n;
     n.framesLive = 10;
     for (int i = 0; i < 10; ++i) n.noteLeft(kNullVs, kNullPs, 0);
     const std::string kept = uiSceneCompositeText(n, 10, true);
-    check(kept.find("0 of 10 composite draws (0.00 a frame)") != std::string::npos && kept.find("none: every interface composite drawn into an eye went into the layer; vs B018D143700AB803") != std::string::npos &&
+    check(kept.find("0 of 10 composite draws (0.00 a frame)") != std::string::npos && kept.find("none: every interface composite drawn into an eye went into the layer; vs 96E5335E27592314") != std::string::npos &&
               uiSceneCompositeText(n, 10, false).find("NOT COUNTED") != std::string::npos && uiSceneCompositeText(n, 10, false).find("null-output") == std::string::npos,
           "R9i: a window of nothing but the kept pair is 0 left of its draws and \"none\"; with the detector off the line is NOT COUNTED and names nothing");
     // The rule's side: the layer never takes the pair because its vertex shader is on ui depth's exclusion list. Excluded, the rule names nothing on any target; were
@@ -830,19 +830,19 @@ void pins() {
     const std::string censusHdr = squeeze(readFile("src\\d3d11\\ui_scene_composites.h"));
     const std::string vscAll = squeeze(vsc);
     const auto keptPlaces = [](const std::string& depthSrc, const std::string& vscSrc, const std::string& hdr) {
-        return has(depthSrc, "constexpr uint64_t kNullPsMesh = 0xB018D143700AB803ull;") && countOf(depthSrc, "g_exclude[g_excludeCount++]=kNullPsMesh;") == 1 &&
+        return has(depthSrc, "constexpr uint64_t kNullPsMesh = 0x96E5335E27592314ull;") && countOf(depthSrc, "g_exclude[g_excludeCount++]=kNullPsMesh;") == 1 &&
                countOf(depthSrc, "kNullPsMesh") == 2 && countOf(vscSrc, "f.excluded=uiDepthIsExcluded(f.vs);") == 1 &&
-               has(hdr, "{0xB018D143700AB803ull, 0x258B95AC99520C1Full, \"null-output quad\"},");
+               has(hdr, "{0x96E5335E27592314ull, 0x258B95AC99520C1Full, \"null-output quad\"},");
     };
     check(!censusHdr.empty() && keptPlaces(depthAll, vscAll, censusHdr),
-          "P7: the kept pair's vertex shader (B018D143700AB803) is ui depth's built-in exclusion entry (kNullPsMesh, added first when the list is configured) and the layer's family code "
+          "P7: the kept pair's vertex shader (96E5335E27592314) is ui depth's built-in exclusion entry (kNullPsMesh, added first when the list is configured) and the layer's family code "
           "asks that list (f.excluded = uiDepthIsExcluded(f.vs)); the census names the same pair");
     {
-        const std::string wrongConst = edited(depthAll, "constexpr uint64_t kNullPsMesh = 0xB018D143700AB803ull;", "constexpr uint64_t kNullPsMesh = 0xB018D143700AB804ull;");
+        const std::string wrongConst = edited(depthAll, "constexpr uint64_t kNullPsMesh = 0x96E5335E27592314ull;", "constexpr uint64_t kNullPsMesh = 0xB018D143700AB804ull;");
         const std::string notListed = edited(depthAll, "g_exclude[g_excludeCount++] = kNullPsMesh;", "");
         const std::string twice = edited(depthAll, "g_exclude[g_excludeCount++] = kNullPsMesh;", "g_exclude[g_excludeCount++] = kNullPsMesh; g_exclude[g_excludeCount++] = kNullPsMesh;");
         const std::string notAsked = edited(vscAll, "f.excluded = uiDepthIsExcluded(f.vs);", "f.excluded = false;");
-        const std::string hdrOff = edited(censusHdr, "{0xB018D143700AB803ull, 0x258B95AC99520C1Full, \"null-output quad\"},", "{0xB018D143700AB804ull, 0x258B95AC99520C1Full, \"null-output quad\"},");
+        const std::string hdrOff = edited(censusHdr, "{0x96E5335E27592314ull, 0x258B95AC99520C1Full, \"null-output quad\"},", "{0xB018D143700AB804ull, 0x258B95AC99520C1Full, \"null-output quad\"},");
         check(!keptPlaces(wrongConst, vscAll, censusHdr) && !keptPlaces(notListed, vscAll, censusHdr) && !keptPlaces(twice, vscAll, censusHdr) &&
                   !keptPlaces(depthAll, notAsked, censusHdr) && !keptPlaces(depthAll, vscAll, hdrOff),
               "P7 control: with the exclusion's constant another hash, the entry never added or added twice, the layer's family code not asking the list, or the census's kept "

@@ -122,7 +122,10 @@ wrapper sets --dir and --store itself and refuses them there.
 Play starts Elite through Steam, so it is not for an Epic copy. Start the game
 from Heroic, Legendary, Lutris or Epic, so that program signs you in.
 
-Keep any existing required Elite launch options. On hybrid-GPU systems (NVIDIA
-+ integrated GPU), if Elite or ED-UP selects the integrated GPU under Proton,
-set __NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia. Headset and
-OpenXR setup and Proton gameplay are not covered by this package.
+Keep any existing required Elite launch options. On hybrid-GPU systems (an
+NVIDIA GPU bound to the nvidia driver plus an integrated GPU), the launcher
+sets __NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia automatically
+so it can detect the NVIDIA GPU; set ED_UP_NO_PRIME=1 to disable this, or set
+your own PRIME or DXVK_FILTER_DEVICE_NAME variables. On Steam, Elite itself
+still uses Steam's launch options. Headset and OpenXR setup and Proton gameplay
+are not covered by this package.

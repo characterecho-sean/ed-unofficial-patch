@@ -1045,7 +1045,7 @@ def print_pose_tally(text):
 # --tally cover: the terrain cull cover (src/d3d11/terrain_cull_cover_core.h writes every line; tools\terrain_cover_test holds tools\terrain_cover_fixture.log, which this script's
 # --self-test reads, to exactly what the production hook writes; docs\terrain-culling.md). Always on in VR, no key. In the GRAPHICS log:
 #
-#   terrain cull cover: hook live at exe+0x44414E0 (<how found>)        or    terrain cull cover: inert: <why>
+#   terrain cull cover: hook live at exe+0x44CC3A0 (<how found>)        or    terrain cull cover: inert: <why>
 #   terrain cull cover: first call: in aspect A vfov V deg -> out aspect A' vfov V' deg (widened|unchanged); T=t H=h      the first call that had the frusta
 #   terrain cull cover: armed; N of M calls widened in the last 10 min (last in aspect .. vfov .. deg -> out aspect .. vfov .. deg | no call yet)      every ten minutes, zeros included
 
@@ -1325,7 +1325,7 @@ CENSUS_PHASE_STOP = 1.0e-5
 CENSUS_PROJ_TOL = 1.0e-4   # relative: two calls whose scale and near agree to this carry one projection
 CENSUS_PROJ_SHOWN = 6
 # The kinds the design puts on the screen: the world is 3, the eyes 5 (design doc section 82, flight 1).
-CENSUS_KIND5_PER_FRAME = 6.0       # two eyes x the three call sites +0x594F13, +0x594FAB, +0x5950E1
+CENSUS_KIND5_PER_FRAME = 6.0       # two eyes x the three call sites +0x597733, +0x5977CB, +0x597901
 CENSUS_INJECTED_PER_FRAME = (54, 68)
 # The role test's field-of-view ratio (kFlatCameraVrFirstPersonFovRatio in src/d3d11/flat_camera_vr.h): a screen view whose fov is at
 # most this fraction of the frame's widest is the first-person camera. Flight 2's struct: 0.8203 against 0.9831 rad (ratio 0.834).
@@ -1430,7 +1430,7 @@ def _ckindmap(text):
 
 
 def _ccallers(text):
-    """An episode header's `callers=` (`+0x58DF73:300,+0x594F13:130,+more:1`, `-` for none) -> ([(rva, n), ...], more); None when it is not one."""
+    """An episode header's `callers=` (`+0x590743:300,+0x597733:130,+more:1`, `-` for none) -> ([(rva, n), ...], more); None when it is not one."""
     if text is None:
         return None
     if text == "-":
@@ -5748,7 +5748,7 @@ def self_test_gpu_work_span():
 # named and the layer did not take (the layer not armed for a frame, the world-screen gate holding the 2D screen) is also left in the scene and
 # shows with its family, beside the reasons the layer's `left in the game's frame` line already gives. A log with the layer's 30 s lines and no
 # composites line is a build from before this census, or a census that never ran: that is what the zeros are for.
-# One pair is neither taken nor a defect: the engine's NULL-OUTPUT QUAD (vs B018D143700AB803 / ps 258B95AC99520C1F), which samples a leftover interface
+# One pair is neither taken nor a defect: the engine's NULL-OUTPUT QUAD (vs 96E5335E27592314 / ps 258B95AC99520C1F), which samples a leftover interface
 # surface and writes nothing (docs/ui-layer-2026-09-23.md, 2026-10-01, "the composite the 15:09 flight left in the scene"). The census keeps it out of the
 # count of composites left and says it in a clause of its own at the end of <detail>: `vs <16 hex> ps <16 hex> (<name>, kept in the scene by design) <n>
 # draws, <rate> a frame`, after `none: ...` when nothing else is left. Builds before that (13c62cd6 to 069ebee4) counted it as a composite no family names,
@@ -5769,7 +5769,7 @@ UICOMP_KEPT_WHY = {
 }
 # The pairs the DLL keeps (src/d3d11/ui_scene_composites.h kUiSceneKeptPairs; the self-test holds this table to that one). A log from a build between 13c62cd6 and
 # 069ebee4 has no kept clause and counts the pair as a composite left with no family: read as kept, with a note, so such a log does not STOP on a no-op.
-UICOMP_KEPT_PAIRS = {("B018D143700AB803", "258B95AC99520C1F"): "null-output quad"}
+UICOMP_KEPT_PAIRS = {("96E5335E27592314", "258B95AC99520C1F"): "null-output quad"}
 UICOMP_NONE = "none: every interface composite drawn into an eye went into the layer"
 UICOMP_IDLE = "no draw into an eye sampled an interface surface in this window"
 UICOMP_NO_FAMILY = "no family"
@@ -14008,7 +14008,7 @@ def _hclip_why(text):
 
 def _hclip_text(clip, clipparts, clipw):
     """F143: the coat's clip modifiers. The fade hook's step reads the clip modifier ("pVertexClipAmount": amount, enable, dirty) of every part of the local third-person avatar that
-    has an instance, with [AMC+0x321] and [AMC+0x322] and the view masks, at the first call, when the outfit changes and when EDVR's armed state first changes to a state not yet
+    has an instance, with the AMC flag bytes 1 and 2 ([AMC+0x321] and [AMC+0x322] on 334925, +0x329 and +0x32A on 337337) and the view masks, at the first call, when the outfit changes and when EDVR's armed state first changes to a state not yet
     read in that outfit, at most 24 a session (F147; the F143 to F146 builds read every 5 s and at every armed change, and their logs say "on the 5 s clock"); the lines name the
     armed state (unarmed, weapon, tool) and why they were read.
     The text gives the snapshots by armed state, the parts whose modifier (set or not, enable, amount) differs between unarmed and an armed state (the discriminating read: what
@@ -14022,7 +14022,7 @@ def _hclip_text(clip, clipparts, clipw):
         flags = collections.OrderedDict()
         for x in clip:
             flags.setdefault(x["armed"], set()).add("%s/%s" % (x["f321"], x["f322"]))
-        out.append("[AMC+0x321]/[AMC+0x322] by state: " + ", ".join("%s %s" % (a, " ".join(sorted(v))) for a, v in flags.items()))
+        out.append("AMC flag bytes 1/2 by state: " + ", ".join("%s %s" % (a, " ".join(sorted(v))) for a, v in flags.items()))
     sigs = collections.OrderedDict()   # name -> armed -> set of (kind, enable, amount)
     for x in clipparts:
         for m in _HCLIP_ENTRY_RE.finditer(x["body"]):
@@ -18337,7 +18337,8 @@ HEALTH_RULES = (
         # that outfit; the builds before read every 5 s and at each armed change, and their words are still read), and the coat's unclip writes
         ("clip", r"native on foot outfit clip \(F143\) #(?P<n>\d+) armed (?P<armed>unarmed|weapon|tool) \(read (?P<why>on the 5 s clock|when the armed state changed \(or at the first call\)|"
                  r"when the armed state first changed to this state in this outfit|at the first call|when the outfit changed)\): "
-                 r"\[AMC\+0x321\] (?P<f321>0x[0-9A-F]{2}|unread) \[AMC\+0x322\] (?P<f322>0x[0-9A-F]{2}|unread), (?P<parts>\d+) parts have instances, (?P<mods>\d+) of them a clip "
+                 r"(?=\[AMC\+0x321\] \S+ \[AMC\+0x322\]|\[AMC\+0x329\] \S+ \[AMC\+0x32A\])"   # the flag bytes' pair of one build: 334925 or 337337, never mixed
+                 r"\[AMC\+0x32[19]\] (?P<f321>0x[0-9A-F]{2}|unread) \[AMC\+0x32[2A]\] (?P<f322>0x[0-9A-F]{2}|unread), (?P<parts>\d+) parts have instances, (?P<mods>\d+) of them a clip "
                  r"modifier; the parts follow$"),
         ("clipparts", r"native on foot outfit clip parts \(F143\) #(?P<n>\d+) armed (?P<armed>unarmed|weapon|tool): (?P<body>\[.+\])$"),
         ("clipw", r"native on foot full outfit clip \(F143\) " + H_WL + r": modifiers unclipped (?:by the A/B|for the coat) (?P<writes>\d+) \(by name: (?P<names>.+?)\), write faults (?P<faults>\d+)$"),
@@ -23568,8 +23569,8 @@ def self_test_health():
               lacks=["UNPARSED"])
         check("F141 sight point: the bend hook not installed", [R("native on foot ADS sight point (F141): bend hook NOT installed at", 0x1908760, "the prologue bytes are not build 334925's")],
               3, [("NEVER APPLIED", A141)], has=["the bend hook is not installed (the prologue bytes are not build 334925's); nothing was measured"], lacks=["UNPARSED"])
-        check("F141 sight point: the identity check refused", [R("native on foot ADS sight point (F141): NOT installed -- identity mismatch", "the PE timestamp or image size is not build 334925's")],
-              3, [("NEVER APPLIED", A141)], has=["identity mismatch (the PE timestamp or image size is not build 334925's)"], lacks=["UNPARSED"])
+        check("F141 sight point: the identity check refused", [R("native on foot ADS sight point (F141): NOT installed -- identity mismatch", "the PE timestamp or image size is not build 337337's")],
+              3, [("NEVER APPLIED", A141)], has=["identity mismatch (the PE timestamp or image size is not build 337337's)"], lacks=["UNPARSED"])
         check("F141 sight point: the flat profile", [R("native on foot ADS sight point (F141): not installed (the flat profile)")], 0, [("IDLE", A141)],
               has=["not installed: the flat profile"], lacks=["UNPARSED"])
         check("F141 sight point: a drifted line is unparsed", ["native on foot ADS sight point (F141) 10 s: something else"], 4, [("UNPARSED", A141)])
@@ -23754,9 +23755,21 @@ def self_test_health():
         check("F143 full outfit: the clip modifiers differ between unarmed and armed (the discriminating read)",
               [clip_hdr(why="at the first call"), clip_parts(), clip_hdr(n=2, armed="weapon", why="when the armed state first changed to this state in this outfit", f322="0x04"),
                clip_parts(n=2, armed="weapon", body=CLIPBODY_OFF)], 0, [("IDLE", FO142)],
-              has=["clip: 2 snapshot(s) (unarmed 1, weapon 1)", "read: first call 1, armed state changed 1", "[AMC+0x321]/[AMC+0x322] by state: unarmed 0x08/0x00, weapon 0x08/0x04",
+              has=["clip: 2 snapshot(s) (unarmed 1, weapon 1)", "read: first call 1, armed state changed 1", "AMC flag bytes 1/2 by state: unarmed 0x08/0x00, weapon 0x08/0x04",
                    "modifier differs between unarmed and armed on: EVASuit_Gear_Back (unarmed enable 1 amount 0.000, weapon enable 0 amount 0.000)",
                    "parts with a modifier: EVASuit_Gear_Back, EVASuit_Torso"], lacks=["UNPARSED", "EVASuit_Torso (unarmed"])
+        # The 334925 builds wrote the flag bytes as [AMC+0x321] / [AMC+0x322] (337337: +0x329 / +0x32A); both read, a line naming one of each does not.
+        def clip_hdr_334925(**kw):
+            return clip_hdr(**kw).replace("[AMC+0x329]", "[AMC+0x321]").replace("[AMC+0x32A]", "[AMC+0x322]")
+
+        check("F143 full outfit: a 334925 header (+0x321 / +0x322) reads as the 337337 one does",
+              [clip_hdr_334925(why="at the first call"), clip_parts(), clip_hdr_334925(n=2, armed="weapon", why="when the armed state first changed to this state in this outfit",
+                                                                                         f322="0x04"),
+               clip_parts(n=2, armed="weapon", body=CLIPBODY_OFF)], 0, [("IDLE", FO142)],
+              has=["clip: 2 snapshot(s) (unarmed 1, weapon 1)", "AMC flag bytes 1/2 by state: unarmed 0x08/0x00, weapon 0x08/0x04"], lacks=["UNPARSED"])
+        check("F143 full outfit: a header naming one build's first flag byte and the other's second is not read",
+              [clip_hdr(why="at the first call").replace("[AMC+0x32A]", "[AMC+0x322]"), clip_parts()], 0, [("IDLE", FO142)],
+              lacks=["clip: 1 snapshot(s)", "AMC flag bytes 1/2 by state"])
         check("F143 full outfit: no modifier differs between unarmed and armed", [clip_hdr(), clip_parts(), clip_hdr(n=2, armed="weapon"), clip_parts(n=2, armed="weapon")], 0,
               [("IDLE", FO142)], has=["no part's modifier (set, enable, amount) differs between unarmed and armed (read in unarmed, weapon)"], lacks=["UNPARSED"])
         check("F143 full outfit: only the unarmed state read", [clip_hdr(), clip_parts()], 0, [("IDLE", FO142)],
@@ -24022,7 +24035,7 @@ def self_test_health():
 
         # ---- F158 (measure only): the local body's draws over the first 30 s on foot, written once when the window ends ----
         P158 = "body draws at spawn (F158)"
-        PACK_VS, PACK_PS = 0x7B0DC42D383F694C, 0x0DF03E64DF9DBEF1
+        PACK_VS, PACK_PS = 0xB959D660CFF69FDF, 0x634A942BBE49F2BD
 
         def hd158(win=1, opened="native on foot beginning", ran=30003, ended="the clock", switch=7100, listed=5, odraws=0, oids=0, plus="", ign=0):
             pack = R158("first drawn at %u ms", switch) if switch is not None else R158("not drawn in the window")
@@ -27687,7 +27700,7 @@ def self_test_cover():
         return False
     text = read_text(fixture)
     p = parse_cover(text)
-    if p["live"] != ("44414E0", "PE stamp 1792704584 and image size 104906752 are build 334925's; the callee's head and the call site at exe+0x4458CBD verified") or p["inert"] is not None:
+    if p["live"] != ("44CC3A0", "PE stamp 1796740253 and image size 105758720 are build 337337's; the callee's head and the call site at exe+0x44E3B7D verified") or p["inert"] is not None:
         fail("the hook-live line parsed to %r (inert %r)" % (p["live"], p["inert"]))
     if p["first"] != {"in": (1.0344, 91.65), "out": (1.2186, 91.65), "widened": True, "tanV": 1.0293, "tanH": 1.2543}:
         fail("the first-call line parsed to %r" % (p["first"],))
@@ -27723,7 +27736,7 @@ def self_test_cover():
         with open(name, "wb") as f:
             f.write((head + text).encode("utf-8"))
         rc, out = run(["--dir", logs, "--tally", "cover"])
-        for want in ("[edup] terrain cull cover: hook live at exe+0x44414E0 (PE stamp 1792704584 and image size 104906752 are build 334925's; the callee's head and the call site at exe+0x4458CBD verified)",
+        for want in ("[edup] terrain cull cover: hook live at exe+0x44CC3A0 (PE stamp 1796740253 and image size 105758720 are build 337337's; the callee's head and the call site at exe+0x44E3B7D verified)",
                      "[edup] first call with the frusta known: in aspect 1.0344 vfov 91.65 deg -> out aspect 1.2186 vfov 91.65 deg (widened); T=1.0293 H=1.2543",
                      "clock            widened     calls   share  last call, in -> out",
                      "10:10:03           60000     60001    100%  aspect 1.0344 vfov 91.65 -> aspect 1.2186 vfov 91.65",
@@ -27743,9 +27756,9 @@ def self_test_cover():
             fail("a log with the hook live and nothing else -> rc %d:\n%s" % (rc, out))
         # Inert: the reason is the report.
         with open(name, "wb") as f:
-            f.write((head + "[10:00:00.100] terrain cull cover: inert: the PE stamp 5 is not build 334925's and the signature scan of the 99 KB code section found no call site\n").encode("utf-8"))
+            f.write((head + "[10:00:00.100] terrain cull cover: inert: the PE stamp 5 is not build 337337's and the signature scan of the 99 KB code section found no call site\n").encode("utf-8"))
         rc, out = run(["--dir", logs, "--tally", "cover"])
-        if rc != 0 or "[edup] terrain cull cover: inert: the PE stamp 5 is not build 334925's and the signature scan of the 99 KB code section found no call site" not in out \
+        if rc != 0 or "[edup] terrain cull cover: inert: the PE stamp 5 is not build 337337's and the signature scan of the 99 KB code section found no call site" not in out \
                 or "no heartbeat yet" in out:
             fail("an inert log -> rc %d:\n%s" % (rc, out))
         # A covered first call is said so.
@@ -28133,7 +28146,7 @@ def self_test_flat_upscale():
         for needle in needles:
             if needle not in read_text(path):
                 fail("%s no longer writes the hold line %r; this reader does not parse it" % (os.path.basename(path), needle))
-    hold = ("[09:23:44.988] vr ssaa gate: hold installed at DLL load: loader wrapper 0x2864CE0 (slot 0x52EB4F8) and the Supersampling setter, build 334925 checked\n"
+    hold = ("[09:23:44.988] vr ssaa gate: hold installed at DLL load: loader wrapper 0x28AA910 (slot 0x539DBC8) and the Supersampling setter, build 337337 checked\n"
             "[09:23:44.990] vr ssaa gate: holding Supersampling at 1.0 (requested 0.5000, 3D mode 3, at startup); loader object 0x1234, field 0x1370\n"
             "[09:24:30.100] vr ssaa gate: holding Supersampling at 1.0 (requested 0.8500, VR live 1, at menu)\n"
             "[09:24:30.300] vr ssaa gate: notice queued as a toast (\"Supersampling 0.85 is held at 1.0 in VR: use HMD Image Quality to set resolution\")\n"
@@ -28144,7 +28157,7 @@ def self_test_flat_upscale():
         fail("the hold lines parsed as %r" % (hp,))
     want_statuses_vr(hold, {"HOLD": "PASS", "HOLD-NOTICE": "PASS", "HOLD-VR": "PASS"}, "a held menu change with its notice")
     want_statuses_vr(hold.replace(hold.splitlines(True)[3], ""), {"HOLD-NOTICE": "WARN"}, "a held value other than 1.0 with no notice")
-    want_statuses_vr("[09:23:44.990] vr ssaa gate: hold refused, nothing written: game build not checked (PE stamp 1, image 2, build 334925's are 3, 4); the game's Supersampling is not held\n",
+    want_statuses_vr("[09:23:44.990] vr ssaa gate: hold refused, nothing written: game build not checked (PE stamp 1, image 2, build 337337's are 3, 4); the game's Supersampling is not held\n",
                      {"HOLD": "WARN"}, "a refused hold")
     _, hout = statuses(hold, print_vr_supersampling)
     if "VR transition 09:25:00.000" not in hout or "vr supersampling verdict:" not in hout:
@@ -28185,7 +28198,7 @@ def self_test_ui_composites():
             {"vs": "1989E6D3B405FDE0", "ps": "EAB8A1C95A13FFBE", "family": "no family", "rate": 22.0}] or d["past"] is not None:
         fail("the defect window reads as %r" % d)
     n = ws[5]
-    if n["pairs"] != [{"vs": "81216C77F90DEDD6", "ps": "A2965EC2931A39C8", "family": "cockpit holo panels", "rate": 0.01}]:
+    if n["pairs"] != [{"vs": "9A80F437CC6C9D3C", "ps": "A2965EC2931A39C8", "family": "cockpit holo panels", "rate": 0.01}]:
         fail("the named-family window reads as %r" % n["pairs"])
     o = ws[6]
     if len(o["pairs"]) != 8 or o["past"] != {"n": 4000, "cap": 8, "rate": 1.56} or o["left"] != 4160 or o["pairs"][0]["vs"] != "0000000000005000":
@@ -28195,12 +28208,12 @@ def self_test_ui_composites():
     # The kept pair: a loading screen with only the null-output quad (0 left of 16182, the quad in its own clause), and a defect with the quad beside it.
     k = ws[9]
     if (k["ts"], k["left"], k["seen"], k["rate"], k["state"], k["pairs"], k["past"]) != ("16:05:00.001", 0, 16182, 0.0, "none", [], None) or k["kept"] != [
-            {"vs": "B018D143700AB803", "ps": "258B95AC99520C1F", "name": "null-output quad", "n": 5394, "rate": 2.0}]:
+            {"vs": "96E5335E27592314", "ps": "258B95AC99520C1F", "name": "null-output quad", "n": 5394, "rate": 2.0}]:
         fail("the kept-only window reads as %r" % k)
     b = ws[10]
     if (b["left"], b["seen"], b["state"], b["past"]) != (56320, 66560, "left", None) or b["pairs"] != [
             {"vs": "1989E6D3B405FDE0", "ps": "EAB8A1C95A13FFBE", "family": "no family", "rate": 22.0}] or b["kept"] != [
-            {"vs": "B018D143700AB803", "ps": "258B95AC99520C1F", "name": "null-output quad", "n": 5120, "rate": 2.0}]:
+            {"vs": "96E5335E27592314", "ps": "258B95AC99520C1F", "name": "null-output quad", "n": 5120, "rate": 2.0}]:
         fail("the window with a pair left and the kept pair beside it reads as %r / %r" % (b["pairs"], b["kept"]))
     # The table of kept pairs here is the DLL's (src/d3d11/ui_scene_composites.h kUiSceneKeptPairs): the same pairs, the same names.
     try:
@@ -28251,7 +28264,7 @@ def self_test_ui_composites():
     stray = pick(layer1, cockpit, defect1).replace("22.00 a frame", "0.40 a frame").replace("(22.00 a frame)", "(0.40 a frame)")
     verdict("a stray", stray, 0, "WARN", "WARN (UNCLAIMED)", "up to 0.40 draws a frame")
     # A named family left: a WARN that says where the reason is, never a STOP.
-    verdict("a named family left", pick(layer2, cockpit, named), 0, "WARN", "WARN (NAMED) vs 81216C77F90DEDD6 ps A2965EC2931A39C8 (cockpit holo panels): named and not taken in 1 window(s)",
+    verdict("a named family left", pick(layer2, cockpit, named), 0, "WARN", "WARN (NAMED) vs 9A80F437CC6C9D3C ps A2965EC2931A39C8 (cockpit holo panels): named and not taken in 1 window(s)",
             "left in the game's frame")
     # More pairs than the table names: the overflow is a STOP at a sustained rate, and the eight named pairs are strays.
     verdict("overflow", pick(layer2, overflow), 1, "STOP", "STOP (OVERFLOW)", "WARN (UNCLAIMED) vs 0000000000005000 ps 0000000000006000", "up to 1.56 draws a frame unnamed")
@@ -28265,33 +28278,33 @@ def self_test_ui_composites():
     # STOP and never a NAMED/UNCLAIMED finding. The 15:09 flight as the DLL now writes it.
     loading, mixed = "16:05:00.001", "16:05:30.001"
     out = verdict("a loading screen with the kept pair", pick(layer1, cockpit, loading), 0, "PASS",
-                  "PASS (KEPT) vs B018D143700AB803 ps 258B95AC99520C1F (null-output quad): kept in the scene by design in 1 of 2 counted window(s), up to 2.00 draws a frame (5394 draws in all)",
+                  "PASS (KEPT) vs 96E5335E27592314 ps 258B95AC99520C1F (null-output quad): kept in the scene by design in 1 of 2 counted window(s), up to 2.00 draws a frame (5394 draws in all)",
                   "writes zero and reads nothing", "so the layer never takes it",
                   "PASS (TAKEN) every interface composite drawn into an eye went into the layer: 72228 composite draws in 2 window(s), none left in the scene (5394 more draws are the kept pair's, above, and are not interface)",
-                  "0 of 16182 composite draws (0.00 a frame) in 2697 frames (2697 live)  none; B018D143700AB803/258B95AC99520C1F (null-output quad, kept by design) 5394 draws, 2.00")
+                  "0 of 16182 composite draws (0.00 a frame) in 2697 frames (2697 live)  none; 96E5335E27592314/258B95AC99520C1F (null-output quad, kept by design) 5394 draws, 2.00")
     if "UNCLAIMED" in out or "NAMED" in out:
         fail("the kept pair is read as a finding:\n%s" % out)
     # ...and a real defect beside it is still a STOP: the kept pair hides nothing.
     verdict("the defect with the kept pair beside it", pick(layer1, mixed), 1, "STOP", "STOP (UNCLAIMED) vs 1989E6D3B405FDE0 ps EAB8A1C95A13FFBE: left in the scene in 1 of 1 counted window(s), up to 22.00 draws a frame",
-            "PASS (KEPT) vs B018D143700AB803 ps 258B95AC99520C1F (null-output quad)")
+            "PASS (KEPT) vs 96E5335E27592314 ps 258B95AC99520C1F (null-output quad)")
     # Nothing but the kept pair drawn: the zero does not show a composite taken (a WARN, as an idle window is).
     only_kept_text = pick(layer1, loading).replace("0 of 16182 composite draws", "0 of 5394 composite draws")
     verdict("only the kept pair drawn", only_kept_text, 0, "WARN", "WARN (TAKEN) no composite was drawn into an eye in any counted window but the kept pair's (5394 draws, above)")
     # A build between 13c62cd6 and 069ebee4 has no kept clause: it counted the quad as a composite left with no family (the 15:10:50 window of the 15:09 flight, verbatim).
-    legacy_line = "[15:10:50.165] ui quality: composites left in the scene: 5394 of 16182 composite draws (2.00 a frame) in 2697 frames (2697 live) -- vs B018D143700AB803 ps 258B95AC99520C1F (no family) 2.00 a frame."
+    legacy_line = "[15:10:50.165] ui quality: composites left in the scene: 5394 of 16182 composite draws (2.00 a frame) in 2697 frames (2697 live) -- vs 96E5335E27592314 ps 258B95AC99520C1F (no family) 2.00 a frame."
     legacy = version + "\n" + legacy_line + "\n"
-    out = verdict("an older build's line", legacy, 0, "PASS", "PASS (KEPT) vs B018D143700AB803 ps 258B95AC99520C1F (null-output quad): kept in the scene by design in 1 of 1 counted window(s)",
+    out = verdict("an older build's line", legacy, 0, "PASS", "PASS (KEPT) vs 96E5335E27592314 ps 258B95AC99520C1F (null-output quad): kept in the scene by design in 1 of 1 counted window(s)",
                   "(5394 draws in all)", "read here as kept", "PASS (TAKEN) every interface composite drawn into an eye went into the layer: 10788 composite draws in 1 window(s)")
     if "UNCLAIMED" in out:
         fail("an older build's null-output quad is still read as unclaimed:\n%s" % out)
     # ...but only that exact pair: one bit off, or with a family named, it is what it always was.
-    verdict("an older line, one bit off", version + "\n" + legacy_line.replace("B018D143700AB803", "B018D143700AB802") + "\n", 1, "STOP", "STOP (UNCLAIMED) vs B018D143700AB802 ps 258B95AC99520C1F")
-    verdict("an older line, ps one bit off", version + "\n" + legacy_line.replace("258B95AC99520C1F", "258B95AC99520C1E") + "\n", 1, "STOP", "STOP (UNCLAIMED) vs B018D143700AB803 ps 258B95AC99520C1E")
-    verdict("an older line, a family named", version + "\n" + legacy_line.replace("(no family)", "(interface composite, not taken)") + "\n", 0, "WARN", "WARN (NAMED) vs B018D143700AB803 ps 258B95AC99520C1F (interface composite)")
+    verdict("an older line, one bit off", version + "\n" + legacy_line.replace("96E5335E27592314", "B018D143700AB802") + "\n", 1, "STOP", "STOP (UNCLAIMED) vs B018D143700AB802 ps 258B95AC99520C1F")
+    verdict("an older line, ps one bit off", version + "\n" + legacy_line.replace("258B95AC99520C1F", "258B95AC99520C1E") + "\n", 1, "STOP", "STOP (UNCLAIMED) vs 96E5335E27592314 ps 258B95AC99520C1E")
+    verdict("an older line, a family named", version + "\n" + legacy_line.replace("(no family)", "(interface composite, not taken)") + "\n", 0, "WARN", "WARN (NAMED) vs 96E5335E27592314 ps 258B95AC99520C1F (interface composite)")
     # Beside another pair an older line's kept draws are the rate over the frames, and the other pair is still said.
     mixed_legacy = version + "\n" + ("[15:10:50.165] ui quality: composites left in the scene: 61440 of 66560 composite draws (24.00 a frame) in 2560 frames (2560 live) -- "
-                                     "vs 1989E6D3B405FDE0 ps EAB8A1C95A13FFBE (no family) 22.00 a frame; vs B018D143700AB803 ps 258B95AC99520C1F (no family) 2.00 a frame.") + "\n"
-    verdict("an older line beside a defect", mixed_legacy, 1, "STOP", "STOP (UNCLAIMED) vs 1989E6D3B405FDE0 ps EAB8A1C95A13FFBE", "PASS (KEPT) vs B018D143700AB803 ps 258B95AC99520C1F (null-output quad)", "(5120 draws in all)")
+                                     "vs 1989E6D3B405FDE0 ps EAB8A1C95A13FFBE (no family) 22.00 a frame; vs 96E5335E27592314 ps 258B95AC99520C1F (no family) 2.00 a frame.") + "\n"
+    verdict("an older line beside a defect", mixed_legacy, 1, "STOP", "STOP (UNCLAIMED) vs 1989E6D3B405FDE0 ps EAB8A1C95A13FFBE", "PASS (KEPT) vs 96E5335E27592314 ps 258B95AC99520C1F (null-output quad)", "(5120 draws in all)")
     # The layer's own 30 s lines and no census line: a build before it, or a census that never ran. Exit 3 and a STOP line that says so.
     verdict("no census line", pick(layer1, layer2), 3, "STOP", "STOP (INSTRUMENT) the layer printed 2 30 s line(s) and not one `composites left in the scene` line")
     # No ui quality line at all: the key was off.
@@ -28984,7 +28997,7 @@ def self_test_camera_census():
              "other-thread entry" % ((len(c["windows"]), len(c["order"]), len(c["sequences"]), len(c["eyes"]),
                                       len(c["geometry"]), len(c["threads"])),))
     cam = c["cameras"].get(0x241DF6D0BB0)
-    if not cam or cam["kind"] != 5 or cam["caller"] != 0x594F13 or cam["tone"] != "after" or \
+    if not cam or cam["kind"] != 5 or cam["caller"] != 0x597733 or cam["tone"] != "after" or \
             abs(cam["near"] - 0.025) > 1e-9 or cam["tan"] is not None or \
             cam["viewport"] != (0.0, 0.0) or cam["frame"] != 4 or cam["view"] != 0x241DD00E000 or \
             cam["vctx"] != 0x241DCE749F40:
@@ -29022,7 +29035,7 @@ def self_test_camera_census():
             route_tok(routes[1], "pair-checked") != "448" or route_hdr(routes) != (5040, 2835, "a `vr world route 5s:` line's hdr="):
         fail("the route's two lines parsed as %r" % (routes,))
     # A line with no stamp, one with, and a value the DLL printed as nan; and an older census's call line, which has no inj and no role.
-    n = parse_camera_census("vr camera census: call frame=9 n=1 camera=0x10 kind=3 caller=+0x594F13 draw=- tone=none "
+    n = parse_camera_census("vr camera census: call frame=9 n=1 camera=0x10 kind=3 caller=+0x597733 draw=- tone=none "
                             "fl=0x1C>- rows=[1,nan,0,0,0,0,0,0,0,0,0,0,0,0,0,0]\n"
                             "[01:02:03.004] vr camera census: call frame=9 n=2 camera=0x10 kind=- caller=+0x1 draw=7 "
                             "tone=after inj=1 role=scene fl=0x0>0x0 rows=-\nsomething else entirely\n")
@@ -29076,7 +29089,7 @@ def self_test_camera_census():
         fail("census_phase_ndc is not flatProjectionJitter's rule (x = 2 px / W, y = -2 py / H)")
     # One object, two projections: grouped by scale and near, whichever way the head is turned.
     def row(n, rows):
-        return {"n": n, "kind": 3, "camera": 0x1, "caller": 0x594F13, "tone": "before", "view": 0x5, "frame": 7,
+        return {"n": n, "kind": 3, "camera": 0x1, "caller": 0x597733, "tone": "before", "view": 0x5, "frame": 7,
                 "rows": rows, "geo": census_geometry(rows), "inj": None, "role": None}
     groups = census_projections([row(1, scene), row(2, first_person), row(3, scene), row(4, scene)])
     if [grp["count"] for grp in groups] != [3, 1] or groups[1]["near"] != 0.0675 or groups[0]["near"] != 0.025:
@@ -29091,8 +29104,8 @@ def self_test_camera_census():
         "frames with the tone drawn: 898; sampled (tone while the journal says on foot, or no journal; while the world route "
         "jitters, with a non-zero phase): 450; the journal said: no, yes",
         "world route: 2 5 s window(s); jitter: idle x1, on x1",
-        "0x241DC2E2960 5 +0x594F13 0.95 0.025 1.5708 50000 (0, 0) (0, 0) 0x241DD00E000 none 1 k3 x45 WORLD; 3 'changed:' line(s)",
-        "0x241DF6D0BB0 5 +0x594F13 0.95 0.025 1.5708 50000 (0, 0) (0, 0) 0x241DD00E000 after 4 k5 x9 EYE",
+        "0x241DC2E2960 5 +0x597733 0.95 0.025 1.5708 50000 (0, 0) (0, 0) 0x241DD00E000 none 1 k3 x45 WORLD; 3 'changed:' line(s)",
+        "0x241DF6D0BB0 5 +0x597733 0.95 0.025 1.5708 50000 (0, 0) (0, 0) 0x241DD00E000 after 4 k5 x9 EYE",
         "0x241DC2E2960 frame 4 moved: aspect 0.95->1.777778, bound (0,0)->(5e-05,4.444444e-05), fov 1.570796->1.0122, kind 5->3, "
         "viewport (0,0)->(5040,2835)",
         "camera 0x241DC2E2960 WORLD: k3 x45 over 3 logged frame(s) (15.0 a frame); kind-3 calls before the tone 45, after 0; "
@@ -29106,16 +29119,16 @@ def self_test_camera_census():
         "SEVERAL KINDS (frame 4: k5 x1, frame 5: k3 x1, frame 6: k3 x1)",
         "camera 0x241DF6D0BB0 EYE: k5 x9 over 3 logged frame(s) (3.0 a frame)",
         "frame 4 (sequence 1/3, journal foot=yes, phase (0.2520, -0.1260) px): 24 call(s), 24 recorded, 0 truncated",
-        "camera 0x241DC2E2960 k3: 15 call(s), callers +0x594F13 x7, +0x594FAB x4, +0x5950E1 x4, view 0x241DD00A000, 0x241DD00A800, "
+        "camera 0x241DC2E2960 k3: 15 call(s), callers +0x597733 x7, +0x5977CB x4, +0x597901 x4, view 0x241DD00A000, 0x241DD00A800, "
         "0x241DD00B000, tone before x15, draws 350..5047; injected 15 (fp 3, scene 12)",
-        "camera 0x241DE100200 k5: 1 call(s), callers +0x5950E1 x1, view 0x241DD00C800, tone after x1, draws 8209..8209",
-        "camera 0x241DE100200 k3: 1 call(s), callers +0x58DF73 x1, view 0x241DD00C800, tone before x1, draws 5059..5059; injected 0 (aux 1)",
-        "k5 +0x5950E1 after x1 (calls 18..18) camera 0x241DE100200",
+        "camera 0x241DE100200 k5: 1 call(s), callers +0x597901 x1, view 0x241DD00C800, tone after x1, draws 8209..8209",
+        "camera 0x241DE100200 k3: 1 call(s), callers +0x590743 x1, view 0x241DD00C800, tone before x1, draws 5059..5059; injected 0 (aux 1)",
+        "k5 +0x597901 after x1 (calls 18..18) camera 0x241DE100200",
         "eye 0 frame 4 draw 8213 (journal foot=yes, phase (0.2520, -0.1260) px) b1 0x1EB2E751E20 first=0 bytes=5376",
-        "eye 0 frame 4 draw 8213: camera 0x241DF6D0BB0 (kind 5) caller +0x594F13, +0x594FAB, +0x5950E1, 3 call(s) n=19/20/21, "
+        "eye 0 frame 4 draw 8213: camera 0x241DF6D0BB0 (kind 5) caller +0x597733, +0x5977CB, +0x597901, 3 call(s) n=19/20/21, "
         "draw 8210/8211/8212, tone after",
-        "eye 1 frame 6 draw 8220: camera 0x241DF6D0FF0 (kind 5) caller +0x594F13, +0x594FAB, +0x5950E1, 3 call(s) n=22/23/24",
-        "eye camera 0x241DF6D0BB0 signature: kind 5, caller +0x594F13, aspect 0.95, near 0.025, far 50000, fov 1.5708, bound (0, 0), "
+        "eye 1 frame 6 draw 8220: camera 0x241DF6D0FF0 (kind 5) caller +0x597733, +0x5977CB, +0x597901, 3 call(s) n=22/23/24",
+        "eye camera 0x241DF6D0BB0 signature: kind 5, caller +0x597733, aspect 0.95, near 0.025, far 50000, fov 1.5708, bound (0, 0), "
         "offcentre (0.263158, -0.1), viewport (0, 0), tangents -, view 0x241DD00E000",
         "eye 1 frame 7 draw 8220: frame 7's call sequence was not logged (only the first 3 on-foot frames are)",
         "eye camera(s): 0x241DF6D0BB0, 0x241DF6D0FF0; world camera: 0x241DC2E2960; other world-side kind-3 camera(s): 0x241DE100200",
@@ -29128,8 +29141,8 @@ def self_test_camera_census():
         "sequence(s)",
         "frame 4: world-side 15 call(s) [tone before x15; last draw 5047], eye 6 call(s) [tone after x6; first draw 8210]",
         "the tone flag separates the two sets",
-        "(D) caller: eye camera(s) call from +0x594F13, +0x594FAB, +0x5950E1; the world camera from +0x594F13, +0x594FAB, +0x5950E1; "
-        "shared: +0x594F13, +0x594FAB, +0x5950E1 -- the caller alone does not separate them",
+        "(D) caller: eye camera(s) call from +0x597733, +0x5977CB, +0x597901; the world camera from +0x597733, +0x5977CB, +0x597901; "
+        "shared: +0x597733, +0x5977CB, +0x597901 -- the caller alone does not separate them",
         "(F) view (the refresh's second argument, the pass object): eye camera(s) are refreshed with 0x241DD00E000, 0x241DD00F000; "
         "the world camera with 0x241DD00A000, 0x241DD00A800, 0x241DD00B000; no view is shared: the view separates them",
         "(E) tangents: not compared: the eye cameras' lines carry no tangents (tan=-",
@@ -29189,7 +29202,7 @@ def self_test_camera_census():
         fail("a log with no census lines reported exit %d:\n%s" % (rc, out))
     # The route never reported progress: a window with progress=no says so, and there is nothing to join.
     only = "[00:00:05.000] vr camera census 5s: frames=450 calls=1000 posts=1000 off-thread=0 stale=0 kinds=3:1000 " \
-           "callers=+0x594F13:1000 cameras-seen=1 cameras-total=1 tone=0/0/1000 on-foot-frames=0 eye-draws=900/0 " \
+           "callers=+0x597733:1000 cameras-seen=1 cameras-total=1 tone=0/0/1000 on-foot-frames=0 eye-draws=900/0 " \
            "progress=no hook=installed windows=1 cam-overflow=0 thread-overflow=0\n"
     rc, out = report(only)
     if rc != 0 or "progress=no in every window" not in out or "No eye draw was read back" not in out or \
@@ -29197,7 +29210,7 @@ def self_test_camera_census():
         fail("a progress=no window was not called out:\n%s" % out)
     # The tone was drawn all session but the journal never said on foot (a ship, a menu): named, and nothing is joined.
     ship = "[00:00:05.000] vr camera census 5s: frames=450 calls=1000 posts=1000 off-thread=0 stale=0 kinds=3:1000 " \
-           "callers=+0x594F13:1000 cameras-seen=1 cameras-total=1 tone=500/500/0 tone-frames=450 on-foot-frames=0 foot=no " \
+           "callers=+0x597733:1000 cameras-seen=1 cameras-total=1 tone=500/500/0 tone-frames=450 on-foot-frames=0 foot=no " \
            "eye-draws=900/0 progress=yes hook=installed windows=1 cam-overflow=0 thread-overflow=0\n"
     rc, out = report(ship)
     if rc != 0 or "the tone was drawn in 450 frame(s) but no frame was sampled" not in out or \
@@ -29218,7 +29231,7 @@ def self_test_camera_census():
             "== stage 2 verdict" not in out:
         fail("eye rows that join to no call did not say so (and still print the verdict):\n%s" % out)
     # Two cameras with the same rows are both named; a failed readback is named, not joined.
-    twice = text + "[12:00:09.000] vr camera census: call frame=4 n=22 camera=0x241DF6D0FF0 kind=5 caller=+0x5950E1 draw=8214 tone=after fl=0x1C>0x0 rows=-\n"
+    twice = text + "[12:00:09.000] vr camera census: call frame=4 n=22 camera=0x241DF6D0FF0 kind=5 caller=+0x597901 draw=8214 tone=after fl=0x1C>0x0 rows=-\n"
     rc, out = report(twice)
     if rc != 0:
         fail("a log with an extra call line failed to report")
@@ -29264,7 +29277,7 @@ def self_test_camera_census():
     if "world camera: 0x241DC2E2960" not in out or out.index("0x241DE100200") > out.index("0x241DC2E2960 "):
         fail("the world camera was chosen by its place in the camera table, not by its calls:\n%s" % out)
     def kind3_call(n, camera, tone):
-        return "vr camera census: call frame=1 n=%d camera=0x%X kind=3 caller=+0x594F13 draw=%d tone=%s fl=0x0>0x0 view=0x%X rows=-" % (
+        return "vr camera census: call frame=1 n=%d camera=0x%X kind=3 caller=+0x597733 draw=%d tone=%s fl=0x0>0x0 view=0x%X rows=-" % (
             n, camera, n, tone, camera + 0x1000)
     tie = parse_camera_census("vr camera census: sequence frame=1 index=1/3 calls=20 recorded=20 truncated=0\n" + "\n".join(
         [kind3_call(n, 0xA0, "after") for n in range(1, 11)] + [kind3_call(n, 0xB0, "before") for n in range(11, 21)]) + "\n")
@@ -29432,10 +29445,10 @@ def self_test_camera_census():
     _, out = report(unreadable_census)
     if status(out, "iv") != "STOP" or "the census counted 4 call(s) whose kind could not be read" not in verdict_line(out, "iv"):
         fail("census unreadable kinds were not a STOP:\n%s" % verdict_line(out, "iv"))
-    thread_line = text + "[12:00:09.000] vr camera census: other-thread tid=4321 camera=0x241dc2e2960 kind=3 caller=+0x594F13 calls=57\n"
+    thread_line = text + "[12:00:09.000] vr camera census: other-thread tid=4321 camera=0x241dc2e2960 kind=3 caller=+0x597733 calls=57\n"
     rc, out = report(thread_line.replace("off-thread=0 stale=0 inj-calls=6750", "off-thread=57 stale=0 inj-calls=6750"))
     if "57 refresh call(s) ran on a thread other than the render thread" not in out or "1 other-thread entry" not in out or \
-            "other-thread: tid 4321 camera 0x241DC2E2960 kind 3 caller 0x594F13 calls 57" not in out or status(out, "iv") != "STOP":
+            "other-thread: tid 4321 camera 0x241DC2E2960 kind 3 caller 0x597733 calls 57" not in out or status(out, "iv") != "STOP":
         fail("an off-thread call was not reported, listed and a STOP:\n%s" % out)
     # (v) the roles: an auxiliary call injected is a STOP; calls refused a WARN.
     aux_injected = text.replace(" inj=0 role=aux ", " inj=1 role=aux ")
@@ -29485,10 +29498,10 @@ def self_test_camera_census():
         fail("the JITTERED line's size beat the route line's hdr=:\n%s" % verdict_line(out, "ii"))
     # The signatures the route excluded by role are quoted, so the roles that still need deciding are in the verdict.
     excluded = text + "[12:00:10.000] vr world route: camera call EXCLUDED, not a screen view: kind 3 aspect=1.0000 fov=1.5708 near=0.1000 far=50000.0 " \
-                      "caller=+0x58DF73 (the screen's aspect is 1.7778; a screen view is within 4%): 6 call(s) so far, never injected\n"
+                      "caller=+0x590743 (the screen's aspect is 1.7778; a screen view is within 4%): 6 call(s) so far, never injected\n"
     _, out = report(excluded)
     if "the route excluded 1 kind-3 call signature(s) by role and never injected them" not in out or \
-            "aspect=1.0000 fov=1.5708 near=0.1000 far=50000.0 caller=+0x58DF73 (6 call(s) so far)" not in out:
+            "aspect=1.0000 fov=1.5708 near=0.1000 far=50000.0 caller=+0x590743 (6 call(s) so far)" not in out:
         fail("the route's EXCLUDED line was not quoted as a note:\n%s" % out)
     fault = text.replace("jitter=on", "jitter=fault")
     _, out = report(fault)
@@ -29800,7 +29813,7 @@ def self_test_camera_census():
     if not _cequal(1.0, 1.00001) or _cequal(1.0, 1.001) or _cequal((0.0, 0.0), (0.0, 0.01)) or not _cequal((0.0, 1.0), (0.0, 1.0)) \
             or _cequal(float("nan"), float("nan")) or not _cequal(3, 3) or _cequal(3, 4) or not _cequal(None, None):
         fail("_cequal")
-    if _cf("nan") == _cf("nan") or _cf("-") == _cf("-") or _cf("1.5") != 1.5 or _chex("+0x594F13") != 0x594F13 or \
+    if _cf("nan") == _cf("nan") or _cf("-") == _cf("-") or _cf("1.5") != 1.5 or _chex("+0x597733") != 0x597733 or \
             _chex("0x241dc2e2960") != 0x241DC2E2960 or _chex("-") is not None or _ctuple("(1,2)") != (1.0, 2.0) or \
             _ctuple("-") is not None or _clist("[1,2,3]") != [1.0, 2.0, 3.0] or _clist("-") is not None:
         fail("the value parsers")
@@ -29823,20 +29836,20 @@ def self_test_camera_census():
     many = []
     for i in range(40):
         many.append("[00:00:00.%03d] vr camera census: call frame=8 n=%d camera=0x10 kind=3 caller=+0x%X draw=%d tone=before "
-                    "fl=0x1C>0x0 rows=-" % (i, i + 1, 0x594F13 + (i & 1), 100 + i))
+                    "fl=0x1C>0x0 rows=-" % (i, i + 1, 0x597733 + (i & 1), 100 + i))
     many.insert(0, "[00:00:00.000] vr camera census: sequence frame=8 index=1/3 calls=40 recorded=40 truncated=0")
     rc, out = report("\n".join(many) + "\n")
     if "... 16 more run(s) ..." not in out or out.count("(calls ") != CENSUS_RUNS_SHOWN:
         fail("a 40-run frame did not show %d runs and name the 16 it left out:\n%s" % (CENSUS_RUNS_SHOWN, out))
     # No field separates, and the tone flag is unavailable: both are said, not guessed.
     same = "\n".join([
-        "vr camera census: camera=0x100 kind=3 caller=+0x594F13 thread=owner aspect=1 near=0.025 far=50000 fov=1 bound=(0,0) "
+        "vr camera census: camera=0x100 kind=3 caller=+0x597733 thread=owner aspect=1 near=0.025 far=50000 fov=1 bound=(0,0) "
         "offcentre=(0,0) viewport=(100,100) tan=(-1,1,-1,1) first-call=1 draw=1 tone=none frame=1",
-        "vr camera census: camera=0x200 kind=3 caller=+0x594F13 thread=owner aspect=1 near=0.025 far=50000 fov=1 bound=(0,0) "
+        "vr camera census: camera=0x200 kind=3 caller=+0x597733 thread=owner aspect=1 near=0.025 far=50000 fov=1 bound=(0,0) "
         "offcentre=(0,0) viewport=(100,100) tan=(-1,1,-1,1) first-call=2 draw=2 tone=none frame=1",
         "vr camera census: sequence frame=1 index=1/3 calls=2 recorded=2 truncated=0",
-        "vr camera census: call frame=1 n=1 camera=0x100 kind=3 caller=+0x594F13 draw=1 tone=none fl=0x1C>0x0 rows=[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0.1,0]",
-        "vr camera census: call frame=1 n=2 camera=0x200 kind=3 caller=+0x594F13 draw=2 tone=none fl=0x1C>0x0 rows=[2,0,0,0,0,1,0,0,0,0,1,0,0,0,0.1,0]",
+        "vr camera census: call frame=1 n=1 camera=0x100 kind=3 caller=+0x597733 draw=1 tone=none fl=0x1C>0x0 rows=[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0.1,0]",
+        "vr camera census: call frame=1 n=2 camera=0x200 kind=3 caller=+0x597733 draw=2 tone=none fl=0x1C>0x0 rows=[2,0,0,0,0,1,0,0,0,0,1,0,0,0,0.1,0]",
         "vr camera census: eye=0 frame=1 draw=2 b1=0x5 first=0 bytes=5376 rows=[2,0,0,0,0,1,0,0,0,0,1,0,0,0,0.1,0] meas=(0,0)",
         ""])
     rc, out = report(same)
@@ -29848,15 +29861,15 @@ def self_test_camera_census():
         fail("calls with tone=none were judged by a tone flag they do not have:\n%s" % out)
     if "(F) view" not in out or "not enough calls logged to say" not in out:
         fail("calls with no view were judged by one:\n%s" % out)
-    if "(D) caller: eye camera(s) call from +0x594F13; the world camera from +0x594F13; shared: +0x594F13" not in out:
+    if "(D) caller: eye camera(s) call from +0x597733; the world camera from +0x597733; shared: +0x597733" not in out:
         fail("two cameras calling from one site were separated by the caller:\n%s" % out)
 
     # ---- the episodes (Phase 0): the value parsers, the parser, the report, and logs altered to take away each thing the section depends on ----
     if (_ckindmap("0:12,3:290,5:10"), _ckindmap("-"), _ckindmap("1:2,other:3,unreadable:4"), _ckindmap("x"), _ckindmap(None)) != \
             ({0: 12, 3: 290, 5: 10}, {}, {1: 2, "other": 3, "unreadable": 4}, None, None):
         fail("_ckindmap")
-    if (_ccallers("+0x58DF73:300,+0x594F13:130,+more:2"), _ccallers("-"), _ccallers("+0x1:1,"), _ccallers(None)) != \
-            (([(0x58DF73, 300), (0x594F13, 130)], 2), ([], 0), None, None):
+    if (_ccallers("+0x590743:300,+0x597733:130,+more:2"), _ccallers("-"), _ccallers("+0x1:1,"), _ccallers(None)) != \
+            (([(0x590743, 300), (0x597733, 130)], 2), ([], 0), None, None):
         fail("_ccallers")
     if (_ctrigger("key-on"), _ctrigger("gui:0>6"), _ctrigger("naming:unnamed>named"), _ctrigger("foot:no"), _ctrigger(""), _ctrigger("bogus:1>2"),
             _ctrigger("zzz"), _ctrigger("gui:>6"), _ctrigger(None)) != \
@@ -29883,7 +29896,7 @@ def self_test_camera_census():
             (e3["trigger"], e3["foot"], e3["gui"], e3["phase"], e3["named"]) != (("naming", "named", "unnamed"), "yes", None, (0.252, -0.126), False):
         fail("the episode headers parsed wrong: %r" % ([{k: v for k, v in e.items() if k not in ("rows", "joins", "pass")} for e in eps],))
     if (e1["calls"], e1["recorded"], e1["printed"], len(e1["rows"])) != (14, 14, 14, 14) or e1["kinds"] != {1: 2, 3: 6, 5: 6} or \
-            sorted(e1["callers"]) != [(0x58DF73, 2), (0x594F13, 4), (0x594FAB, 4), (0x5950E1, 4)] or e1["callers_more"] != 0 or \
+            sorted(e1["callers"]) != [(0x590743, 2), (0x597733, 4), (0x5977CB, 4), (0x597901, 4)] or e1["callers_more"] != 0 or \
             [r["kind"] for r in e1["rows"]] != [1, 1] + [3] * 6 + [5] * 6 or any(r["frame"] != 31 for r in e1["rows"]) or \
             len(c["sequences"]) != 3:
         fail("an episode's call lines did not follow its header, or leaked into the first three sequences: %r" % ([r["kind"] for r in e1["rows"]],))
@@ -29892,7 +29905,7 @@ def self_test_camera_census():
             [(1, "eye", 0, 2620, 2533, 8210, 1432, True, 0x1EB2E751E20, 5376, True, None, [9, 10, 11]),
              (2, "eye", 0, 2620, 2533, 8650, 61, False, 0x1EB2E751E20, 5376, False, "skip", None),
              (3, "eye", 1, 2620, 2533, 8215, 1432, True, 0x1EB2E751E20, 5376, True, None, [12, 13, 14])] or \
-            [len(j["rows"]) if j["rows"] else None for j in j1] != [16, None, 16] or j1[0]["vs"] != 0x5C36AF051B98B9F1 or j1[0]["ps"] != 0xCFE84157BC76E921:
+            [len(j["rows"]) if j["rows"] else None for j in j1] != [16, None, 16] or j1[0]["vs"] != 0x354FFA688F456FB6 or j1[0]["ps"] != 0xCFE84157BC76E921:
         fail("the join signatures of episode 1 parsed wrong: %r" % (j1,))
     j3 = e3["joins"]
     if [(j["depth"], j["eye"], j["match"], j["b1"], j["why"]) for j in j3] != \
@@ -29936,19 +29949,19 @@ def self_test_camera_census():
         "== episodes (3 printed; the last `episodes` line: 3 taken of 10, 5 trigger(s), 2 skipped) ==",
         "2 trigger(s) arrived while an episode was armed (or after the session's ten): counted, never sampled",
         "episode 1/10: frame 31, trigger key-on (armed at frame 1); journal foot=no, GuiFocus 0, naming unnamed, the route was not jittering (phase=-)",
-        "14 call(s), 14 recorded, 14 printed; by kind: k1 x2, k3 x6, k5 x6; by caller: +0x594F13 x4, +0x594FAB x4, +0x5950E1 x4, +0x58DF73 x2",
-        "k5 +0x594F13 after x1 (calls 9..9) camera 0x241DF6D0BB0",
+        "14 call(s), 14 recorded, 14 printed; by kind: k1 x2, k3 x6, k5 x6; by caller: +0x597733 x4, +0x5977CB x4, +0x597901 x4, +0x590743 x2",
+        "k5 +0x597733 after x1 (calls 9..9) camera 0x241DF6D0BB0",
         "join: 3 signature(s); the per-draw hook was handed 3100 draw(s), 2925 of them into a screen- or eye-sized depth, 4 depth view(s) resolved (a signature is a depth, a vertex "
         "shader and a pixel shader; the first of each depth has its rows read back)",
         "join: 3 signature(s); the per-draw hook was handed 905 draw(s), 337 of them into a screen- or eye-sized depth, 5 depth view(s) resolved",
-        "eye 0 2620x2533: first draw 8210 (1432 draw(s)), vs 0x5C36AF051B98B9F1 ps 0xCFE84157BC76E921, depth write yes, b1 0x1EB2E751E20 (5376 bytes, first constant 0)",
-        "rows 270..273 equal the composed rows of: camera 0x241DF6D0BB0 (kind 5) caller +0x594F13, +0x594FAB, +0x5950E1, 3 call(s) n=9/10/11, view 0x241DD00E000, tone after",
+        "eye 0 2620x2533: first draw 8210 (1432 draw(s)), vs 0x354FFA688F456FB6 ps 0xCFE84157BC76E921, depth write yes, b1 0x1EB2E751E20 (5376 bytes, first constant 0)",
+        "rows 270..273 equal the composed rows of: camera 0x241DF6D0BB0 (kind 5) caller +0x597733, +0x5977CB, +0x597901, 3 call(s) n=9/10/11, view 0x241DD00E000, tone after",
         "depth write no, b1 0x1EB2E751E20 (5376 bytes, first constant 0); rows not read (skip)",
-        "the pass's chosen rows (bound block yes) equal the view axes (as they are) of: camera 0x241DF6D0BB0 (kind 5) caller +0x594F13, +0x594FAB, +0x5950E1, 3 call(s) n=9/10/11",
+        "the pass's chosen rows (bound block yes) equal the view axes (as they are) of: camera 0x241DF6D0BB0 (kind 5) caller +0x597733, +0x5977CB, +0x597901, 3 call(s) n=9/10/11",
         "-> the rows are an eye camera's (kind 5)",
         "episode 2/10: frame 1560, trigger gui 0>6 (armed at frame 1530); journal foot=no, GuiFocus 6, naming unnamed",
-        "eye 0 2620x2533: first draw 8300 (900 draw(s)), vs 0x5C36AF051B98B9F1 ps 0xCFE84157BC76E921, depth write yes, b1 0x1EB2E751E20 (5376 bytes, first constant 0); rows not read (map)",
-        "the pass's chosen rows (bound block no) equal the view axes (transposed) of: camera 0x241DC2E2960 (kind 3) caller +0x594F13, +0x594FAB, +0x5950E1, 5 call(s) n=5/6/7/8/9",
+        "eye 0 2620x2533: first draw 8300 (900 draw(s)), vs 0x354FFA688F456FB6 ps 0xCFE84157BC76E921, depth write yes, b1 0x1EB2E751E20 (5376 bytes, first constant 0); rows not read (map)",
+        "the pass's chosen rows (bound block no) equal the view axes (transposed) of: camera 0x241DC2E2960 (kind 3) caller +0x597733, +0x5977CB, +0x597901, 5 call(s) n=5/6/7/8/9",
         "-> the chooser STRAYS: the rows equal a kind 3 camera's axes, not an eye camera's (this frame has 6 kind-5 call(s))",
         "episode 3/10: frame 6120, trigger naming named>unnamed (armed at frame 6090); journal foot=yes, GuiFocus unknown, naming unnamed, phase (0.2520, -0.1260) px",
         "screen 5040x2835: first draw 41 (22 draw(s)), vs 0xDFED8E1C9E191BEC ps 0x143AAE0597E2F7BF, depth write yes, b1 0x1EB2E751E20 (5376 bytes, first constant 0)",

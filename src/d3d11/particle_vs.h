@@ -1,6 +1,6 @@
 // The replacement vertex shader for Elite's particle billboards.
 //
-// Written against the disassembly of the game's own vs EB787F983BC1F5A3
+// Written against the disassembly of the game's own vs 4F5EDD992B016C8D
 // (dumped 2026-08-23, kept at docs/shaders/particle-vs.asm), and written as a
 // MECHANICAL TRANSCRIPTION of it: register for register, instruction for
 // instruction, with the same eleven outputs feeding a pixel shader we do
@@ -13,13 +13,13 @@
 //
 // ONE thing is changed, and it is the bug:
 //
-//     original:  right = normalize(cross(cb1[278], cb1[279]))
-//                up    = normalize(cross(cb1[279], right))
+//     original:  right = normalize(cross(cb1[277], cb1[278]))
+//                up    = normalize(cross(cb1[278], right))
 //
-// cb1[278] and cb1[279] are the camera's up and forward, so every quad in
+// cb1[277] and cb1[278] are the camera's up and forward, so every quad in
 // a draw shares one screen-plane-aligned basis. In a headset that couples
 // the whole plume to the head: it rolls when you roll (fixed already by
-// substituting world up for cb1[278]) and, because each quad's normal
+// substituting world up for cb1[277]) and, because each quad's normal
 // points along the VIEW AXIS rather than at the viewer, a plume off to
 // one side is drawn foreshortened -- and the foreshortening changes as
 // you look around, which reads as the smoke rotating about its own axis.
@@ -45,7 +45,7 @@ namespace edvr {
 
 constexpr const char kParticleWorldVS[] = R"HLSL(
 cbuffer CB0 : register(b0) { float4 cb0[12]; };
-cbuffer CB1 : register(b1) { float4 cb1[280]; };
+cbuffer CB1 : register(b1) { float4 cb1[279]; };
 cbuffer CB2 : register(b2) { float4 cb2[4]; };
 // Ours: the viewer's position in the same space the particle positions
 // end up in, and the world's up axis. pCam.w is a flag -- zero means the
@@ -91,8 +91,8 @@ VSOut main(VSIn i) {
     VSOut o = (VSOut)0;
     float4 r0, r1, r2, r3, r4, r5, r6, r7;
 
-    r0.xyz = i.v0.xyz * cb1[222].z;
-    r1.xy  = i.v2.xy * cb1[222].z;
+    r0.xyz = i.v0.xyz * cb1[221].z;
+    r1.xy  = i.v2.xy * cb1[221].z;
     r1.z   = max(abs(r1.y), abs(r1.x));
 
     uint packed = asuint(i.v11);
@@ -113,13 +113,13 @@ VSOut main(VSIn i) {
     // The game's own: perpendicular to the camera's forward, which is the
     // whole artifact. Ours: perpendicular to the direction from the
     // viewer to THIS particle, which is what facing the viewer means.
-    float3 faceAxis = cb1[279].xyz;
+    float3 faceAxis = cb1[278].xyz;
     if (pCam.w > 0.5) {
         float3 toCam = r2.xyz - pCam.xyz;
         float lenToCam = length(toCam);
         if (lenToCam > 1e-4) faceAxis = toCam / lenToCam;
     }
-    float3 basisUp = (pCam.w > 0.5) ? pUp.xyz : cb1[278].xyz;
+    float3 basisUp = (pCam.w > 0.5) ? pUp.xyz : cb1[277].xyz;
 
     // The cross, guarded for real. The game never needed this: its two
     // vectors are the camera's own up and forward, which cannot be
@@ -155,7 +155,7 @@ VSOut main(VSIn i) {
 
     // ---- the near fade, verbatim: still measured along the true view
     // axis, because that is what a depth fade means ----
-    r0.w = dot(cb1[279].xyz, r2.xyz);
+    r0.w = dot(cb1[278].xyz, r2.xyz);
     r1.w = cb2[2].w * cb2[3].x;
     r2.w = -cb2[2].w * cb2[3].x + cb2[2].w;
     r3.w = -r0.w + cb2[2].w;
@@ -180,7 +180,7 @@ VSOut main(VSIn i) {
             r6.xyz = cross(r2.xyz, r5.xyz);
             r3.w = rsqrt(dot(r6.xyz, r6.xyz));
             r0.xyz = r6.xyz * r3.w;
-            r4.xyz = cross(r0.xyz, cb1[279].xyz);
+            r4.xyz = cross(r0.xyz, cb1[278].xyz);
             r3.xyz = r5.xyz;
             r1.w = 0.0;
         } else {
@@ -237,22 +237,22 @@ VSOut main(VSIn i) {
     o.o7.xyz = r4.xyz * rsqrt(dot(r4.xyz, r4.xyz));
 
     // ---- the remaining outputs, verbatim ----
-    r4.xyz = r2.y * cb1[230].xyz;
-    r4.xyz = r2.x * cb1[229].xyz + r4.xyz;
-    r4.xyz = r2.z * cb1[231].xyz + r4.xyz;
-    o.o8.xyz = r4.xyz + cb1[232].xyz;
+    r4.xyz = r2.y * cb1[229].xyz;
+    r4.xyz = r2.x * cb1[228].xyz + r4.xyz;
+    r4.xyz = r2.z * cb1[230].xyz + r4.xyz;
+    o.o8.xyz = r4.xyz + cb1[231].xyz;
 
-    r4 = r2.y * cb1[271];
-    r4 = r2.x * cb1[270] + r4;
-    r4 = r2.z * cb1[272] + r4;
-    r4 = r4 + cb1[273];
+    r4 = r2.y * cb1[270];
+    r4 = r2.x * cb1[269] + r4;
+    r4 = r2.z * cb1[271] + r4;
+    r4 = r4 + cb1[272];
 
     if (i.v7.x >= 0) {
         r5.xy = r1.xy / r1.z;
         r5.xy = r5.xy + 1.0;
         r5.xy = r5.xy * 0.5;
         float4 idx = float4(i.v7.w, i.v7.z, i.v7.x, i.v7.y);
-        r7.xyz = idx.xxy * cb1[222].xyy;
+        r7.xyz = idx.xxy * cb1[221].xyy;
         r5.x = r5.x * r7.x;
         r5.z = r5.y * r7.y + r7.z;
         r5.xy = r7.xy * idx.zw + r5.xz;
@@ -264,7 +264,7 @@ VSOut main(VSIn i) {
 
     o.o10.w = r0.w * i.v12.w;
     o.o10.xyz = i.v4.xxx * i.v12.xyz;
-    o.o8.w = dot(r2.xyz, cb1[279].xyz);
+    o.o8.w = dot(r2.xyz, cb1[278].xyz);
     o.o4.xy = i.v6.xy * i.v9.yw + i.v9.xz;
     o.o1.xyz = r4.xyw;
     o.o1.w = i.v3.y * 255.0;

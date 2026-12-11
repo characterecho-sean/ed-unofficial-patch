@@ -1,7 +1,7 @@
 // F157 checks (native on-foot VR), run157 below. Header only, run by native_frame_test.
 //
 // F157 (native_on_foot_f157.h): the coat outfit's pack draw is left out of both eyes. The draw is told apart by the vertex shader, the pixel shader, the index count and the instance
-// count (the flight edvr_gfx_20261028_105512's entry 79: VS 7B0DC42D383F694C, PS 0DF03E64DF9DBEF1, 30312 indices, 1 instance); it is left out only into an eye-sized target with stencil
+// count (the flight edvr_gfx_20261028_105512's entry 79: VS B959D660CFF69FDF, PS 634A942BBE49F2BD, 30312 indices, 1 instance); it is left out only into an eye-sized target with stencil
 // ref 21, and only while native on foot is active and F144's Gear_Back decision for the local avatar is the outer garment. Each requirement refuses on its own. The draws left out are
 // counted by eye and by frame.
 #pragma once
@@ -20,11 +20,11 @@ namespace f144 = edvr::nofoot::f144;
 
 template <class Check>
 inline void run157(Check&& check) {
-    constexpr uint64_t vs = 0x7B0DC42D383F694Cull, ps = 0x0DF03E64DF9DBEF1ull;
+    constexpr uint64_t vs = 0xB959D660CFF69FDFull, ps = 0x634A942BBE49F2BDull;
     // ---- 1. the identity ----------------------------------------------------------------------------------------------------------------------------------------------------------
     {
         check(f157::kCoatPackVs == vs && f157::kCoatPackPs == ps && f157::kCoatPackIndexCount == 30312u && f157::kCoatPackInstances == 1u && f157::kStencilRef == 21u,
-              "F157: the pack's identity is the flight's entry 79: VS 7B0DC42D383F694C, PS 0DF03E64DF9DBEF1, 30312 indices, 1 instance, stencil ref 21");
+              "F157: the pack's identity is the flight's entry 79: VS B959D660CFF69FDF, PS 634A942BBE49F2BD, 30312 indices, 1 instance, stencil ref 21");
         check(f157::packIdentity(vs, ps, 30312, 1), "F157: the flight's draw matches");
         check(!f157::packIdentity(vs ^ 1ull, ps, 30312, 1), "F157: another vertex shader does not");
         check(!f157::packIdentity(vs, ps ^ 1ull, 30312, 1), "F157: another pixel shader does not");

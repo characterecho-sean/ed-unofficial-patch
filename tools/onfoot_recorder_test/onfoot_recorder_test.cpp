@@ -95,7 +95,7 @@ class FsSink final : public FileSink {
 HeaderInfo fixtureInfo(uint32_t segment) {
     HeaderInfo h;
     h.build = "v0.0.0-fixture";
-    h.gameBuild = "334925";
+    h.gameBuild = "337337";
     h.localTime = "2026-01-02 03:04:05.678";
     h.keysJson = "{\"fix.native_on_foot_eye_height_cm\":170.0000,\"fix.native_on_foot_look_to_aim\":\"off\"}";
     h.pid = 1234;
@@ -315,7 +315,7 @@ void testHeader() {
     const Parsed p = parseSegment(bytes);
     check(p.ok && p.body == h.size(), "the header parses and the body starts where it ends");
     check(jsonBalanced(p.json), "the header JSON is balanced");
-    for (const char* needle : {"\"format\":1", "\"build\":\"v0.0.0-fixture\"", "\"game_build\":\"334925\"", "\"pid\":1234", "\"qpc_freq\":10000000", "\"qpc_at_open\":5000",
+    for (const char* needle : {"\"format\":1", "\"build\":\"v0.0.0-fixture\"", "\"game_build\":\"337337\"", "\"pid\":1234", "\"qpc_freq\":10000000", "\"qpc_at_open\":5000",
                                "\"local_time_at_open\":\"2026-01-02 03:04:05.678\"", "\"segment\":3", "\"keys\":{", "\"prefix\":[", "\"records\":{", "\"enums\":{"})
         CHECKF(p.json.find(needle) != std::string::npos, "the header carries %s", needle);
     for (unsigned id = 1; id <= kRecTypes; ++id) {

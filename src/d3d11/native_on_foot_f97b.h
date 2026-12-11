@@ -73,7 +73,7 @@ inline bool markerJacobianHud(const float r4[4], const float r5[4], const float 
     return std::isfinite(J.a) && std::isfinite(J.b) && std::isfinite(J.c) && std::isfinite(J.d);
 }
 
-// The scene rows (b1 270..273, row-vector form) at the world point q (relative to o_w): the eye (where clip x, y and w vanish), the angle of q off the eye's
+// The scene rows (b1 269..272, row-vector form) at the world point q (relative to o_w): the eye (where clip x, y and w vanish), the angle of q off the eye's
 // axis, its distance from the eye, and the NDC Jacobian per radian along the right and up axes of a panel at q facing the eye (the eye's own x and y axes made
 // perpendicular to the line of sight).
 struct SceneAt {

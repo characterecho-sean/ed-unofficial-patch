@@ -51,8 +51,8 @@ RECORD_OWNERSHIP_LIMITS = {
     "ownership_opaque_prefix_bytes": 0x80,
 }
 RECORD_WRITERS = {
-    "direct_369faf1", "primary_42b6f0f", "inline_42b7af6",
-    "direct_4315cca", "helper_434fda9",
+    "direct_370d751", "primary_4341aff", "inline_43426f5",
+    "direct_43a08ca", "helper_43da9c9",
 }
 RECORD_OWNERSHIP_STATUSES = {
     "linked", "unsupported_writer", "ancestor_missing", "unwind_failed",
@@ -280,7 +280,7 @@ def _validate_record_writers(root, executable, resources, attempts, packed_bytes
                 if not isinstance(ui.get(field), bool):
                     raise CaptureError("%s.ui_submit.%s is not boolean" % (label, field))
             if ui_status == "matched_instance_tls":
-                if (writer != "helper_434fda9" or ordinal is None or not submit_qpc or capture_qpc < submit_qpc or
+                if (writer != "helper_43da9c9" or ordinal is None or not submit_qpc or capture_qpc < submit_qpc or
                         ui_thread != record.get("thread_id") or instance != record.get("object") or
                         renderer == "0x0" or part == "0x0"):
                     raise CaptureError("%s claims an invalid exact UI submit join" % label)
@@ -314,12 +314,12 @@ def _validate_record_writers(root, executable, resources, attempts, packed_bytes
                 raise CaptureError("%s ownership link and status disagree" % label)
 
         applicable = {"record": True, "key_snapshot": True,
-                      "builder_snapshot": writer == "primary_42b6f0f",
-                      "object_snapshot": writer in {"primary_42b6f0f", "inline_42b7af6", "helper_434fda9"},
+                      "builder_snapshot": writer == "primary_4341aff",
+                      "object_snapshot": writer in {"primary_4341aff", "inline_43426f5", "helper_43da9c9"},
                       "entry_snapshot": lookup_status != "pending"}
         sizes = {"record": POOL_STRIDE, "key_snapshot": 32,
                  "builder_snapshot": 96,
-                 "object_snapshot": (416 if writer == "helper_434fda9" else
+                 "object_snapshot": (416 if writer == "helper_43da9c9" else
                                      192 if ownership else 176),
                  "entry_snapshot": 0x38}
         snapshots = {}
@@ -396,10 +396,10 @@ def _validate_record_writers(root, executable, resources, attempts, packed_bytes
             "provider_prefix": limits["ownership_opaque_prefix_bytes"],
             "parent_prefix": limits["ownership_opaque_prefix_bytes"],
         }
-        branch_rvas = {"direct_43245A0": 0x431DE72, "virtual_50": 0x431DE7F}
+        branch_rvas = {"direct_43AF1A0": 0x43A8A72, "virtual_50": 0x43A8A7F}
         relation_writers = {
-            "inline_registry_plus_78": {"inline_42b7af6", "primary_42b6f0f"},
-            "direct_collection_plus_300": {"direct_4315cca"},
+            "inline_registry_plus_78": {"inline_43426f5", "primary_4341aff"},
+            "direct_collection_plus_300": {"direct_43a08ca"},
         }
         for oi, ownership in enumerate(ownerships):
             label = "record_writers.ownerships[%u]" % oi
@@ -711,7 +711,7 @@ def _validate_record_ownership_contents(binary, diagnostic, records, ownerships)
                 "descriptor": struct.unpack_from("<Q", outer_bytes, 0x50)[0],
                 "provider": struct.unpack_from("<Q", outer_bytes, 0x180)[0],
                 "parent": struct.unpack_from("<Q", outer_bytes, 0x1C0)[0],
-                "collection_owner": struct.unpack_from("<Q", outer_bytes, 0x348)[0],
+                "collection_owner": struct.unpack_from("<Q", outer_bytes, 0x370)[0],   # the rig's collection: +0x370 on build 337337 (+0x348 on 334925)
             }
             for field, value in outer_fields.items():
                 if value != int(ownership[field], 16):
@@ -889,7 +889,7 @@ def _writer_fixture(binary_name="classification_fixture.bin"):
     not content."""
     root = {
         "schema": SCHEMA_V3, "binary": binary_name,
-        "executable": {"pe_timestamp": 1792704584, "image_size": 104906752},
+        "executable": {"pe_timestamp": 1796740253, "image_size": 105758720},
         "summary": {"binary_ok": True},
     }
     source = bytes((slot * 31 + i) & 0xFF for slot in (1, 2) for i in range(POOL_STRIDE))
@@ -897,7 +897,7 @@ def _writer_fixture(binary_name="classification_fixture.bin"):
     contexts = (("0x920078", "0x820000", "0x830000", "0x930000"),
                 ("0xa10300", "0xa40250", "0x831000", "0x0"),
                 ("0x920078", "0x820000", "0x830000", "0x930000"))
-    writers = ("inline_42b7af6", "direct_4315cca", "inline_42b7af6")
+    writers = ("inline_43426f5", "direct_43a08ca", "inline_43426f5")
     chunks = []
     cursor = 0
     records = []
@@ -915,7 +915,7 @@ def _writer_fixture(binary_name="classification_fixture.bin"):
         chunks.append(key_bytes)
         cursor += len(key_bytes)
         builder_span = {"status": "not_applicable", "offset": cursor, "bytes": 0}
-        if writer == "inline_42b7af6":
+        if writer == "inline_43426f5":
             object_bytes = bytes([0x40]) * 176 + bytes(object_size - 176)
             object_span = {"status": "available", "offset": cursor, "bytes": len(object_bytes)}
             chunks.append(object_bytes)
@@ -965,7 +965,7 @@ def _writer_fixture(binary_name="classification_fixture.bin"):
         struct.pack_into("<Q", outer_bytes, 0x180, provider)
         struct.pack_into("<I", outer_bytes, 0x1B8, parent_token)
         struct.pack_into("<Q", outer_bytes, 0x1C0, parent)
-        struct.pack_into("<Q", outer_bytes, 0x348, collection)
+        struct.pack_into("<Q", outer_bytes, 0x370, collection)
         collection_bytes = bytearray(RECORD_OWNERSHIP_LIMITS["ownership_collection_bytes"])
         context_bytes = (bytearray(RECORD_OWNERSHIP_LIMITS["ownership_context_bytes"])
                          if context else None)
@@ -979,7 +979,7 @@ def _writer_fixture(binary_name="classification_fixture.bin"):
             struct.pack_into("<Q", record_tail, 0x10, context)
         else:
             record_tail = None
-        ancestor_rva = 0x431DE72 if branch == "direct_43245A0" else 0x431DE7F
+        ancestor_rva = 0x43A8A72 if branch == "direct_43AF1A0" else 0x43A8A7F
         writer_owner = registry + 0x78 if not direct else collection + 0x300
         result = {
             "id": index, "first_sequence": 1 if index == 0 else 3,
@@ -1020,7 +1020,7 @@ def _writer_fixture(binary_name="classification_fixture.bin"):
         return result
 
     ownerships = [
-        make_ownership(0, "inline_registry_plus_78", "direct_43245A0",
+        make_ownership(0, "inline_registry_plus_78", "direct_43AF1A0",
                        0x900000, 0x910000, 0x920000, 0x930000, 0,
                        0x940000, 0x950000, 0x960000, 0x970000, UINT32_MAX, None),
         make_ownership(1, "direct_collection_plus_300", "virtual_50",
@@ -1204,7 +1204,7 @@ def self_test():
         rejected("an ownership item whose first sequence is not its earliest writer's",
                  lambda value: value["record_writers"]["ownerships"][0].update(first_sequence=2))
         rejected("a writer whose return RVA is another's",
-                 lambda value: value["record_writers"]["records"][0].update(return_rva="0x42b6f0f"))
+                 lambda value: value["record_writers"]["records"][0].update(return_rva="0x4341aff"))
         rejected("a snapshot off the packed cursor",
                  lambda value: value["record_writers"]["records"][1]["record"].update(
                      offset=value["record_writers"]["records"][1]["record"]["offset"] + 1))
@@ -1226,7 +1226,7 @@ def self_test():
                  lambda value: value["record_writers"]["records"][0].update(ownership_id=None))
         rejected("an ancestor RVA that is not its branch's",
                  lambda value: value["record_writers"]["ownerships"][0].update(
-                     ancestor_return_rva="0x431de7f"))
+                     ancestor_return_rva="0x43a8a7f"))
         rejected("a record index that is not the writer's",
                  lambda value: value["record_writers"]["ownerships"][1].update(record_index=1))
         rejected("a context snapshot that lost its bytes",
@@ -1246,7 +1246,7 @@ def self_test():
             "status": "unwind_failed", "writer_record": 2,
             "return_rva": unwind_record["return_rva"],
             "frames": [
-                {"address": "0x431de7f", "status": "module_relative",
+                {"address": "0x43a8a7f", "status": "module_relative",
                  "module_rva": "0x31b21f"},
                 {"address": "0x0", "status": "outside_image",
                  "module_rva": None},

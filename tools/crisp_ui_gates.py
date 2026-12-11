@@ -62,21 +62,21 @@ GUI_FAMILIES = {
 # Families the handoff names, for labelling only: the surface rule finds the
 # composites without them, and a label that disagrees with the rule is news.
 KNOWN = {
-    '81216C77F90DEDD6': 'holo-panel composite (24/frame)',
+    '9A80F437CC6C9D3C': 'holo-panel composite (24/frame)',
     # The same panels with Elite's Disable GUI effects on (ps EAB8A1C95A13FFBE; docs/ui-layer-2026-09-23.md, 2026-10-01).
     '1989E6D3B405FDE0': 'holo-panel composite, Disable GUI effects on (22-24/frame)',
-    'E508648660A352B2': 'interface-surface composite',
+    '1A6EE8FA9FE4F7B6': 'interface-surface composite',
     'B7790CBFC6554097': 'flight HUD vectors (direct)',
-    '5DA53D8B0133341E': 'target indicator quad (direct)',
+    '78851FEC3D9213ED': 'target indicator quad (direct)',
     '2D78DC3FD2C0C543': 'tonemap (build-332753.md)',
     'E861F611375E7ECC': 'tonemap/accum (build-332753.md)',
     'F1FB2EEFB662F3AA': 'exposure CS (exposure_fix)',
     '68842760565CC3BA': 'SMAA edges? (R8G8 out)',
     '03D186CE0EC031E3': 'SMAA weights? (160x560 area + 64x16 search)',
     '98E6F9986FDC9A53': 'SMAA blend? (two colour reads)',
-    'A888D51024D9798E': 'FSS colour/prepass family (build-332753.md)',
+    'F8B8F9BD03EE64A5': 'FSS colour/prepass family (build-332753.md)',
 }
-DIRECT = ('B7790CBFC6554097', '5DA53D8B0133341E')
+DIRECT = ('B7790CBFC6554097', '78851FEC3D9213ED')
 
 DXGI = {
     0: 'UNKNOWN', 2: 'RGBA32F', 10: 'RGBA16F', 11: 'RGBA16_UNORM',
@@ -672,11 +672,11 @@ def self_test():
     themselves are not asserted here; the PARSE is, because that is the half
     that fails silently."""
     old = ('[12:00:00.000] DC 0 #1 X n=360 i=1 r=@1 d=@2 c=@3 s=@4,-,-,- '
-           'vh=A888D51024D9798E ds=02wA st=14 bm=F pr=- q=804')
+           'vh=F8B8F9BD03EE64A5 ds=02wA st=14 bm=F pr=- q=804')
     # ...with ia=/ib= (2026-09-08), the draw's own arguments and its index
     # buffer, on the IA tail: two more pairs to parse past.
     new = ('[12:00:00.000] DC 0 #2 X n=360 i=1 r=@1 d=@2 c=@3 s=@4,-,-,- '
-           'vs=@6 vh=81216C77F90DEDD6 vb=@7 sd=32 of=0 tp=4 ia=1536,-12,0 '
+           'vs=@6 vh=9A80F437CC6C9D3C vb=@7 sd=32 of=0 tp=4 ia=1536,-12,0 '
            'ib=@8+64 vt=-,@5,-,-,-,-,-,- ds=17wZ st=14 bm=F pr=- '
            'bl=1,5,6,1/2,1,1 sm=FFFFFFFF so=rFF/w18/f7/1,1,3 q=805')
     lines = ['[12:00:00.000] DC begin census=1 frames=1 frame=1', old, new,
@@ -776,7 +776,7 @@ def self_test():
     # The cockpit's holo panels are two vertex shaders, the second the one the game draws them with
     # while Disable GUI effects is on (docs/ui-layer-2026-09-23.md, 2026-10-01): both are labelled,
     # so a census of such a rig does not list its panels as an unnamed composite.
-    for vh in ('81216C77F90DEDD6', '1989E6D3B405FDE0'):
+    for vh in ('9A80F437CC6C9D3C', '1989E6D3B405FDE0'):
         if 'holo-panel' not in KNOWN.get(vh, ''):
             print('self-test: the holo-panel composite vs %s is not labelled' % vh)
             return 1

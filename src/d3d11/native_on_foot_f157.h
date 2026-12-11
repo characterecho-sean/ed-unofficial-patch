@@ -20,8 +20,8 @@ namespace nofoot {
 namespace f157 {
 
 // The coat outfit's pack: the identity of its draw (flight edvr_gfx_20261028_105512, entry 79: first seen at index buffer 1DF15DD06A0, start index 1866026, base vertex 498878).
-constexpr uint64_t kCoatPackVs = 0x7B0DC42D383F694Cull;   // the vertex shader's content hash
-constexpr uint64_t kCoatPackPs = 0x0DF03E64DF9DBEF1ull;   // the pixel shader's content hash
+constexpr uint64_t kCoatPackVs = 0xB959D660CFF69FDFull;   // the vertex shader's content hash
+constexpr uint64_t kCoatPackPs = 0x634A942BBE49F2BDull;   // the pixel shader's content hash
 constexpr uint32_t kCoatPackIndexCount = 30312;           // index count per instance
 constexpr uint32_t kCoatPackInstances = 1;                // instance count
 constexpr uint32_t kStencilRef = 21;                      // the local player's body

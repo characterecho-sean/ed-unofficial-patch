@@ -99,7 +99,7 @@ State& st() {
 const unsigned char* const kBytecode[kSwapCount] = {kMapIconFacingVsBytecode, kMapIconUvFacingVsBytecode, kMapArrowDepthVsBytecode, kMapRingVsBytecode, kMapStemVsBytecode, kMapMarkerVsBytecode, kMapReticuleVsBytecode};
 const size_t kBytecodeLen[kSwapCount] = {sizeof(kMapIconFacingVsBytecode), sizeof(kMapIconUvFacingVsBytecode), sizeof(kMapArrowDepthVsBytecode), sizeof(kMapRingVsBytecode), sizeof(kMapStemVsBytecode), sizeof(kMapMarkerVsBytecode), sizeof(kMapReticuleVsBytecode)};
 const char* const kSwapName[kSwapCount] = {"map_icon_facing_vs", "map_icon_uv_facing_vs", "map_arrow_depth_vs", "map_ring_vs", "map_stem_vs", "map_marker_vs", "map_reticule_vs"};
-const char* const kSwapLabel[kSwapCount] = {"C31238331D8AC3D4 (icons)", "12382D2EA45E9632 (labels)", "4EF6DDB075A927FA (arrow)", "94EA991C3A03DBD9 (rings)", "3028E7C6E0E097F9 (stems)", "12382D2EA45E9632 (the System Map's markers)", "C31238331D8AC3D4 (the System Map's reticule)"};
+const char* const kSwapLabel[kSwapCount] = {"9B1195D037242B7A (icons)", "F576B509683F05FC (labels)", "E262B84818F23EF6 (arrow)", "1C3DBDA36EC6E5C0 (rings)", "AB0532E54BDDCBED (stems)", "F576B509683F05FC (the System Map's markers)", "9B1195D037242B7A (the System Map's reticule)"};
 
 // The bodies' table (galaxy_map_ui.h, THE BODIES; its rows, galaxy_map_vs.h kMapBodyRows): xyz the centre, w the marker's scale, a zero w ends it. Written behind a try-lock from whichever thread unmaps the constants; a busy writer drops that one row, and the game writes it again next frame.
 constexpr uint32_t kBodySlot = 11;

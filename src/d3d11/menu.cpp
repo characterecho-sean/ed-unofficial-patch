@@ -78,6 +78,7 @@
 #include "vr_ssaa_hold_math.h"  // ssaahold::formatHoldToast
 #include "mode_watch.h"         // modeWatchNoticeDue: the 3D mode watch's toast, once per commit
 #include "vscreen_res.h"
+#include "xess_fg_debug_view.h"   // fgdebug::parseView: the debug view row's pause badge reads the key as the runtime does
 #include "xess_fg.h"        // xessFgBridged, xessFgMaxGeneratedFrames: the XeSS Frame Generation rows (hint, and the options the GPU cannot make)
 #include "xinput_watch.h"   // the Hotkeys page's capture reads the pad
 #include "../../include/edvr_plugin_api.h"
@@ -660,6 +661,29 @@ bool xessFgNeedsRestart() { return xessFgToggleOn() && (!xessFgBridged() || xess
 // The toggle is on, but exclusive fullscreen holds frame generation off until the game is windowed again. Not after a
 // fault (xessFgProblem): the plain swap chain can be in exclusive fullscreen too, and windowing it brings nothing back.
 bool xessFgPausedByFullscreen() { return xessFgExclusiveFullscreen() && xessFgToggleOn() && xessFgProblem() == nullptr; }
+
+// advanced.xess_fg_debug_view: the XeSS-FG debug view row of the flat Debug tab.
+// Dimmed while the view cannot act (xessFgDebugViewUnavailable says why, and the highlighted row's hint repeats it). A change is not refused: the
+// value is stored, and the log says why it does nothing. In exclusive fullscreen XeSS-FG generates no frame, so a view that is not off is paused.
+bool isXessFgDebugViewRow(const MenuRowDef& d) {
+    return strcmp(d.section, "advanced") == 0 && strcmp(d.key, "xess_fg_debug_view") == 0;
+}
+
+bool xessFgDebugViewRowDisabled() { return runtimeFlatProfile() && xessFgDebugViewUnavailable() != nullptr; }
+
+const char* xessFgDebugViewHint() {
+    static char text[200];
+    const char* why = xessFgDebugViewUnavailable();
+    snprintf(text, sizeof(text), "Not available: %s. Details in the EDVR log.", why ? why : "unknown");
+    return text;
+}
+
+bool xessFgDebugViewPaused() {
+    fgdebug::View view = fgdebug::View::Off;
+    fgdebug::parseView(shownValue("advanced", "xess_fg_debug_view").c_str(), &view);   // read as the runtime reads it: unknown text is off
+    // As xessFgPausedByFullscreen: with frame generation turned off, windowing the game would not bring the view back either.
+    return xessFgExclusiveFullscreen() && xessFgToggleOn() && view != fgdebug::View::Off;
+}
 
 const char* xessFgRestartHint() {
     static char text[200];
@@ -2055,11 +2079,11 @@ void addFlatVisualRows(Page& p) {
     }
 }
 
-// Debug: for bug reports, both off by default. A heading says so; the rows are the `menu debug` rows named in kFlatDebugRows.
+// Debug: for bug reports, all off by default. A heading says so; the rows are the `menu debug` rows named in kFlatDebugRows.
 void addFlatDebugRows(Page& p) {
     Entry h;
     h.kind = EntryKind::Heading;
-    h.text = "For bug reports. Both are off unless you turn them on.";
+    h.text = "For bug reports. All are off unless you turn them on.";
     p.entries.push_back(h);
     for (int i = 0; i < kRowDefCount; ++i) {
         const MenuRowDef& d = kMenuRows[i];
@@ -3005,11 +3029,13 @@ void buildContent(MenuContent& c) {
             const bool doorsRow = isRoomsBehindDoorsRow(d);
             const bool xessFramesRow = isXessFgFramesRow(d);
             const bool xessToggleRow = isXessFgToggleRow(d);
+            const bool xessDebugRow = isXessFgDebugViewRow(d);   // advanced.xess_fg_debug_view
             const bool dittoRow = isDittoRow(d);
             const bool dim = (dlssRow && dlssPresetDisabled()) ||
                              (dittoRow && dittoRowDisabled()) ||
                              (xessFramesRow && xessFgFramesRowDisabled()) ||
                              (xessToggleRow && xessFgToggleRowDisabled()) ||
+                             (xessDebugRow && xessFgDebugViewRowDisabled()) ||
                              (sharpenRow && sharpenRowDisabled()) ||
                              (hudAaRow && hudAntiAliasingRowDisabled()) || dustHint ||
                              (glassDirtRow && cockpitGlassDirtRowDisabled()) ||
@@ -3049,9 +3075,9 @@ void buildContent(MenuContent& c) {
                 l.badge = kBadgePending;
             } else if (stopped) {
                 l.badge = kBadgeStopped;   // the value stays as set; the highlighted row's hint says why (xessFgRestartHint)
-            } else if (xessToggleRow && !dim && xessFgPausedByFullscreen()) {
-                // On, but exclusive fullscreen holds frame generation off until the game is windowed again; the
-                // highlighted row's hint says what to choose instead.
+            } else if (!dim && ((xessToggleRow && xessFgPausedByFullscreen()) || (xessDebugRow && xessFgDebugViewPaused()))) {
+                // On, but exclusive fullscreen holds frame generation off until the game is windowed again (so the debug view
+                // shows nothing either); the highlighted row's hint says what to choose instead.
                 l.badge = kBadgePaused;
             } else if (d.applies == 2) {
                 l.badge = kBadgeRestart;
@@ -3105,7 +3131,9 @@ void buildContent(MenuContent& c) {
                 snprintf(c.hint, sizeof(c.hint), "%s", xessFgDimHint(xessFramesRow));
             else if (hi && dim && dittoRow)
                 snprintf(c.hint, sizeof(c.hint), "%s", dittoRowHint());
-            else if (hi && (xessFramesRow || xessToggleRow) && xessFgPausedByFullscreen())
+            else if (hi && dim && xessDebugRow)
+                snprintf(c.hint, sizeof(c.hint), "%s", xessFgDebugViewHint());
+            else if (hi && ((xessDebugRow && xessFgDebugViewPaused()) || ((xessFramesRow || xessToggleRow) && xessFgPausedByFullscreen())))
                 snprintf(c.hint, sizeof(c.hint), "%s", "Paused in exclusive fullscreen: choose Borderless or Windowed in Elite's display options.");
             else if (hi && (xessFramesRow || xessToggleRow) && xessFgNeedsRestart())
                 snprintf(c.hint, sizeof(c.hint), "%s", xessFgRestartHint());

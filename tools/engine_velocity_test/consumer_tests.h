@@ -55,7 +55,7 @@ inline V3 mul(V3 a, double s) { return {a.x * s, a.y * s, a.z * s}; }
 inline double dot(V3 a, V3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 inline V3 cross(V3 a, V3 b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
 
-// A camera: clip rows 270..273 and origin 275, exactly as the game fills
+// A camera: clip rows 269..272 and origin 274, exactly as the game fills
 // cb1/cb2 (math_tests.h's Camera, verbatim). The array holds a 277th float4:
 // the freshness stamp the compose's EN[276].x reads (math_tests'
 // kStampFrame, uint bits).
@@ -73,12 +73,12 @@ struct Camera {
             out[2] = 0.0f;
             out[3] = float(w);
         };
-        for (int c = 0; c < 3; ++c) clipLin({rot[0][c], rot[1][c], rot[2][c]}, &cb[(270 + c) * 4]);
-        clipLin(t, &cb[273 * 4]);
-        cb[273 * 4 + 2] = float(nearZ);
-        cb[275 * 4 + 0] = float(origin.x);
-        cb[275 * 4 + 1] = float(origin.y);
-        cb[275 * 4 + 2] = float(origin.z);
+        for (int c = 0; c < 3; ++c) clipLin({rot[0][c], rot[1][c], rot[2][c]}, &cb[(269 + c) * 4]);
+        clipLin(t, &cb[272 * 4]);
+        cb[272 * 4 + 2] = float(nearZ);
+        cb[274 * 4 + 0] = float(origin.x);
+        cb[274 * 4 + 1] = float(origin.y);
+        cb[274 * 4 + 2] = float(origin.z);
         uint32_t stamp = token;
         std::memcpy(&cb[276 * 4], &stamp, 4);
         return cb;
@@ -88,7 +88,7 @@ struct Camera {
     // forward half).
     static void clip(const std::array<float, 277 * 4>& cb, V3 rel, double out[4]) {
         for (int k = 0; k < 4; ++k)
-            out[k] = rel.x * cb[270 * 4 + k] + rel.y * cb[271 * 4 + k] + rel.z * cb[272 * 4 + k] + cb[273 * 4 + k];
+            out[k] = rel.x * cb[269 * 4 + k] + rel.y * cb[270 * 4 + k] + rel.z * cb[271 * 4 + k] + cb[272 * 4 + k];
     }
 };
 inline Camera camera(double yawDeg, V3 origin, double jx, double jy) {
@@ -109,12 +109,12 @@ inline Camera camera(double yawDeg, V3 origin, double jx, double jy) {
 // double. Used only to PLACE a record exactly under a chosen pixel;
 // engineReproject itself, on the GPU, only ever runs forward (pose -> clip).
 inline V3 solveRel(const std::array<float, 277 * 4>& rows, double ndcX, double ndcY, double zView) {
-    const V3 a{rows[270 * 4 + 0], rows[271 * 4 + 0], rows[272 * 4 + 0]};
-    const V3 b{rows[270 * 4 + 1], rows[271 * 4 + 1], rows[272 * 4 + 1]};
-    const V3 c{rows[270 * 4 + 3], rows[271 * 4 + 3], rows[272 * 4 + 3]};
+    const V3 a{rows[269 * 4 + 0], rows[270 * 4 + 0], rows[271 * 4 + 0]};
+    const V3 b{rows[269 * 4 + 1], rows[270 * 4 + 1], rows[271 * 4 + 1]};
+    const V3 c{rows[269 * 4 + 3], rows[270 * 4 + 3], rows[271 * 4 + 3]};
     const V3 ca = cross(b, c), cb = cross(c, a), cc = cross(a, b);
     const double det = dot(a, ca);
-    const V3 rhs{ndcX * zView - rows[273 * 4 + 0], ndcY * zView - rows[273 * 4 + 1], zView};
+    const V3 rhs{ndcX * zView - rows[272 * 4 + 0], ndcY * zView - rows[272 * 4 + 1], zView};
     return mul(add(add(mul(ca, rhs.x), mul(cb, rhs.y)), mul(cc, rhs.z)), 1.0 / det);
 }
 
@@ -276,14 +276,14 @@ inline void run(const Harness& h,const uint32_t* primaryRecord=nullptr,uint32_t 
     const V3 origin=primaryRecord?V3{wordFloat(primaryRecord[4]),wordFloat(primaryRecord[5]),double(wordFloat(primaryRecord[6]))+50.0}:V3{0,0,0};
     const Camera engineCam = camera(0.0, origin, 0.0, 0.0);
     const std::array<float, 277 * 4> camRows = engineCam.rows(stampFrame);
-    const V3 cameraOrigin{camRows[275*4],camRows[275*4+1],camRows[275*4+2]};
+    const V3 cameraOrigin{camRows[274*4],camRows[274*4+1],camRows[274*4+2]};
     ComPtr<ID3D11Buffer> enebCb;
     { D3D11_BUFFER_DESC d{}; d.ByteWidth = UINT(camRows.size() * 4); d.Usage = D3D11_USAGE_DEFAULT; d.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
       D3D11_SUBRESOURCE_DATA init{camRows.data(), 0, 0};
       h.check(SUCCEEDED(h.device->CreateBuffer(&d, &init, &enebCb)), "engine scene constants (EN == EB)"); }
 
     const float kZBg = 0.0005f;   // the uniform scene depth, and the matching ES.y, for every armed pixel but the stale one
-    const double zViewEff = double(camRows[273 * 4 + 2]) / double(kZBg);   // nearZ / zr, as engineReproject itself recomputes it
+    const double zViewEff = double(camRows[272 * 4 + 2]) / double(kZBg);   // nearZ / zr, as engineReproject itself recomputes it
 
     // The pool: slot 0 a moving JOINED record (case a), 1 MASKED (b, pose
     // reused from a -- irrelevant, since a masked kind never reaches the

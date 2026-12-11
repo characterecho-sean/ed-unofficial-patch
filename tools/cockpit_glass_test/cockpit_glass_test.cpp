@@ -76,7 +76,7 @@ static void testCore() {
     check(cg::parseLook("on", &recognised) == cg::Look::Odyssey && !recognised, "on is not a look");
     check(cg::parseLook("legacy", nullptr) == cg::Look::Legacy, "the recognised flag is optional");
 
-    const uint64_t other = 0x70F56E2EB7032E1Aull;   // the intact quality 0-1 shader: stock
+    const uint64_t other = 0xF36532A719856B86ull;   // the intact quality 0-1 shader: stock
     check(cg::swapWanted(cg::Look::Legacy, true, cg::kReplacedPsHash), "legacy with a replacement swaps the intact quality-3 canopy shader");
     check(!cg::swapWanted(cg::Look::Odyssey, true, cg::kReplacedPsHash), "odyssey never swaps");
     check(!cg::swapWanted(cg::Look::Legacy, false, cg::kReplacedPsHash), "no replacement, no swap");
@@ -376,26 +376,27 @@ public:
     }
 
     Pixel draw(const Case& c) {
-        // b1: the frame block, 336 registers (the game binds 5,376 bytes; the shader declares 327).
-        std::vector<Float4> frame(336, Float4{{0, 0, 0, 0}});
+        // b1: the frame block, 335 registers (the game binds 5,360 bytes; the shader declares 326). Build 337337: every register from 222 up is one
+        // lower than on 334925 (336 registers, 5,376 bytes, 327 declared).
+        std::vector<Float4> frame(335, Float4{{0, 0, 0, 0}});
         auto setu = [&](int reg, int comp, uint32_t u) { std::memcpy(&frame[reg].v[comp], &u, 4); };
         frame[56] = {{c.tint, c.alphaMultiplier, 0, 0}};
         frame[90] = {{0, 1.0f / 256.0f, 256.0f, 0}};
-        frame[227] = {{0, 0, 1.0f, 0}};   // the cluster depth slice: log(z) * 1 + 0, clamped to the one slice
-        setu(228, 0, c.tilesX); setu(228, 1, c.tilesY); setu(228, 2, 1); setu(228, 3, c.tile);   // the tile grid (one column and row by default), one slice, the tile size in pixels
-        setu(245, 1, c.sunOn ? 1 : 0);
-        setu(253, 1, 0); setu(253, 2, 1024);   // probe volumes at byte 0 of t2, their headers at byte 1024
-        setu(250, 2, 2048); setu(250, 3, 3072);   // the spots' two records
-        setu(249, 2, 4096); setu(249, 3, 4608);   // the points' two records
-        frame[261] = {{0.2f, 0.001f, 0, 0}};   // the moment shadow's light-bleed cutoff and bias
-        frame[277] = {{1, 0, 0, 0}}; frame[278] = {{0, 1, 0, 0}}; frame[279] = {{0, 0, 1, 0}};   // the camera basis: identity, so lighting space is view space
-        frame[297] = {{4, 4, 0.25f, 0.25f}};
-        frame[298] = {{1, 0, 0, 0}}; frame[299] = {{0, 1, 0, 0}}; frame[300] = {{0, 0, 1, 0}}; frame[301] = {{0, 0, 0, 0}};
-        frame[302] = {{1, 1, 0.1f, 0}};   // cascade 0: clip = (x, y, z / 10)
-        frame[310] = {{0, 0, 0, 0}};
-        frame[318] = {{0.5f, 0.5f, 0.5f, 0.5f}};
-        setu(326, 0, static_cast<uint32_t>(c.cascades));
-        frame[326].v[1] = 0.0f; frame[326].v[2] = 0.0f; frame[326].v[3] = 0.0f;
+        frame[226] = {{0, 0, 1.0f, 0}};   // the cluster depth slice: log(z) * 1 + 0, clamped to the one slice
+        setu(227, 0, c.tilesX); setu(227, 1, c.tilesY); setu(227, 2, 1); setu(227, 3, c.tile);   // the tile grid (one column and row by default), one slice, the tile size in pixels
+        setu(244, 1, c.sunOn ? 1 : 0);
+        setu(252, 1, 0); setu(252, 2, 1024);   // probe volumes at byte 0 of t2, their headers at byte 1024
+        setu(249, 2, 2048); setu(249, 3, 3072);   // the spots' two records
+        setu(248, 2, 4096); setu(248, 3, 4608);   // the points' two records
+        frame[260] = {{0.2f, 0.001f, 0, 0}};   // the moment shadow's light-bleed cutoff and bias
+        frame[276] = {{1, 0, 0, 0}}; frame[277] = {{0, 1, 0, 0}}; frame[278] = {{0, 0, 1, 0}};   // the camera basis: identity, so lighting space is view space
+        frame[296] = {{4, 4, 0.25f, 0.25f}};
+        frame[297] = {{1, 0, 0, 0}}; frame[298] = {{0, 1, 0, 0}}; frame[299] = {{0, 0, 1, 0}}; frame[300] = {{0, 0, 0, 0}};
+        frame[301] = {{1, 1, 0.1f, 0}};   // cascade 0: clip = (x, y, z / 10)
+        frame[309] = {{0, 0, 0, 0}};
+        frame[317] = {{0.5f, 0.5f, 0.5f, 0.5f}};
+        setu(325, 0, static_cast<uint32_t>(c.cascades));
+        frame[325].v[1] = 0.0f; frame[325].v[2] = 0.0f; frame[325].v[3] = 0.0f;
         std::vector<Float4> material(18, Float4{{0, 0, 0, 0}});
         material[0] = {{0.5f, 0, 0, 0}};   // the dirt alpha multiplier
         material[6] = {{0, 0, 0.5f, -0.2f}};   // the vertex masks' scale and offset: mask = saturate((B - 0.2) * 0.5) * CB2[0].x
@@ -447,7 +448,7 @@ public:
         }
         std::memcpy(&sun[0], c.sunColour, 12);
         std::memcpy(&sun[4], c.sunDir, 12);
-        ComPtr<ID3D11Buffer> cb1 = constantBuffer(frame.data(), 16 * 336), cb2 = constantBuffer(material.data(), 16 * 18);
+        ComPtr<ID3D11Buffer> cb1 = constantBuffer(frame.data(), 16 * 335), cb2 = constantBuffer(material.data(), 16 * 18);
         Float4 vsv[5] = {{{c.masks[0], c.masks[1], c.masks[2], c.masks[3]}}, {{c.normal[0], c.normal[1], c.normal[2], 0}}, {{c.position[0], c.position[1], c.position[2], 0}},
                          {{c.tangent[0], c.tangent[1], c.tangent[2], 0}}, {{0.5f, 0.5f, 0, 0}}};
         ComPtr<ID3D11Buffer> vcb = constantBuffer(vsv, sizeof vsv);

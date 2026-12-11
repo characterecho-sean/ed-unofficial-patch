@@ -20,7 +20,7 @@ bool gameBuildKnown() noexcept;
 // True when the process is the game (its main module is EliteDangerous64.exe) and the build is not the known one: the build whose
 // addresses the resolver finds by signature.
 bool gameBuildUnknown() noexcept;
-// For log lines: "build 334925", or "unknown build (PE stamp 0x6ACD513D, image size 0x640C000)", or "unreadable build (no PE header)",
+// For log lines: "build 337337", or "unknown build (PE stamp 0x6ACD513D, image size 0x64DC000)", or "unreadable build (no PE header)",
 // or "not the game (the process is Setup.exe)".
 const char* gameBuildText() noexcept;
 

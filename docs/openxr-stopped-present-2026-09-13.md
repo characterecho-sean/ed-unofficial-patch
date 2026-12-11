@@ -17,8 +17,11 @@ passed on `d350cafd`.
 
 The CI correction is tracked with
 [#262](https://github.com/characterecho-sean/ed-unofficial-patch/issues/262).
-That issue's earlier watchdog reports still need qualification against this
-change; the shared last-stage text alone does not establish their cause.
+`reached()` now sleeps after a brief spin instead of burning CPU in
+`SwitchToThread()` during the two 5 s idle waits, pump/wait ceilings are raised
+with early queue-close on timeout, the watchdog is 60 s, and `stage()` records
+steps silently for watchdog stderr reporting without printing per-stage stdout
+lines.
 
 The [Frontier lifetime flight](openxr-shutdown-lifetime-2026-09-13.md)
 established a live render caller outside Present during forwarded shutdown: no

@@ -33,9 +33,16 @@ void check(bool result,const char* label) { ++checks; if(!result){++failures;std
 struct Watchdog {
   std::atomic<bool> done{false};
   std::thread thread;
-  explicit Watchdog(unsigned seconds=30):thread([this,seconds] {
+  explicit Watchdog(unsigned seconds=60):thread([this,seconds] {
     const auto deadline=GetTickCount64()+seconds*1000ULL;
-    while(!done.load()) { if(GetTickCount64()>=deadline)std::_Exit(9);Sleep(10); }
+    while(!done.load()) {
+      if(GetTickCount64()>=deadline) {
+        std::fprintf(stderr,"openxr_module_test: watchdog fired after %u s\n",seconds);
+        std::fflush(stderr);
+        std::_Exit(9);
+      }
+      Sleep(10);
+    }
   }){}
   ~Watchdog(){done=true;thread.join();}
 };
@@ -399,14 +406,30 @@ int selfTest(bool bootstrap=false,bool separate=false) {
   PresentDevice device;check(device.initialize(proxy,D3D_DRIVER_TYPE_WARP)==S_OK,"create WARP app device before Init");
   if(!device.device())return 1;
   // This caller deliberately makes no Present while the separate Init waits.
+  const uint32_t attemptsBefore=api.status().initAttempts;
   std::atomic<bool> initDone{false};vr::EVRInitError cancelledError=vr::VRInitError_Unknown;
-  std::thread waiting([&]{check(api.init(&cancelledError,vr::VRApplication_Scene)==0,"cancelled Init returns no token");initDone=true;});
-  const auto deadline=GetTickCount64()+2000;
-  while(!initDone&&api.status().phase!=EDVR_NATIVE_STARTING&&GetTickCount64()<deadline)Sleep(1);
+  std::thread waiting([&]{check(api.init(&cancelledError,vr::VRApplication_Scene)==0,"cancelled Init returns no token");initDone.store(true,std::memory_order_release);});
+  const auto waitStart=GetTickCount64();
+  const auto deadline=waitStart+15000;
+  EdvrNativeRuntimeStatus waitingStatus{};
+  while(!initDone.load(std::memory_order_acquire)&&GetTickCount64()<deadline) {
+    waitingStatus=api.status();
+    if(waitingStatus.phase==EDVR_NATIVE_STARTING&&waitingStatus.initAttempts==attemptsBefore+1)break;
+    Sleep(1);
+  }
+  const auto waitedMs=GetTickCount64()-waitStart;
+  const bool initDoneBeforeRetry=initDone.load(std::memory_order_acquire);
   vr::EVRInitError retry{};
-  check(api.init(&retry,vr::VRApplication_Scene)==0&&retry==vr::VRInitError_Init_Retry,"concurrent Init rejected during startup");
+  const bool retryRejected=api.init(&retry,vr::VRApplication_Scene)==0&&retry==vr::VRInitError_Init_Retry;
   api.shutdown();waiting.join();
-  check(cancelledError==vr::VRInitError_Init_ShuttingDown,"Shutdown cancels the waiting initializer");
+  const bool shutdownCancelled=cancelledError==vr::VRInitError_Init_ShuttingDown;
+  if(!retryRejected||!shutdownCancelled) {
+    std::printf("openxr_module_test startup concurrency state: waited_ms=%llu init_done_before_retry=%u phase=%u attempts=%u->%u retry=%d cancelled=%d\n",
+        static_cast<unsigned long long>(waitedMs),unsigned(initDoneBeforeRetry),
+        waitingStatus.phase,attemptsBefore,waitingStatus.initAttempts,int(retry),int(cancelledError));
+  }
+  check(retryRejected,"concurrent Init rejected during startup");
+  check(shutdownCancelled,"Shutdown cancels the waiting initializer");
   auto status=api.status();check(status.cleanup==1&&status.ownerThread==0&&status.renderCallbacks==0,"missing Present/cancellation leaves no native owner or callback work");
   // A subsequent generation gets real Present progress, reaches the missing
   // loader, and cleans partial owner startup through the DLL's real exports.

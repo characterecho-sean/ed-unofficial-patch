@@ -17,12 +17,12 @@ namespace nofoot {
 namespace f135 {
 
 enum Counter : int {
-    kUpdate = 0,       // the pointer controller's update (F111, +0x454F520)
-    kPlace,            // the controller's placement on one panel (+0x4559C50)
-    kRay,              // the panel's ray against its triangles (+0x452B6A0)
-    kWindow,           // the panel's cursor window (+0x4541A20)
+    kUpdate = 0,       // the pointer controller's update (F111, +0x45DD160)
+    kPlace,            // the controller's placement on one panel (+0x45E78F0)
+    kRay,              // the panel's ray against its triangles (+0x45B8CE0)
+    kWindow,           // the panel's cursor window (+0x45CF3E0)
     kOwner,            // the pick mesh owner's transform (F114b)
-    kPanelSubmit,      // P1: the panel submit (+0x19B14E0)
+    kPanelSubmit,      // P1: the panel submit (+0x19EEE60)
     kInstSubmit,       // P3: the instance submit
     kBridgeUpdate,     // the menu bridge's update scopes opened (an armed capture only)
     kBridgePlace,      // the menu input's placement scopes opened (an armed capture only)
@@ -85,7 +85,7 @@ struct ObjSet {
         return n;
     }
 };
-// "0x1F40A010/+0x4DC1B50 0x..." (the pointer's low 32 bits, then the vtable's RVA); empty for none.
+// "0x1F40A010/+0x4E6FD40 0x..." (the pointer's low 32 bits, then the vtable's RVA); empty for none.
 inline int formatObjs(char* out, size_t cap, const Obj* o, int n, uint32_t more) noexcept {
     if (!out || cap == 0) return 0;
     out[0] = 0;

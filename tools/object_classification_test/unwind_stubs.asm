@@ -42,7 +42,7 @@ PUBLIC recordWriterUnwindResume
     ret
 recordWriterUnwindStub ENDP
 
-; A writer-shaped frame with the direct_4315cca record at caller RSP+60h.
+; A writer-shaped frame with the direct_43a08ca record at caller RSP+60h.
 ; It deliberately clobbers RBX/RDI after saving them, so the ownership probe
 ; only sees the ancestor's values if production RtlVirtualUnwind restores them.
 recordWriterOwnershipUnwindStub PROC FRAME
@@ -89,7 +89,7 @@ kinematicOwnerDirectUnwindStub PROC FRAME
     mov [rsp+28h],r8
     mov [rsp+30h],r9
     mov rdi,rcx
-    mov rbx,[rcx+348h]
+    mov rbx,[rcx+370h]   ; the rig's collection (build 337337; +348h on 334925)
     mov rcx,[rsp+20h]
     mov rdx,[rsp+28h]
     mov r8,[rsp+30h]
@@ -114,7 +114,7 @@ kinematicOwnerVirtualUnwindStub PROC FRAME
     mov [rsp+28h],r8
     mov [rsp+30h],r9
     mov rdi,rcx
-    mov rbx,[rcx+348h]
+    mov rbx,[rcx+370h]   ; the rig's collection (build 337337; +348h on 334925)
     mov rcx,[rsp+20h]
     mov rdx,[rsp+28h]
     mov r8,[rsp+30h]

@@ -215,7 +215,7 @@ void caseEventWindow() {
 }
 
 void caseHeadOnlyEye() {
-    const float head[3] = {0.05f, -0.016f, 0.016f};          // the bad frame's row 275 (flight 060955)
+    const float head[3] = {0.05f, -0.016f, 0.016f};          // the bad frame's row 275 (flight 060955, build 334925; row 274 now)
     const float edge[3] = {0.99f, 0.0f, 0.0f};
     const float out[3] = {1.0f, 0.0f, 0.0f};                  // exactly 1 m is not under it
     const float world[3] = {6.119f, -3.432f, 11.511f};        // an ordinary eye origin
@@ -225,7 +225,7 @@ void caseHeadOnlyEye() {
     check(!tfeb::isHeadOnlyEye(out), "headOnly: exactly 1 m is not");
     check(!tfeb::isHeadOnlyEye(world), "headOnly: a world-space eye origin is not");
     check(!tfeb::isHeadOnlyEye(nan3), "headOnly: NaN is never head-only");
-    check(tfeb::kSceneCBBytes == 5376 && tfeb::kSceneCBOriginFloat == 1100, "scene CB: 5376 bytes, cb1[275] at float 1100");
+    check(tfeb::kSceneCBBytes == 5360 && tfeb::kSceneCBOriginFloat == 1096, "scene CB: 5360 bytes, cb1[274] at float 1096");
 }
 
 }  // namespace

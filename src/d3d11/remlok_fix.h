@@ -74,7 +74,7 @@ inline bool remlokWantsDraws() { return detail::g_remlokMode != detail::RemlokMo
 constexpr uint64_t kRemlokOnFootVisorVs = 0xB553BB479B7C0B97ull;
 inline bool remlokOnFootVisorVsBound() { return bindingShaderHash(BindSlot::Vs) == kRemlokOnFootVisorVs; }
 void remlokOnFootDiagnose(char kind, uint32_t count, uint32_t instances);
-// F27: keeps the visor pixel shader's bytecode when the device creates it (68ABCB9FEF6CA66C only); the per-eye variants are made from it.
+// F27: keeps the visor pixel shader's bytecode when the device creates it (4699FD1D4843BE5C only); the per-eye variants are made from it.
 void remlokRememberVisorPs(uint64_t hash, const void* bytecode, size_t bytes);
 
 // One draw that reached an eye texture, with its bindings still current.

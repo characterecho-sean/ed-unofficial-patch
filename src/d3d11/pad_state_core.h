@@ -1,6 +1,6 @@
 #pragma once
 // The pad-state probe's pure half (pad_state_probe.cpp). TEMPORARY (2026-10-13): it reads the docking state Elite's pad objects report, through
-// the four docking-state readers (virtuals at RVAs 0x12C4CC0, 0x12CC020, 0x12CBE80, 0x12CC3C0, build 334925). Each reader takes its object in rcx.
+// the four docking-state readers (virtuals at RVAs 0x12F0520, 0x12F79F0, 0x12F7850, 0x12F7D90, build 337337). Each reader takes its object in rcx.
 // The probe records, per object, the code each reader returned, the state byte at this+0x3C8, and the owner's occupancy and two bytes (owner =
 // [this-8]: dword at owner+0x10, bytes at owner+0x2C and +0x2F). No Windows, no engine memory: this header decides and formats only.
 //
@@ -17,13 +17,13 @@ namespace edvr::padstate {
 constexpr size_t kReaders = 4;
 constexpr size_t kObjects = 64;
 constexpr uint32_t kChangeLineCap = 200;   // built v14.31 (was 2000): the own pad only, and few
-constexpr uintptr_t kReaderRva[kReaders] = {0x12C4CC0u, 0x12CC020u, 0x12CBE80u, 0x12CC3C0u};
-// push rbx; sub rsp,20h: the same six bytes in all four readers (build 334925).
+constexpr uintptr_t kReaderRva[kReaders] = {0x12F0520u, 0x12F79F0u, 0x12F7850u, 0x12F7D90u};
+// push rbx; sub rsp,20h: the same six bytes in all four readers (build 337337).
 constexpr uint8_t kReaderPin[6] = {0x40, 0x53, 0x48, 0x83, 0xEC, 0x20};
 
 // ---- install gate (the same rule as the store hook, issue 124's signature resolver, src\common\game_build.h: the PE header read, the reader
 // found, then the pin) ------------------------------------------------------------------------------------------------------------------
-// readerRva: where the reader is in the running build -- kReaderRva[i] itself on build 334925, the address the resolver found on an unknown
+// readerRva: where the reader is in the running build -- kReaderRva[i] itself on build 337337, the address the resolver found on an unknown
 // build, 0 when it found none (kNotFound). got null: the prologue was unreadable. pinMatches: gamePinMatches of the six bytes read there.
 enum class PadInstall : uint8_t { kInstall = 0, kUnreadable, kNotFound, kWrongPrologue };
 

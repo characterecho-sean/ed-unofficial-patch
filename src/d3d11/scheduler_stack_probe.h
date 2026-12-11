@@ -13,18 +13,18 @@
 // (the caller above the stub is then the scheduler); a named .text VA is a
 // scheduler candidate directly. READ-ONLY: no engine memory is written,
 // nothing is allocated on the capture path (fixed arrays only), and the
-// whole probe no-ops unless both hooked addresses are found (build 334925's
+// whole probe no-ops unless both hooked addresses are found (build 337337's
 // by its identity, another build's by signature, src\common\game_build.h)
-// and their prologues match (SHA-256 of build 334925 ed5a8f8c...e264b63).
+// and their prologues match (SHA-256 of build 337337 acfbf3b2...cbb18fd).
 //
 // Targets (index: RVA, role):
-//   0: 0x43245A0 worker entry (UpdateRenderDataJob)   -- observed through
-//   1: 0x4322FA0 worker entry, batch path              -- the kinematic
+//   0: 0x43AF1A0 worker entry (UpdateRenderDataJob)   -- observed through
+//   1: 0x43ADBA0 worker entry, batch path              -- the kinematic
 //      eval hook's job-0/1 relays: those RVAs already carry that hook's
 //      patch and CodeHook refuses a second patch. The job wrappers run
 //      pre-forward exactly where a dedicated hook would sit.
-//   2: 0x42E2560 per-record drain
-//   3: 0x36A3BB0 reset+repopulate
+//   2: 0x436CFA0 per-record drain
+//   3: 0x37117F0 reset+repopulate
 // Targets 2/3 carry this probe's own CodeHooks (scheduler_stack_hook.cpp).
 #include <atomic>
 #include <cstddef>
@@ -43,16 +43,16 @@ public:
     static constexpr uint32_t kMaxGaps=8u;     // tolerated consecutive non-return qwords
     // Return addresses accepted in [imageBase+kRangeLo, imageBase+kRangeHi];
     // at the exe's preferred base 0x140000000 this is [0x140001000,
-    // 0x144DB6000] -- all of .text plus the callback tables' neighbourhood.
-    // That is build 334925's bound; the hook sets another build's from its own
+    // 0x144E64000] -- all of .text plus the callback tables' neighbourhood.
+    // That is build 337337's bound; the hook sets another build's from its own
     // PE header (setScanHi, executableEndRva).
     static constexpr uintptr_t kRangeLo=0x1000u;
-    static constexpr uintptr_t kRangeHi=0x4DB6000u;
+    static constexpr uintptr_t kRangeHi=0x4E64000u;
     // The two RVAs this probe hooks itself. Prologues verified against the
     // hash-checked binary at install (tools/build_diff_targets.json fields
-    // for 0x43245A0/0x4322FA0/0x36A3BB0; 0x42E2560 verified by hand from
+    // for 0x43AF1A0/0x43ADBA0/0x37117F0; 0x436CFA0 verified by hand from
     // analysis/EliteDangerous64.exe, 2026-09-21).
-    static constexpr uintptr_t kHookRvas[2]={0x42E2560u,0x36A3BB0u};
+    static constexpr uintptr_t kHookRvas[2]={0x436CFA0u,0x37117F0u};
 
     enum class HookStatus:uint32_t {NotRun,Installed,IdentityMismatch,OpcodeMismatch,InstallFailed};
 
@@ -124,13 +124,13 @@ public:
     static const char* targetName(uint32_t target) noexcept;
 
     // The scan's upper bound, an RVA (the hook sets it before the probe goes
-    // active; it defaults to kRangeHi, build 334925's). Another build's
+    // active; it defaults to kRangeHi, build 337337's). Another build's
     // bound is executableEndRva() of its own PE header.
     void setScanHi(uintptr_t hiRva) noexcept{rangeHi_=hiRva;}
     // Pure parse of the PE headers in `headers` (the image's first page):
     // the end RVA of the executable section that holds the code (the one
     // containing BaseOfCode), rounded up to the section alignment -- for
-    // build 334925, .text 0x1000 + 0x4DB498E rounds to 0x4DB6000, which is
+    // build 337337, .text 0x1000 + 0x4E6293E rounds to 0x4E64000, which is
     // kRangeHi. 0 when the headers are not a usable AMD64 PE image.
     static uintptr_t executableEndRva(const uint8_t* headers,size_t len) noexcept;
 

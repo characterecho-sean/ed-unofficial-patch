@@ -2,12 +2,12 @@
 // runs the very functions the hooks and the frame thread use. Journal: the arc doc, 2026-10-25, F109. RE: analysis\decomp\verify_20261025_onfoot_look_input.txt
 // (build 334925).
 //
-// The game's look, as read in build 334925: the look update (PlayerHumanoidControlActivity, 0x1999190) reads four actions, the right stick's yaw and pitch
-// (act+0x180, +0x188) and the mouse's (act+0x190, +0x198), each a float at +0x18, and hands them to an input sink; the processor (0x1A9EB50) sums, per call,
+// The game's look, as read in build 334925: the look update (PlayerHumanoidControlActivity, 0x19D5390) reads four actions, the right stick's yaw and pitch
+// (act+0x180, +0x188) and the mouse's (act+0x190, +0x198), each a float at +0x18, and hands them to an input sink; the processor (0x1ADD130) sums, per call,
 //     yaw   = c * (dt * rateA * stick yaw + g * mouse yaw + dt * spring yaw rate)
 //     pitch = c * (dt * rateB * stick pitch + g * mouse pitch - dt * spring pitch rate)
 // with g the mouse path's gain (linear: the hip and ADS ends of one gain, blended by the zoom) and the springs a game-driven turn (comp+0x780, +0x79C), and the aim
-// takes the whole delta in that call (0x18FF1E0). EDVR's head aim writes its input into the mouse's actions for one update call (F62b), so
+// takes the whole delta in that call (0x193A560). EDVR's head aim writes its input into the mouse's actions for one update call (F62b), so
 //  - the split of the game's delta into EDVR's share and the player's must count only the mouse path's gain times EDVR's input as EDVR's: the stick and the springs
 //    are the player's (or the game's) own. F62b split the delta by the mouse input alone (ours = d * in / (mouse + in)), which counted a stick turn as EDVR's
 //    whenever the head aim wrote that call: the cancel then held the view while the avatar turned (a tester's report, ADS, the right stick). F109 takes the gain only

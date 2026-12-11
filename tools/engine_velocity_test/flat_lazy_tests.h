@@ -51,6 +51,7 @@
 #include <vector>
 
 #include "../../src/d3d11/engine_velocity.h"
+#include "../../src/d3d11/flat_domain_depth_route.h"
 #include "../../src/d3d11/flat_query_cut.h"
 #include "../../src/d3d11/flat_query_reads.h"
 #include "../../src/d3d11/flat_substitution.h"
@@ -265,6 +266,8 @@ public:
     void gameSetPs(ID3D11PixelShader* p, uint64_t hash) { g_.setPs(p, hash); exp.ps = p; }
     void gameSetVs(ID3D11VertexShader* p, uint64_t hash) { g_.setVs(p, hash); exp.vs = p; }
     void gameSetBlend(ID3D11BlendState* b) { g_.setBlend(b); exp.blend = b; }
+    void gameSetDepthState(ID3D11DepthStencilState* d, UINT ref = 0) { g_.setDepthState(d, ref); }
+    void gameSetDepthStateUnhooked(ID3D11DepthStencilState* d, UINT ref = 0) { ctx_->OMSetDepthStencilState(d, ref); }
     void gameSetT3(ID3D11ShaderResourceView* v) {
         ID3D11ShaderResourceView* one = v;
         ctx_->PSSetShaderResources(3, 1, &one);
@@ -447,6 +450,7 @@ public:
         if (!ok) return;
         // As the hook does it: the shadow forgets everything, the runtime is told, then the real ClearState.
         for (auto& s : lifecycle_fake::g_slots) { s.ptr = nullptr; s.hash = 0; ++s.gen; }
+        edvr::flatOmForget();
         substitution(FlatSubstEvent::kClearState);
         // The context lost its state and may be gone: the runtime forgets, and touches nothing.
         if (eventCalls != 0) fail("ClearState: EDVR made " + std::to_string(eventCalls) + " context calls to put state back");
@@ -629,7 +633,7 @@ bool mixedScene(const Harness& h, std::string* why) {
     {
         const auto vb = g.compile(std::string(shader_tests::kVsCommon) + shader_tests::kVsB, "vs_5_0");
         const auto pb = g.compile(shader_tests::kPsB, "ps_5_0");
-        constexpr uint64_t overlayVsHash = 0xBBE58E40FE88EC80ull, overlayPsHash = 0xDB3E8D20CF53FBC0ull;
+        constexpr uint64_t overlayVsHash = 0x4B621C3D293A069Cull, overlayPsHash = 0x2CB80C50F6800E89ull;
         h.check(SUCCEEDED(g.dev->CreateVertexShader(vb->GetBufferPointer(), vb->GetBufferSize(), nullptr, &e.overlayVs)) &&
                     SUCCEEDED(g.dev->CreatePixelShader(pb->GetBufferPointer(), pb->GetBufferSize(), nullptr, &e.overlayPs)),
                 "flat lazy: the overlay pair's original shaders");
@@ -643,7 +647,7 @@ bool mixedScene(const Harness& h, std::string* why) {
         auto underlay = [&](const char* what) {
             e.gameSetVs(g.vs.Get(), lifecycle_tests::kVsHash);
             e.gameSetPs(g.ps.Get(), lifecycle_tests::kPsHash);
-            g.ctx->OMSetDepthStencilState(g.depthState.Get(), 0);
+            e.gameSetDepthState(g.depthState.Get(), 0);
             e.producer(what);
         };
         auto overlay = [&](const char* what) {
@@ -651,7 +655,7 @@ bool mixedScene(const Harness& h, std::string* why) {
             g.shadow(BindSlot::Vs, e.overlayVs.Get(), overlayVsHash);
             e.exp.vs = e.overlayVs.Get();
             e.gameSetPs(e.overlayPs.Get(), overlayPsHash);
-            g.ctx->OMSetDepthStencilState(e.overlayDepth.Get(), 5);
+            e.gameSetDepthState(e.overlayDepth.Get(), 5);
             e.producer(what, true);
             // (the lazy guard keeps the group's private t3 bound after the draw: the game's comes back at the next draw that is not one of the group, or the first hooked call, which this scene checks)
         };
@@ -782,7 +786,7 @@ inline OverlayCounts overlaySequence(const Harness& h, bool lazy, bool trustOff 
     }
     const auto vb = g.compile(std::string(shader_tests::kVsCommon) + shader_tests::kVsB, "vs_5_0");
     const auto pb = g.compile(shader_tests::kPsB, "ps_5_0");
-    constexpr uint64_t overlayVsHash = 0xBBE58E40FE88EC80ull, overlayPsHash = 0xDB3E8D20CF53FBC0ull;
+    constexpr uint64_t overlayVsHash = 0x4B621C3D293A069Cull, overlayPsHash = 0x2CB80C50F6800E89ull;
     h.check(SUCCEEDED(g.dev->CreateVertexShader(vb->GetBufferPointer(), vb->GetBufferSize(), nullptr, &e.overlayVs)) &&
                 SUCCEEDED(g.dev->CreatePixelShader(pb->GetBufferPointer(), pb->GetBufferSize(), nullptr, &e.overlayPs)),
             "flat lazy: the overlay pair's original shaders");
@@ -796,7 +800,7 @@ inline OverlayCounts overlaySequence(const Harness& h, bool lazy, bool trustOff 
     auto underlay = [&] {
         e.gameSetVs(g.vs.Get(), lifecycle_tests::kVsHash);
         e.gameSetPs(g.ps.Get(), lifecycle_tests::kPsHash);
-        g.ctx->OMSetDepthStencilState(g.depthState.Get(), 0);
+        e.gameSetDepthState(g.depthState.Get(), 0);
         e.producer("overlay sequence: an underlay draw");
     };
     // setState false: a guarded draw of the same pair issued with nothing rebound, so the draw takes the cache's fast path (what a run of guarded
@@ -807,7 +811,7 @@ inline OverlayCounts overlaySequence(const Harness& h, bool lazy, bool trustOff 
             g.shadow(BindSlot::Vs, e.overlayVs.Get(), overlayVsHash);
             e.exp.vs = e.overlayVs.Get();
             e.gameSetPs(e.overlayPs.Get(), overlayPsHash);
-            g.ctx->OMSetDepthStencilState(e.overlayDepth.Get(), 5);
+            e.gameSetDepthState(e.overlayDepth.Get(), 5);
         }
         const unsigned long long before = g_rec.total();
         e.producer("overlay sequence: an overlay draw", true);
@@ -900,7 +904,7 @@ struct CutOutcome {
 // One scene: a run of producer draws (the blend state, the render targets and the acceptance of MRT6 are read and
 // kept), a draw that is not one, then the game changes `what` through a path nothing hooks, and another run and another
 // draw follow. `checking`: the frame is one of the checked ones (one in 64).
-enum class Unhooked { Blend, Targets };
+enum class Unhooked { Blend, Targets, DepthState };
 inline CutOutcome unhookedScene(const Harness& h, Unhooked what, bool checking) {
     CutOutcome out;
     lifecycle_fake::g_hookLive = true;
@@ -915,6 +919,14 @@ inline CutOutcome unhookedScene(const Harness& h, Unhooked what, bool checking) 
     g.makeSource(40, 24);
     Emu<> e(h, g);
     e.additive = makeAdditive(h);
+    ComPtr<ID3D11DepthStencilState> depthOff;
+    {
+        D3D11_DEPTH_STENCIL_DESC dd{};
+        dd.DepthEnable = FALSE;
+        dd.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
+        dd.DepthFunc = D3D11_COMPARISON_ALWAYS;
+        h.check(SUCCEEDED(g.dev->CreateDepthStencilState(&dd, &depthOff)), "flat lazy: unhooked depth-off state");
+    }
     const size_t mark = lifecycle_fake::g_log.size();
     e.warmUp();
     e.startFrame();
@@ -923,11 +935,17 @@ inline CutOutcome unhookedScene(const Harness& h, Unhooked what, bool checking) 
     e.otherDraw("a draw that is not a producer: the game's state goes back, what was kept stays");
     if (checking) edvr::flatQueryCut().beginFrame(0);
     if (what == Unhooked::Blend) e.gameSetBlendUnhooked(e.additive.Get());
-    else e.gameBindTargetsUnhooked(2);
-    e.producer("the next run, under a change no setter hook saw");
-    e.otherDraw("and what comes back is the game's own");
+    else if (what == Unhooked::Targets) e.gameBindTargetsUnhooked(2);
+    else e.gameSetDepthStateUnhooked(depthOff.Get());
+    if (what == Unhooked::DepthState) {
+        e.declinedProducer("the next run, under an unhooked depthless state");
+    } else {
+        e.producer("the next run, under a change no setter hook saw");
+        e.otherDraw("and what comes back is the game's own");
+    }
     if (what == Unhooked::Blend) e.gameSetBlendUnhooked(nullptr);
-    else e.gameBindTargetsUnhooked(4);
+    else if (what == Unhooked::Targets) e.gameBindTargetsUnhooked(4);
+    else e.gameSetDepthStateUnhooked(g.depthState.Get());
     e.producer("another run, after whatever the check decided");
     e.otherDraw("and again the game's own");
     e.present();
@@ -1119,6 +1137,300 @@ inline CoverageOutcome coverageScene(const Harness& h) {
     return out;
 }
 
+// Issue #243: an opaque keyed draw outside the guarded overlay pair whose depth state writes no depth (depth off, or
+// writes off under a test other than EQUAL) must be declined, even when blending is off and even when only the
+// depth-stencil state changed after a hot substituted draw. An EQUAL depth-write-off pass (material pass over its own
+// depth pre-pass) stays substituted. Checked in both flat and VR profiles.
+inline bool opaqueDepthlessScene(const Harness& h, std::string* why) {
+    auto makeDepth = [&](BOOL enable, D3D11_DEPTH_WRITE_MASK mask, D3D11_COMPARISON_FUNC func, const char* label) {
+        D3D11_DEPTH_STENCIL_DESC d{};
+        d.DepthEnable = enable;
+        d.DepthWriteMask = mask;
+        d.DepthFunc = func;
+        ComPtr<ID3D11DepthStencilState> st;
+        h.check(SUCCEEDED(h.device->CreateDepthStencilState(&d, &st)), label);
+        return st;
+    };
+    const auto depthDisabled = makeDepth(FALSE, D3D11_DEPTH_WRITE_MASK_ZERO, D3D11_COMPARISON_ALWAYS, "flat lazy: depth-disabled state");
+    const auto depthReadGreater = makeDepth(TRUE, D3D11_DEPTH_WRITE_MASK_ZERO, D3D11_COMPARISON_GREATER, "flat lazy: depth-read-only greater state");
+    const auto depthReadEqual = makeDepth(TRUE, D3D11_DEPTH_WRITE_MASK_ZERO, D3D11_COMPARISON_EQUAL, "flat lazy: depth-read-only equal state");
+
+    // Flat profile: opaque blend (nullptr), hot DrawCache after a depth-writing draw, then depth-state-only changes.
+    {
+        lifecycle_fake::g_hookLive = true;
+        edvr::g_clockForTest = &lifecycle_fake::fakeClock;
+        edvr::g_runtimeProfile = edvr::RuntimeProfile::Flat;
+        Game g(h);
+        g.setup();
+        SceneCleanup cleanup(g.ctx);
+        for (auto& s : lifecycle_fake::g_slots) { s.ptr = nullptr; s.hash = 0; ++s.gen; }
+        edvr::engineVelocityConfigure(true);
+        edvr::engineVelocityFlatLazy(true);
+        edvr::flatQueryCut().reset();
+        g.makeSource(40, 24);
+        Emu<> e(h, g);
+        const size_t mark = lifecycle_fake::g_log.size();
+        e.warmUp();
+        e.startFrame();
+        e.producer("opaque depthless (flat): depth-writing opaque draw warms DrawCache");
+        e.gameSetDepthState(depthDisabled.Get(), 0);
+        e.declinedProducer("opaque depthless (flat): depth-disabled opaque draw must be declined after hot DrawCache");
+        e.gameSetDepthState(depthReadGreater.Get(), 0);
+        e.declinedProducer("opaque depthless (flat): read-only GREATER opaque draw must be declined");
+        e.gameSetDepthState(depthReadEqual.Get(), 0);
+        e.producer("opaque depthless (flat): read-only EQUAL opaque draw stays substituted");
+        e.gameSetDepthState(g.depthState.Get(), 0);
+        e.producer("opaque depthless (flat): depth-writing opaque draw substitutes again");
+        // Internal work changing depth state without moving BindSlot::DepthStencil: flatOmForgetDepthState clears
+        // the cached state so the next slowPath asks OMGetDepthStencilState without tripping a false fallback.
+        e.otherDraw("opaque depthless (flat): flush before simulated internal depth change");
+        e.gameSetDepthStateUnhooked(depthDisabled.Get(), 0);
+        edvr::flatOmForgetDepthState();
+        edvr::flatQueryCut().beginFrame(0);
+        e.declinedProducer("opaque depthless (flat): after flatOmForgetDepthState, live depth-off state is read and declined");
+        e.gameSetDepthStateUnhooked(g.depthState.Get(), 0);
+        edvr::flatOmForgetDepthState();
+        e.producer("opaque depthless (flat): after internal restore and forget, depth-writing draw substitutes again");
+        const edvr::FlatQueryCounts afterForget = edvr::flatQueryCut().take();
+        if (afterForget.fellBack & (1u << static_cast<unsigned>(edvr::FlatQuery::DepthState))) {
+            if (why) *why = "opaque depthless (flat): flatOmForgetDepthState tripped a false DepthState fallback";
+            return false;
+        }
+        // Missing depthHook (DepthState fallen back up front): DrawCache is bypassed on keyed draws so an unhooked
+        // depth-state change cannot slip past a hot cache, and the 30 s summary reports the bypass count.
+        e.otherDraw("opaque depthless (flat): flush before fallen-back run");
+        edvr::flatQueryCut().fallBack(edvr::FlatQuery::DepthState);
+        e.producer("opaque depthless (flat, fallen back): depth-writing draw runs slowPath and leaves evGen=0");
+        e.gameSetDepthStateUnhooked(depthDisabled.Get(), 0);
+        e.declinedProducer("opaque depthless (flat, fallen back): unhooked depth-off draw is caught despite hot DrawCache");
+        e.gameSetDepthStateUnhooked(g.depthState.Get(), 0);
+        e.present();
+        g.endFrame(true);
+        edvr::flatQueryCut().reset();
+        if (!e.ok) { if (why) *why = e.why; return false; }
+        const std::string line = lifecycle_tests::lastLine("engine motion: flat keyed draws that write no depth", mark);
+        if (line.empty() || lifecycle_tests::number(line, "): ") != 4) {
+            if (why) *why = "opaque depthless (flat): expected 4 depthless declines in summary, got: " + line;
+            return false;
+        }
+        const std::string bypassLine = lifecycle_tests::lastLine("engine motion: flat depth-stencil shortcut fell back; bypassed DrawCache on", mark);
+        if (bypassLine.empty() || lifecycle_tests::number(bypassLine, "bypassed DrawCache on ") < 2) {
+            if (why) *why = "opaque depthless (flat): expected >=2 DrawCache bypasses in summary, got: " + bypassLine;
+            return false;
+        }
+    }
+
+    // VR profile: opaque blend (nullptr), depth-writing draw followed by depth-state-only change to depthless,
+    // plus missing-depthHook fallback catching an unhooked depth change past a hot DrawCache.
+    {
+        lifecycle_fake::g_hookLive = true;
+        edvr::g_clockForTest = &lifecycle_fake::fakeClock;
+        edvr::g_runtimeProfile = edvr::RuntimeProfile::Vr;
+        edvr::flatQueryCut().reset();
+        Game g(h);
+        g.setup();
+        SceneCleanup cleanup(g.ctx);
+        for (auto& s : lifecycle_fake::g_slots) { s.ptr = nullptr; s.hash = 0; ++s.gen; }
+        edvr::engineVelocityConfigure(true);
+        g.ordinaryFrame();
+        g.beginFrame();
+        g.writeScene(g.sceneA.Get(), g.rows[0]);
+        g.pass(0, 1, 5);
+        if (!edvr::engineVelocityDrawSubstituted()) {
+            edvr::g_runtimeProfile = edvr::RuntimeProfile::Flat;
+            if (why) *why = "opaque depthless (VR): baseline depth-writing draw was not substituted";
+            return false;
+        }
+        g.setDepthState(depthReadGreater.Get(), 0);
+        edvr::engineVelocityBeforeDraw(g.ctx, true);
+        const bool subGreater = edvr::engineVelocityDrawSubstituted();
+        ComPtr<ID3D11PixelShader> psAfterDecline;
+        g.ctx->PSGetShader(&psAfterDecline, nullptr, nullptr);
+        g.setDepthState(depthReadEqual.Get(), 0);
+        edvr::engineVelocityBeforeDraw(g.ctx, true);
+        const bool subEqual = edvr::engineVelocityDrawSubstituted();
+        // Simulate missing depthHook in VR: DepthState falls back up front, so an unhooked depth-off change
+        // bypasses DrawCache and is still declined.
+        edvr::flatQueryCut().fallBack(edvr::FlatQuery::DepthState);
+        g.setDepthState(g.depthState.Get(), 0);
+        edvr::engineVelocityBeforeDraw(g.ctx, true);
+        const bool subBeforeUnhooked = edvr::engineVelocityDrawSubstituted();
+        g.ctx->OMSetDepthStencilState(depthDisabled.Get(), 0);
+        edvr::engineVelocityBeforeDraw(g.ctx, true);
+        const bool subAfterUnhooked = edvr::engineVelocityDrawSubstituted();
+        g.endFrame();
+        edvr::flatQueryCut().reset();
+        edvr::g_runtimeProfile = edvr::RuntimeProfile::Flat;
+        if (subGreater) { if (why) *why = "opaque depthless (VR): read-only GREATER opaque draw was substituted"; return false; }
+        if (psAfterDecline.Get() != g.ps.Get()) { if (why) *why = "opaque depthless (VR): declined draw did not restore the game's pixel shader"; return false; }
+        if (!subEqual) { if (why) *why = "opaque depthless (VR): read-only EQUAL opaque draw was declined"; return false; }
+        if (!subBeforeUnhooked) { if (why) *why = "opaque depthless (VR, fallen back): baseline depth-writing draw was not substituted"; return false; }
+        if (subAfterUnhooked) { if (why) *why = "opaque depthless (VR, fallen back): unhooked depth-off draw slipped past hot DrawCache"; return false; }
+    }
+    return true;
+}
+
+// Issue #331: flat supersampling changes must evict old-resolution marker planes past the 4-frame grace window
+// under real production Present clock ordering (NotePresentFrame(N+1) before FrameBoundary(ctx, true)), exempt
+// native-output-sized depths from size-mismatch churn at SS != 1.0x, and evict untouched planes past 120 idle frames.
+inline bool flatMarkerPlaneEvictionScene(const Harness& h, std::string* why) {
+    lifecycle_fake::g_hookLive = true;
+    edvr::g_clockForTest = &lifecycle_fake::fakeClock;
+    edvr::g_runtimeProfile = edvr::RuntimeProfile::Flat;
+    Game g(h);
+    g.setup();
+    SceneCleanup cleanup(g.ctx);
+    for (auto& s : lifecycle_fake::g_slots) { s.ptr = nullptr; s.hash = 0; ++s.gen; }
+    edvr::engineVelocityConfigure(true);
+    edvr::engineVelocityFlatLazy(true);
+    edvr::flatQueryCut().reset();
+    // Native display output is 64x36; start supersampled at 80x48 (1.25x).
+    edvr::engineVelocityNoteFlatOutputExtent(64, 36);
+    g.makeSource(80, 48);
+    auto refs = [](ID3D11Texture2D* t) { t->AddRef(); return t->Release(); };
+    ComPtr<ID3D11Texture2D> oldDepth = g.sourceDepth;
+    Emu<> e(h, g);
+    e.warmUp();
+    // Production Present order (device_hook.cpp): draws run under the current clock N, then Present advances
+    // g_frame via engineVelocityNotePresentFrame(N + 1) BEFORE vScreenFrameBoundary calls
+    // engineVelocityFrameBoundary(ctx, /*clockAlreadyAdvanced=*/true).
+    auto prodStartFrame = [&]() {
+        g.clearEye(0);
+        g.clearEye(1);
+        g.setPool(g.viewA.Get());
+        g.setScene(g.sceneA.Get());
+        g.setPs(g.ps.Get(), lifecycle_tests::kPsHash);
+        g.setBlend(nullptr);
+        g.writeScene(g.sceneA.Get(), g.rows[0]);
+        edvr::engineVelocityNoteSource(g.sourceDepth.Get(), g.sceneA.Get());
+        g.sourcePass(0);
+        e.exp = GameState{};
+        e.exp.ps = g.ps.Get();
+        e.exp.vs = g.vs.Get();
+        e.exp.blend = nullptr;
+        e.exp.dsv = g.sourceDsv.Get();
+        for (unsigned i = 0; i < 4; ++i) e.exp.rtv[i] = g.sourceRtv[i].Get();
+    };
+    auto prodPresent = [&]() {
+        e.action(FlatSubstEvent::kPresent, "the present");
+        edvr::engineVelocityFlatFrameEnd();
+        edvr::engineVelocityNotePresentFrame(++g.frame);
+        edvr::engineVelocityFrameBoundary(g.ctx, /*clockAlreadyAdvanced=*/true);
+        for (auto& s : lifecycle_fake::g_slots) ++s.gen;
+    };
+
+    // Advance one frame into production ordering so draws run at g.frame and prodPresent advances to g.frame+1.
+    edvr::engineVelocityNotePresentFrame(++g.frame);
+    prodStartFrame();
+    e.producer("eviction: draw at old supersampling size (80x48)");
+    prodPresent();
+    if (!e.ok) { if (why) *why = e.why; return false; }
+
+    // Switch supersampling to 40x24: Game::makeSource replaces g.sourceDepth/sourceDsv, leaving only our local ComPtr
+    // plus whatever ED-UP still retains on oldDepth.
+    const size_t switchMark = lifecycle_fake::g_log.size();
+    g.makeSource(40, 24);
+    // Through the 4-frame grace window (ages 1..4 under production ordering), oldDepth stays retained.
+    for (uint64_t f = 0; f < edvr::kFlatDepthSlotSizeMismatchGraceFrames; ++f) {
+        prodStartFrame();
+        e.producer("eviction: draw at new supersampling size (40x24) within grace");
+        prodPresent();
+        if (!e.ok) { if (why) *why = e.why; return false; }
+        if (refs(oldDepth.Get()) <= 1) {
+            if (why) *why = "80x48 depth texture evicted too early during size-mismatch grace window (step=" + std::to_string(f + 1) + ")";
+            return false;
+        }
+    }
+    // Frame +5 (age 5 > 4): old non-output 80x48 depth must be evicted as size-mismatch with exact age 5.
+    prodStartFrame();
+    e.producer("eviction: draw at new supersampling size (40x24) past grace");
+    prodPresent();
+    if (!e.ok) { if (why) *why = e.why; return false; }
+    const ULONG oldRefsAfterSwitch = refs(oldDepth.Get());
+    if (oldRefsAfterSwitch != 1) {
+        if (why) *why = "old-resolution depth texture still held after SS switch grace window (refs=" + std::to_string(oldRefsAfterSwitch) + ")";
+        return false;
+    }
+    const std::string sizeLine = lifecycle_tests::lastLine("engine motion: flat marker plane evicted", switchMark);
+    if (sizeLine.empty() || sizeLine.find("size-mismatch") == std::string::npos ||
+        sizeLine.find("80x48") == std::string::npos || sizeLine.find("age 5,") == std::string::npos) {
+        if (why) *why = "expected size-mismatch eviction log for 80x48 at age 5, got: " + sizeLine;
+        return false;
+    }
+
+    // Native-output-sized depth (64x36 == outputExtent) touched while SS is 40x24: must NOT churn on size-mismatch
+    // past the 4-frame grace window, and must release cleanly as idle past 120 untouched frames.
+    g.makeSource(64, 36);
+    ComPtr<ID3D11Texture2D> nativeDepth = g.sourceDepth;
+    prodStartFrame();
+    e.producer("eviction: draw native-output depth (64x36)");
+    prodPresent();
+    if (!e.ok) { if (why) *why = e.why; return false; }
+    const size_t nativeMark = lifecycle_fake::g_log.size();
+    g.makeSource(40, 24);
+    const uint32_t nativeGapFrames = 10;
+    for (uint32_t i = 0; i < nativeGapFrames; ++i) {
+        prodStartFrame();
+        e.producer("eviction: draw 40x24 scene while 64x36 native depth sits untouched");
+        prodPresent();
+        if (!e.ok) { if (why) *why = e.why; return false; }
+    }
+    if (refs(nativeDepth.Get()) <= 1) {
+        if (why) *why = "native-output 64x36 depth texture was evicted as size-mismatch instead of being exempt";
+        return false;
+    }
+    if (!lifecycle_tests::lastLine("engine motion: flat marker plane evicted", nativeMark).empty()) {
+        if (why) *why = "unexpected eviction logged for native-output 64x36 depth during 10-frame gap";
+        return false;
+    }
+
+    // Idle eviction under production clock ordering: drop Game's refs to 40x24 and advance without drawing.
+    // nativeDepth already has age=10, so after 110 more frames its age is 120 (still retained); on frame +111 (age 121)
+    // nativeDepth evicts as idle; after 10 more frames (40x24 age 121) 40x24 evicts as idle too.
+    ComPtr<ID3D11Texture2D> idleDepth = g.sourceDepth;
+    g.sourceDsv.Reset();
+    g.sourceDepth.Reset();
+    g.ctx->OMSetRenderTargets(0, nullptr, nullptr);
+    const size_t idleMark = lifecycle_fake::g_log.size();
+    const uint32_t nativeRemain = edvr::kSourceIdleFrames - nativeGapFrames;
+    for (uint32_t i = 0; i < nativeRemain; ++i) {
+        edvr::engineVelocityNotePresentFrame(++g.frame);
+        edvr::engineVelocityFrameBoundary(g.ctx, /*clockAlreadyAdvanced=*/true);
+    }
+    if (refs(nativeDepth.Get()) <= 1 || refs(idleDepth.Get()) <= 1) {
+        if (why) *why = "depth texture evicted too early before the 120-frame idle limit";
+        return false;
+    }
+    edvr::engineVelocityNotePresentFrame(++g.frame);
+    edvr::engineVelocityFrameBoundary(g.ctx, /*clockAlreadyAdvanced=*/true);
+    if (refs(nativeDepth.Get()) != 1) {
+        if (why) *why = "native-output 64x36 depth texture still held past 120 idle frames (refs=" + std::to_string(refs(nativeDepth.Get())) + ")";
+        return false;
+    }
+    for (uint32_t i = 0; i < nativeGapFrames - 1; ++i) {
+        edvr::engineVelocityNotePresentFrame(++g.frame);
+        edvr::engineVelocityFrameBoundary(g.ctx, /*clockAlreadyAdvanced=*/true);
+    }
+    if (refs(idleDepth.Get()) <= 1) {
+        if (why) *why = "40x24 depth texture evicted too early before the 120-frame idle limit";
+        return false;
+    }
+    edvr::engineVelocityNotePresentFrame(++g.frame);
+    edvr::engineVelocityFrameBoundary(g.ctx, /*clockAlreadyAdvanced=*/true);
+    const ULONG idleRefsAfter = refs(idleDepth.Get());
+    if (idleRefsAfter != 1) {
+        if (why) *why = "40x24 depth texture still held past the 120-frame idle limit (refs=" + std::to_string(idleRefsAfter) + ")";
+        return false;
+    }
+    const std::string idleLine = lifecycle_tests::lastLine("engine motion: flat marker plane evicted", idleMark);
+    if (idleLine.empty() || idleLine.find("idle") == std::string::npos ||
+        idleLine.find("40x24") == std::string::npos || idleLine.find("age 121,") == std::string::npos) {
+        if (why) *why = "expected idle eviction log for 40x24 marker plane at age 121, got: " + idleLine;
+        return false;
+    }
+    return true;
+}
+
 // --- The faults: the policy with one restore dropped ---------------------------------------------------------------
 struct FaultKeepOnOtherDraw : edvr::FlatSubstNoFaults { static constexpr bool keepOnOtherDraw = true; };
 struct FaultKeepOnDispatch : edvr::FlatSubstNoFaults { static constexpr bool keepOnDispatch = true; };
@@ -1261,11 +1573,11 @@ inline void run(const Harness& h) {
         h.check(kept < perDraw, "flat lazy: and short runs are still cheaper than restoring after every draw");
     }
 
-    // A change nothing hooked, on a checking frame and off one, for the blend state and for the render targets.
-    for (int what = 0; what < 2; ++what) {
-        const Unhooked kind = what == 0 ? Unhooked::Blend : Unhooked::Targets;
-        const edvr::FlatQuery query = what == 0 ? edvr::FlatQuery::GameBlend : edvr::FlatQuery::GameTargets;
-        const char* name = what == 0 ? "blend state" : "render targets";
+    // A change nothing hooked, on a checking frame and off one, for the blend state, the render targets and the depth-stencil state.
+    for (int what = 0; what < 3; ++what) {
+        const Unhooked kind = what == 0 ? Unhooked::Blend : what == 1 ? Unhooked::Targets : Unhooked::DepthState;
+        const edvr::FlatQuery query = what == 0 ? edvr::FlatQuery::GameBlend : what == 1 ? edvr::FlatQuery::GameTargets : edvr::FlatQuery::DepthState;
+        const char* name = what == 0 ? "blend state" : what == 1 ? "render targets" : "depth-stencil state";
         const CutOutcome checked = unhookedScene(h, kind, true);
         if (!checked.held) std::printf("  flat lazy: the %s change on a checking frame failed at: %s\n", name, checked.why.c_str());
         h.check(checked.held, (std::string("flat lazy: the context is the game's again after a ") + name + " change nothing hooked, on a checking frame").c_str());
@@ -1277,6 +1589,18 @@ inline void run(const Harness& h) {
         const CutOutcome off = unhookedScene(h, kind, false);
         h.check(!off.held && off.counts.mismatched[static_cast<unsigned>(query)] == 0,
                 (std::string("flat lazy: off a checking frame the ") + name + " change nothing hooked is NOT seen: the stale answer is used (what one frame in 64 bounds)").c_str());
+    }
+    {
+        std::string depthlessWhy;
+        const bool depthlessOk = opaqueDepthlessScene(h, &depthlessWhy);
+        if (!depthlessOk) std::printf("  flat lazy: opaque depthless failed at: %s\n", depthlessWhy.c_str());
+        h.check(depthlessOk, "flat lazy: opaque depthless keyed draws are declined in flat and VR while EQUAL stays substituted");
+    }
+    {
+        std::string evictWhy;
+        const bool evicted = flatMarkerPlaneEvictionScene(h, &evictWhy);
+        if (!evicted) std::printf("  flat lazy: marker plane eviction failed at: %s\n", evictWhy.c_str());
+        h.check(evicted, "flat lazy: flat marker planes evict old-resolution depths on SS switch and past 120 idle frames");
     }
     {
         std::string releaseWhy;
@@ -1324,9 +1648,9 @@ inline void run(const Harness& h) {
             h.check(n >= 6 && lazy.perRun[n - 4] == 0 && lazy.perRun[n - 3] == 0 && lazy.perRun[n - 2] > 0 && lazy.perRun[n - 1] == 0,
                     "guard G5: a guarded draw with nothing rebound since the last costs no D3D call; the first after the game set t3 re-binds the private one");
             // The second guarded draw of a group (index 1: both set their shaders, so both take the slow half) binds nothing, flushes nothing and copies
-            // nothing: the depth-state read and little else. Restoring after each draw, or flushing at every overlay draw, would cost ten.
-            h.check(lazy.perRun.size() > 1 && lazy.perRun[1] <= 4 && eager.perRun[1] >= 10,
-                    "guard G5: the second guarded draw of a group costs at most 4 D3D calls kept bound, against ten restoring after each draw");
+            // nothing: the depth-state check now shortcuts through FlatQuery::DepthState too. Restoring after each draw, or flushing at every overlay draw, costs nine.
+            h.check(lazy.perRun.size() > 1 && lazy.perRun[1] <= 4 && eager.perRun[1] >= 9,
+                    "guard G5: the second guarded draw of a group costs at most 4 D3D calls kept bound, against nine restoring after each draw");
         }
         // The overlay guard's verification, remembered (engine_velocity.cpp, GuardVerified): the form that restores after every draw uses it on each
         // draw. The same sequence with the guard reading the context on every draw, as it did, and with the verification remembered while nothing it

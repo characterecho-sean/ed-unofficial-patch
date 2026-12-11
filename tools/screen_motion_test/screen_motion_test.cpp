@@ -91,7 +91,7 @@ bool engineVelocitySourceViews(ID3D11Texture2D*,EngineVelocityViews* out){if(out
 void engineVelocityNotePanelPixels(uint32_t,uint32_t,uint32_t,uint32_t,uint32_t,uint32_t,uint32_t,uint32_t,uint32_t){}
 // The hangar cases: vs_EB52 stands for a pool family, vs_AACF for a pool
 // family that is also a first-person weapon or tool shader.
-constexpr uint64_t testPoolVs=0xEB5234DB6ADB491Dull,testWeaponVs=0xAACFDCF2FB9AD809ull;
+constexpr uint64_t testPoolVs=0x2778CA603B194DB9ull,testWeaponVs=0xB2652AC486875E77ull;
 bool engineVelocityPoolFamilyVs(uint64_t h) noexcept {return h==testPoolVs || h==testWeaponVs;}
 bool weaponMotionFamilyVs(uint64_t h){return h==testWeaponVs;}
 void* testDsv=nullptr;
@@ -151,9 +151,9 @@ int main(int argc,char** argv){
     td.Format=DXGI_FORMAT_R32_TYPELESS;td.BindFlags=D3D11_BIND_DEPTH_STENCIL|D3D11_BIND_SHADER_RESOURCE;
     hr(dev->CreateTexture2D(&td,nullptr,&depth));D3D11_DEPTH_STENCIL_VIEW_DESC dd{};dd.Format=DXGI_FORMAT_D32_FLOAT;dd.ViewDimension=D3D11_DSV_DIMENSION_TEXTURE2D;
     ComPtr<ID3D11DepthStencilView> ds;hr(dev->CreateDepthStencilView(depth.Get(),&dd,&ds));
-    float source[276][4]{},camera[276][4]{},model[12][4]{},size[2]={1,1};
-    source[270][0]=source[271][1]=source[272][3]=1;source[273][2]=.025f;
-    camera[270][0]=camera[271][1]=camera[272][3]=1;camera[273][2]=.025f;
+    float source[275][4]{},camera[275][4]{},model[12][4]{},size[2]={1,1};
+    source[269][0]=source[270][1]=source[271][3]=1;source[272][2]=.025f;
+    camera[269][0]=camera[270][1]=camera[271][3]=1;camera[272][2]=.025f;
     model[9][0]=model[10][1]=model[11][2]=model[11][3]=1;
     auto sc=buf(sizeof(source),D3D11_BIND_CONSTANT_BUFFER),ec=buf(sizeof(camera),D3D11_BIND_CONSTANT_BUFFER),mc=buf(sizeof(model),D3D11_BIND_CONSTANT_BUFFER),vb=buf(sizeof(size),D3D11_BIND_VERTEX_BUFFER,size);
     auto vsCode=compile("struct O{float2 uv:__USER_VERTEX_M_TEXCOORD0;float4 p:SV_Position;};O main(uint id:SV_VertexID){O o;o.uv=float2((id<<1)&2,id&2);o.p=float4(o.uv*float2(2,-2)+float2(-1,1),0,1);return o;}","vs_5_0");
@@ -165,12 +165,12 @@ int main(int argc,char** argv){
     auto sourceDraw=[&](){
         ID3D11ShaderResourceView* none=nullptr;ctx->PSSetShaderResources(0,1,&none);
         ctx->OMSetRenderTargets(1,rt.GetAddressOf(),ds.Get());ctx->ClearDepthStencilView(ds.Get(),D3D11_CLEAR_DEPTH,.0025f,0);
-        testRtv=rt.Get();testVs=0xACE405F428C17EF6ull;testPs=0;
+        testRtv=rt.Get();testVs=0xC57D51F9B5CAC21Full;testPs=0;
         ctx->UpdateSubresource(sc.Get(),0,nullptr,source,0,0);ctx->VSSetConstantBuffers(1,1,sc.GetAddressOf());screenMotionSource(ctx.Get(),W,H);
     };
     auto screenDraw=[&](int e){
         ctx->OMSetRenderTargets(1,er[e].GetAddressOf(),nullptr);ctx->PSSetShaderResources(0,1,csrv.GetAddressOf());
-        testVs=0x5C36AF051B98B9F1ull;testPs=0xCFE84157BC76E921ull;testRtv=er[e].Get();
+        testVs=0x354FFA688F456FB6ull;testPs=0xCFE84157BC76E921ull;testRtv=er[e].Get();
         ctx->UpdateSubresource(ec.Get(),0,nullptr,camera,0,0);ctx->UpdateSubresource(mc.Get(),0,nullptr,model,0,0);
         ID3D11Buffer* cb[2]={mc.Get(),ec.Get()};ctx->VSSetConstantBuffers(0,2,cb);screenMotionDraw(ctx.Get(),draw,6,1,0,0,0);
         ComPtr<ID3D11RenderTargetView> after;ctx->OMGetRenderTargets(1,&after,nullptr);check(after.Get()==er[e].Get(),"game colour target restored");
@@ -181,7 +181,7 @@ int main(int argc,char** argv){
     sourceDraw();check(testSourceNotes==1,"each source frame names its depth to the engine path (its MRT6 slot target follows it)");
     check(testSourceScene==sc.Get(),"the naming hands the engine path the camera its draw reads (VS b1), for the source's camera rule");
     screenDraw(0);screenDraw(1);check(!screenMotionView(0,W,H),"first source frame has no invented history");
-    screenMotionFrameBoundary(ctx.Get());source[275][0]=.1f;sourceDraw();
+    screenMotionFrameBoundary(ctx.Get());source[274][0]=.1f;sourceDraw();
     // The game clears depth later in the frame: read completed depth now,
     // not a premature copy at the first terrain draw.
     ctx->ClearDepthStencilView(ds.Get(),D3D11_CLEAR_DEPTH,.005f,0);screenDraw(0);screenDraw(1);
@@ -192,7 +192,7 @@ int main(int argc,char** argv){
     // Original source UI alpha (including discard), straight/premultiplied
     // blend contracts, source identity and per-frame mask lifetime.
     {
-        screenMotionFrameBoundary(ctx.Get());source[275][0]+=.1f;sourceDraw();
+        screenMotionFrameBoundary(ctx.Get());source[274][0]+=.1f;sourceDraw();
         auto uc=compile("float4 main(float2 uv:__USER_VERTEX_M_TEXCOORD0,float4 p:SV_Position):SV_Target{if(p.x>48)discard;return float4(0,1,0,p.x<16?0:p.x<32?.25:1);}","ps_5_0");
         ComPtr<ID3D11PixelShader> up;hr(dev->CreatePixelShader(uc->GetBufferPointer(),uc->GetBufferSize(),nullptr,&up));
         D3D11_BLEND_DESC ub{};auto& r=ub.RenderTarget[0];r.BlendEnable=TRUE;r.SrcBlend=D3D11_BLEND_SRC_ALPHA;r.DestBlend=D3D11_BLEND_INV_SRC_ALPHA;r.BlendOp=D3D11_BLEND_OP_ADD;
@@ -203,7 +203,7 @@ int main(int argc,char** argv){
         ctx->PSSetShader(up.Get(),nullptr,0);ctx->OMSetBlendState(blend.Get(),nullptr,~0u);ctx->OMSetDepthStencilState(uds.Get(),14);
         const float live[4]={.125f,.25f,.5f,1};ctx->ClearRenderTargetView(rt.Get(),live);auto liveBefore=read(dev.Get(),ctx.Get(),colour.Get());
         auto uiDraw=[&](){screenMotionUiDraw(ctx.Get(),draw,6,1,0,0,0);};
-        testVs=0xB10B032BDFD46700ull;testPs=0;uiDraw();check(!g.ui,"unknown material cannot allocate or mark source UI");
+        testVs=0x40A7736ED56EF38Full;testPs=0;uiDraw();check(!g.ui,"unknown material cannot allocate or mark source UI");
         testPs=0xDB899F4BD577F2E5ull;uiDraw();check(g.uiDraws==1,"known source GUI draw captured");
         auto coverage=read(dev.Get(),ctx.Get(),g.ui.Get());
         for(UINT y=0;y<H;++y)for(UINT x=0;x<W;++x)check(std::fabs(coverage[y*W+x]-(x<16||x>=48?1:x<32?191/255.f:0))<1e-6,"original alpha and discard determine coverage, independent of RGB");
@@ -215,7 +215,7 @@ int main(int argc,char** argv){
         ComPtr<ID3D11PixelShader> restoredPs;ctx->PSGetShader(&restoredPs,nullptr,nullptr);check(restoredPs.Get()==up.Get(),"UI reissue uses and preserves original shader");
         for(float z:read(dev.Get(),ctx.Get(),depth.Get()))check(std::fabs(z-.0025f)<1e-6,"UI coverage cannot write game depth");
         check(read(dev.Get(),ctx.Get(),colour.Get())==liveBefore,"UI coverage cannot change source colour");
-        for(auto pair:{std::pair{0xB10B032BDFD46700ull,0xDB899F4BD577F2E5ull},std::pair{0xC4B4B334B26E81A9ull,0x0146ABCC53240479ull},std::pair{0xA888D51024D9798Eull,0x015EF9349EC097E8ull}}){
+        for(auto pair:{std::pair{0x40A7736ED56EF38Full,0xDB899F4BD577F2E5ull},std::pair{0xB232077D472397FDull,0x72B92CF7CB0182D0ull},std::pair{0xF8B8F9BD03EE64A5ull,0x015EF9349EC097E8ull}}){
             testVs=pair.first;testPs=pair.second;ub.RenderTarget[0].SrcBlend=D3D11_BLEND_ONE;
             ComPtr<ID3D11BlendState> premult;hr(dev->CreateBlendState(&ub,&premult));ctx->OMSetBlendState(premult.Get(),nullptr,~0u);
             unsigned before=g.uiDraws;uiDraw();check(g.uiDraws==before+1,"all observed GUI pairs support premultiplied alpha");
@@ -232,7 +232,7 @@ int main(int argc,char** argv){
         screenMotionFrameBoundary(ctx.Get());sourceDraw();screenDraw(0);
         auto a=read(dev.Get(),ctx.Get(),g.eyes[0].map.Get());for(UINT i=0;i<W*H;++i)check(a[i*4+3]!=3,"absent source UI cannot retain stale coverage");
         screenMotionFrameBoundary(ctx.Get());sourceDraw();ctx->PSSetShader(up.Get(),nullptr,0);ctx->OMSetBlendState(blend.Get(),nullptr,~0u);ctx->OMSetDepthStencilState(uds.Get(),14);
-        testVs=0xA888D51024D9798Eull;testPs=0x015EF9349EC097E8ull;uiDraw();
+        testVs=0xF8B8F9BD03EE64A5ull;testPs=0x015EF9349EC097E8ull;uiDraw();
         coverage=read(dev.Get(),ctx.Get(),g.ui.Get());check(std::fabs(coverage[20]-191/255.f)<1e-6,"new source frame clears previous opacity");
         ctx->PSSetShader(ps.Get(),nullptr,0);screenDraw(0);
     }
@@ -271,7 +271,7 @@ int main(int argc,char** argv){
         ComPtr<ID3D11Texture2D> mt;ComPtr<ID3D11ShaderResourceView> mv;hr(dev->CreateTexture2D(&motionDesc,&mi,&mt));hr(dev->CreateShaderResourceView(mt.Get(),nullptr,&mv));
         testWeaponMotion=mv.Get();
         for(int pass=0;pass<4;++pass){
-            screenMotionFrameBoundary(ctx.Get());source[275][0]+=.1f;sourceDraw();
+            screenMotionFrameBoundary(ctx.Get());source[274][0]+=.1f;sourceDraw();
             check(bool(g.stencilSrv),"stencil SRV created from source depth");
             ctx->ClearDepthStencilView(ds.Get(),D3D11_CLEAR_STENCIL,1,pass==2?4:20);
             g.weapon=pass!=1;
@@ -299,7 +299,7 @@ int main(int argc,char** argv){
             D3D11_SUBRESOURCE_DATA ni{};ni.pSysMem=motionNew.data();ni.SysMemPitch=W*16;
             ComPtr<ID3D11Texture2D> nt;ComPtr<ID3D11ShaderResourceView> nv;hr(dev->CreateTexture2D(&motionDesc,&ni,&nt));hr(dev->CreateShaderResourceView(nt.Get(),nullptr,&nv));
             auto eyeMap=[&](float depthValue,unsigned stencil,ID3D11ShaderResourceView* weaponMap){
-                testWeaponMotion=weaponMap;screenMotionFrameBoundary(ctx.Get());source[275][0]+=.1f;sourceDraw();
+                testWeaponMotion=weaponMap;screenMotionFrameBoundary(ctx.Get());source[274][0]+=.1f;sourceDraw();
                 ctx->ClearDepthStencilView(ds.Get(),D3D11_CLEAR_DEPTH|D3D11_CLEAR_STENCIL,depthValue,UINT8(stencil));
                 g.weapon=true;screenDraw(0);
                 ID3D11ShaderResourceView* unbind=nullptr;ctx->PSSetShaderResources(11,1,&unbind);
@@ -344,12 +344,12 @@ int main(int argc,char** argv){
             const unsigned notes=testSourceNotes;
             for(int f=0;f<8;++f){
                 screenMotionFrameBoundary(ctx.Get());sourceDraw();
-                testVs=0x5C36AF051B98B9F1ull;testPs=0xCFE84157BC76E921ull;testRtv=er[0].Get();
+                testVs=0x354FFA688F456FB6ull;testPs=0xCFE84157BC76E921ull;testRtv=er[0].Get();
                 check(screenMotionRecognize(),"the screen composite's shader pair is recognised");
                 check(!screenMotionView(0,W,H)&&!screenMotionView(1,W,H),"a route frame draws no per-eye screen motion");
             }
             check(testSourceNotes==notes+8,"recognition alone keeps naming the world's source, frame after frame");
-            check(!(testVs=0x1ull,testPs=0xCFE84157BC76E921ull,screenMotionRecognize())&&!(testVs=0x5C36AF051B98B9F1ull,testPs=0x1ull,screenMotionRecognize()),"...and only the screen composite's PAIR is recognised (either half alone is not)");
+            check(!(testVs=0x1ull,testPs=0xCFE84157BC76E921ull,screenMotionRecognize())&&!(testVs=0x354FFA688F456FB6ull,testPs=0x1ull,screenMotionRecognize()),"...and only the screen composite's PAIR is recognised (either half alone is not)");
             // The control: no recognition at all -- the naming runs out two frames after the last screen.
             const unsigned before=testSourceNotes;
             for(int f=0;f<8;++f){screenMotionFrameBoundary(ctx.Get());sourceDraw();}
@@ -361,12 +361,12 @@ int main(int argc,char** argv){
         // composite -- so vscreen.cpp recognises a taken screen itself, behind uiLayerMapsOn().
         {
             // A composite this frame arms the naming again (the control above let it run out).
-            screenMotionFrameBoundary(ctx.Get());testVs=0x5C36AF051B98B9F1ull;testPs=0xCFE84157BC76E921ull;testRtv=er[0].Get();screenMotionRecognize();
+            screenMotionFrameBoundary(ctx.Get());testVs=0x354FFA688F456FB6ull;testPs=0xCFE84157BC76E921ull;testRtv=er[0].Get();screenMotionRecognize();
             const unsigned t0=testSourceNotes;
             detail::g_uiLayerRedirecting=true;
             for(int f=0;f<8;++f){
                 screenMotionFrameBoundary(ctx.Get());sourceDraw();
-                testVs=0x5C36AF051B98B9F1ull;testPs=0xCFE84157BC76E921ull;testRtv=er[0].Get();
+                testVs=0x354FFA688F456FB6ull;testPs=0xCFE84157BC76E921ull;testRtv=er[0].Get();
                 check(screenMotionRecognize(),"a taken screen composite is recognised by the same step the route uses (it does not read uiLayerRedirecting)");
                 screenDraw(0);   // the per-eye call: stands aside for a draw the layer took
                 check(!screenMotionView(0,W,H),"...and a taken composite still draws no per-eye screen motion");
@@ -380,7 +380,7 @@ int main(int argc,char** argv){
             // The naming is told to the layer, once, attributed to the layer's own frame count; a frame that names nothing tells it nothing.
             detail::g_uiLayerGateFrame=100;detail::g_uiLayerNamedAt=~0ull;
             screenMotionFrameBoundary(ctx.Get());
-            testVs=0x5C36AF051B98B9F1ull;testPs=0xCFE84157BC76E921ull;testRtv=er[0].Get();
+            testVs=0x354FFA688F456FB6ull;testPs=0xCFE84157BC76E921ull;testRtv=er[0].Get();
             screenMotionRecognize();
             const unsigned t2=testSourceNotes;
             sourceDraw();
@@ -403,7 +403,7 @@ int main(int argc,char** argv){
         ID3D11Buffer* cb[5]={sc.Get(),oldCb.Get(),mc.Get(),ec.Get(),e.settings.Get()};ctx->PSSetConstantBuffers(2,5,cb);
         ctx->PSSetShader(g.ps.Get(),nullptr,0);ctx->OMSetRenderTargets(1,preciseRtv.GetAddressOf(),nullptr);ctx->OMSetBlendState(g.blend.Get(),nullptr,~0u);ctx->OMSetDepthStencilState(g.ds.Get(),0);
         ID3D11ShaderResourceView* srv[2]={g.depthSrv.Get(),e.sizeSrv[0].Get()};ctx->PSSetShaderResources(8,2,srv);
-        float old[276][4]{},settings[12]{},uv[4]{},expected[2]{};   // the fixture carries shape and extent; engine stays 0
+        float old[275][4]{},settings[12]{},uv[4]{},expected[2]{};   // the fixture carries shape and extent; engine stays 0
         for(UINT k=0;k<n;++k){
             f.read(reinterpret_cast<char*>(source),sizeof(source));f.read(reinterpret_cast<char*>(old),sizeof(old));f.read(reinterpret_cast<char*>(model),sizeof(model));f.read(reinterpret_cast<char*>(camera),sizeof(camera));
             f.read(reinterpret_cast<char*>(settings),8*sizeof(float));f.read(reinterpret_cast<char*>(size),sizeof(size));f.read(reinterpret_cast<char*>(uv),sizeof(uv));f.read(reinterpret_cast<char*>(expected),sizeof(expected));check(bool(f),"fixture complete");

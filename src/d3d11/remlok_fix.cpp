@@ -258,9 +258,9 @@ float effectiveScale() {
 }  // namespace
 
 // F25: the on-foot visor edge. census_skip of vs:B553BB479B7C0B97 removed it on foot (Sean, F24 flight). The draw is a fullscreen triangle, once per
-// eye before the tonemap, with a DSV bound, PS 68ABCB9FEF6CA66C, RT 2016x2016 R11G11B10, SRV2 1024x1024 BC4 and SRV3 512x512 BC5.
+// eye before the tonemap, with a DSV bound, PS 4699FD1D4843BE5C, RT 2016x2016 R11G11B10, SRV2 1024x1024 BC4 and SRV3 512x512 BC5.
 constexpr uint64_t kOnFootVisorVs = kRemlokOnFootVisorVs;   // remlok_fix.h: the draw path's inline test reads the same constant
-constexpr uint64_t kOnFootVisorPs = 0x68ABCB9FEF6CA66Cull;
+constexpr uint64_t kOnFootVisorPs = 0x4699FD1D4843BE5Cull;
 constexpr uint32_t kOnFootVisorRt = 2016, kOnFootVisorRtFormat = 26;   // DXGI_FORMAT_R11G11B10_FLOAT
 bool onFootVisorMatches() {
     // F26: the VS alone (census_skip proved it unique to the visor edge; the flight's attribute check did not reject it on foot).
@@ -268,14 +268,14 @@ bool onFootVisorMatches() {
 }
 
 // ---- F27: the on-foot visor's per-eye pixel shader ---------------------------------------------------------------------------------------
-// PS 68ABCB9FEF6CA66C draws the visor edge lines with a screen-x-keyed weight (`add_sat r2.z, |r2.z|, -0.666667`): 1 at both eye edges, 0 in the
+// PS 4699FD1D4843BE5C draws the visor edge lines with a screen-x-keyed weight (`add_sat r2.z, |r2.z|, -0.666667`): 1 at both eye edges, 0 in the
 // middle, so the lines show on both sides. The LEFT variant makes the operand -|r2.z| (weight 1 at x = 0, the temple; 0 for x >= 0.5); the RIGHT
 // variant drops the modifier (weight 1 at x = 1, the temple; 0 for x <= 0.5). The change is one byte: the extended operand token's modifier at file
 // offset 1724 (0x81 abs -> 0x41 neg, or -> 0x01 none). The length is unchanged, and the DXBC checksum (header bytes 4-19) is recomputed. The 20 bytes
 // from offset 1720 must match first, or the variant is refused. The variant is bound by the eye identity (the bound target's eye from the eye filing,
 // NOT parity); remlok_swap_eyes swaps the two as a control. Only the outer mode uses it; the draw is not scissored any more.
 namespace {
-constexpr uint64_t kVisorPsHash = 0x68ABCB9FEF6CA66Cull;
+constexpr uint64_t kVisorPsHash = 0x4699FD1D4843BE5Cull;
 constexpr size_t kVisorEyeOffset = 1724;
 const uint8_t kVisorEyeSeq[20] = {0x2A, 0x00, 0x10, 0x80, 0x81, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x01, 0x40, 0x00, 0x00, 0xAB, 0xAA, 0x2A, 0xBF};
 std::vector<uint8_t> g_visorPsBytes;               // the game's bytecode, kept when the game creates the shader
@@ -852,7 +852,7 @@ ID3D11PixelShader* visorVariant(ID3D11DeviceContext* ctx, bool right) {
         }
         if (dev) dev->Release();
         if (why.empty()) {
-            Log::get().note("remlok lines (on foot): patched PS created (L, R): the visor's edge weight is per eye (68ABCB9FEF6CA66C, byte 1724 %s / %s, checksum recomputed)",
+            Log::get().note("remlok lines (on foot): patched PS created (L, R): the visor's edge weight is per eye (4699FD1D4843BE5C, byte 1724 %s / %s, checksum recomputed)",
                             "0x41", "0x01");
         } else {
             ++g_visorRefusals;

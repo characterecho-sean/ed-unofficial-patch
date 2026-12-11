@@ -1,7 +1,7 @@
 // The VR camera census, the pure half (design doc section 82, "Pre-build findings and the stop").
 //
 // THE QUESTION. In VR on foot the game draws the world once (a flat "screen" camera) and then one composite draw an
-// eye whose VS reads b1 rows 270..273, a per-eye camera matrix in the composer's layout. The VR world route will
+// eye whose VS reads b1 rows 269..272, a per-eye camera matrix in the composer's layout. The VR world route will
 // jitter the WORLD camera through the camera injector's detour; that phase must not reach the eye cameras. The
 // injector admits every kind-3 camera, and no signal is known that tells an eye camera from the world's:
 //   (A) a field signature at the refresh (aspect, near, field of view, the bound pair, the viewport),
@@ -144,7 +144,7 @@ inline bool vrCensusTangents(const VrCensusSig& sig, float out[4]) {
     return true;
 }
 
-// Rows 270..273 of the scene constant buffer as the composer (FUN_140596930) writes them for this camera (B): the
+// Rows 270..273 of the scene constant buffer as the composer (FUN_140599150) writes them for this camera (B): the
 // source axes rows (lane 3 masked to zero) times the projection, with the projection's own translation row last -- the
 // model's composeSceneCb, term for term. It is what the composer WOULD write given the derived blocks, so it is only
 // offered when the projection is clean (flag bit 4 clear): after the body ran, a dirty projection means the composer
@@ -623,7 +623,7 @@ private:
 // EPISODE is one frame sampled kVrCensusEpisodeDelay frames after a trigger, whatever that frame is:
 //   - every refresh call of it is recorded (aboard ones included) in a buffer of its own, and tallied by kind and caller over ALL of them;
 //   - at its first draw into each kind of depth the 2D screen's size, or an eye's (per eye where the depth probe knows it) the vertex and pixel shader,
-//     whether the draw writes depth, the size of the VS constant buffer at slot 1 and its rows 270..273, read back, are kept (the JOIN); another
+//     whether the draw writes depth, the size of the VS constant buffer at slot 1 and its rows 269..272, read back, are kept (the JOIN); another
 //     vertex and pixel shader pair into the same depth is a row of its own with the same facts and no readback of rows;
 //   - at the boundary that ends it the join's rows and the temporal pass's chosen rows are matched, in memory, against every call recorded, and it prints.
 // A trigger is: the journal's on-foot reading flips either way; the naming of the 2D screen's source flips and holds for kVrCensusNamingHold frames;
@@ -631,7 +631,7 @@ private:
 // kVrCensusMaxEpisodes were taken, is counted and never sampled, and the census says so once.
 constexpr uint32_t kVrCensusEpisodeDelay = 30;    // frames from a trigger to the frame it samples
 constexpr uint32_t kVrCensusNamingHold = 3;       // frames a flip of the naming must hold to be a trigger (the world route's grace)
-constexpr float kVrCensusRowsTol = 1.0e-5f;       // two sets of rows 270..273 are one camera's within this (the reader's own join rule)
+constexpr float kVrCensusRowsTol = 1.0e-5f;       // two sets of rows 269..272 are one camera's within this (the reader's own join rule)
 constexpr float kVrCensusAxesTol = 1.0e-4f;       // the pass's rows and a call's view axes are one pose within this
 
 enum class VrCensusTriggerKind : uint8_t { KeyOn, Foot, Naming, Gui };
@@ -776,7 +776,7 @@ struct VrCensusEpisodeFrame {
     uint32_t truncated() const { return calls - recorded; }
 };
 
-// Which recorded calls composed exactly these rows (rows 270..273, sixteen floats, within `tol`): the number of them, and the first `max` ordinals (1-based,
+// Which recorded calls composed exactly these rows (rows 269..272, sixteen floats, within `tol`): the number of them, and the first `max` ordinals (1-based,
 // the n= of the call line). A call whose rows are not valid (a dirty projection) matches nothing.
 inline uint32_t vrCensusMatchRows(const VrCensusEpisodeFrame& f, const float rows[16], float tol, uint32_t* ordinals, uint32_t max) {
     uint32_t count = 0;
@@ -856,7 +856,7 @@ inline uint32_t vrCensusSelectCalls(const VrCensusEpisodeFrame& f, const bool* m
 // The join: where an episode's draws went, by kind of depth. A DEPTH is the screen's (a draw into a depth of the 2D screen's size) or an eye's (an
 // eye-sized depth; the eye where the depth probe's scene pair says it, else unknown). Each distinct (depth, vertex shader, pixel shader) is a row, the first
 // kVrCensusJoinRows of an episode: its first draw's ordinal, how many draws it took, and what the first draw bound. The FIRST row of each depth also has the
-// b1 rows 270..273 read back (at most four readbacks an episode: each stalls once).
+// b1 rows 269..272 read back (at most four readbacks an episode: each stalls once).
 enum class VrCensusJoinDepth : uint8_t { Screen, Eye0, Eye1, EyeUnknown, kCount };
 inline const char* vrCensusJoinDepthName(VrCensusJoinDepth d) { return d == VrCensusJoinDepth::Screen ? "screen" : "eye"; }
 inline const char* vrCensusJoinEyeName(VrCensusJoinDepth d) {
@@ -872,7 +872,7 @@ struct VrCensusJoinRow {
     bool b1Bound = false;           // a constant buffer was bound at VS slot 1
     uint64_t b1 = 0;                // ...its pointer, as an identity
     uint32_t b1First = 0, b1Bytes = 0;   // ...its first constant (16-byte units) and its byte width
-    bool rowsAsked = false;         // this row was the first of its depth: its rows 270..273 were read back
+    bool rowsAsked = false;         // this row was the first of its depth: its rows 269..272 were read back
     bool rowsRead = false;          // ...and the readback worked
     const char* why = nullptr;      // why the rows are absent: "skip" (not the depth's first row), or the readback's reason
     float rows[16] = {};
@@ -1306,7 +1306,7 @@ inline int vrCensusFormatJoin(char* out, size_t size, uint32_t episode, uint32_t
     }
     return static_cast<int>(o.n);
 }
-// The rows 270..273 a signature's first draw read back, in the format of a call line's rows= (a call's composed rows and these are compared as text by the reader).
+// The rows 269..272 a signature's first draw read back, in the format of a call line's rows= (a call's composed rows and these are compared as text by the reader).
 inline int vrCensusFormatJoinRows(char* out, size_t size, uint32_t episode, uint32_t sig, const float rows[16]) {
     vrcensus_detail::Out o(out, size);
     o.put("vr camera census: join-rows ep=%u sig=%u rows=", episode, sig);

@@ -1,8 +1,8 @@
 // F152 (native on-foot VR): the origin of the weapon readout, the marker and F85 when engine motion is off. Header only, no game or D3D11 state, so native_frame_test runs the very
 // functions the draw tee uses.
 //
-// The readout, the marker and F85 read row 275 of the scene constants (b1). Engine motion's CB shadow has it only while it is live; native on foot keeps its own CPU shadow of b1's
-// rows 270..275 (as it does for b0) and takes it when the engine's has none. Which of the two gave the origin is counted per window, and where both exist their rows are compared.
+// The readout, the marker and F85 read row 274 of the scene constants (b1). Engine motion's CB shadow has it only while it is live; native on foot keeps its own CPU shadow of b1's
+// rows 269..274 (as it does for b0) and takes it when the engine's has none. Which of the two gave the origin is counted per window, and where both exist their rows are compared.
 //
 // (F152 also gated the coat's Gear_Back on the head's yaw against the body; F157 removed that gate and leaves the pack's draw out of both eyes instead.)
 #pragma once
@@ -19,8 +19,8 @@ namespace f152 {
 enum OriginSource : int { kOriginNone = 0, kOriginEngine = 1, kOriginOwn = 2, kOriginCount = 3 };
 inline const char* originText(int s) noexcept { return s == kOriginEngine ? "the engine shadow" : s == kOriginOwn ? "the own shadow" : "none"; }
 
-// Rows 270..275 of the scene constants, six float4, as both shadows keep them.
-constexpr uint32_t kRowsFirst = 270, kRowCount = 6, kRowsOffset = kRowsFirst * 16u, kRowsBytes = kRowCount * 16u;
+// Rows 269..274 of the scene constants, six float4, as both shadows keep them.
+constexpr uint32_t kRowsFirst = 269, kRowCount = 6, kRowsOffset = kRowsFirst * 16u, kRowsBytes = kRowCount * 16u;
 
 // The largest absolute difference between two copies of the rows (infinite where either holds a value that is not a number).
 inline double rowsMaxDiff(const float (&a)[6][4], const float (&b)[6][4]) noexcept {
@@ -54,7 +54,7 @@ inline int chooseOrigin(bool haveEngine, const float (&engine)[6][4], bool haveO
     return kOriginNone;
 }
 
-// Writes into an own shadow's rows by a ranged UpdateSubresource: the part of [left, right) (bytes of the buffer) that lies in rows 270..275 lands in place from `data` (which
+// Writes into an own shadow's rows by a ranged UpdateSubresource: the part of [left, right) (bytes of the buffer) that lies in rows 269..274 lands in place from `data` (which
 // starts at byte `left`). False when nothing of it lies in the rows (nothing changed).
 inline bool overlayRange(float (&rows)[6][4], const uint8_t* data, uint32_t left, uint32_t right) noexcept {
     if (!data || right <= left) return false;

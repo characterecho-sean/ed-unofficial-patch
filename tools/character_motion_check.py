@@ -2,7 +2,7 @@
 """How wrong is a skinned character's motion in one eye dump?
 
     python tools\\character_motion_check.py --target frontier [--stamp 125144765001]
-    python tools\\character_motion_check.py --logs <edup_logs> --stamp 125144765001 [--draw 01DA82F8:16122] [--first 4]
+    python tools\\character_motion_check.py --logs <edup_logs> --stamp 125144765001 [--draw BE093749:16122] [--first 4]
     python tools\\character_motion_check.py --self-test
 
 The newest dump is taken when no --stamp is given. It needs a paired eye run (a manual eye dump is one): the raw input (C), the motion handed
@@ -12,7 +12,7 @@ For each frame from --first (default 4: the capture's own hitch fills the frames
 through the frame's own motion, takes out the jitter difference from motion.csv, and finds the extra offset that best matches this input.
 Zero means the motion is right. No upscaler response is in this measure, because C is what the upscaler is handed.
 
-  face    engine-path pixels the skin draw (vs D99AFDC2) owns
+  face    engine-path pixels the skin draw (vs 3A1F9455; D99AFDC2 on 334925) owns
   draw    the pixels --draw owns (vs prefix, then optionally :index count), dilated 2 px, less the skin: by default the helmet and headset
   body    head- or engine-path pixels under the face
 
@@ -38,8 +38,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 PATH_HEAD, PATH_WORLD, PATH_ENGINE = 1, 2, 11   # eye_decisions.py PATHS
 KIND_SHIFT, KIND_MASK, KIND_JOINED, KIND_MASKED = 12, 7, 1, 2   # eye_decisions.py ENGINE_KIND_SHIFT, ENGINE_KINDS
-FACE_VS = 'D99AFDC2'
-DEFAULT_DRAW = '01DA82F8:16122'
+FACE_VS = '3A1F9455'   # D99AFDC2 on build 334925
+DEFAULT_DRAW = 'BE093749:16122'   # 01DA82F8 on build 334925
 FACE_LIMIT, DRAW_LIMIT = 0.6, 0.5
 BODY_GAP, BODY_HEIGHT = 40, 200   # input px under the face's box
 
@@ -385,10 +385,10 @@ class _Fixture:
             self._texture(os.path.join(pool, 'depthwriter_%s_e0.bin' % stamp), owner, 42, 1)
             with open(os.path.join(pool, 'depthwriter_%s.json' % stamp), 'w', encoding='utf-8') as f:
                 json.dump(dict(version=1, draws=[
-                    dict(id=self.IDS['skin'], eye=0, vs='D99AFDC250D19A3F', count=22434),
-                    dict(id=self.IDS['helmet'], eye=0, vs='01DA82F8D0EA0C99', count=16122),
-                    dict(id=self.IDS['suit'], eye=0, vs='01DA82F8D0EA0C99', count=23430),
-                    dict(id=self.IDS['helmet'] + 100, eye=1, vs='01DA82F8D0EA0C99', count=16122)]), f)
+                    dict(id=self.IDS['skin'], eye=0, vs='3A1F9455F5460BC6', count=22434),
+                    dict(id=self.IDS['helmet'], eye=0, vs='BE0937494FCBFB31', count=16122),
+                    dict(id=self.IDS['suit'], eye=0, vs='BE0937494FCBFB31', count=23430),
+                    dict(id=self.IDS['helmet'] + 100, eye=1, vs='BE0937494FCBFB31', count=16122)]), f)
 
     def _texture(self, path, array, fmt, frame):
         import struct
@@ -495,7 +495,7 @@ def self_test():
         root = os.path.join(tmp, 'other')
         _Fixture(root)
         expect(all('draw' not in r for r in measure(root, '111111111001', draw='ABCDEF00')['rows']), 'a --draw that matches nothing has no region')
-        expect(all('draw' in r for r in measure(root, '111111111001', draw='01da82f8:16122')['rows']), '--draw takes either case, and an index count')
+        expect(all('draw' in r for r in measure(root, '111111111001', draw='be093749:16122')['rows']), '--draw takes either case, and an index count')
 
         # Nothing to measure, and nothing to read.
         root = os.path.join(tmp, 'empty')

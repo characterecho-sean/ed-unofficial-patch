@@ -429,7 +429,7 @@ void flatComputeFinish(uint64_t present,const FlatMonoFrame& mono) {
     if(mono.selected()){
         Log::get().note("flat compute camera sample=%u frame=%llu b1=%p hash=%016llX near=%.9g render=%ux%u output=%ux%u source-q=%u..%u HDR-q=%u..%u tone=%u copy=%u later-output=%u",
             s->id,static_cast<unsigned long long>(present),mono.sceneConstants,static_cast<unsigned long long>(mono.cameraHash),mono.nearPlane,mono.renderWidth,mono.renderHeight,mono.outputWidth,mono.outputHeight,mono.sourceFirst,mono.sourceLast,mono.hdrFirst,mono.hdrLast,mono.toneSequence,mono.copySequence,mono.firstLaterOutput);
-        printRows(*s,0,"selected-VSb1",270,reinterpret_cast<const uint8_t*>(mono.camera),6);
+        printRows(*s,0,"selected-VSb1",269,reinterpret_cast<const uint8_t*>(mono.camera),6);
     }
     for(uint32_t i=0;i<s->used;++i){const auto& r=s->records[i];
         Log::get().note("flat compute dispatch sample=%u frame=%llu record=%u CS=%016llX q=%u groups=%u,%u,%u indirect-buffer=%p offset=%u dimensions=%s",s->id,static_cast<unsigned long long>(present),i,static_cast<unsigned long long>(r.shader),r.sequence,r.xyz[0],r.xyz[1],r.xyz[2],r.arguments,r.argumentOffset,r.arguments?"GPU-arguments-unread":"direct");
@@ -441,7 +441,7 @@ void flatComputeFinish(uint64_t present,const FlatMonoFrame& mono) {
         Log::get().note("flat compute graphics sample=%u frame=%llu record=%u VS=%016llX PS=%016llX q=%u color=%p depth=%p stage=%s b1=%p width=%u valid-row-mask=%u",s->id,static_cast<unsigned long long>(present),i,static_cast<unsigned long long>(d.vs),static_cast<unsigned long long>(d.ps),d.sequence,d.color,d.depth,d.pixel?"PS":"VS",d.constants,d.width,d.valid);
         for(uint32_t j=0;j<(d.pixel?3u:2u);++j){Log::get().note("flat compute graphics-row sample=%u record=%u row=%u status=%s write-epoch=%llu write-q=%u draw-q=%u",s->id,i,d.rowIndex[j],(d.valid&(1u<<j))?"same-frame-CPU-write":"CPU-write-unavailable",static_cast<unsigned long long>(d.writeEpoch[j]),d.writeSequence[j],d.sequence);if(d.valid&(1u<<j))printRows(*s,i,d.pixel?"PSb1":"VSb1",d.rowIndex[j],d.rows[j],1);}
         printView(*s,i,d.pixel?"PS-SRV":"VS-SRV",0,d.views[0]);if(d.pixel)printView(*s,i,"PS-SRV",2,d.views[1]);
-        if(d.vs==0x94D5C556DFD6D705ull){captureFlatProbeShader('v',d.vs);if(d.ps)captureFlatProbeShader('p',d.ps);}
+        if(d.vs==0x65A104DD004F56B8ull){captureFlatProbeShader('v',d.vs);if(d.ps)captureFlatProbeShader('p',d.ps);}
     }
     uint32_t matchedConsumers=0, matchedWriters=0;bool printed[kProbeWrites]{};
     for(uint32_t i=0;i<s->used;++i){const auto& consumer=s->records[i];
@@ -605,18 +605,18 @@ void flatComputeDispatch(ID3D11DeviceContext* ctx,uint64_t epoch,uint32_t sequen
     for(auto* v:srv)if(v)v->Release();for(auto* v:uav)if(v)v->Release();
 }
 void flatComputeDraw(ID3D11DeviceContext* ctx,uint64_t epoch,uint32_t sequence,uint64_t vs,uint64_t ps,const void* depth,const void* color) {
-    if(!flatComputeCandidate()||(ps!=0x4E4FF61E8A08FC7Eull&&vs!=0x94D5C556DFD6D705ull))return;
+    if(!flatComputeCandidate()||(ps!=0x17D38FAC3280DC85ull&&vs!=0x65A104DD004F56B8ull))return;
     Sample* s=current();if(!s||s->epoch!=epoch)return;
     // Confirm actual stage identities for the two specific graph consumers.
     ComPtr<ID3D11VertexShader> actualVs;ComPtr<ID3D11PixelShader> actualPs;ctx->VSGetShader(&actualVs,nullptr,nullptr);ctx->PSGetShader(&actualPs,nullptr,nullptr);
-    vs=lookupShaderHash(actualVs.Get());ps=lookupShaderHash(actualPs.Get());if(ps!=0x4E4FF61E8A08FC7Eull&&vs!=0x94D5C556DFD6D705ull)return;
-    const uint32_t role=ps==0x4E4FF61E8A08FC7Eull?0u:1u;
+    vs=lookupShaderHash(actualVs.Get());ps=lookupShaderHash(actualPs.Get());if(ps!=0x17D38FAC3280DC85ull&&vs!=0x65A104DD004F56B8ull)return;
+    const uint32_t role=ps==0x17D38FAC3280DC85ull?0u:1u;
     if(s->drawsByRole[role]==4){++s->drawDrops;++s->drawDropsByRole[role];return;}
     const uint32_t drawIndex=role*4+s->drawsByRole[role]++;++s->draws;
     auto& d=s->graphics[drawIndex];d.vs=vs;d.ps=ps;d.sequence=sequence;d.depth=depth;d.color=color;d.pixel=role==0;
     ComPtr<ID3D11Buffer> cb;ID3D11ShaderResourceView* views[3]{};
-    if(d.pixel){ctx->PSGetConstantBuffers(1,1,&cb);ctx->PSGetShaderResources(0,3,views);d.rowIndex[0]=227;d.rowIndex[1]=228;d.rowIndex[2]=253;}
-    else{ctx->VSGetConstantBuffers(1,1,&cb);ctx->VSGetShaderResources(0,1,views);d.rowIndex[0]=281;d.rowIndex[1]=332;}
+    if(d.pixel){ctx->PSGetConstantBuffers(1,1,&cb);ctx->PSGetShaderResources(0,3,views);d.rowIndex[0]=226;d.rowIndex[1]=227;d.rowIndex[2]=252;}
+    else{ctx->VSGetConstantBuffers(1,1,&cb);ctx->VSGetShaderResources(0,1,views);d.rowIndex[0]=280;d.rowIndex[1]=331;}
     d.constants=cb.Get();if(cb){D3D11_BUFFER_DESC desc{};cb->GetDesc(&desc);d.width=desc.ByteWidth;for(uint32_t i=0;i<(d.pixel?3u:2u);++i)if(flatTemporalCopyConstants(cb.Get(),d.rowIndex[i]*16,16,d.rows[i],d.width,d.writeEpoch[i],d.writeSequence[i]))d.valid|=1u<<i;}
     const uint32_t allRows=d.pixel?7u:3u;
     if(cb&&d.valid!=allRows&&flatComputeClaimCbFallback(s->cbFallback,8+role)){

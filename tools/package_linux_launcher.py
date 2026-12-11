@@ -381,6 +381,12 @@ def self_test():
                 screenshot_data = (ROOT / "site" / APP_SCREENSHOT).read_bytes()
                 assert screenshot_data.startswith(b"\x89PNG\r\n\x1a\n")
                 assert screenshot_data[16:24] == b"\0\0\x02\xe6\0\0\x03\x2a"
+                flatpak_wrapper = (stage / "bin" / COMMAND).read_text(encoding="utf-8")
+                for var in ("__NV_PRIME_RENDER_OFFLOAD", "__GLX_VENDOR_LIBRARY_NAME",
+                            "__VK_LAYER_NV_optimus", "DXVK_FILTER_DEVICE_NAME", "ED_UP_NO_PRIME"):
+                    assert var in flatpak_wrapper, f"Flatpak launcher does not forward {var}"
+                if sys.platform == "linux":
+                    subprocess.run(["sh", "-n", str(stage / "bin" / COMMAND)], check=True)
         if sys.platform == "linux":
             same_executable = root / "other-launcher.exe"
             shutil.copyfile(exe, same_executable)

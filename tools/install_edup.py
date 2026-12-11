@@ -680,7 +680,16 @@ def _replace_receipt(path, receipt):
         with open(temp, "w", encoding="utf-8", newline="\n") as f:
             json.dump(receipt, f, indent=2, sort_keys=True)
             f.write("\n")
-        os.replace(temp, path)
+        # On Windows, a transient AV or indexer handle on the freshly written receipt can briefly refuse os.replace.
+        delays = (0.02, 0.04, 0.08, 0.16, 0.32) if os.name == "nt" else ()
+        for delay in delays:
+            try:
+                os.replace(temp, path)
+                break
+            except PermissionError:
+                time.sleep(delay)
+        else:
+            os.replace(temp, path)
     finally:
         if os.path.exists(temp):
             os.remove(temp)
@@ -3393,13 +3402,31 @@ def _scope_self_test():
         check(code == 0 and "INTEL-XESS-LICENSE.txt is missing (an XeSS notice file" in text and "XeSS cannot run" not in text,
               "a missing XeSS notice file was reported as the runtime missing: %r" % text)
 
+        def _unlink_fixture(path, missing_ok=False):
+            delays = (0.02, 0.05, 0.1) if os.name == "nt" else ()
+            for delay in delays:
+                try:
+                    path.unlink()
+                    return
+                except FileNotFoundError:
+                    if missing_ok:
+                        return
+                    raise
+                except PermissionError:
+                    time.sleep(delay)
+            path.unlink(missing_ok=missing_ok)
+
         def stale_native(name):
             g = game("retire-" + name)
             Path(g, "d3d11.dll").write_bytes(b"OLDER-GRAPHICS")
             code, text = run(args_for(g, "--scope", "both", tag="old"))
-            check(code == 0, "retirement fixture install failed: " + text)
+            check(code == 0, "retirement fixture install failed (%s): %s" % (name, text))
+            if code != 0:
+                return None
+            # verify_native_receipt already proved all four files landed during run(); missing_ok=True keeps a
+            # transient %TEMP% scanner from aborting fixture cleanup with FileNotFoundError (#245).
             for rel in ("openvr_api.dll", "edup_openxr.ini", "openxr_loader.dll", "OPENXR-LOADER-LICENSE.txt"):
-                Path(g, "Openvr", "win64", rel).unlink()
+                _unlink_fixture(Path(g, "Openvr", "win64", rel), missing_ok=True)
             Path(g, "d3d11.dll").write_bytes(b"GUI-FLAT-GRAPHICS")
             Path(g, PROFILE_FILE).write_bytes(profile_bytes("flat"))
             Path(g, "edup_install").mkdir()
@@ -3413,45 +3440,51 @@ def _scope_self_test():
             return run(["--target", g, "--retire-stale-native-receipt", "--tag", "retired"] + list(extra))
 
         g = stale_native("valid")
-        # Renaming keeps the old receipt's mtime. Family selection must use
-        # the new archive name even when another sibling has a newer mtime.
-        os.utime(Path(g, "edup_native_receipt.json"), (946684800, 946684800))
-        # The sibling's name stamp is older than the plain receipt's mtime, so the plain receipt is the current one; the
-        # sibling's own (new) mtime does not count.
-        earlier = datetime.datetime(1999, 1, 1, 0, 0, 0)
-        sibling = Path(_native_backup_name(os.path.join(g, "edup_native_receipt.json"), "newer-mtime", earlier))
-        sibling.write_text('{"files": []}', encoding="utf-8")
-        before = tree(g)
-        check(retire(g, "--dry-run")[0] == 0 and tree(g) == before,
-              "receipt retirement dry run changed the tree")
-        receipt_bytes = Path(g, "edup_native_receipt.json").read_bytes()
-        check(retire(g)[0] == 0, "hash-proven superseded receipt was not retired")
-        archives = list(Path(g).glob("edup_native_receipt.json.pre-retired-*.bak"))
-        check(len(archives) == 1 and archives[0].read_bytes() == receipt_bytes and
-              not Path(g, "edup_native_receipt.json").exists(), "retirement did not preserve receipt bytes")
-        expected = dict(before); expected.pop("edup_native_receipt.json")
-        expected[str(archives[0].relative_to(g))] = receipt_bytes
-        check(dict(tree(g)) == expected, "retirement changed files besides the receipt")
-        protected, readable = _protected_by_receipts(_current_receipts(g))
-        old_backups = [e["backup"] for e in json.loads(receipt_bytes)["files"] if e["backup"]]
-        check(_real_path(archives[0]) in {_real_path(p) for p in _current_receipts(g)} and
-              readable and all(_real_path(p) in protected for p in old_backups),
-              "retired receipt lost its referenced-backup protection")
-        code, text = run(args_for(g, "--scope", "flat", tag="after-retire"))
-        check(code == 0, "flat install after receipt retirement failed: " + text)
-        check(run(args_for(g, "--scope", "flat", "--verify-only"))[0] == 0,
-              "flat verification after receipt retirement failed")
+        if g is not None:
+            # Renaming keeps the old receipt's mtime. Family selection must use
+            # the new archive name even when another sibling has a newer mtime.
+            os.utime(Path(g, "edup_native_receipt.json"), (946684800, 946684800))
+            # The sibling's name stamp is older than the plain receipt's mtime, so the plain receipt is the current one; the
+            # sibling's own (new) mtime does not count.
+            earlier = datetime.datetime(1999, 1, 1, 0, 0, 0)
+            sibling = Path(_native_backup_name(os.path.join(g, "edup_native_receipt.json"), "newer-mtime", earlier))
+            sibling.write_text('{"files": []}', encoding="utf-8")
+            before = tree(g)
+            check(retire(g, "--dry-run")[0] == 0 and tree(g) == before,
+                  "receipt retirement dry run changed the tree")
+            receipt_bytes = Path(g, "edup_native_receipt.json").read_bytes()
+            check(retire(g)[0] == 0, "hash-proven superseded receipt was not retired")
+            archives = list(Path(g).glob("edup_native_receipt.json.pre-retired-*.bak"))
+            check(len(archives) == 1 and archives[0].read_bytes() == receipt_bytes and
+                  not Path(g, "edup_native_receipt.json").exists(), "retirement did not preserve receipt bytes")
+            expected = dict(before); expected.pop("edup_native_receipt.json")
+            expected[str(archives[0].relative_to(g))] = receipt_bytes
+            check(dict(tree(g)) == expected, "retirement changed files besides the receipt")
+            protected, readable = _protected_by_receipts(_current_receipts(g))
+            old_backups = [e["backup"] for e in json.loads(receipt_bytes)["files"] if e["backup"]]
+            check(_real_path(archives[0]) in {_real_path(p) for p in _current_receipts(g)} and
+                  readable and all(_real_path(p) in protected for p in old_backups),
+                  "retired receipt lost its referenced-backup protection")
+            code, text = run(args_for(g, "--scope", "flat", tag="after-retire"))
+            check(code == 0, "flat install after receipt retirement failed: " + text)
+            check(run(args_for(g, "--scope", "flat", "--verify-only"))[0] == 0,
+                  "flat verification after receipt retirement failed")
         # A stale receipt under the legacy (pre-rename) name is found, and archived under that same spelling.
         g = stale_native("legacy-name")
-        os.replace(Path(g, "edup_native_receipt.json"), Path(g, "edvr_native_receipt.json"))
-        legacy_bytes = Path(g, "edvr_native_receipt.json").read_bytes()
-        check(retire(g)[0] == 0, "a superseded receipt under the legacy name was not retired")
-        legacy_archives = list(Path(g).glob("edvr_native_receipt.json.pre-retired-*.bak"))
-        check(len(legacy_archives) == 1 and legacy_archives[0].read_bytes() == legacy_bytes and
-              not Path(g, "edvr_native_receipt.json").exists() and not Path(g, "edup_native_receipt.json").exists(),
-              "a legacy-named receipt was not archived under its own name")
+        if g is not None:
+            os.replace(Path(g, "edup_native_receipt.json"), Path(g, "edvr_native_receipt.json"))
+            legacy_bytes = Path(g, "edvr_native_receipt.json").read_bytes()
+            check(retire(g)[0] == 0, "a superseded receipt under the legacy name was not retired")
+            legacy_archives = list(Path(g).glob("edvr_native_receipt.json.pre-retired-*.bak"))
+            check(len(legacy_archives) == 1 and legacy_archives[0].read_bytes() == legacy_bytes and
+                  not Path(g, "edvr_native_receipt.json").exists() and not Path(g, "edup_native_receipt.json").exists(),
+                  "a legacy-named receipt was not archived under its own name")
+        last_g = None
         for name in ("foreign", "malformed", "nonflat", "descriptor", "graphics", "native-owned", "vr-leftover", "vr-runtime", "current", "running"):
             g = stale_native(name)
+            if g is None:
+                continue
+            last_g = g
             record = Path(g, "edup_install", "state.ini")
             legacy = Path(g, "edup_native_receipt.json")
             if name == "foreign":
@@ -3473,9 +3506,10 @@ def _scope_self_test():
             code, text = retire(g)
             globals()["strict_game_running"] = lambda *args: (True, False)
             check(code == 1 and tree(g) == before, "unsafe receipt retirement accepted or changed files: " + name + " " + text)
-        before = tree(g)
-        check(retire(g, "--scope", "flat")[0] == "refused" and tree(g) == before,
-              "receipt retirement accepted install options")
+        if last_g is not None:
+            before = tree(last_g)
+            check(retire(last_g, "--scope", "flat")[0] == "refused" and tree(last_g) == before,
+                  "receipt retirement accepted install options")
     finally:
         (globals()["validate_elite_game"], globals()["strict_game_running"],
          _scope_pe.validate_native_pair, _scope_loader.verify, _scope_pe.Image, _scope_pe._exports) = saved

@@ -101,6 +101,9 @@ struct SessionEnv {
     FileMover move;
     // Starts the replacement on a worker while the window keeps the instance.
     std::function<bool(const std::wstring& exe, const std::atomic<bool>& cancel)> startNewLauncher;
+    // Watches the started game and EDLaunch processes on a worker; empty means watchLaunch.
+    std::function<WatchOutcome(const WatchNames&, const WatchTiming&, const std::atomic<bool>*,
+                               const std::function<void(WatchEvent)>&)> watchGame;
 
     // The window's side. `post` runs a job on the window's thread.
     std::function<void(std::function<void()>)> post;

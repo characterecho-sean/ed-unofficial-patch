@@ -33,7 +33,7 @@ namespace f115 {
 constexpr uint64_t kFollowupMs = 1000;   // the second line, this long after the later of the edge and the flag's fall
 constexpr double kSeatOffM = 0.10;       // the head this far over or under the seated origin a second after boarding: a recentre's worth (--health reads it)
 constexpr uint64_t kCockpitPanelVs = 0x1989E6D3B405FDE0ull;        // the cockpit holo panels, GUI effects off: the early edge
-constexpr uint64_t kCockpitPanelStockVs = 0x81216C77F90DEDD6ull;   // the cockpit holo panels, GUI effects on: counted on foot only
+constexpr uint64_t kCockpitPanelStockVs = 0x9A80F437CC6C9D3Cull;   // the cockpit holo panels, GUI effects on: counted on foot only
 constexpr uint64_t kFalseStartMs = 3000;   // the panels drawn on foot, then gone this long with the flag still up: not a boarding, the changes resume
 constexpr uint64_t kArmMs = 2000;          // the panels' edge arms once the flag has been up this long with no panel drawn (a disembark's last cockpit frames)
 

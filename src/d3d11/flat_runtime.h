@@ -144,6 +144,12 @@ inline bool flatRuntimeNeedsActualDraw(bool footprintStarted, bool overlayPlanne
                                        bool untrustedPlanned=false) {
     return footprintStarted || overlayPlanned || foregroundPlanned || untrustedPlanned;
 }
+// The on-foot HUD replay: the pair test, and the bracket around the second issue.
+bool flatOnFootHudPair(uint64_t vs, uint64_t ps);
+bool flatFgOnFootHudBegin(ID3D11DeviceContext* ctx, uint64_t vs);
+void flatFgOnFootHudEnd(ID3D11DeviceContext* ctx);
+// A device the replay has not seen drops its state clones (the old device's).
+void flatFgOnFootHudNoteDevice(ID3D11Device* device);
 struct FlatRuntimeDrawScope {
     ID3D11DeviceContext* ctx = nullptr;
     ID3D11ShaderResourceView* original = nullptr;
@@ -166,6 +172,17 @@ struct FlatRuntimeDrawScope {
     // Begin bound the layer), the game's tonemap admitted for its re-issue (uiTone), the output copy that composites
     // (uiComposite).
     bool uiTake=false,uiTaken=false,uiEnded=false,uiTone=false,uiComposite=false;
+    // XeSS-FG's HUD-less picture (xess_fg.h): this is the output copy and the draw is a Draw or its one-instance equal; beginActualDraw issues the copy once more before the
+    // HUD layer, through fgHudlessDraw (the hook's real Draw, set by those two hooks: a Draw through the hooked vtable would re-enter the hook).
+    bool fgHudless=false;
+    uint32_t fgHudlessCount=0, fgHudlessStart=0;
+    // The on-foot HUD replay (docs\xess-fg-artifacts-2026-11-28.md, A8): this draw is one of the on-foot HUD's composites into the display picture; uiReissue issues
+    // it once more into XeSS-FG's UI texture (alpha as coverage).
+    bool fgOnFootHud=false;
+    uint64_t fgOnFootHudPair=0;
+    void(STDMETHODCALLTYPE* fgHudlessDraw)(ID3D11DeviceContext*, UINT, UINT)=nullptr;
+    // The copy issued for XeSS-FG's HUD-less picture (fgHudless): the picture with no HUD (HOLD) or with the HUD layer in it (FOLLOW, xess_fg_hud_motion.h).
+    void takeFgHudless();
     uint64_t uiVs=0,uiPs=0;
     // The supercruise bars (2026-11-03, supercruise_bars.h): the decided draw is the bars family (uiBars; uiBarsVertices is its count), so its issue into the
     // layer goes through the private strip shader. Prepare runs before the layer's Begin, the strip's Begin after a true one (uiBarsBound), its End before
@@ -212,7 +229,7 @@ struct FlatRuntimeDrawScope {
     uint64_t forwardCertEpoch = 0;
     uint64_t lightPayloadToken=0;
     const FlatProjectionBindingPlan* lightPayloadPlan=nullptr;
-    bool needsActualDraw() const { return (forwardIssue.kind!=forward_light::Issue::None && !forwardCertEpoch) || lightPayloadToken || drawPacket || domainPlanned || uiTake || uiComposite || uiGlow || dofBlur ||
+    bool needsActualDraw() const { return (forwardIssue.kind!=forward_light::Issue::None && !forwardCertEpoch) || lightPayloadToken || drawPacket || domainPlanned || uiTake || uiComposite || uiGlow || dofBlur || fgHudless || fgOnFootHud ||
                                           flatRuntimeNeedsActualDraw(weaponFootprintStarted, overlayPlanned,
                                                                      foregroundPlanned, untrustedPlanned); }
     // After the game's own issue and endActualDraw: the second issues fix.ui_quality's flat layer asks for, each the game's
@@ -227,6 +244,8 @@ struct FlatRuntimeDrawScope {
         // The weapons' light is re-issued through the same draw before the HUD's (the weapons fire: the layer binds each step's source and blend and says when
         // none is left); with only the HUD in the layer the plan is one step and the loop never runs.
         if (uiTone && flatUiLayerToneBegin(ctx)) { issue(); while (flatUiLayerToneNext(ctx)) issue(); flatUiLayerToneEnd(ctx); }
+        // The on-foot HUD replay: the game's HUD composite once more, into XeSS-FG's UI texture.
+        if (fgOnFootHud && flatFgOnFootHudBegin(ctx, fgOnFootHudPair)) { issue(); flatFgOnFootHudEnd(ctx); }
     }
     ID3D11Texture2D* overlayHdr = nullptr;
     ID3D11DepthStencilView* overlayDsv = nullptr;

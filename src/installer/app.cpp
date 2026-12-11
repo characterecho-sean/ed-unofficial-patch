@@ -379,6 +379,16 @@ std::string statusReport(const Survey& s, const PayloadInfo& payload, const std:
         out += "\r\n!  Could not tell whether Elite Dangerous is running (Windows would not list "
                "the running programs). Nothing will be installed until that is settled.\r\n";
     }
+    if (!s.siblingProducts.empty()) {
+        const std::string siblings = siblingProductsSummary(s);
+        if (s.newerSiblingProduct) {
+            out += "\r\n!  Another product folder in the same Products\\ folder looks newer: " +
+                   siblings + ". Make sure your launcher starts this folder before installing.\r\n";
+        } else {
+            out += "\r\n-  Another product folder also sits in the same Products\\ folder: " +
+                   siblings + ".\r\n";
+        }
+    }
     return out;
 }
 

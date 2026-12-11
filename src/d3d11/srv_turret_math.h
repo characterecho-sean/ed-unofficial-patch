@@ -7,8 +7,8 @@
 //   2. The target information panel and the SYSTEMS panel sit about a metre deeper than that layer (measured from an eye dump: arc 0.158 m, info panel 1.176 m, in the
 //      flight of 2026-10-30 the near layer 0.41 to 0.47 m and the panels 1.29 and 1.41 m, after the camera move).
 // WHICH DRAWS. Two rounds of evidence. (1) An offline emulation of the dump (2026-10-30): the arc, weapon-name, ammo and INFO-strip layer and the upper message panels are drawn
-// by two instanced hologram families from records 0.41 to 0.47 m out and about 1.39 m out: vs 1989E6D3B405FDE0 (ps EAB8A1C95A13FFBE) and vs 2CECEC3065EF0D4A (ps A4D03619D631B186).
-// The targeting sprite (vs E508648660A352B2, ps 63ABD86359B57D01) is NOT a panel: its three draws are the reticle's three layers at clip w of about 500 m. (2) The flight of
+// by two instanced hologram families from records 0.41 to 0.47 m out and about 1.39 m out: vs 1989E6D3B405FDE0 (ps EAB8A1C95A13FFBE) and vs 0465548F9DE478A3 (ps 59A23EE4E4F29063).
+// The targeting sprite (vs 1A6EE8FA9FE4F7B6, ps 63ABD86359B57D01) is NOT a panel: its three draws are the reticle's three layers at clip w of about 500 m. (2) The flight of
 // 2026-10-30 16:13 (Steam, dc842603): the upper panels moved with the gap key, the target information panel and the SYSTEMS panel below the centre (w 1.3 to 1.4 m, ndc y about
 // -0.25) did not, because the two families do not draw them. They are drawn by other families of the same HDR-target run, between the 2CECEC30
 // draws and the INFO strip. Their semantics read `__USER_RADAR_LOCALKEY_*`, so an earlier note filed them as the radar; the names are the game's own and say nothing about what
@@ -16,10 +16,10 @@
 // constants) and that a pass-through geometry shader can carry. Scorpion only: see Part 1.
 //
 // EXCLUDED, with the reason (from the fxc disassembly and the eye dump 145941154001):
-//   vs B12F7A618E1BDE98 (ps 42AC0CACC9CDF72B) and vs 203DF51758AADC4D (ps EEAAC839A9F09448), the 5334-index shells: dp4 against cb0[4..7] of the mesh position, and cb0[7] in
+//   vs 2943865EDBA6E60D (ps D3DFF7ED9AD76FB3) and vs B83C108DD3EECC4B (ps 8E88218C7D01FB3A), the 5334-index shells: dp4 against cb0[4..7] of the mesh position, and cb0[7] in
 //     both Scorpion dumps (145941154001, 142608727001) read {unit xyz, +2.99e9 / +3.70e8 / +3.1e9}: they are bodies in the sky at gigametres. Their w is a view depth in metres, 3e8 to 3e9 of them,
 //     and no vertex of a shell can lie in a 1 to 4 m window, so a pass would only cost twelve 5334-index draws an eye.
-//   vs 94D5C556DFD6D705 (ps 912477AEF6958379), the instanced glare sprite: its position is built in NDC (`mov r4.zw, l(0,0,0,1.0)`: z 0 and w a constant 1.0) and masked to
+//   vs 65A104DD004F56B8 (ps 912477AEF6958379), the instanced glare sprite: its position is built in NDC (`mov r4.zw, l(0,0,0,1.0)`: z 0 and w a constant 1.0) and masked to
 //     all zeros by an occlusion test of its own. Its w is not a depth.
 //   vs B7790CBFC6554097 (ps 8DEF46452FA459F5), the flight HUD's vectors: not a turret panel at all. Its clip w in the flight of 9fdad3a1 ran over
 //     -658 to +3029 m, so no window of this pass means anything for it. It was family 9 of the first build and is out of the pass (its signature and geometry shader with it).
@@ -65,12 +65,12 @@
 //
 // THE TARGET HOLOGRAM (vs 5559BD94, the Scorpion's own hologram, signature H): its vertex shader writes __USER_VERTEX_M_LIGHTINGPOSITION, the vertex's camera-relative WORLD position
 // (cb0[9..11] times the position), and its pixel shader uses it twice (a depth test against the scene and a view ray divided by the fragment's view depth). The geometry shader moves
-// SV_Position but not that interpolant, so a hologram the game put beside or behind the eye had a view depth near 0 or negative, the ray blew up and the hologram vanished. cb1[277..279] of
+// SV_Position but not that interpolant, so a hologram the game put beside or behind the eye had a view depth near 0 or negative, the ray blew up and the hologram vanished. cb1[276..278] of
 // the same draw's vertex constants are the camera's RIGHT, UP and FORWARD unit vectors in world axes (they match the projection rows), so the shader adds the eye-space displacement of the
 // move (right * dX + up * dY + forward * dZ) to the interpolant. The module binds the draw's own VS constant buffer at slot 1 to GS slot 1 for that signature (srv_turret_hud_binding.h).
 //
-// THE HOLO PANELS WITH "DISABLE GUI EFFECTS" OFF are vs 81216C77F90DEDD6 with ps A2965EC2931A39C8 or B4786E0A0B199285 instead of vs 1989E6D3 (issue 179). The dumped bytecode
-// (vs_81216C77F90DEDD6.dxbc) writes TEXCOORD0 xyzw, TEXCOORD4 xyz, TEXCOORD6 xyz, TEXCOORD7 xyz, TEXCOORD8 xy and SV_POSITION at o5 from the same inputs, constant buffers and clip rows as
+// THE HOLO PANELS WITH "DISABLE GUI EFFECTS" OFF are vs 9A80F437CC6C9D3C with ps A2965EC2931A39C8 or B4786E0A0B199285 instead of vs 1989E6D3 (issue 179). The dumped bytecode
+// (vs_9A80F437CC6C9D3C.dxbc) writes TEXCOORD0 xyzw, TEXCOORD4 xyz, TEXCOORD6 xyz, TEXCOORD7 xyz, TEXCOORD8 xy and SV_POSITION at o5 from the same inputs, constant buffers and clip rows as
 // vs 1989E6D3, and neither pixel shader reads SV_POSITION. They are signature 9 and the two families 81216C77.A2965EC2 and 81216C77.B4786E0A, in the panels group and moved as 1989E6D3 is
 // (TEXCOORD6 is not touched).
 //
@@ -130,9 +130,9 @@ inline RadarAnchorMode radarAnchorModeOf(const char* text) {
     if (text && !std::strcmp(text, "camera")) return RadarAnchorMode::kCamera;
     return kRadarAnchorDefault;   // anything else, and nothing: the default (off)
 }
-// Signature H's geometry shader reads the draw's vertex constants at GS slot 1: the draw's own VS slot 1, rows 277 to 279 the camera's right, up and forward in world axes.
+// Signature H's geometry shader reads the draw's vertex constants at GS slot 1: the draw's own VS slot 1, rows 276 to 278 the camera's right, up and forward in world axes.
 inline constexpr uint32_t kGameCbSlot = 1;
-inline constexpr uint32_t kSceneRightRow = 277, kSceneUpRow = 278, kSceneForwardRow = 279, kSceneRows = 280;
+inline constexpr uint32_t kSceneRightRow = 276, kSceneUpRow = 277, kSceneForwardRow = 278, kSceneRows = 279;
 inline constexpr uint32_t kSceneSignature = 7;   // kSignatures[7] = 5559BD94, the Scorpion's hologram
 
 // ---- Part 1: when, and which way ------------------------------------------------------------------------------------------------------------------------------
@@ -219,16 +219,16 @@ constexpr Family makeFamily(uint64_t vs, uint64_t ps, const char* name, uint32_t
 inline constexpr uint32_t kFamilyCount = 11;
 inline constexpr Family kFamilies[kFamilyCount] = {
     makeFamily(0x1989E6D3B405FDE0ull, 0xEAB8A1C95A13FFBEull, "1989E6D3", 0, Group::kPanels),
-    makeFamily(0x2CECEC3065EF0D4Aull, 0xA4D03619D631B186ull, "2CECEC30", 1, Group::kPanels),
+    makeFamily(0x0465548F9DE478A3ull, 0x59A23EE4E4F29063ull, "2CECEC30", 1, Group::kPanels),
     makeFamily(0xDF3503CD07F9B10Cull, 0x8C08EB252B0F6095ull, "DF3503CD", 2, Group::kRadar),
-    makeFamily(0x44DDCDEBAEA137D8ull, 0xCB53257EFE8B1696ull, "44DDCDEB", 3, Group::kRadar),
+    makeFamily(0x44DDCDEBAEA137D8ull, 0x1DDFB30B70E72A50ull, "44DDCDEB", 3, Group::kRadar),
     makeFamily(0x9B34C331902DC1EDull, 0x3B3433E4FEBBC37Bull, "9B34C331", 4, Group::kRadar),
     makeFamily(0x9611A454527F7FEBull, 0x1E1C49DC51C0E509ull, "9611A454", 5, Group::kRadar),
     makeFamily(0xB932058F26B76691ull, 0x65861AC394D51526ull, "B932058F", 6, Group::kRadar),
-    makeFamily(0x5559BD94B6852E83ull, 0xEA02FAC2BD6C643Cull, "5559BD94.EA02FAC2", 7, Group::kRadar),
-    makeFamily(0x5559BD94B6852E83ull, 0xE95634B0F61D218Full, "5559BD94.E95634B0", 7, Group::kRadar),
-    makeFamily(0x81216C77F90DEDD6ull, 0xA2965EC2931A39C8ull, "81216C77.A2965EC2", 9, Group::kPanels),
-    makeFamily(0x81216C77F90DEDD6ull, 0xB4786E0A0B199285ull, "81216C77.B4786E0A", 9, Group::kPanels),
+    makeFamily(0x8F0406C30FE7F2DCull, 0xF98A4172A82672DDull, "5559BD94.EA02FAC2", 7, Group::kRadar),
+    makeFamily(0x8F0406C30FE7F2DCull, 0xE6E29EE4A860F7BEull, "5559BD94.E95634B0", 7, Group::kRadar),
+    makeFamily(0x9A80F437CC6C9D3Cull, 0xA2965EC2931A39C8ull, "81216C77.A2965EC2", 9, Group::kPanels),
+    makeFamily(0x9A80F437CC6C9D3Cull, 0xB4786E0A0B199285ull, "81216C77.B4786E0A", 9, Group::kPanels),
 };
 // The geometry stage's limits the signatures must stay inside: 32 input registers, and 1024 scalars of output a draw (maxvertexcount 3 times a vertex's floats).
 constexpr bool signaturesFit() {
@@ -282,7 +282,7 @@ inline RadarAnchorOffset radarAnchorOffset(bool on, RadarAnchorMode mode, int ra
 }
 // ---- THE RADAR'S OWN CAMERA (experimental.srv_turret_radar_anchor = camera; srv_radar_anchor.cpp, the slot hook; flight fe0b2560) ------------------------------------------------------------
 // Camera mode leaves the schematic's placement to the game and hands each of the radar's schematic slots (the terrain disc's and the Scorpion icon's, in both lists: both eyes) a private
-// copy of the camera moved BACK by D, the radar-forward key, along the turret's forward, at the slot update's entry (0x36BF3C0 in build 334925;
+// copy of the camera moved BACK by D, the radar-forward key, along the turret's forward, at the slot update's entry (0x372CBC0 in build 334925;
 // analysis\decomp\verify_20261101_srv_radar_slot_camera.txt). The slot's gate, window, quad and the picture's own camera all come from that camera and nothing else, so the schematic, about 0.44 m behind the
 // eye at the game's camera, is about D - 0.44 m in front of the picture's camera, which follows the camera every frame. The radar's own picture billboards then move forward by D through the regular
 // radar path (srv_turret.cpp), with the rest of the radar.
@@ -364,8 +364,8 @@ inline CameraBackFrom radarCameraBack(float backM, bool haveU, int64_t uAgeTicks
     return from;
 }
 
-// THE RADAR'S SLOTS (0x36BF3C0's RCX). A slot is the radar's when one of the components registered at its index has its link (+0x388) on an object of the radar's interface vtable
-// (0x5511F18): the slot's vtable; its index (+0x258) and manager (+0x280); the manager's per-index component lists (+0xB0, 0x20 bytes each, +0xA8 of them), each a count (+0x10) and an
+// THE RADAR'S SLOTS (0x372CBC0's RCX). A slot is the radar's when one of the components registered at its index has its link (+0x388) on an object of the radar's interface vtable
+// (0x55C9500): the slot's vtable; its index (+0x258) and manager (+0x280); the manager's per-index component lists (+0xB0, 0x20 bytes each, +0xA8 of them), each a count (+0x10) and an
 // array of component pointers (+0x18); a component's placement mode at *(+0x50)+0x74 (4 the terrain host, 5 the vehicle icon); the slot's list at +0x288 (0 A, 2 B). Mirror slots
 // share index and manager, so both lists (both eyes) are caught. Read through `read` (SEH-guarded in the hook; a fake memory in the rig): 1 the radar's (out filled), 0 not, -1 a read
 // failed.
@@ -407,7 +407,7 @@ inline int radarSlotTest(uintptr_t slot, uintptr_t slotVtable, uintptr_t linkVta
     }
     return 0;
 }
-// The placement setter's rule (0x38563A0 in build 334925; srv_radar_anchor.cpp). The game hands it P, a 4x4 of rows x, y, z and translation; P[12..14] is the hologram's place
+// The placement setter's rule (0x38D3F30 in build 334925; srv_radar_anchor.cpp). The game hands it P, a 4x4 of rows x, y, z and translation; P[12..14] is the hologram's place
 // relative to the anchor in the anchor's axes (about (0, +1.96, 0) on the Scorpion: the first build REPLACED it and dropped the radar 1.96 m). The hook ADDS d to that translation
 // and never replaces it, and it never adds twice: a translation that is bit for bit the one this object last left the setter with is our own value fed back, which passes through
 // unchanged while d is unchanged and is re-based on the game's value it came from when d changes (a new key value, or d = 0: the game's own place back). Per object:
@@ -453,7 +453,7 @@ inline PlacementMove radarPlacementMove(const float P[16], const uint32_t d[3], 
 // THE DIRECTION (flight of 07bde936). The game's placement keeps the radar on the turret's yaw axis, and d = (0, 0, s * F) is along the VEHICLE's forward (the anchor's +Z): the disc swung
 // off as the turret turned, and sat about 5 cm high, because the geometry shader moves the icons along the seated forward, about 7.5 deg below the vehicle's level. So d is F along the
 // TURRET's seated forward u, expressed in the anchor's axes: d = s * F * (u . A_row0, u . A_row1, u . A_row2).
-//   u comes from the live camera's world axes (VS cb1 rows 277..279 of an eye-0 draw: right, up, forward; the rows signature H's geometry shader reads) and eye 0's seated rotation R of
+//   u comes from the live camera's world axes (VS cb1 rows 276..278 of an eye-0 draw: right, up, forward; the rows signature H's geometry shader reads) and eye 0's seated rotation R of
 //   the same frame (head * eyeToHead[0], the host's row-major 3x3; OpenVR axes, x right, y up, z back). The seated forward (0, 0, -1) in the eye's axes is e = R^T (0, 0, -1), and an
 //   eye-axes vector (x, y, z) is x * right + y * up - z * forward in the world.
 // Axes are usable when each is a unit vector and they are orthogonal, within kAxisTolerance.
@@ -540,7 +540,7 @@ inline double headPitchDeg(const double R[9]) {
 // The families the native move leaves to the game while it is applied: the hologram billboard 5559BD94 with either pixel shader (the radar disc's picture, the Scorpion's hologram).
 // The game frames and places those from the moved schematic itself; the other radar families keep the geometry shader's move.
 inline bool radarAnchorLeavesFamily(int family) { return family == 7 || family == 8; }
-static_assert(kFamilies[7].vs == 0x5559BD94B6852E83ull && kFamilies[7].ps == 0xEA02FAC2BD6C643Cull && kFamilies[8].vs == 0x5559BD94B6852E83ull && kFamilies[8].ps == 0xE95634B0F61D218Full,
+static_assert(kFamilies[7].vs == 0x8F0406C30FE7F2DCull && kFamilies[7].ps == 0xF98A4172A82672DDull && kFamilies[8].vs == 0x8F0406C30FE7F2DCull && kFamilies[8].ps == 0xE6E29EE4A860F7BEull,
               "the two families the native radar anchor leaves to the game are the 5559BD94 billboard's");
 // The primitive topologies the shaders carry: triangle lists and triangle strips (the input assembler hands the `triangle` input of a geometry shader each strip triangle in the
 // winding the rasterizer would have used). D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST is 4 and TRIANGLESTRIP 5; everything else is refused, counted (Refuse::kTopology).
@@ -671,12 +671,12 @@ inline bool paramsForGroup(const EyeFrame& e, Group group, int pushCm, int gapCm
 // The Escape menu is the 360-index draws of those shaders and is not this. The centre reticle is vs E5086486 and is not this. Positive centimetres move the whole panel toward the camera
 // along the turret, the same axis as the HUD-forward key. The sheet is then unwrapped off its left-right curve onto one plane just in front of the launcher, so a
 // horizontal line on that curve stays the game's. The curved sheet is not reshaped. experimental.srv_turret_cards_up raises only the two cards.
-// With Elite's "Disable GUI effects" OFF the same 2016-index sheet is drawn by vs A888D51024D9798E (ps 9107E72CB016CC02), the menu panel's vertex shader (issue 179). The dumps (vs_A888D51024D9798E.dxbc
-// and vs_5DAD41AA66757CE3.dxbc) show the same unpack of the packed vertex, the same instance record and the same clip rows (cb0[4..7] against the position minus cb1[275]), so the sheet's
+// With Elite's "Disable GUI effects" OFF the same 2016-index sheet is drawn by vs F8B8F9BD03EE64A5 (ps 9107E72CB016CC02), the menu panel's vertex shader (issue 179). The dumps (vs_F8B8F9BD03EE64A5.dxbc
+// and vs_5DAD41AA66757CE3.dxbc) show the same unpack of the packed vertex, the same instance record and the same clip rows (cb0[4..7] against the position minus cb1[274]; cb1[275] on 334925), so the sheet's
 // geometry shader inverts them alike; the 2016-index count and the turret gates are what tell it from the menu panel's other draws (6 indices in the dump).
 inline constexpr uint64_t kGunnerSheetVs = 0x5DAD41AA66757CE3ull;
-inline constexpr uint64_t kGunnerSheetAltVs = 0xA888D51024D9798Eull;
-inline constexpr uint64_t kGunnerCardsVs = 0xC4B4B334B26E81A9ull;
+inline constexpr uint64_t kGunnerSheetAltVs = 0xF8B8F9BD03EE64A5ull;
+inline constexpr uint64_t kGunnerCardsVs = 0xB232077D472397FDull;
 inline constexpr uint32_t kGunnerSheetIndices = 2016;
 inline constexpr uint32_t kGunnerCardsIndices = 288;
 inline constexpr int kGunnerCardsSignature = 1;

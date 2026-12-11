@@ -3551,7 +3551,7 @@ Hotkey* g_viewHotkey = nullptr;
 std::string g_viewHotkeyText;
 bool g_viewHotkeyBound = false;
 // TEMPORARY (docs\concourse-cull-2026-11-05.md): the camera test. hotkey.concourse_camera_test steps g_camMode (cc::kCamTestMode*); the hooks are in
-// concourse_camera_test.cpp (the write point is after 0x2874290) and install only when the key is bound, in the flat profile, on build 334925. The look acts in a window the tick opens (g_camTimer).
+// concourse_camera_test.cpp (the write point is after 0x28B9EB0) and install only when the key is bound, in the flat profile, on build 337337. The look acts in a window the tick opens (g_camTimer).
 Hotkey* g_camHotkey = nullptr;
 std::string g_camHotkeyText;
 bool g_camHotkeyBound = false;
@@ -3820,7 +3820,7 @@ bool camTestInstall(const char* wher) {
     const char* why = nullptr;
     if (concourseCameraTestInstall(&why)) {
         g_camHooked = true;
-        Log::get().note("concourse camera test: %s: the camera hooks are installed (build 334925, TEMPORARY; the first status line says which)", wher);
+        Log::get().note("concourse camera test: %s: the camera hooks are installed (build 337337, TEMPORARY; the first status line says which)", wher);
         return true;
     }
     Log::get().note("concourse camera test: %s: not installed: %s", wher, why ? why : "no reason given");
@@ -3833,7 +3833,7 @@ bool camTestInstall(const char* wher) {
 void camTestLine(const char* tag, uint32_t mode) {
     ConcourseCameraTestSnap s;
     concourseCameraTestSnapshot(&s);
-    static const char* const kNames[ConcourseCameraTestSnap::kCalls] = {"0x1EA9C0", "0x2874290"};
+    static const char* const kNames[ConcourseCameraTestSnap::kCalls] = {"0x1EC0A0", "0x28B9EB0"};
     char calls[120];
     size_t at = 0;
     calls[0] = 0;
@@ -5222,7 +5222,7 @@ void vrBakeAimStart(uint32_t frame) {
         g_vr.nearTried = true;
         const char* why = nullptr;
         g_vr.nearOk = concourseNearValueResolve(&why);
-        Log::get().note("concourse bake: vr near: the value at 0x5E85B8C %s%s", g_vr.nearOk ? "is resolved: the bake's frames take the bake's near" : "is NOT available, so the frames keep the game's near: ",
+        Log::get().note("concourse bake: vr near: the value at 0x5F4AE28 %s%s", g_vr.nearOk ? "is resolved: the bake's frames take the bake's near" : "is NOT available, so the frames keep the game's near: ",
                         g_vr.nearOk ? "" : (why ? why : "no reason given"));
     }
     g_vr.heldBase = nativeFrameHeldLatches();
@@ -5709,7 +5709,7 @@ void concourseTick(uint64_t now, uint32_t frame) {
     // TEMPORARY (the VR bake): in VR the bake's camera is the eye stub's, and its mode is the bake whenever it is available. Flat: vrBake is false, camMode is g_camMode, and
     // bakeMode is what it was.
     const bool vrBake = !runtimeFlatProfile() && vrBakeAvail();
-    // Flat without the camera's producer hook (0x2874290), which is the only way the look and the bake move flat's camera: no bake is armed or begun, and nothing holds a Present
+    // Flat without the camera's producer hook (0x28B9EB0), which is the only way the look and the bake move flat's camera: no bake is armed or begun, and nothing holds a Present
     // or moves the camera; the windows keep whatever cube was published before. Flight 55: after a switch from VR the install skipped that hook ("already patched by another
     // EDVR module") while the others went in, and two bakes held the screen 266 ms each with the camera never moved. The mode reads 0 on this path, so neither a ride up nor the
     // room in view arms the camera test.
@@ -5719,7 +5719,7 @@ void concourseTick(uint64_t now, uint32_t frame) {
         if (runtimeFlatProfile() && !camHooksBound && (g_camHooked || g_camAutoTried)) {
             if (!saidNoHooks) {
                 saidNoHooks = true;
-                Log::get().note("concourse bake: flat: no bake: the camera's producer hook (0x2874290) is not installed in this session (the camera test's install lines say why), so "
+                Log::get().note("concourse bake: flat: no bake: the camera's producer hook (0x28B9EB0) is not installed in this session (the camera test's install lines say why), so "
                                 "the windows keep the bake they have");
             }
         } else {

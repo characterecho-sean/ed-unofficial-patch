@@ -8,7 +8,7 @@
 // The fix is the engine fix in transition_flash_eye_base.cpp: it knows from the
 // game's own camera driver which frame will be drawn from a reset mailbox, and
 // holds that frame back (the compositor keeps the previous one on screen). This
-// file is the half that sees the frame: the game fills a 5376-byte scene
+// file is the half that sees the frame: the game fills a 5360-byte scene
 // constant buffer for every eye pass, vScreen's Map and Unmap hooks hand each
 // fill here, and while an engine event's window is open the fill is passed on to
 // the engine fix, which decides whether it is the bad one.
@@ -27,8 +27,8 @@
 
 namespace edvr {
 
-// Sets the tap up on the game's 5376-byte scene buffer (the camera origin at
-// float 1100, both constants in this module, the fit checked at compile time) and
+// Sets the tap up on the game's 5360-byte scene buffer (the camera origin at
+// float 1096, both constants in this module, the fit checked at compile time) and
 // says so. Reads no ini key. The test rigs switch the tap off with the
 // environment variable EDUP_TEST_NO_CAMERA_TAP=1 (a transport-only install).
 void installGlitchFrameFix();
@@ -44,7 +44,7 @@ bool glitchFrameWantsHooks();
 // is not armed never opens.)
 void glitchFrameNoteEngineFix(bool armed);
 
-// Can the tap deliver (the camera buffer is observed and is the game's 5376-byte
+// Can the tap deliver (the camera buffer is observed and is the game's 5360-byte
 // scene buffer)? Checked before Armed is reported; `why` says what is missing
 // when not.
 bool glitchFrameEngineTapAvailable(char* why, size_t whySize);
@@ -82,9 +82,9 @@ bool glitchFrameWindowOpen();
 // draw (the temporal pass's rigid-draw provenance wants it), and as a cross-TU
 // call (/O2, no /GL) that was a call per draw for five compares.
 inline bool glitchFrameIsSceneDraw(uint64_t vertexShaderHash) {
-    return vertexShaderHash==0xEB5234DB6ADB491Dull || vertexShaderHash==0xDE545DC8EE4FBB87ull ||
-        vertexShaderHash==0x61AE8EB05FDC18DDull || vertexShaderHash==0x66DE2CADB1F4AE6Bull ||
-        vertexShaderHash==0xAACFDCF2FB9AD809ull;
+    return vertexShaderHash==0x2778CA603B194DB9ull || vertexShaderHash==0x01BC4D64051EFDEFull ||
+        vertexShaderHash==0xFABC4C3582ECC7D8ull || vertexShaderHash==0xA89938EF767C26BEull ||
+        vertexShaderHash==0xB2652AC486875E77ull;
 }
 
 // Called once per frame, after Present: the frame counter the engine fix's

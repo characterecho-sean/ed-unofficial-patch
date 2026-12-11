@@ -17,7 +17,7 @@ dump. It writes only the file named by --out, and nothing at all with --dry-run.
       crop; the background is the median luminance of the 9x9 neighbourhood with those pixels left out. Needs numpy and PIL.
 
   orbit   --pool DIR --eyes DIR --stamp STAMP --frame F --ordinal O --out FILE
-      EDVROL01: one orbit-line draw (VS b1 rows 0..332, vertex buffer 0, vertex buffer 1, from the draw state and the aux capture of the same
+      EDVROL01: one orbit-line draw (VS b1 rows 0..331 on game build 337337, vertex buffer 0, vertex buffer 1, from the draw state and the aux capture of the same
       eye run) and the crop of the eye's SceneZ the layer's depth-stencil seed copies: tools/orbit_layer_test/fixtures/orbit_050020_29722_312.bin.
 
   --self-test
@@ -287,14 +287,14 @@ def cmd_orbit(a):
     sys.path.insert(0, here)
     import eye_draw_snapshot as eds   # the same reader every drawstate tool uses
     state = eds.read(os.path.join(a.pool, "drawstate_%s.bin" % a.stamp))
-    draw = [d for d in state["draws"] if d["vs"] == 0xC7FA0C0F5DD49180 and d["frame"] == a.frame and d["ordinal"] == a.ordinal]
+    draw = [d for d in state["draws"] if d["vs"] == 0x922068CF3AB866A7 and d["frame"] == a.frame and d["ordinal"] == a.ordinal]
     if len(draw) != 1:
         raise SystemExit("the draw state holds %d orbit-line draws at frame %d ordinal %d" % (len(draw), a.frame, a.ordinal))
     d = draw[0]
     cb1_raw = d["buffers"][1]["data"]
-    rows = 333
+    rows = 332   # the VS's declared b1 on game build 337337 (333 on 334925)
     cb1 = list(struct.unpack_from("<%df" % (rows * 4), cb1_raw, 0))
-    # the aux capture of the same frame: entry of vs C7FA0C0F5DD49180, buffers cb2, t0, vb0, vb1
+    # the aux capture of the same frame: entry of vs 922068CF3AB866A7, buffers cb2, t0, vb0, vb1
     aux = dump_io.read_bytes(os.path.join(a.pool, "aux_%s_%d.bin" % (a.stamp, a.frame)))
     magic, ver, fr, entries, pad = struct.unpack_from("<8sIIII", aux, 0)
     off = 24
@@ -307,7 +307,7 @@ def cmd_orbit(a):
         bufs = []
         for k in range(4):
             bufs.append(aux[off:off + sizes[k]]); off += sizes[k]
-        if vs == 0xC7FA0C0F5DD49180:
+        if vs == 0x922068CF3AB866A7:
             vb0 = list(struct.unpack("<%df" % (len(bufs[2]) // 4), bufs[2]))[:d["count"] * 4]
             vb1 = list(struct.unpack("<%df" % (len(bufs[3]) // 4), bufs[3]))[:d["instances"] * 15]
     if vb0 is None or len(vb0) != d["count"] * 4 or len(vb1) != d["instances"] * 15:
@@ -390,7 +390,7 @@ def self_test():
     assert unpack_depth_tokens(pack_depth_tokens([0.0] * 5), 0, 5)[0] == [0.0] * 5
     assert unpack_depth_tokens(pack_depth_tokens([1.0] * 4), 0, 4)[0] == [1.0] * 4
     # the orbit fixture's layout round-trips, and a trailing byte or a wrong magic fails
-    cb1 = [float(i) for i in range(333 * 4)]
+    cb1 = [float(i) for i in range(332 * 4)]
     vb0 = [float(i % 7) for i in range(8 * 4)]
     vb1 = [float(i) for i in range(2 * 15)]
     cw, ch = 4, 3
@@ -398,7 +398,7 @@ def self_test():
     dep = [0.0, 0.0, 0.0, 0.0, 1.4e-11, 1.4e-11, 0.01, 0.0, 0.0, 0.0, 0.0, 0.0]
     ob = orbit_bytes(cb1, vb0, vb1, (2016, 1949), (10, 20, cw, ch), dep, stencil)
     r = read_orbit(ob)
-    assert r["rows"] == 333 and r["verts"] == 8 and r["inst"] == 2 and r["crop"] == (10, 20, cw, ch) and r["target"] == (2016, 1949)
+    assert r["rows"] == 332 and r["verts"] == 8 and r["inst"] == 2 and r["crop"] == (10, 20, cw, ch) and r["target"] == (2016, 1949)
     assert r["cb1"] == cb1 and r["vb0"] == vb0 and r["vb1"] == vb1 and r["stencil"] == stencil
     assert all(abs(a - b) <= 1e-15 + 1e-7 * abs(b) for a, b in zip(r["depth"], dep))
     for bad in (ob + b"\0", b"EDVROL00" + ob[8:]):
@@ -474,7 +474,7 @@ def self_test():
     here = os.path.dirname(os.path.abspath(__file__))
     with open(os.path.join(here, "orbit_layer_test", "fixtures", "orbit_050020_29722_312.bin"), "rb") as f:
         r = read_orbit(f.read())
-    assert (r["rows"], r["verts"], r["inst"], r["per"], r["target"], r["crop"]) == (333, 8194, 6, 15, (2016, 1949), ORBIT_CROP), "the orbit fixture's shape"
+    assert (r["rows"], r["verts"], r["inst"], r["per"], r["target"], r["crop"]) == (332, 8194, 6, 15, (2016, 1949), ORBIT_CROP), "the orbit fixture's shape"
     assert r["vb1"][3] == 2.0 and all(r["vb1"][15 * i + 3] == 1.5 for i in range(1, 6)), "the orbit fixture's half-widths: the orbit 2.0, five rings 1.5"
     with open(os.path.join(here, "supercruise_census_test", "fixtures", "dust_054804.bin"), "rb") as f:
         r = read_dust(f.read())
@@ -482,7 +482,7 @@ def self_test():
     with open(os.path.join(here, "supercruise_census_test", "fixtures", "census_054801_f1.txt"), "rb") as f:
         text = f.read().decode("utf-8")
     assert text.count("\nROW DC 1 #") == 244 and text.count("\nID @") == 18, "the census fixture: 244 draw rows of frame 1 and 18 ids"
-    assert " vh=9BFC7FD232328391 " in text and " vh=A47A3315FFF5E2E4 " in text and " vh=C7FA0C0F5DD49180 " in text, "the census fixture holds the three supercruise vertex shaders"
+    assert " vh=72A645B0F8726E57 " in text and " vh=A47A3315FFF5E2E4 " in text and " vh=922068CF3AB866A7 " in text, "the census fixture holds the three supercruise vertex shaders"
     print("layer_fixtures self-test OK")
 
 

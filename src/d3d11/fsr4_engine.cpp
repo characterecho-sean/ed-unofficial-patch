@@ -29,6 +29,7 @@
 #include <d3d12.h>
 #include <dxgi1_2.h>
 #include <wrl/client.h>
+#include "../common/dxgi_vendor_fix.h"  // dxgiVendorSpoofWarning: warn if DXVK's 0x10DE spoof is still active under Wine
 #include "gpu_timing.h"
 #include "d3d12_caps.h"
 // AMD's FidelityFX SDK v2.4.0 headers (the ffx-api: C descriptors over five exported functions), staged by the build under
@@ -1236,9 +1237,14 @@ bool fsr4Available(ID3D11Device* dev, const char** why) {
     const LUID d12Luid = state->d12->GetAdapterLuid();
     if (d12Luid.HighPart != desc.AdapterLuid.HighPart || d12Luid.LowPart != desc.AdapterLuid.LowPart)
         return failProbe(why, "D3D11/D3D12 adapter LUID mismatch");
+    const bool wine = underWine();
     Log::get().note("fsr4: D3D11/D3D12 adapter matched LUID=%08X:%08X vendor=0x%04X device=0x%04X wine=%u",
                     unsigned(desc.AdapterLuid.HighPart), unsigned(desc.AdapterLuid.LowPart),
-                    desc.VendorId, desc.DeviceId, underWine() ? 1u : 0u);
+                    desc.VendorId, desc.DeviceId, wine ? 1u : 0u);
+    if (const std::string spoofWarn = dxgiVendorSpoofWarning(desc.VendorId, desc.DeviceId, desc.Description, wine);
+        !spoofWarn.empty()) {
+        Log::get().note("fsr4: warning: %s", spoofWarn.c_str());
+    }
     Log::get().note("fsr4: d3d12 caps: %s", formatD3D12Caps(queryD3D12Caps(state->d12.Get())).c_str());
     if (!probeRuntime(*state, why)) return false;
     g_state = state.release();

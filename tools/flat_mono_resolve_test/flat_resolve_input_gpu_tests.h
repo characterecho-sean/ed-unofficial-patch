@@ -87,24 +87,38 @@ inline int flatResolveInputGpuTests(ID3D11Device* device,ID3D11DeviceContext* co
     capture.capture(device,context,f);
     ComPtr<ID3D11ShaderResourceView> stillBound;context->PSGetShaderResources(7,1,&stillBound);
     expect(stillBound.Get()==views[0].Get() && read(textures[0].Get(),width*4)==beforeH && read(textures[1].Get(),width*8)==beforeD,"snapshot changes neither H/depth nor bindings");
+    auto text=[](const fs::path& p) {std::ifstream file(p,std::ios::binary);return std::string((std::istreambuf_iterator<char>(file)),std::istreambuf_iterator<char>());};
+    // Flush queued CopyResource commands before DO_NOT_WAIT polling (the rig does not call Present)
+    // and bound by wall-clock time instead of fixed Sleep(1) iteration counts.
+    auto pollUntil=[&](auto&& step,auto&& done,ULONGLONG timeoutMs=15000) {
+        context->Flush();
+        const ULONGLONG deadline=GetTickCount64()+timeoutMs;
+        for(;;) {
+            step();
+            if(done() || GetTickCount64()>=deadline)break;
+            Sleep(1);
+        }
+    };
     // Later mutations cannot overwrite the owned queued snapshot.
     std::vector<uint8_t> later(width*height,31);
     context->UpdateSubresource(textures[3].Get(),0,nullptr,later.data(),width,width*height);
-    for(unsigned n=0;n<200;++n) {capture.poll(context,f.frame+1);Sleep(1);}
+    pollUntil([&]{capture.poll(context,f.frame+1);},[&]{return text(folder/"inputs_frame_60000_1.json").find("\"status\":\"queued\"")==std::string::npos;});
     const char* names[]={"color","depth","clean_color","overlay_coverage","untrusted_coverage","slots","pool","scene_now","scene_previous"};
     for(unsigned i=0;i<bytes.size();++i) {
         std::ifstream stream(folder/("inputs_60000_1_"+std::string(names[i])+"_0.bin"),std::ios::binary);
         std::vector<uint8_t> actual((std::istreambuf_iterator<char>(stream)),std::istreambuf_iterator<char>());
         expect(actual==bytes[i],"full-plane logical bytes preserve all edges and pre-mutation state");
     }
-    auto text=[](const fs::path& p) {std::ifstream file(p,std::ios::binary);return std::string((std::istreambuf_iterator<char>(file)),std::istreambuf_iterator<char>());};
     const auto body=text(folder/"inputs_frame_60000_1.json");
     expect(body.find("\"stage\":\"prebackend\"")!=std::string::npos && body.find("\"backend_status\":\"not-run\"")!=std::string::npos && body.find("\"complete\":true")!=std::string::npos && body.find("\"reset\":true")!=std::string::npos,"manifest describes input evidence, not a backend result, including reset");
     expect(body.find("\"static_scene\":true")!=std::string::npos && body.find("\"steady_detail\":true")!=std::string::npos && body.find("\"previous_rows_jitter\":[0.125,0]")!=std::string::npos && body.find("\"first_element\":1")!=std::string::npos,"prep flags, previous row phase and full pool view range remain attributable");
     expect(body.find("\"resource_format\":2")!=std::string::npos && body.find("\"row_stride\":256")!=std::string::npos,"RGBA ownership snapshot accounts all four float components exactly");
     ++f.frame;capture.capture(device,context,f);++f.frame;capture.capture(device,context,f);
-    for(unsigned n=0;n<200 && capture.active();++n) {capture.poll(context,f.frame);Sleep(1);}
-    expect(!capture.active() && capture.copyOperations()==18 && !fs::exists(folder/"inputs_frame_60002_3.json"),"two bounded attempts stop after pending work completes");
+    pollUntil([&]{capture.poll(context,f.frame);},[&]{return !capture.active();});
+    const auto secondBody=text(folder/"inputs_frame_60001_2.json");
+    if(secondBody.find("\"complete\":true")==std::string::npos)
+        std::printf("info: resolve inputs attempt 2 manifest: %.300s\n",secondBody.c_str());
+    expect(!capture.active() && capture.copyOperations()==18 && secondBody.find("\"complete\":true")!=std::string::npos && !fs::exists(folder/"inputs_frame_60002_3.json"),"two bounded attempts stop after pending work completes");
     capture.arm(60100);f.frame=60101;capture.capture(device,context,f);capture.poll(context,60221);
     expect(text(fs::path(capture.directory())/"inputs_frame_60101_1.json").find("\"status\":\"timeout\"")!=std::string::npos,"expired readback publishes explicit partial status");capture.cancel();
     uint64_t attemptBytes=0;for(const auto& payload:bytes)attemptBytes+=payload.size();
@@ -112,13 +126,17 @@ inline int flatResolveInputGpuTests(ID3D11Device* device,ID3D11DeviceContext* co
     limited.capture(device,context,f);++f.frame;limited.capture(device,context,f);
     const auto limitedFolder=fs::path(limited.directory());
     expect(limited.copyOperations()==9 && text(limitedFolder/"inputs_frame_60401_2.json").find("\"status\":\"budget-cap\"")!=std::string::npos,"second attempt over budget queues no partial engine or image set");
-    for(unsigned n=0;n<200 && limited.active();++n) {limited.poll(context,f.frame+1);Sleep(1);}
+    pollUntil([&]{limited.poll(context,f.frame+1);},[&]{return !limited.active();});
     expect(!limited.active() && text(limitedFolder/"inputs_frame_60400_1.json").find("\"complete\":true")!=std::string::npos,"budget refusal still polls the complete first attempt");
     edvr::FlatResolveInputCapture blocked;f.frame=60800;blocked.arm(f.frame-1);blocked.capture(device,context,f);
     const auto blockedManifest=fs::path(blocked.directory())/"inputs_frame_60800_1.json";
     fs::remove(blockedManifest);fs::create_directory(blockedManifest);
     const auto beforeFailureLogs=resolveInputLines.size();
-    for(unsigned n=0;n<200;++n) {blocked.poll(context,f.frame+1);Sleep(1);}
+    pollUntil([&]{blocked.poll(context,f.frame+1);},[&] {
+        for(size_t i=beforeFailureLogs;i<resolveInputLines.size();++i)
+            if(resolveInputLines[i].find("frame=60800")!=std::string::npos)return true;
+        return false;
+    });
     bool failureLogged=false,falseComplete=false;
     for(size_t i=beforeFailureLogs;i<resolveInputLines.size();++i) {
         const auto& line=resolveInputLines[i];
@@ -144,6 +162,7 @@ inline int flatResolveInputGpuTests(ID3D11Device* device,ID3D11DeviceContext* co
         Sleep(20);
         if(hold!=INVALID_HANDLE_VALUE)CloseHandle(hold);
     });
+    context->Flush();
     const ULONGLONG heldDeadline=GetTickCount64()+20000;   // the capture's own 5 s timeout ends its sample before this
     while(text(heldManifest).find("\"status\":\"queued\"")!=std::string::npos && GetTickCount64()<heldDeadline) {held.poll(context,f.frame+1);Sleep(1);}
     pollingDone=true;release.join();
@@ -164,8 +183,8 @@ inline int flatResolveInputGpuTests(ID3D11Device* device,ID3D11DeviceContext* co
         ComPtr<ID3D11ShaderResourceView> output;const char* reason=nullptr;
         const bool result=edvr::flatMonoResolve(device,context,f,&output,&reason);
         expect(!result && reason && std::strstr(reason,"untrusted-coverage-requires-native-HDR-TAA") && backendCalls==callsBefore && read(textures[0].Get(),width*4)==hdrBefore,"configured SDK refuses honestly without TAA fallback or H mutation");
-        for(unsigned n=0;n<200;++n) {edvr::flatMonoResolvePollPixels(context,f.frame+1);Sleep(1);}
         const auto manifestPath=actualFolder/("inputs_frame_"+std::to_string(f.frame)+"_1.json");
+        pollUntil([&]{edvr::flatMonoResolvePollPixels(context,f.frame+1);},[&]{return !actualFolder.empty() && text(manifestPath).find("\"status\":\"queued\"")==std::string::npos;});
         const auto resultText=text(manifestPath);
         const char* name=mode==FlatMonoResolveMode::Dlaa?"dlaa":mode==FlatMonoResolveMode::Dlss?"dlss":"fsr";
         expect(!actualFolder.empty() && resultText.find("\"complete\":true")!=std::string::npos && resultText.find(std::string("\"mode\":\"")+name+"\"")!=std::string::npos,"production preguard capture survives SDK refusal and Present poll with configured mode");

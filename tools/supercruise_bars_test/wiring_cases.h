@@ -127,7 +127,7 @@ static bool wiredWatch(const std::string& t) {
     const size_t fn = t.find("static bool watches(uint64_t vs) {");
     if (!found(fn)) return false;
     const size_t bars = t.find("case 0xA47A3315FFF5E2E4ull:", fn);
-    const size_t dust = t.find("case 0x9BFC7FD232328391ull:", fn);
+    const size_t dust = t.find("case 0x72A645B0F8726E57ull:", fn);
     // the cases fall through to the list's one `return true;` (the first one in the function is the solar draws' early answer)
     const size_t ret = found(dust) ? t.find("return true;", dust) : std::string::npos;
     const size_t end = t.find("default: return false;", fn);
@@ -229,9 +229,9 @@ static void wiringCases() {
 
     const std::string snapshot = readText("src/d3d11/eye_draw_snapshot.h");
     check(snapshot.size() > 50000, "eye_draw_snapshot.h is read from the repo root");
-    check(wiredWatch(snapshot), "eye_draw_snapshot.h: the drawstate watch list names the bars' (A47A3315FFF5E2E4) and the space dust's (9BFC7FD232328391) vertex shaders");
+    check(wiredWatch(snapshot), "eye_draw_snapshot.h: the drawstate watch list names the bars' (A47A3315FFF5E2E4) and the space dust's (72A645B0F8726E57) vertex shaders");
     check(!wiredWatch(without(snapshot, "case 0xA47A3315FFF5E2E4ull:")), "control: a watch list without the bars trips the pin");
-    check(!wiredWatch(without(snapshot, "case 0x9BFC7FD232328391ull:")), "control: a watch list without the space dust trips the pin");
+    check(!wiredWatch(without(snapshot, "case 0x72A645B0F8726E57ull:")), "control: a watch list without the space dust trips the pin");
 
     check(wiredModule(module), "supercruise_bars.cpp: the shader from the build's bytecode, the binding's Begin and End, and no state set but through the binding class");
     check(!wiredModule(replaced(module, "g_gs = shaderSwapCreateGs(ctx, kSupercruiseBarsGsBytecode", "g_gs = shaderSwapCreateVs(ctx, kSupercruiseBarsGsBytecode")), "control: a shader made another way trips the pin");

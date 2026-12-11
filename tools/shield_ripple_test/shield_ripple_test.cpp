@@ -171,8 +171,8 @@ static void wiringTests() {
     check(wiredHook(vscreen), "vscreen.cpp: the pixel shader is read for the 820E vertex shader, and no instrument hook is left");
     check(!wiredHook(vscreen + "\nshieldProbeOfferDraw(self, kind, count, instances, args);"), "control: a surviving instrument hook trips the pin");
     check(!wiredHook(replaced(vscreen, "(weaponsFireVs(f.vs) || shieldRefractVs(f.vs))", "weaponsFireVs(f.vs)")), "control: no pixel shader read for 820E trips the pin");
-    check(has(snap, "case 0x820E5C131B99361Dull: // the shield's refracting bubble"), "eye_draw_snapshot.h: the next eye dump watches 820E (VS b0/b1/b2)");
-    check(!has(replaced(snap, "case 0x820E5C131B99361Dull: // the shield's refracting bubble\n", ""), "case 0x820E5C131B99361Dull"), "control: an unwatched 820E trips the pin");
+    check(has(snap, "case 0xBA25E5C3C5001497ull: // the shield's refracting bubble"), "eye_draw_snapshot.h: the next eye dump watches 820E (VS b0/b1/b2)");
+    check(!has(replaced(snap, "case 0xBA25E5C3C5001497ull: // the shield's refracting bubble\n", ""), "case 0xBA25E5C3C5001497ull"), "control: an unwatched 820E trips the pin");
     // edup.ini: no key of its own, and no weapons fire key either (the setting is retired; the weapons fire is always on).
     check(!has(ini, "shield_ripple") && !has(ini, "sharp_weapons"), "edup.ini: the temporary key is gone, and so is the weapons fire setting");
 }

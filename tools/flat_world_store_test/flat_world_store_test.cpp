@@ -83,7 +83,7 @@ int main(int argc,char** argv) {
     flatOriginCaptureInitialize(true); // this rig exercises the diagnostic store observer
     const uint8_t* pin=sealed::kStorePrologue;
     // The store's address comes from the resolver (game_build.h): the constant on the known build, a signature match or 0 elsewhere.
-    const uintptr_t at=0x4314C60u;
+    const uintptr_t at=0x439F860u;
     check(sealed::storeInstallDecision(true,at,pin,true)==sealed::StoreInstall::kInstall,
           "flat world store: a found store with its prologue admits the hook");
     check(sealed::storeInstallDecision(true,0,pin,true)==sealed::StoreInstall::kNotFound&&

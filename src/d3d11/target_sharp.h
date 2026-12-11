@@ -4,7 +4,7 @@
 // found it is worth not repeating)
 //
 // Selecting a target adds exactly ONE draw per eye, and a census A/B names
-// it without ambiguity: a 6-index packed-mesh quad (vs E508648660A352B2)
+// it without ambiguity: a 6-index packed-mesh quad (vs 1A6EE8FA9FE4F7B6)
 // whose pixel shader 63ABD86359B57D01 is, in full, one bilinear `sample` of
 // slot 0 plus an alpha discard and a HUD colour matrix. Slot 0 is an
 // interface surface -- 5110x4471 on a 5424x5356 eye, 4089x3578 on a

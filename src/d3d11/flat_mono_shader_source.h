@@ -275,17 +275,17 @@ uint engineBefore(int2 q,float2 uv,float depth,float2 es,out float4 before,out u
     // F2 on foot (debug.w bit 2: target 7 is bound; a nonzero palette base is a skinned character's record). A skinned record has no pose blocks and
     // no marker: its vertex shader computed the surface's exact previous position from last frame's palette and pose and exported previous - current
     // (centimetres, relative to this frame's camera origin) to target 7. The point under the pixel goes back to world + this route's camera term
-    // (EN[275] - EB[275], the source pass's own scene constants this frame and last) + that motion; a pixel with no valid texel (no joined history,
+    // (EN[274] - EB[274], the source pass's own scene constants this frame and last) + that motion; a pixel with no valid texel (no joined history,
     // a pair that exports none) keeps no history, as a rigid record EDVR could not follow does. With the bit clear this block is not taken and
     // the arithmetic below is what it was.
     if((debug.w&4)!=0 && r.data[0].x!=0u) {
         const float4 sk=SkinE.Load(int3(q,0));
         if(!(sk.w>0.5) || !all(isfinite(sk.xyz))){cls=kClassMasked;return 2;}
         if(!engineReprojectRowsE(r,true,sk.xyz*.01,uv*float2(2,-2)+float2(-1,1),depth,
-            unjitterRow(EN[270],rowsJitter.xy),unjitterRow(EN[271],rowsJitter.xy),
-            unjitterRow(EN[272],rowsJitter.xy),unjitterRow(EN[273],rowsJitter.xy),EN[275].xyz,
-            unjitterRow(EB[270],rowsJitter.zw),unjitterRow(EB[271],rowsJitter.zw),
-            unjitterRow(EB[272],rowsJitter.zw),unjitterRow(EB[273],rowsJitter.zw),EB[275].xyz,before)){cls=kClassUnreprojectable;return 2;}
+            unjitterRow(EN[269],rowsJitter.xy),unjitterRow(EN[270],rowsJitter.xy),
+            unjitterRow(EN[271],rowsJitter.xy),unjitterRow(EN[272],rowsJitter.xy),EN[274].xyz,
+            unjitterRow(EB[269],rowsJitter.zw),unjitterRow(EB[270],rowsJitter.zw),
+            unjitterRow(EB[271],rowsJitter.zw),unjitterRow(EB[272],rowsJitter.zw),EB[274].xyz,before)){cls=kClassUnreprojectable;return 2;}
         cls=kClassSkinned;
         return 1;
     }
@@ -300,10 +300,10 @@ uint engineBefore(int2 q,float2 uv,float depth,float2 es,out float4 before,out u
     // The engine's own scene snapshots are the game's b1 upload too: same phase as the rows above, the
     // before-snapshot's being the previous frame's.
     if(!engineReprojectRows(r,uv*float2(2,-2)+float2(-1,1),depth,
-        unjitterRow(EN[270],rowsJitter.xy),unjitterRow(EN[271],rowsJitter.xy),
-        unjitterRow(EN[272],rowsJitter.xy),unjitterRow(EN[273],rowsJitter.xy),EN[275].xyz,
-        unjitterRow(EB[270],rowsJitter.zw),unjitterRow(EB[271],rowsJitter.zw),
-        unjitterRow(EB[272],rowsJitter.zw),unjitterRow(EB[273],rowsJitter.zw),EB[275].xyz,before)) {
+        unjitterRow(EN[269],rowsJitter.xy),unjitterRow(EN[270],rowsJitter.xy),
+        unjitterRow(EN[271],rowsJitter.xy),unjitterRow(EN[272],rowsJitter.xy),EN[274].xyz,
+        unjitterRow(EB[269],rowsJitter.zw),unjitterRow(EB[270],rowsJitter.zw),
+        unjitterRow(EB[271],rowsJitter.zw),unjitterRow(EB[272],rowsJitter.zw),EB[274].xyz,before)) {
         if(engineRecordMoved(r)){cls=kClassUnreprojectable;return 2;}
         return 0;
     }
@@ -333,10 +333,10 @@ bool staleRecordBefore(float2 uv,float depth,float2 es,out float4 before) {
     if(kind!=1)return false;
     if(r.data[18].x!=(0x7FC0ED01u^engineMarkerHash(r,asuint(EN[276].x))))return false;
     return engineReprojectRows(r,uv*float2(2,-2)+float2(-1,1),depth,
-        unjitterRow(EN[270],rowsJitter.xy),unjitterRow(EN[271],rowsJitter.xy),
-        unjitterRow(EN[272],rowsJitter.xy),unjitterRow(EN[273],rowsJitter.xy),EN[275].xyz,
-        unjitterRow(EB[270],rowsJitter.zw),unjitterRow(EB[271],rowsJitter.zw),
-        unjitterRow(EB[272],rowsJitter.zw),unjitterRow(EB[273],rowsJitter.zw),EB[275].xyz,before);
+        unjitterRow(EN[269],rowsJitter.xy),unjitterRow(EN[270],rowsJitter.xy),
+        unjitterRow(EN[271],rowsJitter.xy),unjitterRow(EN[272],rowsJitter.xy),EN[274].xyz,
+        unjitterRow(EB[269],rowsJitter.zw),unjitterRow(EB[270],rowsJitter.zw),
+        unjitterRow(EB[271],rowsJitter.zw),unjitterRow(EB[272],rowsJitter.zw),EB[274].xyz,before);
 }
 // THE VEHICLE FRAME (debug.w value 32; FlatMonoResolveFrame::vehicleFrame; flat, in a vehicle). The cockpit's body, seat and controls are near
 // surfaces that ride the vehicle, and some carry no certified record of their own (no slot, an unmarked or skinned one, or a stale slot over one).
@@ -355,7 +355,7 @@ uint vehicleBefore(float2 uv,float depth,out float4 before) {
     r.data[1].xyz=asuint(vehiclePosNow.xyz);
     r.data[19].y=asuint(1.0); r.data[19].zw=vehicleQuat.zw;
     r.data[18].yzw=asuint(vehiclePosPrev.xyz);
-    const float4 n0=unjitterRow(EN[270],rowsJitter.xy), n1=unjitterRow(EN[271],rowsJitter.xy), n2=unjitterRow(EN[272],rowsJitter.xy), n3=unjitterRow(EN[273],rowsJitter.xy);
+    const float4 n0=unjitterRow(EN[269],rowsJitter.xy), n1=unjitterRow(EN[270],rowsJitter.xy), n2=unjitterRow(EN[271],rowsJitter.xy), n3=unjitterRow(EN[272],rowsJitter.xy);
     // The pixel's point in the root's frame (the first half of engineReprojectRowsE, with the scale 1): world less the camera, less the root's
     // position less the camera, turned by the inverse of the root's rotation. Inside the sphere or declined.
     if(n0.z!=0.0 || n1.z!=0.0 || n2.z!=0.0 || n3.w!=0.0 || !(n3.z>0.0) || !(depth>0.0))return 0;
@@ -368,12 +368,12 @@ uint vehicleBefore(float2 uv,float depth,out float4 before) {
     const float3 rhs=float3(ndc*z-n3.xy,z);
     const float3 world=(ca*rhs.x+cb*rhs.y+cc*rhs.z)/det;
     float4 q=engineQuat(vehicleQuat.xy); q.xyz=-q.xyz;
-    const float3 local=engineTurn(q,world-(vehiclePosNow.xyz-EN[275].xyz));
+    const float3 local=engineTurn(q,world-(vehiclePosNow.xyz-EN[274].xyz));
     const float3 d=local-vehicleSphere.xyz;
     if(!all(isfinite(d)) || !(dot(d,d)<=vehicleSphere.w*vehicleSphere.w))return 0;
-    if(!engineReprojectRows(r,ndc,depth,n0,n1,n2,n3,EN[275].xyz,
-        unjitterRow(EB[270],rowsJitter.zw),unjitterRow(EB[271],rowsJitter.zw),
-        unjitterRow(EB[272],rowsJitter.zw),unjitterRow(EB[273],rowsJitter.zw),EB[275].xyz,before))return 1;
+    if(!engineReprojectRows(r,ndc,depth,n0,n1,n2,n3,EN[274].xyz,
+        unjitterRow(EB[269],rowsJitter.zw),unjitterRow(EB[270],rowsJitter.zw),
+        unjitterRow(EB[271],rowsJitter.zw),unjitterRow(EB[272],rowsJitter.zw),EB[274].xyz,before))return 1;
     return 2;
 }
 // The range tests and the foreground scale of a record's answer, then last frame's depth: the same rule the camera term and the stale record
@@ -544,11 +544,11 @@ void prep(uint3 id:SV_DispatchThreadID) {
             valid=all(isfinite(motion)) && all(abs(motion)<=65504) &&
                   all(prev>=0) && all(prev<=1) && isfinite(expected) && expected>=0 && expected<=1;
             if(!valid)cls=kClassRange;
-            // Only where nothing else would have checked the vector: a stale slot (kind 3) and a kind-0 pixel inside the
-            // vehicle volume have their camera term confirmed against last frame's depth below, which an off-screen
-            // previous position cannot be, so theirs is never kept (a cockpit surface riding the ship has a camera vector
-            // hundreds of pixels long that easily points off the screen).
-            offscreenOnly=!valid && sane && kind!=3 && !(kind==0 && vehicleState!=0);
+            // The strip a turn brings into view keeps its camera vector for frame generation. A pixel inside the vehicle volume is left
+            // out: a cockpit surface riding the vehicle has a camera vector hundreds of pixels long that easily points off the screen. A
+            // stale slot (static geometry: its camera term is its true motion) keeps it only under debug.w bit 7 (128), set where a
+            // cockpit surface is ruled out: the vehicle frame is in play, or the player is on foot.
+            offscreenOnly=!valid && sane && vehicleState==0 && (kind!=3 || (debug.w&128)!=0);
             // A stale slot under the steady-detail rule (kind 3): the camera term stands only if last frame's depth confirms it. A pixel
             // the check refuses stays a stale-slot pixel (cls kClassStale, refused): the census counts it as stale-refused.
             if((debug.w&2)!=0)expected*=foregroundDepth.x;

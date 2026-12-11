@@ -8,7 +8,7 @@
 //    one the staging ring names, and one a live record's icon index names is never reused.
 //
 // 2. The full outfit (behind a `fix.` switch until F146 removed it: it is always on; F147: only EVASuit_Gear_Back is promoted, and only for an outer garment). The local third-person avatar's parts each have a
-//    visibility class (AMC+0x1820+idx*0x680: 0 never, 1 every view, 2 the shadow views only, 3 the main views only; native_on_foot_f95c.h). In the coat outfit the game gives the
+//    visibility class (AMC+0x1830+idx*0x680: 0 never, 1 every view, 2 the shadow views only, 3 the main views only; native_on_foot_f95c.h). In the coat outfit the game gives the
 //    coat's part (EVASuit_Gear_Back) class 2 in first person, so it is in the shadows only and the suit shows through. The full outfit gives class 1 to every class-2 part that is
 //    not a head part and not the first-person skeleton for the length of the avatar's visibility call (F95c's compare-exchange swap, the other way) and puts the game's class back
 //    after it.
@@ -146,10 +146,10 @@ inline uint32_t restoreClasses(const OutfitSwap& s, CasFn&& cas) noexcept {
 struct PartRow {
     uint8_t idx = 0;
     uint8_t inst = 0;        // bit k: instance k (0..3) exists
-    uint8_t flags = 0;       // +0x1814 (0x10 = excluded)
-    int32_t state = 0;       // +0x1820
-    int32_t current = 0;     // +0x181C
-    int32_t pending = 0;     // +0x1818
+    uint8_t flags = 0;       // +0x1824 (0x10 = excluded)
+    int32_t state = 0;       // +0x1830
+    int32_t current = 0;     // +0x182C
+    int32_t pending = 0;     // +0x1828
     uint64_t masks[4] = {};  // the four instances' view masks, as read (not part of the signature)
 };
 struct Census {

@@ -156,7 +156,7 @@ public:
         // The records of this key that the frame before used, in record order: with at most four, all of them are the candidates (the
         // GPU map picks the draw's own by its identity). With more (the extended policy only), the draw's own previous record is the one
         // at its own ordinal, since a steady frame draws the key's draws in the same order and the k-th takes the k-th record: the
-        // candidates are the four nearest that ordinal, k-1 .. k+2, and the identity still decides among them. A draw whose prior is
+        // candidates are k, k+1, k-1 and k+2 round the records, and the identity still decides among them. A draw whose prior is
         // outside the window finds none of its identity there and is refused locally by the map (no-prior or identity-differs).
         const unsigned limit=extended?maxExtendedOccurrences:maxOccurrences;
         unsigned prior[maxExtendedOccurrences];unsigned priorCount=0,occurrences=0;
@@ -197,9 +197,13 @@ public:
         }
         {
             const unsigned take=(std::min)(priorCount,4u);
-            const unsigned first=priorCount>4?(std::min)(occurrences>0?occurrences-1:0u,priorCount-4):0u;
+            // With more than four priors the window is the draw's own ordinal, the one after, the one before and the one two after, taken
+            // round the key's records (the last ordinal's neighbour is the first): a ring of identical parts whose animation loops snaps back
+            // by one part, and the draw's prior is then its next neighbour's record, which for the last ordinal is the first.
+            static constexpr unsigned kWindowOffset[4]={0,1,~0u,2};
             for(unsigned i=0;i<take;++i) {
-                const Record& r=records_[prior[first+i]];
+                const unsigned at=priorCount>4?(occurrences+kWindowOffset[i]+priorCount)%priorCount:i;
+                const Record& r=records_[prior[at]];
                 out.previousPositions[i]=r.views[previous];out.previousIdentity[i]=r.identityViews[previous];
             }
             out.candidateCount=take;

@@ -108,6 +108,8 @@ extern "C" IMAGE_DOS_HEADER __ImageBase;
 #include "stream_boost.h"            // streamBoostInstall at startup, streamBoostNoteFrame per Present, streamBoostPoll once a second: system-adaptive asset streaming boost (both profiles)
 #include "vehicle_rig.h"   // vehicleRigInstall at startup, vehicleRigPoll once a second (the vehicle frame's rigs, issue 186)
 #include "terrain_cull_cover_hook.h"   // terrainCullCoverInstall at startup, terrainCullCoverPoll once a second: the terrain cull frustum cover (VR)
+#include "vr_occlusion_eye_hook.h"     // vrOcclusionEyeInstall at startup, vrOcclusionEyePoll once a second: route VR right-eye occlusion queries to MOC slot 1 with perspective Proj8
+#include "carrier_door_occlusion_hook.h"   // carrierDoorOcclusionInstall at startup, carrierDoorOcclusionPoll once a second: Fleet Carrier bulkhead doorway occlusion exemption (both profiles, issue #343)
 #include "cross_profile_cost.h"   // the flat hooks' and the creation captures' cost while VR is active (log only)
 #include "frame_ticks.h"     // g_frameTicks: what the Present hook's own work cost, by name
 #include "boundary_tick.h"   // one fault budget per frame-boundary tick
@@ -962,6 +964,8 @@ HRESULT STDMETHODCALLTYPE hookedCreateTexture2D(ID3D11Device* self,
         if (shrunk) desc = &netDesc;
     }
     const HRESULT hr = createTexture2DForwarded(self, desc, init, out);
+    // The Map hook's memo forgets the new texture's address, as hookedDevCreate does for the other resource creates.
+    if (SUCCEEDED(hr) && out && *out) vScreenMapMemoForget(*out);
     if (self == g_state->device) {
         if (FAILED(hr)) {
             noteDeviceCreateFailure(kDevCreateTexture2D, hr, desc, init, false);
@@ -1148,6 +1152,12 @@ template <size_t Slot, bool FirstIsResource>
 HRESULT STDMETHODCALLTYPE hookedDevCreate(ID3D11Device* self, const void* first,
                                           const void* second, void** out) {
     const HRESULT hr = g_state->realDevCreate[Slot](self, first, second, out);
+    // A new buffer or texture may sit where a destroyed resource lived: the Map hook's memo forgets the address
+    // (vscreen.h, vScreenMapMemoForget). Every device, not only ours: it is a load and a compare, and it leaves no
+    // address memoised across a create whatever device made it. Views are not resources and are never mapped.
+    if constexpr (Slot == kDevCreateBuffer || Slot == kDevCreateTexture1D || Slot == kDevCreateTexture3D) {
+        if (SUCCEEDED(hr) && out && *out) vScreenMapMemoForget(*out);
+    }
     // Patching in place hooks the CLASS, so another device sharing the table
     // arrives here too. It gets the same forward; only ours gets the line.
     if (self == g_state->device) {
@@ -1817,6 +1827,10 @@ void presentFrameBoundary() {
             vehicleRigPoll(stampMs());
             // The terrain cull cover's ten-minute heartbeat (written while its hook is live, zero counts included).
             terrainCullCoverPoll(stampMs());
+            // The VR right-eye occlusion slot fix's ten-minute heartbeat (written while its hooks are live in VR).
+            vrOcclusionEyePoll(stampMs());
+            // The Fleet Carrier bulkhead doorway occlusion exemption (activates on foot aboard a Fleet Carrier, ten-minute heartbeat while active).
+            carrierDoorOcclusionPoll(stampMs());
             // The three diagnostic keys follow the file too (the menu's Hotkeys page).
             configureDiagnosticHotkeys();
             g_state->fssModeLatchWanted = true;
@@ -1955,6 +1969,7 @@ HRESULT STDMETHODCALLTYPE hookedPresent(IDXGISwapChain* self, UINT syncInterval,
         Log::get().note("%s", line);
     }
     if (flatProfileNow && !(flags & DXGI_PRESENT_TEST)) concoursePaneBakePresent(self);   // TEMPORARY (the concourse bake): keeps the back buffer, or puts the kept image back. One load otherwise
+    if (flatProfileNow && !xessFgOwns(self)) xessFgDebugViewUnbridged();   // advanced.xess_fg_debug_view: with no bridge, the log says once why the debug view does nothing
     const int64_t presentT0 = qpcNow();
     // A bridged swap chain (xess_fg.h) lives on a hidden window and is never presented: its frame goes to the XeSS-FG proxy.
     const HRESULT hr = xessFgOwns(self) ? xessFgPresent(self, presentSync, flags)
@@ -2322,7 +2337,7 @@ void configureDiagnosticHotkeys() {
         {&s.blendProbeKey, &s.blendProbeKeyText, Config::get().getString("hotkey.blend_probe", ""),
          "hotkey.blend_probe", "blend probe",
          "hotkey: blend_probe is set but bound nothing, so the blend probe cannot be armed this session.",
-         " Captures 3 frames (the draws that blend or write no depth at the view centre, and the temporal pass's motion grid) to the log. Costs nothing until pressed."},
+         " Captures 3 frames (the draws that blend or write no depth at the view centre; in VR also the temporal pass's motion grid) to the log. Costs nothing until pressed."},
         // The eye dump key: both eyes as the headset receives them, to edvr_logs\eyes as BMP --
         // what the player sees, readable off the desk (asked for 2026-09-09, with a debug view
         // up). The census key's shape: empty is off, and a bind is said.
@@ -3185,18 +3200,22 @@ void hookDevice(ID3D11Device* device) {
             if (runtimeFlatProfile()) introSkipConfigure(Config::get());
             flatTemporalStart(device);
             // The game's own vertex-buffer cache repair (vertex_resync_hook.cpp): a CodeHook on Frontier's input-assembler flush, once, in BOTH profiles -- the stale
-            // cache is the game's, not VR's. A build that is not 334925 is one log line and nothing patched.
+            // cache is the game's, not VR's. A build that is not 337337 is one log line and nothing patched.
             vertexResyncInstall();
             // The light grid cache (light_grid_cache_hook.cpp; docs/light-grid-cache-2026-10-13.md): a CodeHook on the game's fragment-culling cluster builder, once, in BOTH
-            // profiles -- the builder is the game's. No key: exact, and verified against the game's own rebuild while it runs. A build that is not 334925 is one log line.
+            // profiles -- the builder is the game's. No key: exact, and verified against the game's own rebuild while it runs. A build that is not 337337 is one log line.
             lightGridCacheInstall();
-            // System-adaptive asset streaming boost (stream_boost.cpp): lifts the build-334925 StreamLoad cap, fResStreamPool cap, and backlog pump budget scaled to host storage, CPU, RAM, profile, and VRAM headroom.
+            // System-adaptive asset streaming boost (stream_boost.cpp): lifts the build-337337 StreamLoad cap, fResStreamPool cap, and backlog pump budget scaled to host storage, CPU, RAM, profile, and VRAM headroom.
             streamBoostInstall();
-            // The vehicle rig (vehicle_rig.cpp, issue 186): a hook on the camera's SetTarget that reads the player vehicle's rigs and supplies the flat profile's vehicle frame, both profiles; no key. A build that is not 334925 is one log line.
+            // The vehicle rig (vehicle_rig.cpp, issue 186): a hook on the camera's SetTarget that reads the player vehicle's rigs and supplies the flat profile's vehicle frame, both profiles; no key. A build that is not 337337 is one log line.
             vehicleRigInstall();
             // The terrain cull cover (terrain_cull_cover_hook.cpp; docs/terrain-culling.md): a CodeHook on the game's cull-plane builder, always on for a scope with VR (the flat
-            // profile passes through per call). A build that is not 334925 is scanned for the call site; anything short of one match is one log line and nothing patched.
+            // profile passes through per call). A build that is not 337337 is scanned for the call site; anything short of one match is one log line and nothing patched.
             terrainCullCoverInstall(!runtimeScopeIncludesVr());
+            // VR stereo right-eye occlusion slot fix (vr_occlusion_eye_hook.cpp): routes MainView_Secondary queries to MOC slot 1 with perspective Proj8 on build 337337; stands down on flat-only installs or unknown builds.
+            vrOcclusionEyeInstall(!runtimeScopeIncludesVr());
+            // Fleet Carrier bulkhead doorway occlusion exemption (carrier_door_occlusion_hook.cpp, issue #343): CodeHooks on TestBox and TestSphere, idle until on foot aboard a Fleet Carrier in either VR or flat.
+            carrierDoorOcclusionInstall();
             // The optimized station (optimized_station.cpp): reads fix.optimized_stations; its hooks attach while it is on (VR by default; flat off).
             optimizedStationInstall(runtimeFlatProfile());
             // The blend probe (TEMPORARY, blend_probe.cpp): armed by key only; nothing is observed until then. One line: whether the key is bound.

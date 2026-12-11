@@ -473,13 +473,13 @@ struct Escalation {
 
 // ---- F: the scene rows' fallback -----------------------------------------------------------------------------------------------------------------
 // An eye-frame whose world draws include no scene-geometry vertex shader (bare ground, the head down) has no scene rows, and every consumer of them refuses the frame.
-// The depth prepass (VS F516BF0201303B87, PS B40B0462256E31C2: the main content of 12,858 of 12,858 scene frames of the F86 flight and present in all 1,089 frames
+// The depth prepass (VS A084ED9D2DBAC4CE, PS B40B0462256E31C2: the main content of 12,858 of 12,858 scene frames of the F86 flight and present in all 1,089 frames
 // without one) carries the same constants. Its rows stand in only for such a frame, and a frame that has both compares them: one difference over kFbTolerance
 // latches the fallback off.
-constexpr uint64_t kFbVs = 0xF516BF0201303B87ull, kFbPs = 0xB40B0462256E31C2ull;
+constexpr uint64_t kFbVs = 0xA084ED9D2DBAC4CEull, kFbPs = 0xB40B0462256E31C2ull;
 constexpr double kFbTolerance = 1e-5;
 inline bool fallbackPair(uint64_t vs, uint64_t ps) noexcept { return vs == kFbVs && ps == kFbPs; }
-// `a` and `b`: b1 rows 270..273 (16 floats) and the origin row 275 (4); the largest absolute difference (NaN counts as infinite).
+// `a` and `b`: b1 rows 269..272 (16 floats) and the origin row 274 (4); the largest absolute difference (NaN counts as infinite).
 inline double rowsMaxDiff(const float a[20], const float b[20]) noexcept {
     double m = 0.0;
     for (int i = 0; i < 20; ++i) {
@@ -507,11 +507,11 @@ struct FbGuard {
 
 // ---- P: the prompt probes (read only) ------------------------------------------------------------------------------------------------------------
 // The interaction prompt's point is the interactable model's `Root!Ui_interact` node, else the centre of the model's bounding box (analysis\onfoot_prompt_anchor_334925.txt).
-// Build 334925, RVAs. The marker interface's vtable (comp+0x158) is at 0x520B2E8; the probes swap three of its slots and three call stubs.
-constexpr uint32_t kSlotUpdateIndicator = 0x520B330, kSlotSetMarker = 0x520B338, kSlotUpdateMarker = 0x520B348;   // +0x48, +0x50, +0x60
-constexpr uint32_t kFnUpdateIndicator = 0x1AB15D0, kFnSetMarker = 0x1AB1560, kFnUpdateMarker = 0x1AA53D0;
-constexpr uint32_t kGetterFocus = 0x191F140, kGetterNearby = 0x1A43230;
-constexpr uint32_t kTypeIdRva = 0x5F05D38, kNodeNameRva = 0x51F3500, kHalfRva = 0x4E328B0;
+// Build 337337, RVAs. The marker interface's vtable (comp+0x158) is at 0x52BC358; the probes swap three of its slots and three call stubs.
+constexpr uint32_t kSlotUpdateIndicator = 0x52BC3A0, kSlotSetMarker = 0x52BC3A8, kSlotUpdateMarker = 0x52BC3B8;   // +0x48, +0x50, +0x60
+constexpr uint32_t kFnUpdateIndicator = 0x1AEFBB0, kFnSetMarker = 0x1AEFB40, kFnUpdateMarker = 0x1AE39B0;
+constexpr uint32_t kGetterFocus = 0x195AEC0, kGetterNearby = 0x1A80190;
+constexpr uint32_t kTypeIdRva = 0x5FCB3AC, kNodeNameRva = 0x52A4508, kHalfRva = 0x4EE0DC0;
 struct Pin {
     const char* name;
     uint32_t rva;
@@ -522,32 +522,32 @@ constexpr Pin kPins[] = {
     {"UpdateIndicator entry", kFnUpdateIndicator, 15, {0x48, 0x89, 0x5C, 0x24, 0x10, 0x48, 0x89, 0x74, 0x24, 0x18, 0x57, 0x48, 0x83, 0xEC, 0x20}},
     {"SetMarker entry", kFnSetMarker, 13, {0x4C, 0x8D, 0x91, 0xE0, 0x01, 0x00, 0x00, 0x49, 0x8B, 0x02, 0x48, 0x85, 0xC0}},
     {"UpdateMarker entry", kFnUpdateMarker, 15, {0x48, 0x89, 0x5C, 0x24, 0x18, 0x55, 0x56, 0x57, 0x48, 0x81, 0xEC, 0xA0, 0x00, 0x00, 0x00}},
-    {"focus SetMarker call", 0x1AA9DE1, 3, {0xFF, 0x50, 0x50}},
-    {"nearby SetMarker call", 0x1A9E27A, 3, {0xFF, 0x50, 0x50}},
-    {"target SetMarker call", 0x1AA4D63, 3, {0xFF, 0x50, 0x50}},
-    {"focus key load", 0x1AA9DC9, 6, {0x8B, 0x93, 0xD8, 0x02, 0x00, 0x00}},
-    {"focus UpdateIndicator call", 0x1AA9DA7, 3, {0x41, 0xFF, 0xD0}},
-    {"focus getter call", 0x1AA9A8F, 5, {0xE8, 0xAC, 0x56, 0xE7, 0xFF}},
-    {"nearby getter call", 0x1A9E13D, 5, {0xE8, 0xEE, 0x50, 0xFA, 0xFF}},
-    {"target getter call", 0x1AA4AD8, 5, {0xE8, 0x53, 0xE7, 0xF9, 0xFF}},
-    {"model type id load", 0x191F190, 6, {0x8B, 0x15, 0xA2, 0x6B, 0x5E, 0x04}},
-    {"FindNode call", 0x191F1C7, 7, {0x4C, 0x8B, 0x81, 0x28, 0x01, 0x00, 0x00}},
-    {"bounds call", 0x191F382, 6, {0xFF, 0x90, 0x10, 0x01, 0x00, 0x00}},
-    {"world matrix call", 0x191F3A3, 6, {0xFF, 0x90, 0xA8, 0x00, 0x00, 0x00}},
-    // F92c: the indicator owner 0x1AA9830 and its three callers (the type each passes)
-    {"indicator owner entry", 0x1AA9830, 7, {0x48, 0x8B, 0xC4, 0x48, 0x83, 0xEC, 0x68}},
-    {"indicator UpdateIndicator call", 0x1AA98EA, 3, {0x41, 0xFF, 0xD0}},
-    {"indicator SetMarker call", 0x1AA9928, 3, {0xFF, 0x50, 0x50}},
-    {"focus indicator call", 0x1AA9778, 5, {0xE8, 0xB3, 0x00, 0x00, 0x00}},
-    {"focus indicator type", 0x1AA976B, 5, {0xBA, 0xE8, 0x03, 0x00, 0x00}},
-    {"interactable indicator call A", 0x1AAE644, 5, {0xE8, 0xE7, 0xB1, 0xFF, 0xFF}},
-    {"interactable indicator type A", 0x1AAE635, 5, {0xBA, 0xE9, 0x03, 0x00, 0x00}},
-    {"interactable indicator call B", 0x1AB67CB, 5, {0xE8, 0x60, 0x30, 0xFF, 0xFF}},
-    {"interactable indicator type B", 0x1AB67BC, 5, {0xBA, 0xE9, 0x03, 0x00, 0x00}},
+    {"focus SetMarker call", 0x1AE83C1, 3, {0xFF, 0x50, 0x50}},
+    {"nearby SetMarker call", 0x1ADC85A, 3, {0xFF, 0x50, 0x50}},
+    {"target SetMarker call", 0x1AE3343, 3, {0xFF, 0x50, 0x50}},
+    {"focus key load", 0x1AE83A9, 6, {0x8B, 0x93, 0xD8, 0x02, 0x00, 0x00}},
+    {"focus UpdateIndicator call", 0x1AE8387, 3, {0x41, 0xFF, 0xD0}},
+    {"focus getter call", 0x1AE806F, 5, {0xE8, 0x4C, 0x2E, 0xE7, 0xFF}},
+    {"nearby getter call", 0x1ADC71D, 5, {0xE8, 0x6E, 0x3A, 0xFA, 0xFF}},
+    {"target getter call", 0x1AE30B8, 5, {0xE8, 0xD3, 0xD0, 0xF9, 0xFF}},
+    {"model type id load", 0x195AF10, 6, {0x8B, 0x15, 0x96, 0x04, 0x67, 0x04}},
+    {"FindNode call", 0x195AF47, 7, {0x4C, 0x8B, 0x81, 0x28, 0x01, 0x00, 0x00}},
+    {"bounds call", 0x195B102, 6, {0xFF, 0x90, 0x10, 0x01, 0x00, 0x00}},
+    {"world matrix call", 0x195B123, 6, {0xFF, 0x90, 0xA8, 0x00, 0x00, 0x00}},
+    // F92c: the indicator owner 0x1AE7E10 and its three callers (the type each passes)
+    {"indicator owner entry", 0x1AE7E10, 7, {0x48, 0x8B, 0xC4, 0x48, 0x83, 0xEC, 0x68}},
+    {"indicator UpdateIndicator call", 0x1AE7ECA, 3, {0x41, 0xFF, 0xD0}},
+    {"indicator SetMarker call", 0x1AE7F08, 3, {0xFF, 0x50, 0x50}},
+    {"focus indicator call", 0x1AE7D58, 5, {0xE8, 0xB3, 0x00, 0x00, 0x00}},
+    {"focus indicator type", 0x1AE7D4B, 5, {0xBA, 0xE8, 0x03, 0x00, 0x00}},
+    {"interactable indicator call A", 0x1AECC24, 5, {0xE8, 0xE7, 0xB1, 0xFF, 0xFF}},
+    {"interactable indicator type A", 0x1AECC15, 5, {0xBA, 0xE9, 0x03, 0x00, 0x00}},
+    {"interactable indicator call B", 0x1AF4DAB, 5, {0xE8, 0x60, 0x30, 0xFF, 0xFF}},
+    {"interactable indicator type B", 0x1AF4D9C, 5, {0xBA, 0xE9, 0x03, 0x00, 0x00}},
     // F93c: SetMarker's offset argument: its address stored at [rsp+0x30] (focus, nearby), and the focus prompt's offset read from [[hud+0x50]+0x10]
-    {"focus SetMarker offset arg", 0x1AA9DC1, 5, {0x48, 0x89, 0x54, 0x24, 0x30}},
-    {"focus offset source", 0x1AA9D7B, 8, {0x48, 0x8B, 0x43, 0x50, 0x0F, 0x12, 0x70, 0x10}},
-    {"nearby SetMarker offset arg", 0x1A9E259, 5, {0x48, 0x89, 0x54, 0x24, 0x30}},
+    {"focus SetMarker offset arg", 0x1AE83A1, 5, {0x48, 0x89, 0x54, 0x24, 0x30}},
+    {"focus offset source", 0x1AE835B, 8, {0x48, 0x8B, 0x43, 0x50, 0x0F, 0x12, 0x70, 0x10}},
+    {"nearby SetMarker offset arg", 0x1ADC839, 5, {0x48, 0x89, 0x54, 0x24, 0x30}},
 };
 constexpr uint32_t kPinIndicatorEntry = 15;   // F92c: the indicator owner's prologue (its `sub rsp, 0x68` immediate is byte 6)
 constexpr uint32_t kPinCount = sizeof(kPins) / sizeof(kPins[0]);
@@ -624,33 +624,33 @@ inline const char* roleText(int r) noexcept {
 }
 inline int roleOfReturn(uint32_t rva) noexcept {
     switch (rva) {
-        case 0x1AA9DE4: return kRoleFocus;
-        case 0x1AA9F67: return kRoleFocusHidden;
-        case 0x1A9E27D: return kRoleNearby;
-        case 0x1AA4D66: return kRoleTarget;
-        case 0x1A9E74D: return kRoleList;
-        case 0x1AA992B: return kRoleIndicator;   // F92c: the indicator owner's SetMarker (0x1AA9830)
+        case 0x1AE83C4: return kRoleFocus;
+        case 0x1AE8547: return kRoleFocusHidden;
+        case 0x1ADC85D: return kRoleNearby;
+        case 0x1AE3346: return kRoleTarget;
+        case 0x1ADCD2D: return kRoleList;
+        case 0x1AE7F0B: return kRoleIndicator;   // F92c: the indicator owner's SetMarker (0x1AE7E10)
         default: return kRoleOther;
     }
 }
 // ---- F92c: the label's owner ------------------------------------------------------------------------------------------------------------------------
-// The F91 flight (log 092147): the focus prompt's producer 0x1AA99C0 took its hidden path every frame (SetMarker visible 0 returning to 0x1AA9F67, 83 a second),
-// so no focus key was ever set although UpdateIndicator fired 45,410 times. The labels come from the indicator owner 0x1AA9830 (this = rcx; [this+0x108] the
-// marker type, [this+0x10C] its key, [this+0xF8] the marker interface): UpdateIndicator (+0x48, at 0x1AA98EA) and then SetMarker (+0x50, at 0x1AA9928, returning
-// to 0x1AA992B) with that key, the caller's point (r8), visible 1, offset 0, scale 1. It has three callers, each passing the type in edx: 0x1AA9778 (type 1000,
-// the focused interactable) and 0x1AAE644 and 0x1AB67CB (type 1001, the other interactables). 0x1AA9830 saves nothing with a push and takes 0x68 of stack, so at
+// The F91 flight (log 092147): the focus prompt's producer 0x1AE7FA0 took its hidden path every frame (SetMarker visible 0 returning to 0x1AE8547, 83 a second),
+// so no focus key was ever set although UpdateIndicator fired 45,410 times. The labels come from the indicator owner 0x1AE7E10 (this = rcx; [this+0x108] the
+// marker type, [this+0x10C] its key, [this+0xF8] the marker interface): UpdateIndicator (+0x48, at 0x1AE7ECA) and then SetMarker (+0x50, at 0x1AE7F08, returning
+// to 0x1AE7F0B) with that key, the caller's point (r8), visible 1, offset 0, scale 1. It has three callers, each passing the type in edx: 0x1AE7D58 (type 1000,
+// the focused interactable) and 0x1AECC24 and 0x1AF4DAB (type 1001, the other interactables). 0x1AE7E10 saves nothing with a push and takes 0x68 of stack, so at
 // its SetMarker call its own return address (into the caller) is 0x68 above the stack pointer: the trampoline's caller-shadow pointer + 0x68.
 constexpr uint32_t kIndicatorOuterReturnOffset = 0x68;   // the immediate of the pinned `sub rsp, 0x68` (the rig checks the two agree)
 constexpr uint32_t kIndicatorTypeFocus = 1000, kIndicatorTypeInteractable = 1001;
 inline uint32_t indicatorTypeOfCaller(uint32_t rva) noexcept {
     switch (rva) {
-        case 0x1AA977D: return kIndicatorTypeFocus;
-        case 0x1AAE649:
-        case 0x1AB67D0: return kIndicatorTypeInteractable;
+        case 0x1AE7D5D: return kIndicatorTypeFocus;
+        case 0x1AECC29:
+        case 0x1AF4DB0: return kIndicatorTypeInteractable;
         default: return 0u;
     }
 }
-// The focused interactable's key and where it came from (0 none, 1 the focus prompt 0x1AA99C0, 2 the focus indicator 0x1AA9778), packed so a reader sees both
+// The focused interactable's key and where it came from (0 none, 1 the focus prompt 0x1AE7FA0, 2 the focus indicator 0x1AE7D58), packed so a reader sees both
 // from one store. The focus prompt's hidden path clears only a key it set itself; a focus indicator key is cleared by the render thread after a second in which no
 // focus indicator was posted.
 enum FocusSrc : int { kFocusSrcNone = 0, kFocusSrcPrompt = 1, kFocusSrcIndicator = 2 };
@@ -671,8 +671,8 @@ inline const char* focusSrcText(int src) noexcept {
     return src == kFocusSrcPrompt ? "focus prompt" : src == kFocusSrcIndicator ? "focus indicator" : "none";
 }
 // ---- F93c: a marker with a designed offset keeps it ---------------------------------------------------------------------------------------------------
-// SetMarker's last argument is a screen-plane offset: the focus prompt passes [[hud+0x50]+0x10] (0x1AA9D7B), the nearby markers of types 2001 and 1004
-// take their own (0x1A9E070). The game draws such a marker's record away from its anchor P by that offset (t = v + s (off.x X - off.y Y)), and the
+// SetMarker's last argument is a screen-plane offset: the focus prompt passes [[hud+0x50]+0x10] (0x1AE835B), the nearby markers of types 2001 and 1004
+// take their own (0x1ADC650). The game draws such a marker's record away from its anchor P by that offset (t = v + s (off.x X - off.y Y)), and the
 // interaction label is drawn that way. The marker fix aims every record at P (plus its icon's mesh offset), which drops the designed offset. F92 log
 // 102707, focus key 0: the game's own record sat (+347, +268) px from the patched target in both eyes, every second, against the label's displacement of
 // (-343..-346, -237..-247) px in the F85, F86 and F91 dumps; in frames the fix did not patch (dump frame 0, eye 1) the label sat on its dot as in flat.
@@ -683,7 +683,7 @@ inline bool hasDesignOffset(float x, float y) noexcept {
     return std::isfinite(x) && std::isfinite(y) && (std::fabs(x) > kDesignOffsetMin || std::fabs(y) > kDesignOffsetMin);
 }
 // SetMarker's stack arguments, from the trampoline's caller-shadow pointer (the caller's rsp at the call): scale at +0x28, the offset's address at +0x30
-// (the focus prompt's call: movss [rsp+0x28], xmm0 and mov [rsp+0x30], rdx at 0x1AA9DD2 and 0x1AA9DC1).
+// (the focus prompt's call: movss [rsp+0x28], xmm0 and mov [rsp+0x30], rdx at 0x1AE83B2 and 0x1AE83A1).
 constexpr uint32_t kSetMarkerScaleOffset = 0x28, kSetMarkerOffsetPtrOffset = 0x30;
 struct RefCorr {
     bool have = false;
@@ -738,8 +738,8 @@ inline const char* siteText(int s) noexcept {
     static const char* const n[kSiteCount] = {"focus", "nearby", "target"};
     return n[s < 0 || s >= kSiteCount ? 0 : s];
 }
-// The label: an untagged marker composite (VS B10B032BDFD46700, PS DB899F4BD577F2E5) whose record is camera-local, (0, 0, 0.01).
-constexpr uint64_t kLabelVs = 0xB10B032BDFD46700ull, kLabelPs = 0xDB899F4BD577F2E5ull;
+// The label: an untagged marker composite (VS 40A7736ED56EF38F, PS DB899F4BD577F2E5) whose record is camera-local, (0, 0, 0.01).
+constexpr uint64_t kLabelVs = 0x40A7736ED56EF38Full, kLabelPs = 0xDB899F4BD577F2E5ull;
 inline bool cameraLocal(const float p[3]) noexcept { return std::fabs(p[0]) <= 1e-6f && std::fabs(p[1]) <= 1e-6f && std::fabs(p[2] - 0.01f) <= 1e-6f; }
 struct LabelCensus {
     uint64_t composites = 0, eyeFrames = 0, candidates = 0, read = 0;

@@ -27,8 +27,8 @@ import dump_io   # tools\dump_io.py: the eye dump's .bin files are NAME or NAME.
 import numpy as np
 
 REC = 336
-WEAPON_UI_PAIRS = {(0x025B4B9FF54622ED,0x46F92DC71BF8DFA5),
-                   (0xB10B032BDFD46700,0xDB899F4BD577F2E5)}
+WEAPON_UI_PAIRS = {(0xD82FF0374080640D,0x46F92DC71BF8DFA5),
+                   (0x40A7736ED56EF38F,0xDB899F4BD577F2E5)}
 
 def classify_full_record_join(candidates):
     """Classify a writer occurrence against its full-record GPU uses."""
@@ -159,7 +159,7 @@ def load_draws(path):
 def self_test():
     """synthetic v1 and v2 fixtures, written and read back: the version
     dispatch, both row widths, and the ps/rt values v2 added."""
-    sample=dict(frame=12,ordinal=7,record_index=4,vs=0xB10B032BDFD46700,ps=0xDB899F4BD577F2E5)
+    sample=dict(frame=12,ordinal=7,record_index=4,vs=0x40A7736ED56EF38F,ps=0xDB899F4BD577F2E5)
     assert classify_full_record_join([])[0]=='unmatched'
     assert classify_full_record_join([sample])[0]=='exact'
     assert classify_full_record_join([sample,dict(sample)])[0]=='exact'

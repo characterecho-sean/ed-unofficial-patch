@@ -144,7 +144,7 @@ inline bool flatForegroundBoundPhase(ID3D11DeviceContext* ctx,
                                      uint32_t width, uint32_t height,
                                      float expectedNear,
                                      const char** reason = nullptr) {
-    return flatForegroundBoundProjectionPhase(ctx, projection, 1, 270,
+    return flatForegroundBoundProjectionPhase(ctx, projection, 1, 269,
         FlatProjectionPatchLayout::ForwardColumns, pixelX, pixelY, width, height, expectedNear, reason);
 }
 

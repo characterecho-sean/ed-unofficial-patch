@@ -5,11 +5,11 @@
 // WHAT THE PILOT SAW. At a Mission Giver the commander's look turned toward the NPC by itself (Epic log edvr_gfx_20261102_183150: "Mission Giver" at 18:35:32, the aim
 // pitch -3.6 to -12.8 deg in about 1.2 s, then exactly -12.8 for 5 s with the head moving, still held after "OnFoot" until the mouse moved), and the view turned with it.
 //
-// WHAT TURNS IT (analysis\decomp\verify_20261103_npc_conversation_look.txt, build 334925). The look component comp (constructor 0x19DCC00) keeps two critically damped springs
-// (yaw at comp+0x770, pitch at comp+0x78C; velocity +0x10, current +0x14, target +0x18 within each). The look processor 0x1A9EB50 adds dt * the springs' velocities to the
-// look delta like a mouse turn. The only writer of the two targets is slot +0xE8 of the component's facade interface (comp+0x58, vtable 0x5206AA8): the 17-byte leaf 0x1A8DF40,
+// WHAT TURNS IT (analysis\decomp\verify_20261103_npc_conversation_look.txt, build 334925). The look component comp (constructor 0x1A18480) keeps two critically damped springs
+// (yaw at comp+0x770, pitch at comp+0x78C; velocity +0x10, current +0x14, target +0x18 within each). The look processor 0x1ADD130 adds dt * the springs' velocities to the
+// look delta like a mouse turn. The only writer of the two targets is slot +0xE8 of the component's facade interface (comp+0x58, vtable 0x52B7B18): the 17-byte leaf 0x1ACC590,
 // no .pdata entry, which stores xmm1 at [rcx+0x730] (comp+0x788, the yaw target) and xmm2 at [rcx+0x74C] (comp+0x7A4, the pitch target). ConversationCameraComponent's job
-// 0x11FA4A0 calls it at 0x11FA9E5 on every frame of a conversation with the two angle errors toward the NPC (sign and unit unknown). The springs start with target 0, which is
+// 0x1225C20 calls it at 0x1226165 on every frame of a conversation with the two angle errors toward the NPC (sign and unit unknown). The springs start with target 0, which is
 // the game's own "no turn" state, and the processor clears them once they settle on their targets.
 //
 // WHAT F212 DOES. While EDVR runs, the leaf's first instruction is replaced with a jump (CodeHook; the build gate is the PE identity and all 17 bytes). The callback has the
@@ -38,8 +38,8 @@ namespace edvr {
 namespace nofoot {
 namespace f212 {
 
-// ---- build 334925's address, bytes and offsets ------------------------------------------------------------------------------------------------------------------------
-constexpr uintptr_t kLeafRva = 0x1A8DF40;
+// ---- build 337337's address, bytes and offsets ------------------------------------------------------------------------------------------------------------------------
+constexpr uintptr_t kLeafRva = 0x1ACC590;
 constexpr size_t kLeafBytes = 17;
 // movss [rcx+730h],xmm1 ; movss [rcx+74Ch],xmm2 ; ret. CodeHook steals the first instruction (eight bytes: no rip-relative operand), so the patch is one aligned eight-byte store.
 inline constexpr uint8_t kLeaf[kLeafBytes] = {0xF3, 0x0F, 0x11, 0x89, 0x30, 0x07, 0x00, 0x00, 0xF3, 0x0F, 0x11, 0x91, 0x4C, 0x07, 0x00, 0x00, 0xC3};

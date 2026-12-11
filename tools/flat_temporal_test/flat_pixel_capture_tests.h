@@ -47,6 +47,19 @@ inline int flatPixelCaptureTests() {
     p.finish(false);
     check(!p.due(601) && !p.due(614) && p.due(615),
           "a FAILED first sample keeps the old spacing for its retry (a retry is not a second sample)");
+    // The byte cap with a readback pending (2026-12-04): the pending sample is written
+    // before the burst stops, and no new sample is taken meanwhile.
+    p.arm(700,7000);
+    check(p.reserve(700,7000,FlatPixelCapturePolicy::maxBytes/2+1),"cap: sample 1 admitted");
+    check(!p.fits(FlatPixelCapturePolicy::maxBytes/2+1) && !p.closeAtCap() && p.closing && !p.closed(),
+          "cap with sample 1 pending does not stop the burst");
+    check(!p.due(701) && !p.reserve(701,7001,1),"no new sample while the cap closes the burst");
+    p.finish(true);
+    check(p.closed() && p.completed==1,"the pending sample finishes, then the burst is closed");
+    p.arm(800,8000);
+    check(!p.closing && p.reserve(800,8000,16),"rearm clears the closing state");
+    p.finish(false);
+    check(p.closeAtCap() && !p.closing,"cap with nothing pending stops at once");
     // The live-frame rule both captures share.
     using edvr::flatCaptureFrameLive;
     check(!flatCaptureFrameLive(true,true) && !flatCaptureFrameLive(true,false) &&

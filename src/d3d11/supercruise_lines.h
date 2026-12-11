@@ -2,7 +2,7 @@
 // lines, supercruise bars and space dust in the layer"): their shader hashes, in one place, for the pure family rule
 // (ui_layer_math.h), the draw hook (vscreen.cpp), the aux capture (object_probe.cpp) and the rigs.
 //
-//   ORBIT LINES: vs C7FA0C0F5DD49180 / ps 6EEF165A350DA30F. A triangle strip of 8194 vertices, a handful of instances
+//   ORBIT LINES: vs 922068CF3AB866A7 / ps 6EEF165A350DA30F. A triangle strip of 8194 vertices, a handful of instances
 //   (the orange orbits, half-width 2.0 px of the render target; the cyan ring lines 1.5), drawn into the lit HDR scene
 //   target with depth GEQUAL (no write) and stencil EQUAL (reference 1, read mask 0x81, no write). orbital_width.h holds
 //   their width patch; the hashes there are the same numbers (static_assert in orbital_width.h).
@@ -17,7 +17,7 @@
 //   draw of the frame, drawn beside the supercruise HUD. The identity is proved by the next eye dump's vertex capture
 //   (object_probe.cpp's aux capture now records this draw's 70 segments).
 //
-//   SPACE DUST: vs 9BFC7FD232328391 / ps DBF1725726018F52 (stock) or CB7AF179DF4E6A60 (EDHM SuperCruise Snow).
+//   SPACE DUST: vs 72A645B0F8726E57 / ps DBF1725726018F52 (stock) or CB7AF179DF4E6A60 (EDHM SuperCruise Snow).
 //   DrawInstanced of 1800 vertices, one instance, a triangle list of 300 ribbon quads
 //   (the white particles that stream toward the ship in supercruise), into the same lit HDR scene target. Additive (ONE, ONE), depth
 //   GEQUAL with no write, stencil ALWAYS with REPLACE on all three outcomes under mask 0x40 (reference 8 or 4): a write that clears a
@@ -32,11 +32,11 @@
 
 namespace edvr {
 
-constexpr uint64_t kUiVsOrbitLines = 0xC7FA0C0F5DD49180ull;
+constexpr uint64_t kUiVsOrbitLines = 0x922068CF3AB866A7ull;
 constexpr uint64_t kUiPsOrbitLines = 0x6EEF165A350DA30Full;
 constexpr uint64_t kUiVsSupercruiseBars = 0xA47A3315FFF5E2E4ull;
 constexpr uint64_t kUiPsSupercruiseBars = 0x869FFF43E875906Eull;
-constexpr uint64_t kUiVsSpaceDust = 0x9BFC7FD232328391ull;
+constexpr uint64_t kUiVsSpaceDust = 0x72A645B0F8726E57ull;
 constexpr uint64_t kUiPsSpaceDust = 0xDBF1725726018F52ull;
 
 // NORMAL-SPACE DUST: CONFIRMED by the Steam flight of v0.19.0-38-g7f22b141, 2026-10-10 17:01 (toggling off withheld it,

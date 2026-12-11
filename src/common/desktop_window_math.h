@@ -360,8 +360,8 @@ inline void desktopWindowShapes(DesktopWindowAspect a, DesktopWindowMode mode, c
 // ---- the crop rule (round 8) ----
 // `visual.desktop_window_crop`: how a chosen shape is cut out of each eye. `center`: the shape around the middle of the eye's bounds sub-rect (the texture's centre), no zoom.
 // `native` (the default): what Elite's own mirror does in VR, as read from build 334925 (analysis\decomp\verify_20261028_vr_mirror_crop.txt; Stereoscopic_FrameCombineNode::Render at
-// RVA 0x28A4200). Elite shows the LEFT eye only and reads no field of view. Its layout mode is picked by whether the headset was served a hidden-area mesh (SetStereoMode,
-// RVA 0x2874920): none is mode 7, the shape around the texture's centre (0.5, 0.5), the same as `center`; a mesh is mode 9, zoomed 1.32 times (the float at RVA 0x5E86000)
+// RVA 0x28E9920). Elite shows the LEFT eye only and reads no field of view. Its layout mode is picked by whether the headset was served a hidden-area mesh (SetStereoMode,
+// RVA 0x28BA540): none is mode 7, the shape around the texture's centre (0.5, 0.5), the same as `center`; a mesh is mode 9, zoomed 1.32 times (the float at RVA 0x5E86000)
 // and centred at u 0.515 (0.5 - 0.5 * -0.03, the float at RVA 0x5E86004; v stays 0.5). The game never shows the right eye, and the two eyes' masks are mirror images, so EDVR
 // mirrors the left eye's centre for the right eye: u 0.485. `full` (no shape) is never cropped or zoomed by either rule.
 enum class DesktopWindowCropRule : uint8_t { Native = 0, Center };

@@ -1,5 +1,5 @@
 #pragma once
-// Night PS F786D34B5E118D5E, transcribed and replayed against captured
+// Night PS 74FE3DE912E6354D, transcribed and replayed against captured
 // depth, normals, exposure, mask, geometry and constants. The fixed path
 // outlines depth geometry and gently brightens the existing surface texture,
 // without a colour fill or fine normal-map outlines. It corrects pulse distance.
@@ -18,7 +18,7 @@ RWTexture2D<float> Outside:register(u0);
 }
 )HLSL";
 constexpr char kNightVisionPs[]=R"HLSL(
-cbuffer Camera:register(b1){float4 c[333];}
+cbuffer Camera:register(b1){float4 c[332];}
 cbuffer Night:register(b2){float4 n[12];}
 cbuffer NightControl:register(b3){float4 edvrNight;}
 Texture2D<float4> Exposure:register(t0);
@@ -40,7 +40,7 @@ SamplerState Point:register(s1);
 #endif
 float2 quantize(float2 uv){
     float cell=max(floor(n[5].y),1);if(frac(cell*.5)>0)cell+=1;
-    float2 step=cell/c[332].xy;
+    float2 step=cell/c[331].xy;
     return (floor(uv/step)+.5)*step;
 }
 float2 coord(float2 uv){return asuint(n[11].z)?quantize(uv):uv;}
@@ -99,13 +99,13 @@ float4 main(float2 tex:TEXCOORD4,float4 pos:SV_Position):SV_Target{
 struct NightOutput{float4 colour:SV_Target0;float4 scene:SV_Target1;};
 NightOutput main(float2 tex:TEXCOORD4,float4 pos:SV_Position){
 #endif
-    float2 uv=pos.xy*c[332].zw,dx=ddx_coarse(uv),dy=ddy_coarse(uv);
+    float2 uv=pos.xy*c[331].zw,dx=ddx_coarse(uv),dy=ddy_coarse(uv);
     float mask=Mask.Sample(Linear,uv);clip(mask);
     float d=Depth.SampleGrad(Point,coord(uv),dx,dy);
-    d=min(d,Depth.SampleGrad(Point,coord(uv+c[332].zw),dx,dy));
-    d=min(d,Depth.SampleGrad(Point,coord(uv+c[332].zw*float2(1,-1)),dx,dy));
-    d=min(d,Depth.SampleGrad(Point,coord(uv+c[332].zw*float2(-1,1)),dx,dy));
-    d=min(d,Depth.SampleGrad(Point,coord(uv-c[332].zw),dx,dy));
+    d=min(d,Depth.SampleGrad(Point,coord(uv+c[331].zw),dx,dy));
+    d=min(d,Depth.SampleGrad(Point,coord(uv+c[331].zw*float2(1,-1)),dx,dy));
+    d=min(d,Depth.SampleGrad(Point,coord(uv+c[331].zw*float2(-1,1)),dx,dy));
+    d=min(d,Depth.SampleGrad(Point,coord(uv-c[331].zw),dx,dy));
     float range=n[5].z-n[5].w;
     float fade=saturate((d-n[5].w)/range);
     float nearFade=n[5].x>0?saturate((d-n[7].x)/n[5].x):1;
@@ -141,7 +141,7 @@ NightOutput main(float2 tex:TEXCOORD4,float4 pos:SV_Position){
 #else
         float3 local=normalAt(quantize(uv),dx,dy);
 #endif
-        worldNormal=local.x*c[277].xyz+local.y*c[278].xyz+local.z*c[279].xyz;
+        worldNormal=local.x*c[276].xyz+local.y*c[277].xyz+local.z*c[278].xyz;
         orientation=fade*pow(abs(worldNormal.z+n[9].z),n[9].y)*n[9].x;
         worldNormal=worldNormal*.5+.5;
 #if EDVR_NIGHT_REALISTIC
@@ -164,15 +164,15 @@ NightOutput main(float2 tex:TEXCOORD4,float4 pos:SV_Position){
     }else{
         float pulseFade=fade;
 #if EDVR_NIGHT_PULSE_STABLE
-        float3 a=float3(c[270].x,c[271].x,c[272].x),b=float3(c[270].y,c[271].y,c[272].y),f=float3(c[270].w,c[271].w,c[272].w);
+        float3 a=float3(c[269].x,c[270].x,c[271].x),b=float3(c[269].y,c[270].y,c[271].y),f=float3(c[269].w,c[270].w,c[271].w);
         float3 ca=cross(b,f),cb=cross(f,a),cc=cross(a,b);
         float det=dot(a,ca);
         float3 rhs=float3(uv*float2(2,-2)+float2(-1,1),1);
         // The observed projection is camera-relative, infinite reversed Z.
         // A changed/singular camera keeps the original pulse, not NaNs.
-        if(abs(det)>1e-8 && isfinite(det) && c[273].z>0 &&
-           all(abs(c[273].xyw)<1e-8) &&
-           all(abs(float3(c[270].z,c[271].z,c[272].z))<1e-8)){
+        if(abs(det)>1e-8 && isfinite(det) && c[272].z>0 &&
+           all(abs(c[272].xyw)<1e-8) &&
+           all(abs(float3(c[269].z,c[270].z,c[271].z))<1e-8)){
             float3 ray=(ca*rhs.x+cb*rhs.y+cc*rhs.z)/det;
             float distance=d*length(ray);
             if(isfinite(distance))pulseFade=saturate((distance-n[5].w)/range);
