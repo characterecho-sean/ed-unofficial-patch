@@ -6745,6 +6745,9 @@ void flatProducerServe(State& s, ID3D11DeviceContext* context, FlatRuntimeDraw& 
         FlatComputeInternalScope guard;
         flatcpu::Scope engine(flatcpu::kEngineDraw);
         producer = engineVelocityFlatBeginDraw(context, &gameHadTarget6);
+        // F2: as the VR instanced thunks do, the substituted draw lists its instance window for the frame's pose table.
+        if (producer && (kind == 'N' || kind == 'X'))
+            engineVelocityNoteSkinDraw(context, offscreenArgs.startInstance, instances);
     }
     if (flatUiLayerOn()) flatUiLayerNoteSceneDraw(context, count, instances, kind);
     flatOffscreenRecord(s, d, pair, offscreenArgs, auditing, false, offscreenTargetsBefore, offscreenUncertainBefore);
@@ -7846,6 +7849,9 @@ FlatRuntimeDrawScope::FlatRuntimeDrawScope(ID3D11DeviceContext* context, uint32_
         // wrapper's D3D state calls are counted where they are made.
         flatcpu::Scope engine(flatcpu::kEngineDraw);
         producer = engineVelocityFlatBeginDraw(ctx, &gameHadTarget6);
+        // F2: as the VR instanced thunks do, the substituted draw lists its instance window for the frame's pose table.
+        if (producer && (kind == 'N' || kind == 'X'))
+            engineVelocityNoteSkinDraw(ctx, startInstance, instances);
     }
     // The earlier capture preserves original game CBs and shader identities.
     // Motion is sampled only after the producer has attached its actual MRT6,
@@ -8303,7 +8309,7 @@ FlatRuntimeDrawScope::FlatRuntimeDrawScope(ID3D11DeviceContext* context, uint32_
     }
     Ptr<ID3D11ShaderResourceView> engineSlots, enginePool, outputView, engineSkin; Ptr<ID3D11Buffer> nowCb, prevCb;
     engineSlots.Attach(f.engine.slots); enginePool.Attach(f.engine.pool); nowCb.Attach(f.engine.sceneNow); prevCb.Attach(f.engine.scenePrev);
-    engineSkin.Attach(f.engine.skin);   // (null in the flat profile, which has no target 7; released with the rest)
+    engineSkin.Attach(f.engine.skin);   // (the flat source eye's target 7, null until a skinned draw wrote it this frame; released with the rest)
     // The weapon on the copy route (flatWeaponRoute == Copy, flat_copy_structure.h): a frame that is mixed-camera (the model's cohort
     // in it, or a first-person draw the domain planned: flatCopyMixedCamera, above) asks the same foreground contract the HDR route asks
     // at its trigger, here at the final copy, and the resolver takes a qualified map or refuses. EDVR's TAA is never asked (the call
@@ -8705,7 +8711,7 @@ void FlatRuntimeDrawScope::treatHdr(const FlatMonoFrame& selected, uint32_t srvS
     }
     Ptr<ID3D11ShaderResourceView> engineSlots, enginePool, outputView, engineSkin; Ptr<ID3D11Buffer> nowCb, prevCb;
     engineSlots.Attach(f.engine.slots); enginePool.Attach(f.engine.pool); nowCb.Attach(f.engine.sceneNow); prevCb.Attach(f.engine.scenePrev);
-    engineSkin.Attach(f.engine.skin);   // (null in the flat profile, which has no target 7; released with the rest)
+    engineSkin.Attach(f.engine.skin);   // (the flat source eye's target 7, null until a skinned draw wrote it this frame; released with the rest)
     // The foreground contract of a mixed-camera frame (the copy route's final copy asks the same, below its engine source views).
     FlatForegroundMotion::Output foregroundOutput;
     foregroundContractAtH(s,ctx,selected,f,foregroundOutput);

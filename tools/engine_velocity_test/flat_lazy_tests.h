@@ -210,12 +210,13 @@ inline bool holdsGame(const Actual& a, const GameState& g, std::string* why) {
     return true;
 }
 // EDVR's substitution, for a producer draw: its own pixel shader, MRT6 bound, a derived blend state, and the game's
-// other targets kept. The guard's private t3 is its own case (guard).
+// other targets kept. Where the game has nothing at slot 7, the second skin's target 7 may join MRT6 (B6, as in VR).
+// The guard's private t3 is its own case (guard).
 inline bool holdsEdvr(const Actual& a, const GameState& g, bool guard, std::string* why) {
     if (!a.ps || a.ps.Get() == g.ps) { *why = "the pixel shader is not ED-UP's patched one"; return false; }
     if (!a.rtv[6]) { *why = "MRT6 is not bound"; return false; }
     for (unsigned i = 0; i < 8; ++i)
-        if (i != 6 && a.rtv[i].Get() != g.rtv[i]) { *why = "render target " + std::to_string(i) + " is not the game's"; return false; }
+        if (i != 6 && !(i == 7 && !g.rtv[7]) && a.rtv[i].Get() != g.rtv[i]) { *why = "render target " + std::to_string(i) + " is not the game's"; return false; }
     if (a.dsv.Get() != g.dsv) { *why = "the depth view is not the game's"; return false; }
     if (!a.blend || a.blend.Get() == g.blend) { *why = "the blend state is not the derived one"; return false; }
     if (guard ? (!a.t3 || a.t3.Get() == g.t3) : a.t3.Get() != g.t3) {

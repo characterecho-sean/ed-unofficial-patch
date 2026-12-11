@@ -11,9 +11,9 @@ struct Family {
     uint64_t ps[8];
     bool flatOnly = false;
     uint64_t flatPs = 0;
-    bool vrOnly = false;   // keyed in the VR profiles alone (see the 2026-10-08 rows below)
-    // F2 (dxbc_skin_clone.h): the vertex shader has the game's skinning chain and takes the second skin in VR; the pairs that also
-    // export E to target 7 are kSkinPairs below. Never in the flat profile.
+    bool vrOnly = false;   // keyed in the VR profiles alone (no family since 2026-12-05, when 8B58 and the eyes were keyed on flat)
+    // F2 (dxbc_skin_clone.h): the vertex shader has the game's skinning chain and takes the second skin, in VR and flat alike; the
+    // pairs that also export E to target 7 are kSkinPairs below.
     bool skinned = false;
     // The register the second skin's E travels in, for a pair whose pixel shader already reads it: the vertex and pixel stages must agree on the
     // register (a pixel-side remap gives wrong E on WARP, skin_clone_test K4b), and the vertex shader's own next free one (one past its last
@@ -84,11 +84,13 @@ constexpr Family kFamilies[] = {
     // no refusal): the emit leaves base != 0 records native, so they carry no marker. Each hash was recomputed
     // (FNV-1a 64, log.cpp fnv1a64) from the dumped bytecode and each pair passed the corpus_identity harness on
     // WARP: patched, created, reflected, o0..o3 and depth bit-identical, MRT6 = 2 slot + 1.
-    // 8B58 stays VR-only: it is weapon_motion's first-person family and the flat profile switch test's VR-only row, and the
-    // 2026-11-20 concourse did not create it. 7B0D, 114A and D99A are keyed on flat too (Epic concourse edvr_gfx_20261120_082441).
+    // 7B0D, 114A and D99A are keyed on flat too (Epic concourse edvr_gfx_20261120_082441).
     // 7B0D and 114A are also weapon vertex shaders; flat's foreground candidate ignores a draw that shares the world camera,
     // so an NPC body is not captured as the gun.
-    {0x67AE6A496923EFE7ull, "vs_67AE6A496923EFE7", {0xA63F538442BEB4F0ull, 0, 0, 0}, false, 0, true, true},
+    // 8B58 (weapon_motion's first-person family) is keyed on flat too, motion-only (flatSource false, 2026-12-05), as the other
+    // character families. As a scene source it named the suit loadout page's frames with its own constants (about 40 draws a frame of
+    // the commander's suit, census 2026-12-05 08:48:00), so every frame was declined producer-source-identity-mismatch.
+    {0x67AE6A496923EFE7ull, "vs_67AE6A496923EFE7", {0xA63F538442BEB4F0ull, 0, 0, 0}, false, 0, false, true, 0, false},
     {0xB959D660CFF69FDFull, "vs_B959D660CFF69FDF", {0x634A942BBE49F2BDull, 0, 0, 0}, false, 0, false, true, 0, false},
     {0x9431170286419DBAull, "vs_9431170286419DBA", {0x249A9F129BD0A4E9ull, 0, 0, 0}, false, 0, false, true, 0, false},
     {0x3A1F9455F5460BC6ull, "vs_3A1F9455F5460BC6", {0xBDEC75BB5FD84820ull, 0, 0, 0}, false, 0, false, true, 0, false},
@@ -97,7 +99,8 @@ constexpr Family kFamilies[] = {
     // (about 5 px a frame of error). The hair is drawn by an alpha-tested depth prepass (vs 3186/ps 4EBA, depth only) and then this forward
     // pass: the skinning chain of D99A and its siblings, one colour output, blending off, depth write on. The pixel shader
     // reads SV_IsFrontFace at v7, the register the vertex shader's E would take, so E travels in v8 for this family (skinRegister).
-    // Flat draws a different pixel shader (ED91F94E, Epic concourse 2026-11-20); that companion is flatPs. The VR shader stays 4757.
+    // Flat draws a different pixel shader (ED91F94E, Epic concourse 2026-11-20); that companion is flatPs. The VR shader was 1AE6.
+    // Game build 337337 changed 1AE6's hash to 4757, and flat draws 4757 there (concourse, 2026-12-10): unkeyed, the hair smeared.
     {0x2046C2F60892FFB1ull, "vs_2046C2F60892FFB1", {0x4757660E153ACDE9ull, 0, 0, 0}, false, 0x159BB11A8C0FBC9Bull, false, true, 8, false},
     // 2026-11-05, the commander's suit, helmet, headset and collar on the Holo-Me screen (Frontier 12:48, eye run 125144765001, the ship stopped;
     // docs/vr-holo-me-head-flick-2026-11-05.md). No slot and no E, so these pixels took the head path while the face beside them had E: their motion
@@ -107,16 +110,25 @@ constexpr Family kFamilies[] = {
     // 2026-11-05, an NPC's eyes (Frontier 14:37, eye run 143722980001, a bartender; docs/vr-npc-eye-motion-2026-11-05.md). No slot and no E, so these
     // pixels took the world path while the face round them had E: 2.8 to 7.7 native px a frame apart while the head moved. Drawn by a depth prepass
     // (vs F516/ps B40B, depth only) and then this forward pass, the shape of the hair above. Its 432- and 168-index meshes are not identified.
-    // Still VR-only: the 2026-11-20 flat concourse created the vertex shader and neither keyed pixel shader (98B1, nor the flat recipe's 6B8C).
-    {0xDB14AF2F2F33D220ull, "vs_DB14AF2F2F33D220", {0x98B178C1002F5CBCull, 0, 0, 0}, false, 0, true, true},
+    // Keyed on flat too (2026-12-05): unkeyed, its 2 draws a frame were a stock family draw and vetoed every frame of the near-empty shop preview
+    // at Pioneer Supplies (no-supported-motion-source-pair). Motion-only (flatSource false), as the hair and the suit: never a scene source.
+    // Game build 337337 changed 7AA0's hash to 98B1, and flat draws 98B1 there, in the preview and on the concourse (2026-12-10). On 334925 the
+    // preview drew another pixel shader, 6B8C26FA, and 04E1 is its hash in 337337's own shader archive: the flatPs. 6B8C has 7AA0's inputs (v0..v5,
+    // SV_Position last, nothing after it) and the same discard (t11's alpha against max(v2.w, cb2[4].x)). No 337337 flight has drawn 04E1 yet.
+    {0xDB14AF2F2F33D220ull, "vs_DB14AF2F2F33D220", {0x98B178C1002F5CBCull, 0, 0, 0}, false, 0x04E1EB5F97868490ull, false, true, 0, false},
 };
 constexpr int kFamilyCount = static_cast<int>(sizeof(kFamilies) / sizeof(kFamilies[0]));
-// F2: the five measured skinned pairs (the NPC's shading pairs, 2026-10-08 F10/F11): the pixel shader exports the vertex shader's E to
-// target 7. A skinned family's other keyed pixel shaders (61AE with FC43 and 4504) keep their slot export and write nothing to target 7.
+// F2: the measured skinned pairs (the NPC's shading pairs, 2026-10-08 F10/F11, and the ones below): the pixel shader exports the vertex shader's E to
+// target 7. A skinned family's keyed pixel shader not listed here keeps its slot export and writes "no history" to target 7.
+// 2026-11-14 (flat flight 23:20, an NPC shifting its weight): 61AE with FC43 and 4504 were 40-68% of the skinned binds (the documented coverage gap,
+// docs/kinematic-motion-injection-2026-09-19.md) and, writing no history, their pixels kept no history at all: aliased under FSR. Both export E.
+// K9 passed 61AE+FC43 earlier. On 2026-12-11, 337337's FABC+3EC9 (61AE+4504) passed all 63 K9 checks on software rendering.
 struct SkinPair { uint64_t vs, ps; };
 constexpr SkinPair kSkinPairs[] = {
     {0x3A1F9455F5460BC6ull, 0xBDEC75BB5FD84820ull},
     {0xFABC4C3582ECC7D8ull, 0x46B412B3CF0A542Bull},
+    {0xFABC4C3582ECC7D8ull, 0x4351BB298DD54DB0ull},
+    {0xFABC4C3582ECC7D8ull, 0x3EC912B4E2509CC2ull},
     {0x9431170286419DBAull, 0x249A9F129BD0A4E9ull},
     {0xB959D660CFF69FDFull, 0x634A942BBE49F2BDull},
     {0x67AE6A496923EFE7ull, 0xA63F538442BEB4F0ull},
@@ -124,6 +136,8 @@ constexpr SkinPair kSkinPairs[] = {
     {0xBE0937494FCBFB31ull, 0x6F6C07795D7C8ACCull},
     {0xDB14AF2F2F33D220ull, 0x98B178C1002F5CBCull},
 };
+// Flat hair PS 159B and eye PS 04E1 stay keyed in kFamilies but write no history until their actual bytecode passes K9.
+// Both software attempts timed out without a pixel-comparison result; matching declared inputs alone does not qualify an E export.
 constexpr bool skinPair(uint64_t vs, uint64_t ps) noexcept {
     for (const SkinPair& p : kSkinPairs)
         if (p.vs == vs && p.ps == ps) return true;

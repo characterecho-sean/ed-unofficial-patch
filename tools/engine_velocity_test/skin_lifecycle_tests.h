@@ -26,7 +26,7 @@
 //       one list per frame judged against the union, and the counters that say so
 //   L13 the on-foot source (F2 on foot, the first-person panel): the source pass's skinned draws write the source's own target 7, handed to the screen shader and
 //       the world route (EngineVelocityViews::skin) only while a skinned draw wrote it this frame, cleared at each frame's first skinned draw, E exact, no history
-//       as valid 0 and E 0, never in the eyes' views, and never in the flat profile (no target 7 is created there)
+//       as valid 0 and E 0, never in the eyes' views; and in the flat profile, drawn as the flat runtime draws, E exact and a stale record overruled
 //   L14 the GPU census slots the second skin fills (F16, F17): the source's and the eyes' target 7 clears, the join's clear pass, the join and the pose table are each begun
 //       by the work they price and by nothing else
 //   L15 the frame after a mixed-palette frame (the 0.19.0 release review, finding 2): a character written only to the SECOND buffer of a frame whose dispatches wrote
@@ -47,6 +47,10 @@
 #include "../skin_clone_test/synthetic_skin.h"
 #include "../skin_join_test/skin_join_world.h"
 
+namespace edvr {
+void engineVelocityWithholdExportForRig(uint64_t ps);   // engine_velocity.cpp, rig only
+}
+
 namespace skin_lifecycle_tests {
 using Microsoft::WRL::ComPtr;
 namespace lt = lifecycle_tests;
@@ -54,7 +58,9 @@ namespace sct = skin_clone_tests;
 namespace sjw = skin_join_world;
 
 constexpr uint64_t kPairVs = 0x3A1F9455F5460BC6ull, kPairPs = 0xBDEC75BB5FD84820ull;    // a skinned family and its E-exporting pixel shader
-constexpr uint64_t kPlainVs = 0xFABC4C3582ECC7D8ull, kPlainPs = 0x4351BB298DD54DB0ull;  // another skinned family, a pixel shader that exports no E
+// Another skinned family and a pixel shader that exports no E. Every keyed pixel shader of a real skinned family exports since 2026-11-14 (61AE with
+// FC43 and 4504 joined the list), so the rig withholds this one's export (engineVelocityWithholdExportForRig) to keep the no-history cases.
+constexpr uint64_t kPlainVs = 0xFABC4C3582ECC7D8ull, kPlainPs = 0x4351BB298DD54DB0ull;
 
 // What the draw bound, read from the context between the engine's call and the game's draw.
 struct Seen {
@@ -95,6 +101,7 @@ struct Fixture {
     float staleShift = 0.12f;            // how far its pose is from the live one (m)
     bool readStale = false;              // a second draw per eye reads the stale record (both records are read)
     bool secondStream = false;           // a second vertex buffer of stride 8 is bound: the draws' stream is ambiguous
+    bool flatDraws = false;              // the pass draws as the flat runtime does (engineVelocityFlatBeginDraw), for the flat profile's cases
     bool overdrawPlain = false;          // after each eye's pair draw, a skinned family's pixel shader that exports no E draws over the same pixels (L11)
     UINT drawEntry = 0;                  // the stream entry the draws read (3 names slot 3, a record no base owns: nothing of the character is read)
     // The palette chain in two dispatches (L12): the jobs of built.jobs listed in `secondDispatch` go in the frame's second dispatch, the rest in the first.
@@ -135,6 +142,7 @@ struct Fixture {
         edvr::engineVelocityRememberVs(vsPlain.Get(), kPlainVs, vsCode->GetBufferPointer(), vsCode->GetBufferSize(), false);
         edvr::engineVelocityRememberPs(psPair.Get(), kPairPs, psCode->GetBufferPointer(), psCode->GetBufferSize(), false);
         edvr::engineVelocityRememberPs(psPlain.Get(), kPlainPs, psCode->GetBufferPointer(), psCode->GetBufferSize(), false);
+        edvr::engineVelocityWithholdExportForRig(kPlainPs);
         const D3D11_INPUT_ELEMENT_DESC elements[] = {
             {"INSTANCEANDMODELDATAINDEX", 0, DXGI_FORMAT_R32G32_UINT, 1, 0, D3D11_INPUT_PER_INSTANCE_DATA, 1},
             {"PACKEDVERTEXDATAA", 0, DXGI_FORMAT_R32G32B32A32_UINT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
@@ -307,6 +315,16 @@ struct Fixture {
         ctx->VSSetShaderResources(38, 1, &t38);
         if (pair) { g.setVs(vsPair.Get(), kPairVs); g.setPs(psPair.Get(), kPairPs); }
         else { g.setVs(vsPlain.Get(), kPlainVs); g.setPs(psPlain.Get(), kPlainPs); }
+        if (flatDraws) {
+            // The flat runtime's producer draw (flat_runtime.cpp): the bracket, and the instance window listed for a substituted draw only.
+            bool had6 = false;
+            const bool producer = edvr::engineVelocityFlatBeginDraw(ctx, &had6);
+            if (producer) edvr::engineVelocityNoteSkinDraw(ctx, start, 1);
+            if (observe) look();
+            ctx->DrawInstanced(3, 1, 0, start);
+            if (producer) edvr::engineVelocityFlatEndDraw(ctx);
+            return;
+        }
         edvr::engineVelocityBeforeDraw(ctx, eye != kSource);
         edvr::engineVelocityNoteSkinDraw(ctx, start, 1);
         if (observe) look();
@@ -692,13 +710,50 @@ inline void run(const lt::Harness& h) {
         h.context->VSSetShaderResources(38, 1, &t38);
         g.setVs(f.vsPair.Get(), kPairVs);
         g.setPs(f.psPair.Get(), kPairPs);
+        // A sentinel the skinned pixel shader's target 7 output (E, or the "no history" zeros) never equals.
+        const float sentinel[4] = {0.25f, 0.5f, 0.75f, 1.0f};
+        h.context->ClearRenderTargetView(gameRtv.Get(), sentinel);
+        const size_t game7Mark = lt::g_log.size();
         edvr::engineVelocityBeforeDraw(h.context, true);
+        h.check(firstLine("skin join: target 7 taken by the game (first):", game7Mark) ==
+                    "skin join: target 7 taken by the game (first): format 28, dimension 4, 48x48 (eye target 48x48), profile VR; "
+                    "the second skin skips that pass binding and its patched draws write nothing to target 7.",
+                "L6.i the first game-owned target 7 is described with its format, size, profile and write protection");
         ID3D11RenderTargetView* now[8] = {};
         h.context->OMGetRenderTargets(8, now, nullptr);
         const bool kept = now[7] == gameRtv.Get();
         for (auto* x : now) if (x) x->Release();
         h.check(kept, "L6.h a game that binds its own target 7 keeps it: the engine does not replace it");
+        ComPtr<ID3D11BlendState> derived;
+        float derivedFactor[4];
+        UINT derivedMask;
+        h.context->OMGetBlendState(&derived, derivedFactor, &derivedMask);
+        D3D11_BLEND_DESC dd{};
+        if (derived) derived->GetDesc(&dd);
+        h.check(derived && dd.IndependentBlendEnable && dd.RenderTarget[7].RenderTargetWriteMask == 0,
+                "L6.h the substituted draw's blend state masks the game's target 7 off");
         h.context->DrawInstanced(3, 1, 0, 0);
+        {
+            D3D11_TEXTURE2D_DESC sd = td;
+            sd.Usage = D3D11_USAGE_STAGING; sd.BindFlags = 0; sd.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+            ComPtr<ID3D11Texture2D> staging;
+            D3D11_MAPPED_SUBRESOURCE m{};
+            bool untouched = SUCCEEDED(h.device->CreateTexture2D(&sd, nullptr, &staging));
+            if (untouched) {
+                h.context->CopyResource(staging.Get(), gameTarget.Get());
+                untouched = SUCCEEDED(h.context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &m));
+            }
+            if (untouched) {
+                // R8G8B8A8_UNORM: 0.25, 0.5, 0.75, 1 round to 64, 128, 191, 255
+                for (UINT y = 0; y < lt::kH && untouched; ++y) {
+                    const BYTE* row = static_cast<const BYTE*>(m.pData) + y * m.RowPitch;
+                    for (UINT x = 0; x < lt::kW && untouched; ++x)
+                        untouched = row[x * 4] == 64 && row[x * 4 + 1] == 128 && row[x * 4 + 2] == 191 && row[x * 4 + 3] == 255;
+                }
+                h.context->Unmap(staging.Get(), 0);
+            }
+            h.check(untouched, "L6.h the skinned draw leaves every pixel of the game's own target 7 as the game wrote it");
+        }
         g.endFrame();
         ++f.count;
     }
@@ -781,6 +836,52 @@ inline void run(const lt::Harness& h) {
         h.check(!last.empty() && n("frames=") >= 3 && n("frames=") == n("offered ") + declined,
                 "L8.h the join line's GPU half (frames the join ran) equals its CPU half (frames the feeder offered the hook or declined): the same frames");
         if (!last.empty() && (n("frames=") < 3 || n("frames=") != n("offered ") + declined)) std::fprintf(stderr, "  join line: %s\n", last.c_str());
+    }
+
+    // L8.i..k: real keyed draws through the existing export-withholding control. Three pixel shaders of the same skinned family write no history;
+    // repeated binds must share one entry, sorted by bind count. The next window holds only the original pair, then a window with no skinned draws.
+    {
+        f.frame(true, [&] {}, true, false);   // close the earlier window before counting these binds
+        const shader_tests::Harness sh{h.device, h.context, h.check};
+        const auto code = shader_tests::compile(sh, skin_clone_synthetic::pixelSource(), "ps_5_0");
+        ComPtr<ID3D11PixelShader> second, third;
+        const uint64_t secondHash = 0x46B412B3CF0A542Bull, thirdHash = 0x3EC912B4E2509CC2ull;
+        const bool made = code && SUCCEEDED(h.device->CreatePixelShader(code->GetBufferPointer(), code->GetBufferSize(), nullptr, &second)) &&
+                          SUCCEEDED(h.device->CreatePixelShader(code->GetBufferPointer(), code->GetBufferSize(), nullptr, &third));
+        h.check(made, "L8.i the two additional keyed pixel shaders create");
+        if (made) {
+            edvr::engineVelocityRememberPs(second.Get(), secondHash, code->GetBufferPointer(), code->GetBufferSize(), false);
+            edvr::engineVelocityRememberPs(third.Get(), thirdHash, code->GetBufferPointer(), code->GetBufferSize(), false);
+            const size_t pairsMark = lt::g_log.size();
+            f.frame(false, [&] {
+                const auto draw = [&](ID3D11PixelShader* ps, uint64_t hash) {
+                    edvr::engineVelocityWithholdExportForRig(hash);
+                    g.setVs(f.vsPlain.Get(), kPlainVs);
+                    g.setPs(ps, hash);
+                    edvr::engineVelocityBeforeDraw(h.context, true);
+                    h.context->DrawInstanced(3, 1, 0, 0);
+                };
+                draw(second.Get(), secondHash);
+                draw(third.Get(), thirdHash);
+                draw(second.Get(), secondHash);
+                draw(second.Get(), secondHash);
+                edvr::engineVelocityWithholdExportForRig(kPlainPs);
+            }, true, false);   // the normal pair has two binds, one per eye; the additional pairs have three and one
+            const char* prefix = "skin join: no-history pairs this window";
+            const std::string heading = "skin join: no-history pairs this window (a skinned family's pixel shader not on the export list; its pixels keep no history): ";
+            h.check(firstLine(prefix, pairsMark) == heading +
+                        "vs_FABC4C3582ECC7D8+ps_46B412B3CF0A542B 3, vs_FABC4C3582ECC7D8+ps_4351BB298DD54DB0 2, vs_FABC4C3582ECC7D8+ps_3EC912B4E2509CC2 1",
+                    "L8.i no-history pairs deduplicate repeated binds and report exact counts in descending order without a dropped suffix");
+            const size_t resetMark = lt::g_log.size();
+            f.frame(false, [&] {}, true, false);
+            h.check(firstLine(prefix, resetMark) == heading + "vs_FABC4C3582ECC7D8+ps_4351BB298DD54DB0 2",
+                    "L8.j the next window counts its own binds and retains no pairs from the previous window");
+            const size_t emptyMark = lt::g_log.size();
+            g.beginFrame();
+            g.endFrame(true);
+            ++f.count;
+            h.check(firstLine(prefix, emptyMark).empty(), "L8.k a window with no skinned binds reports no stale no-history pairs");
+        }
     }
 
     // Frames with both eyes' views asked for, then one eye's, then none: the engine runs on through them (what follows starts from that state).
@@ -1124,7 +1225,7 @@ inline void run(const lt::Harness& h) {
     // L13: the on-foot source (F2 on foot, the VR first-person panel). The source pass draws the same skinned pair into the source's own targets (a depth the
     // screen shader names, no eye RTV). The engine makes the source's own target 7 beside its slot target, clears it at the frame's first skinned draw, runs the
     // join and the pose table for it, and hands it to the screen shader and the world route as EngineVelocityViews::skin: only while a skinned draw wrote it this
-    // frame, never in the eyes' views (their target 7 is the compose's engineVelocitySkinView), and never in the flat profile (it has no target 7).
+    // frame, never in the eyes' views (their target 7 is the compose's engineVelocitySkinView).
     lifecycle_fake::g_hookSnap = nullptr;
     f.useHookList = false;
     lifecycle_fake::g_hookArmed = false;
@@ -1213,24 +1314,43 @@ inline void run(const lt::Harness& h) {
         h.check(e13.given && ev.slots && ev.skin == nullptr, "L13.i the eyes' EngineVelocityViews carry no target 7 (the compose has its own view of it)");
         lt::release(ev);
     }
-    // the flat profile has no target 7: skinned draws in it, on foot or in an eye pass, create none, the views carry none and the log says nothing of one
+    // The flat profile runs the second skin too (B6), on the source eye, drawn as the flat runtime draws: E exact for a steady and a moving character,
+    // and a stale record of the base that no draw reads is overruled by the frame's draw list, as in VR (L10.b).
     {
         const edvr::RuntimeProfile previous = edvr::g_runtimeProfile;
         edvr::g_runtimeProfile = edvr::RuntimeProfile::Flat;
-        const size_t flatMark = lt::g_log.size();
-        Fixture::SourceEye flatSource;
-        bool flatViews = false;
-        for (int i = 0; i < 4; ++i) f.sourceFrame(true, [&] { flatSource = f.readSource(); flatViews = flatViews || flatSource.views; }, false, true);
-        const Seen flatSeen = f.seen;
-        Fixture::Eye flatEye;
-        for (int i = 0; i < 4; ++i) f.frame([&] { flatEye = f.read(0); });
+        f.flatDraws = true;
+        for (int i = 0; i < 3; ++i) f.sourceFrame([&] {});
+        Fixture::SourceEye steadyFlat;
+        f.sourceFrame([&] { steadyFlat = f.readSource(); });
+        const Judged sj = judge(steadyFlat, zero);
+        if (!(sj.drawn > 20 && sj.valid == sj.drawn && sj.worst == 0.0))
+            std::fprintf(stderr, "  L13.j: given %d drawn %u valid %u worst %.3f\n", steadyFlat.given ? 1 : 0, sj.drawn, sj.valid, sj.worst);
+        h.check(steadyFlat.given && sj.drawn > 20 && sj.valid == sj.drawn && sj.worst == 0.0,
+                "L13.j in the flat profile a steady character's source frame carries target 7: valid 1 at every drawn pixel, E exactly zero");
+        {
+            const sct::State was = f.state;
+            for (int c = 0; c < 3; ++c) f.state.pos[c] += (c == 0 ? 0.15f : c == 1 ? -0.1f : 0.05f);
+            Fixture::SourceEye movedFlat;
+            f.sourceFrame([&] { movedFlat = f.readSource(); });
+            const float expect[3] = {100.0f * (was.pos[0] - f.state.pos[0]), 100.0f * (was.pos[1] - f.state.pos[1]), 100.0f * (was.pos[2] - f.state.pos[2])};
+            const Judged a = judge(movedFlat, expect);
+            if (a.worst > 0.1) std::fprintf(stderr, "  L13.k: worst deviation %.4f cm from (%.2f %.2f %.2f)\n", a.worst, expect[0], expect[1], expect[2]);
+            h.check(movedFlat.given && a.drawn > 20 && a.valid == a.drawn && a.worst <= 0.1 && std::fabs(expect[0]) > 10.0,
+                    "L13.k in the flat profile a moving character: E = 100 x (previous - current position) in centimetres at every drawn pixel, valid 1");
+        }
+        f.staleSlot = 11; f.staleEntry = 1;
+        for (int i = 0; i < 3; ++i) f.sourceFrame([&] {});
+        Fixture::SourceEye staleFlat;
+        f.sourceFrame([&] { staleFlat = f.readSource(); });
+        const Judged st = judge(staleFlat, zero);
+        if (!(st.drawn > 20 && st.valid == st.drawn && st.worst == 0.0))
+            std::fprintf(stderr, "  L13.l: given %d drawn %u valid %u worst %.3f\n", staleFlat.given ? 1 : 0, st.drawn, st.valid, st.worst);
+        h.check(staleFlat.given && st.drawn > 20 && st.valid == st.drawn && st.worst == 0.0,
+                "L13.l in the flat profile a stale second record of the base, read by no draw, is overruled by the draws' list: valid 1 and E exactly zero");
+        f.staleSlot = -1;
+        f.flatDraws = false;
         edvr::g_runtimeProfile = previous;
-        h.check(!flatSource.given && !flatEye.given, "L13.j in the flat profile neither the source's views nor an eye give a target 7");
-        h.check(!lt::logged("target 7 created", flatMark), "L13.k in the flat profile no target 7 is created, for the source or an eye");
-        h.check(!flatSeen.rt7 && !flatSeen.vsPatched && !flatSeen.srv[0] && !flatSeen.srv[1] && !flatSeen.srv[2],
-                "L13.l in the flat profile a skinned family's draw is the game's own: no target 7 bound, no patched vertex shader, none of the three skin views");
-        if (lt::logged("target 7 created", flatMark)) std::fprintf(stderr, "  flat profile made a target 7\n");
-        (void)flatViews;
     }
     single();
     {
@@ -1335,6 +1455,7 @@ inline void run(const lt::Harness& h) {
     }
     std::printf("  skin lifecycle: %u frames through the engine, E exact in both eyes, the hook's list and the prefix, the guard on a small buffer\n", f.count);
     edvr::engineVelocityShutdown();
+    edvr::engineVelocityWithholdExportForRig(0);
     h.context->ClearState();
     lifecycle_fake::g_hookSnap = nullptr;
     lifecycle_fake::g_hookArmed = false;

@@ -199,7 +199,7 @@ MUTANTS = [
       "skinChainBound hands the cache no generation: it keeps one verdict per address for good"),
     M("verdict-glue-own-map", "J14", "exposure", [("static skinjoin::ChainVerdicts verdicts;", "static std::unordered_map<void*, bool> verdicts;")],
       "skinChainBound keeps its own address-keyed map again"),
-    M("verdict-hook-ungated", "J14", "exposure", [("if (engineVelocitySkinWanted() && skinChainBound()) engineVelocityNoteChainDispatch(self, x);", "if (engineVelocitySkinWanted()) engineVelocityNoteChainDispatch(self, x);")],
+    M("verdict-hook-ungated", "J14", "exposure", [("engineVelocitySkinWanted() && skinChainBound())\n        engineVelocityNoteChainDispatch(self, x);", "engineVelocitySkinWanted())\n        engineVelocityNoteChainDispatch(self, x);")],
       "every owner dispatch is fed to the join, whatever shader it runs"),
 ]
 

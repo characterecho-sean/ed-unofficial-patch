@@ -75,16 +75,18 @@ MUTATIONS = [
      ") {\n        ++g_draw.flatFlushBy", "guard G5"),
     ("lazy-guard-ends-eager", "    if (!g_flatLazy) {\n        std::lock_guard<std::recursive_mutex> lock(g_mutex);",
      "    if (!g_flatLazy || g_bound.guardSrv3) {\n        std::lock_guard<std::recursive_mutex> lock(g_mutex);", "guard G5"),
-    # A session that starts in flat arms the second skin at its first switch to VR (profile_switch_tests.h, case W4): the configure that
-    # finds engine motion already live asks, the decline is remembered, the ask is for that decline alone, a family derived before the arm
-    # is derived again.
-    ("switch-configure-never-asks", "if (on == live.load(std::memory_order_acquire)) { if (on) armSkinForProfileLocked(); return; }",
-     "if (on == live.load(std::memory_order_acquire)) return;", "profile switch W4"),
-    ("switch-decline-not-remembered", "if (runtimeFlatProfile()) { g_skinDeclinedFlat = true; return; }",
-     "if (runtimeFlatProfile()) return;", "profile switch W4"),
-    ("switch-asks-every-configure", "if (!g_skinDeclinedFlat || runtimeFlatProfile() || !g_emitLive.load(std::memory_order_acquire)) return;",
-     "if (runtimeFlatProfile() || !g_emitLive.load(std::memory_order_acquire)) return;", "profile switch W4"),
-    ("switch-family-derived-before-arm-kept", "(kFamilies[f].skinned && s.derivedSkin != skinArmed)", "false", "profile switch W4"),
+    # A session that starts in flat arms the second skin at the start and keeps it across a switch to VR (profile_switch_tests.h, case W4):
+    # the switch derives the family again under VR and does not arm the second skin a second time. (W3-W5 draw a non-skinned shader:
+    # they prove the arming, the re-derivation and target 7's creation; the skinned E export is skin_lifecycle_tests.h's.)
+    ("switch-arms-again", "if (on == live.load(std::memory_order_acquire)) return;",
+     "if (on == live.load(std::memory_order_acquire)) { if (on) armSkinLocked(); return; }", "profile switch W4"),
+    ("switch-family-derived-under-other-profile-kept", "if (s.derived && s.derivedFlat != runtimeFlatProfile()) {", "if (false) {", "profile switch W4"),
+    # B6, the second skin in flat (profile_switch_tests.h, case W5): flat arms it, derives the skinned families with it, and the source
+    # eye makes target 7.
+    ("flat-skin-declined", "void armSkinLocked() {\n    char line[420] = {};", "void armSkinLocked() {\n    if (runtimeFlatProfile()) return;\n    char line[420] = {};",
+     "profile switch W5"),
+    ("flat-skin-no-target", "if(g_skinWanted.load(std::memory_order_acquire) && !e.skin && !e.skinFailed)",
+     "if(false && !e.skin && !e.skinFailed)", "profile switch W5"),
 ]
 CLEAR_CHECK = "inline bool clearClaimCheck(uintptr_t dictionary) noexcept {\n    if(!g_claimPrecheck)return false;\n    ClaimViewState view;\n    "
 MERGE_CHECK = "inline bool mergeClaimCheck(uintptr_t destination,uintptr_t source) noexcept {\n    if(!g_claimPrecheck)return false;\n    ClaimViewState view;\n    "

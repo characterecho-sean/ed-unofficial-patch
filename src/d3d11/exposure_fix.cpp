@@ -725,8 +725,16 @@ bool skinChainBound() {
 }
 
 void STDMETHODCALLTYPE hookedDispatch(ID3D11DeviceContext* self, UINT x, UINT y, UINT z) {
-    if (gpuPassProfileCapturing()) gpuPassProfileNoteDispatch(self, x, y, z);
+    // ED-UP's own flat compute (the second skin's join among it) is neither profiled nor counted under the game's compute shader.
+    if (!g_flatComputeInternal && gpuPassProfileCapturing()) gpuPassProfileNoteDispatch(self, x, y, z);
+    // F2 (the second skin, VR and flat): the palette chain's dispatch feeds the identity join before the game's dispatch runs. Owner context
+    // only, and never ED-UP's own work (g_flatComputeInternal, g_vrWorldInternal: the join's own dispatches among them, whose shader the
+    // binding shadow does not see, so the shadow would still name the chain). One atomic load when the feature is off; the shader test is
+    // a lookup kept by shader object.
+    if (self == g_state->ownerCtx && !g_flatComputeInternal && !g_vrWorldInternal && engineVelocitySkinWanted() && skinChainBound())
+        engineVelocityNoteChainDispatch(self, x);
     if (runtimeFlatProfile()) {
+        if (g_flatComputeInternal) { g_state->realDispatch(self, x, y, z); return; }
         ++g_state->thunkHits[kHitDispatch];
         if (self == g_state->ownerCtx && flatTemporalCapturing()) flatTemporalDispatch(self, x, y, z);
         FlatRuntimeDispatchScope flatDispatch(self);
@@ -763,9 +771,6 @@ void STDMETHODCALLTYPE hookedDispatch(ID3D11DeviceContext* self, UINT x, UINT y,
     // The skin ledger (skin_ledger.h) reads the palette chain's inputs here, before the game's dispatch runs: an
     // armed eye run only, one bool load otherwise, and what it copies is the game's own state, untouched.
     if (objectProbeLedgerActive()) objectProbeNoteDispatch(self, x, y, z, false);
-    // F2 (the second skin, VR only): the palette chain's dispatch feeds the identity join before the game's dispatch runs. One atomic load
-    // when the feature is off; the shader test is a lookup kept by shader object.
-    if (engineVelocitySkinWanted() && skinChainBound()) engineVelocityNoteChainDispatch(self, x);
 
     // The dispatch-skip probe, after the census record (a census taken
     // while probing must record what the game SUBMITTED -- the draw skips'

@@ -17,6 +17,7 @@
 #include <cstring>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -160,8 +161,7 @@ bool g_vsDropSaid = false, g_psDropSaid = false;
 struct FamilyState {
     bool derived = false, valid = false;
     bool derivedFlat = false;   // the profile the derivation and every patch below were made under; a switch derives again
-    bool derivedSkin = false;   // whether the second skin was armed (VR, g_skinWanted) when a skinned family was derived; arming it later derives that family again
-    // F2: this family's vertex shader takes the second skin (VR, a skinned family, a vertex shader that passed the analysis); its
+    // F2: this family's vertex shader takes the second skin (a skinned family, a vertex shader that passed the analysis); its
     // keyed pairs in kSkinPairs export E. False for good once a patch of it fails to create (skinWhy says why).
     bool skin = false;
     std::string skinWhy;
@@ -215,13 +215,19 @@ Bound g_bound;
 std::atomic<bool> g_anyBound{false};   // EDVR state may still be bound (owner thread restores)
 
 // --- F2: the second skin (docs/kinematic-motion-injection-2026-09-19.md, "F2 built") -----------------------------
-// VR only. The six skinned vertex shaders (the NPC's body families and its hair's forward pass) get a clone of their own skinning chain that computes the previous position from the
+// VR and flat alike. The six skinned vertex shaders (the NPC's body families and its hair's forward pass) get a clone of their own skinning chain that computes the previous position from the
 // previous frame's palette and pose (dxbc_skin_clone.h), the join says which previous base is whose (skin_join.h, JoinCS at the
 // palette chain's dispatch), and the pixel shaders export E to target 7. Every part has a "no" that means no history for that pixel,
 // never a stale answer. Owner thread, under g_mutex.
 SkinJoinGpu g_skin;
-std::atomic<bool> g_skinWanted{false};   // VR profile with the feature live: the hook is armed and the chain dispatch feeds the join
-bool g_skinDeclinedFlat = false;         // armSkinLocked ran in the flat profile and declined: a later configure under VR owes the arm (g_mutex)
+std::atomic<bool> g_skinWanted{false};   // the feature live (VR and flat alike): the hook is armed and the chain dispatch feeds the join
+// B6: the second skin's own GPU work (the chain's job copy, the join, the pose table, the counters' read-back) is ED-UP's, not the game's. In flat the
+// state hooks and the flat runtime step aside for it (FlatComputeInternalScope), so the binding shadow keeps the game's compute shader and the join's own
+// Dispatch is never taken for the palette chain. VR keeps the path it was flown with: its dispatch thunk does not step aside for that flag.
+struct SkinGpuScope {
+    std::optional<FlatComputeInternalScope> internal;
+    SkinGpuScope() { if (runtimeFlatProfile()) internal.emplace(); }
+};
 uint32_t g_skinPoseFrame = ~0u;          // the present frame whose first pool snapshot owes a pose table (built at the frame boundary), and that snapshot's eye
 int g_skinPoseEye = -1;
 // The frame's list of the instance-stream entries its skinned draws read (skin_join.h, "the pose table's CPU reference"): every skinned family's substituted
@@ -238,9 +244,25 @@ struct SkinRefCollector {
 struct SkinStats {
     uint64_t draws = 0;            // substituted draws that wrote target 7
     uint64_t drawsOff = 0;         // substituted draws of a skinned family whose pixel shader exports no E: it writes "no history" (exactly zero) to target 7
+    // drawsOff by pair: which pixel shaders are NOT on the export list (kSkinPairs), named in the window's log so a coverage gap is read
+    // there instead of found by eye. A handful of pairs a window, so a fixed array searched in order: no allocation on the draw path.
+    struct OffPair { int family = 0; uint64_t ps = 0; uint64_t binds = 0; };
+    static constexpr uint32_t kOffPairCap = 16;
+    OffPair offPairs[kOffPairCap];
+    uint32_t offPairCount = 0;
+    uint64_t offPairsDropped = 0;   // binds of pairs past the cap
+    void noteOffPair(int family, uint64_t ps) {
+        for (uint32_t i = 0; i < offPairCount; ++i)
+            if (offPairs[i].family == family && offPairs[i].ps == ps) { ++offPairs[i].binds; return; }
+        if (offPairCount < kOffPairCap) offPairs[offPairCount++] = {family, ps, 1};
+        else ++offPairsDropped;
+    }
     uint64_t unsafeDeclined = 0;   // skinned family draws NOT substituted because their pixel shader could take neither write (patchedPsFor says which, once)
     uint64_t eyeFrames = 0;        // eye-frames with target 7 bound
     uint64_t slotTaken = 0;        // pass bindings where target 7 already held the game's own target
+    bool game7Described = false;   // the game's target 7 was described in the log (noteGameTarget7Once); not reset each window
+    uint64_t slotOurs = 0;         // B6: pass bindings where target 7 already held ED-UP's own (still bound from the flat bracket's run): kept, not the game's
+    uint64_t readOurs = 0;         // B6: reads of the game's set that found ED-UP's own target 7 in it (readTargets takes it out, as it does MRT6)
     uint64_t viewsGiven = 0, viewsLive = 0;   // compose requests that got the skin view, and of those the ones with a live join
     uint64_t sourceViews = 0, sourceLive = 0; // the on-foot source's views handed out with target 7 (the world route's, the screen motion's), and with a live join
     uint64_t sourceClears = 0;                // the source's target 7 cleared (once, at the frame's first skinned draw)
@@ -321,8 +343,8 @@ struct Eye {
     DXGI_FORMAT slotFormat=DXGI_FORMAT_UNKNOWN;
     Ptr<ID3D11RenderTargetView> slotsRtv;
     Ptr<ID3D11ShaderResourceView> slotsSrv;
-    // F2 (VR eyes only): target 7, the skinned characters' E = previous - current position in centimetres and a valid flag, at the
-    // slot target's size. Cleared to zero (valid 0) with the slot target every eye-frame; written by the skinned pairs' draws.
+    // F2 (the VR eyes and the flat source eye): target 7, the skinned characters' E = previous - current position in centimetres and a valid flag, at the
+    // slot target's size. Cleared to zero (valid 0) with the slot target every VR eye-frame, and on the flat source eye before its first skinned draw of the frame; written by the skinned pairs' draws.
     Ptr<ID3D11Texture2D> skin;
     Ptr<ID3D11RenderTargetView> skinRtv;
     Ptr<ID3D11ShaderResourceView> skinSrv;
@@ -791,19 +813,17 @@ thread_local bool t_creating = false;
 
 void deriveFamily(int f) {
     FamilyState& s = g_families[f];
-    // A live VR/flat switch: what was derived and patched under the other profile (the second skin is VR's alone, and the
-    // pixel shaders were patched with or without its export) is derived again, from the remembered bytecode. So is a skinned
-    // family derived before the second skin was armed: a session that started flat arms it at its first switch to VR
-    // (armSkinForProfileLocked), and a family derived in VR just ahead of that must take it too.
-    const bool skinArmed = !runtimeFlatProfile() && g_skinWanted.load(std::memory_order_acquire);
-    if (s.derived && (s.derivedFlat != runtimeFlatProfile() || (kFamilies[f].skinned && s.derivedSkin != skinArmed))) {
+    // A live VR/flat switch: what was derived and patched under the other profile (the two profiles key different pixel shaders) is
+    // derived again, from the remembered bytecode. The second skin is armed in the same configure that makes engine motion live, before
+    // any draw derives a family, and clearLocked drops every family when it stands down, so a family never outlives a change of it.
+    const bool skinArmed = g_skinWanted.load(std::memory_order_acquire);
+    if (s.derived && s.derivedFlat != runtimeFlatProfile()) {
         s.patchedVs.clear(); s.patchedPs.clear(); s.guardedPs.clear(); s.psFailed.clear();
         s.psExports.clear(); s.psZeroes.clear();
         s.derived = s.valid = false; s.skin = false; s.skinWhy.clear(); s.reason.clear(); s.inputs = EngineVelocityInputs{};
     }
     if (s.derived) return;
     s.derivedFlat = runtimeFlatProfile();
-    s.derivedSkin = skinArmed;
     for (auto& [ptr, info] : g_vs) {
         if (info.family != f) continue;
         s.derived = true;
@@ -813,9 +833,8 @@ void deriveFamily(int f) {
         if (!s.valid) s.reason = "signature: " + why;
         // F2: a skinned family takes the second skin when its vertex shader's chain is the one the patch clones.
         // g_skinWanted: a family takes the second skin only once the hook is armed (armSkinLocked), never patching shaders whose
-        // target 7 nothing makes. A session that started flat arms it at its first switch to VR (armSkinForProfileLocked); a
-        // family derived before that is derived again (derivedSkin above).
-        if (s.valid && !runtimeFlatProfile() && kFamilies[f].skinned && g_skinWanted.load(std::memory_order_acquire)) {
+        // target 7 nothing makes.
+        if (s.valid && kFamilies[f].skinned && skinArmed) {
             // A family whose pixel shaders already read the vertex shader's next free register names its own (kFamilies); it must still be free on
             // the vertex side, which the vertex patch checks.
             if (s.inputs.skinRegister < 32 && kFamilies[f].skinRegister) s.inputs.skinRegister = kFamilies[f].skinRegister;
@@ -875,6 +894,14 @@ ID3D11VertexShader* patchedVsFor(ID3D11DeviceContext* ctx, int f, ID3D11VertexSh
     return patched.Get();
 }
 
+#ifdef EDVR_ENGINE_VELOCITY_RIG
+// skin_lifecycle_tests.h (kPlainPs says why): the pixel shader the rig keeps off the export list. 0: none withheld.
+uint64_t g_rigWithheldExportPs = 0;
+inline bool rigWithholdsExport(uint64_t ps) noexcept { return g_rigWithheldExportPs && ps == g_rigWithheldExportPs; }
+#else
+inline bool rigWithholdsExport(uint64_t) noexcept { return false; }
+#endif
+
 ID3D11PixelShader* patchedPsFor(ID3D11DeviceContext* ctx, int f, ID3D11PixelShader* ps) {
     FamilyState& s = g_families[f];
     auto found = s.patchedPs.find(ps);
@@ -888,8 +915,8 @@ ID3D11PixelShader* patchedPsFor(ID3D11DeviceContext* ctx, int f, ID3D11PixelShad
         // family's pixel shader, best first: its E (a keyed pair); else "no history" written exactly (valid 0), so a pixel it covers never keeps the E an
         // earlier draw of the eye-frame wrote there; else nothing, and then the draw is not substituted at all (the draw path says so): a write-masked
         // draw would leave that earlier E under a surface it is not the answer for.
-        const bool skinFamily = s.skin && !runtimeFlatProfile();
-        const bool wantsExport = skinFamily && engine_velocity_family::skinPair(kFamilies[f].vs, info->second.hash);
+        const bool skinFamily = s.skin;
+        const bool wantsExport = skinFamily && engine_velocity_family::skinPair(kFamilies[f].vs, info->second.hash) && !rigWithholdsExport(info->second.hash);
         for (int mode = wantsExport ? 0 : skinFamily ? 1 : 2; mode <= 2 && !patched; ++mode) {
             std::vector<BYTE> out;
             EngineVelocityInputs inputs = s.inputs;
@@ -1240,6 +1267,7 @@ struct FlatGame {
     uint32_t rtvGen = 0, dsvGen = 0;
     bool saved = false;   // rtv and dsv are the game's set as of those generations
     bool bound = false;   // EDVR's MRT6 is bound over it
+    bool skin = false;    // B6: EDVR's target 7 (the second skin) is bound over it too, at slot 7 where the game's set has nothing
 };
 FlatGame g_flatGame;
 bool g_flatLazy = false;   // the runtime's switch: false while a diagnostic capture is armed
@@ -1288,11 +1316,13 @@ uint64_t g_flatAuxNullEpoch = 0;
 uint32_t g_flatDomainVerifiedMask = 0;
 
 // The game's render-target set as the context holds it now: eight views and the depth view, MRT6 only when it is
-// EDVR's own (which is then not part of the set, and reported by the flag).
+// EDVR's own (which is then not part of the set, and reported by the flag). B6: the same for EDVR's own target 7 (the second skin's, bound beside
+// MRT6 in flat): never part of the game's set, or a restore would bind it back as the game's and every later bind would find slot 7 "taken".
 struct TargetRead {
     ID3D11RenderTargetView* rtv[8] = {};
     ID3D11DepthStencilView* dsv = nullptr;
     bool ourMrt6 = false;
+    bool ourSkin = false;
 };
 void readTargets(ID3D11DeviceContext* ctx, TargetRead* out) {
     ctx->OMGetRenderTargets(8, out->rtv, &out->dsv);
@@ -1305,6 +1335,14 @@ void readTargets(ID3D11DeviceContext* ctx, TargetRead* out) {
         six->Release();
         six = nullptr;
         out->ourMrt6 = true;
+    }
+    ID3D11RenderTargetView*& seven = out->rtv[kSkinTarget];
+    const Eye& source = g_eyes[kEngineVelocitySourceEye];
+    if (seven && source.skinRtv && seven == source.skinRtv.Get()) {
+        seven->Release();
+        seven = nullptr;
+        out->ourSkin = true;
+        ++g_skinStats.readOurs;
     }
 }
 
@@ -1325,7 +1363,7 @@ void flatSaveTargets(ID3D11DeviceContext* ctx) {
     TargetRead now;
     readTargets(ctx, &now);
     if (plan == FlatQueryPlan::Sample) {
-        bool agree = now.dsv == g_flatGame.dsv.Get() && now.ourMrt6 == g_flatGame.bound;
+        bool agree = now.dsv == g_flatGame.dsv.Get() && now.ourMrt6 == g_flatGame.bound && now.ourSkin == g_flatGame.skin;
         for (unsigned i = 0; i < 8 && agree; ++i) agree = now.rtv[i] == g_flatGame.rtv[i].Get();
         if (flatQueryCut().compared(FlatQuery::GameTargets, agree)) {
             char line[400];
@@ -1337,6 +1375,7 @@ void flatSaveTargets(ID3D11DeviceContext* ctx) {
     for (unsigned i = 0; i < 8; ++i) g_flatGame.rtv[i].Attach(now.rtv[i]);
     g_flatGame.dsv.Attach(now.dsv);
     if (now.ourMrt6) g_flatGame.bound = true;   // EDVR's MRT6 is over this set already: a restore has to take it off
+    if (now.ourSkin) g_flatGame.skin = true;    // B6: and EDVR's target 7, with MRT6 or (a restore skipped) without it: a restore takes it off too
     g_flatGame.rtvGen = rtvGen;
     g_flatGame.dsvGen = dsvGen;
     g_flatGame.saved = true;
@@ -1368,7 +1407,7 @@ inline void gpuRunEnd(ID3D11DeviceContext* ctx) noexcept {
 void flatRestoreLocked(ID3D11DeviceContext* ctx) {
     gpuRunEnd(ctx);   // the run's GPU span closes before the state goes back
     restore(ctx);
-    if (g_flatGame.bound && g_flatGame.saved && ctx && bindingGeneration(BindSlot::Rtv0) == g_flatGame.rtvGen &&
+    if ((g_flatGame.bound || g_flatGame.skin) && g_flatGame.saved && ctx && bindingGeneration(BindSlot::Rtv0) == g_flatGame.rtvGen &&
         bindingGeneration(BindSlot::Dsv0) == g_flatGame.dsvGen) {
         ID3D11RenderTargetView* rt[8];
         for (unsigned i = 0; i < 8; ++i) rt[i] = g_flatGame.rtv[i].Get();
@@ -1378,6 +1417,7 @@ void flatRestoreLocked(ID3D11DeviceContext* ctx) {
         ++g_draw.restores;
     }
     g_flatGame.bound = false;   // MRT6 is out; the game's set is still the one saved
+    g_flatGame.skin = false;    // (B6: target 7 with it)
     g_flatPending.store(false, std::memory_order_release);
 }
 
@@ -1555,14 +1595,18 @@ bool ensureSlots(ID3D11DeviceContext* ctx, Eye& e, int eye, ID3D11Texture2D* dep
             e.gameMark.Reset();e.gameMarkSrv.Reset();e.gameMarkFrame=~0u;
             e.depth=depth;e.slots=plane->slots;e.slotsRtv=plane->rtv;e.slotsSrv=plane->srv;
             e.width=dd.Width;e.height=dd.Height;e.slotFormat=plane->format;
+            e.skin.Reset();e.skinRtv.Reset();e.skinSrv.Reset();e.skinBound=false;e.skinFailed=false;e.skinWrittenFrame=~0u;e.skinClearedFrame=~0u;
         }
+        // B6: target 7 beside the flat source eye's slot target, at the render size, when the second skin runs in flat.
+        if(g_skinWanted.load(std::memory_order_acquire) && !e.skin && !e.skinFailed)
+            makeSkinTarget(ctx,e,eye,dd.Width,dd.Height);
         return true;
     }
     const DXGI_FORMAT slotFormat=runtimeFlatProfile() && eye==kEngineVelocitySourceEye?
         DXGI_FORMAT_R32G32B32A32_FLOAT:DXGI_FORMAT_R32G32_FLOAT;
-    // F2: target 7 beside the slot target, in VR (the eyes and the on-foot source; never in the flat profile) once the feature wants it (a failure to
+    // F2: target 7 beside the slot target, in VR (the eyes and the on-foot source) and flat (the source eye above) once the feature wants it (a failure to
     // make it is remembered for this size: the eye goes on without it).
-    const bool wantSkin = !runtimeFlatProfile() && g_skinWanted.load(std::memory_order_acquire);
+    const bool wantSkin = g_skinWanted.load(std::memory_order_acquire);
     if (e.depth.Get() == depth && e.slots && e.width == dd.Width && e.height == dd.Height && e.slotFormat==slotFormat) {
         if (wantSkin && !e.skin && !e.skinFailed) makeSkinTarget(ctx, e, eye, dd.Width, dd.Height);
         return true;
@@ -1695,7 +1739,7 @@ bool snapshot(ID3D11DeviceContext* ctx, Eye& e, int eye, uint32_t frame) {
         if(timedApply(ctx,e.pool.Get(),poolBuf.Get(),frame,e.poolOutput))++g_primaryApplied;
         // F2: this present frame owes a pose table (record bytes 0..31 by palette base) from the first eye's private copy, built at the frame boundary
         // (skinBuildPoseLocked) once every draw has told which records it read. It is next frame's "previous pose".
-        if (g_skinWanted.load(std::memory_order_relaxed) && !runtimeFlatProfile() && g_skinPoseFrame != frame) {
+        if (g_skinWanted.load(std::memory_order_relaxed) && g_skinPoseFrame != frame) {
             g_skinPoseFrame = frame;
             g_skinPoseEye = eye;
         }
@@ -1868,6 +1912,24 @@ bool sourceCameraHolds(ID3D11DeviceContext* ctx, int f, uint32_t frame) {
     return false;
 }
 
+// Once until clearLocked resets SkinStats (not each window): what the game holds at target 7, so a log says whether the second skin
+// needs another slot.
+void noteGameTarget7Once(ID3D11RenderTargetView* gameRt7, const Eye& e) {
+    if (g_skinStats.game7Described) return;
+    g_skinStats.game7Described = true;
+    D3D11_RENDER_TARGET_VIEW_DESC d{};
+    gameRt7->GetDesc(&d);
+    Ptr<ID3D11Resource> res;
+    gameRt7->GetResource(&res);
+    Ptr<ID3D11Texture2D> tex;
+    D3D11_TEXTURE2D_DESC td{};
+    if (res && SUCCEEDED(res.As(&tex))) tex->GetDesc(&td);
+    Log::get().note("skin join: target 7 taken by the game (first): format %u, dimension %u, %ux%u (eye target %ux%u), profile %s; "
+                    "the second skin skips that pass binding and its patched draws write nothing to target 7.",
+                    unsigned(d.Format), unsigned(d.ViewDimension), td.Width, td.Height, e.width, e.height,
+                    runtimeFlatProfile() ? "flat" : "VR");
+}
+
 // Add MRT6 to the game's binding, once per pass binding, only where the
 // binding can take it (engine_velocity_state.h), and only if the runtime
 // kept it. False: not here.
@@ -1884,6 +1946,7 @@ bool bindTarget(ID3D11DeviceContext* ctx, Eye& e, ID3D11DepthStencilView* dsv) {
     if (g_flatGame.saved && g_flatGame.rtvGen == rtvGenNow && g_flatGame.dsvGen == dsvGenNow) {
         for (unsigned i = 0; i < 8; ++i) rt[i] = g_flatGame.rtv[i].Get();
         if (g_flatGame.bound) rt[kEngineVelocityTarget] = e.slotsRtv.Get();
+        if (g_flatGame.skin && e.skinRtv) rt[kSkinTarget] = e.skinRtv.Get();   // B6: target 7 is still bound from the run, beside MRT6
         bound = g_flatGame.dsv.Get();
     } else {
         ctx->OMGetRenderTargets(8, rt, &bound);
@@ -1916,9 +1979,14 @@ bool bindTarget(ID3D11DeviceContext* ctx, Eye& e, ID3D11DepthStencilView* dsv) {
     // F2: target 7 joins it where the game has nothing there (the same size by construction; it is not the game's to refuse).
     ID3D11RenderTargetView* const gameRt7 = rt[kSkinTarget];
     e.skinBound = false;
-    if (e.skinRtv && !runtimeFlatProfile()) {
-        if (!gameRt7) { rt[kSkinTarget] = e.skinRtv.Get(); e.skinBound = true; }
-        else ++g_skinStats.slotTaken;
+    if (e.skinRtv) {
+        // B6: EDVR's own target 7 still bound (the flat bracket's run) is not the game's: it stays, and this draw writes it.
+        if (gameRt7 == e.skinRtv.Get()) { e.skinBound = true; ++g_skinStats.slotOurs; }
+        else if (!gameRt7) { rt[kSkinTarget] = e.skinRtv.Get(); e.skinBound = true; }
+        else {
+            ++g_skinStats.slotTaken;
+            noteGameTarget7Once(gameRt7, e);
+        }
     }
     // All eight slots: whatever the game has at 7 stays bound.
     vScreenSetRenderTargetsRaw(ctx, 8, rt, dsv);
@@ -1957,6 +2025,7 @@ bool bindTarget(ID3D11DeviceContext* ctx, Eye& e, ID3D11DepthStencilView* dsv) {
     // cannot derive declines the draw after this), so a restore knows to take it off.
     if (g_flatGame.saved) {
         g_flatGame.bound = true;
+        g_flatGame.skin = e.skinBound;   // B6: what the next draw of the run reads back as bound at slot 7
         g_keptMemo.rtvGen = rtvGenNow;
         g_keptMemo.dsvGen = dsvGenNow;
         g_keptMemo.valid = true;
@@ -2136,7 +2205,7 @@ void slowPath(ID3D11DeviceContext* ctx, bool rtv0Eye) {
         return;
     }
     ID3D11VertexShader* useVs = vs;
-    bool skinDraw = fam.skin && !runtimeFlatProfile();
+    bool skinDraw = fam.skin;
     if (fam.inputs.slotFromVsPatch || skinDraw) {
         useVs = patchedVsFor(ctx, f, vs);
         if (!useVs) {
@@ -2174,8 +2243,8 @@ void slowPath(ID3D11DeviceContext* ctx, bool rtv0Eye) {
         e.overlayGroup = false;
         e.rtvGen = e.dsvGen = 0;
         e.bindingStale = false;
-        // In flat profile, flatMarkerPlane() already cleared the slot target on first use this frame and target 7 is
-        // never created; skip opening a dead GpuTimer + census span around an empty no-op.
+        // In flat profile, flatMarkerPlane() already cleared the slot target on first use this frame, and the source eye's target 7 is cleared before its
+        // first skinned draw (slowPath); skip opening a dead GpuTimer + census span around an empty no-op.
         const bool needEyeClear = !runtimeFlatProfile() || (e.skinRtv && eye != kEngineVelocitySourceEye);
         const float cleared[4] = {-1.0f, 0.0f, 0.0f, 0.0f};
         const int clearTimer = needEyeClear ? beginCapture(ctx, kCaptureClear) : -1;
@@ -2295,7 +2364,10 @@ void slowPath(ID3D11DeviceContext* ctx, bool rtv0Eye) {
     // writes it (a skinned family's pixel shader: E, or "no history") or not (a rigid family's, which would leave undefined values
     // there): when only that changed under a derived state still bound, it is derived again from the game's own state it kept.
     // A rigid family's substituted draw turns target 7's writes off: it would otherwise leave undefined values there, and pay the bandwidth of writing them.
-    const int skinMode = e.skinBound ? ((exportsE || zeroes) ? 2 : 1) : 0;
+    // A pixel shader that writes target 7 while EDVR's target is not there (the game holds slot 7, or the pass took none) has those writes
+    // turned off too, so a game target at 7 comes out of this draw as it went in.
+    const bool writes7 = exportsE || zeroes;
+    const int skinMode = e.skinBound ? (writes7 ? 2 : 1) : (writes7 ? 1 : 0);
     const bool derivedBound = g_bound.derivedBlend && bindingGeneration(BindSlot::Blend) == g_bound.blendGen;
     if (!derivedBound || g_bound.skinMode != skinMode) {
         Ptr<ID3D11BlendState> game;
@@ -2434,7 +2506,7 @@ void slowPath(ID3D11DeviceContext* ctx, bool rtv0Eye) {
     // F2: the three views the cloned vertex shader reads (t108 the previous palette, t109 the join, t110 the previous pose), bound once
     // with it; with no live join they are the empty table, so every valid flag is 0 (no stale answer). Released by restore().
     if (skinDraw && useVs != vs) {
-        g_skin.flush(ctx, frame);   // the frame's chain dispatches are all in by the first skinned draw (F13 ledger: the palette is final at the first pool draw): the one join runs now
+        { SkinGpuScope skinGpu; g_skin.flush(ctx, frame); }   // the frame's chain dispatches are all in by the first skinned draw (F13 ledger: the palette is final at the first pool draw): the one join runs now
         const SkinViews sv = g_skin.views(frame);
         ID3D11ShaderResourceView* skinViews[3] = {sv.prevPalette, sv.join, sv.prevPose};
         ctx->VSSetShaderResources(kSkinPrevPaletteSlot, 3, skinViews);
@@ -2456,7 +2528,10 @@ void slowPath(ID3D11DeviceContext* ctx, bool rtv0Eye) {
             ++g_skinStats.sourceClears;
         }
         if (exportsE) { e.skinWrittenFrame = frame; ++g_skinStats.draws; }
-        else ++g_skinStats.drawsOff;   // (it wrote "no history": zeroes)
+        else {
+            ++g_skinStats.drawsOff;   // (it wrote "no history": zeroes)
+            g_skinStats.noteOffPair(f, psHash);
+        }
     }
     g_anyBound.store(true, std::memory_order_release);
     cache.family = f;
@@ -2516,7 +2591,8 @@ void skinSummaryLocked(ID3D11DeviceContext* ctx) {
     if (!g_skinWanted.load(std::memory_order_relaxed)) return;
     const SkinHookStats hook = skinEntityHookStats();
     const char* hookState = hook.state == SkinHookState::Armed ? "armed" : hook.state == SkinHookState::StoodDown ? "stood down" : "not tried";
-    SkinWindow w = g_skin.takeWindow(ctx);
+    SkinWindow w;
+    { SkinGpuScope skinGpu; w = g_skin.takeWindow(ctx); }
     if (w.valid) {
         // joinLine writes into 1024 bytes (its rig holds it there); the copy into a buffer of known size under the logger's cut is what the log-line
         // gate measures
@@ -2547,11 +2623,12 @@ void skinSummaryLocked(ID3D11DeviceContext* ctx) {
     if (med < 0.0) { std::snprintf(medText, sizeof(medText), "-"); std::snprintf(p99Text, sizeof(p99Text), "-"); }
     else { std::snprintf(medText, sizeof(medText), "%.3g", med); std::snprintf(p99Text, sizeof(p99Text), "%.3g", p99); }
     Log::get().note("skin join: second skin this window: binds writing E %llu, writing no history %llu (a skinned pixel shader that exports no E: valid 0), not substituted %llu, "
-                    "eye-frames with target 7 %llu, target 7 taken by the game %llu, "
+                    "eye-frames with target 7 %llu, target 7 taken by the game %llu (ED-UP's own found there %llu, read back from the game's set %llu), "
                     "binds without a live join %llu, vertex patches refused %llu | compose: skinned pixels on the trained path (joined %llu, masked %llu), "
                     "|E| over the joined ones: median >= %s cm, p99 >= %s cm | views given %llu (live %llu) | on-foot source (F2 on foot): target 7 handed to the screen shader "
                     "and the world route %llu times (live %llu), cleared %llu times.",
-                    u(g_skinStats.draws), u(g_skinStats.drawsOff), u(g_skinStats.unsafeDeclined), u(g_skinStats.eyeFrames), u(g_skinStats.slotTaken), u(g_skinStats.notLive),
+                    u(g_skinStats.draws), u(g_skinStats.drawsOff), u(g_skinStats.unsafeDeclined), u(g_skinStats.eyeFrames), u(g_skinStats.slotTaken),
+                    u(g_skinStats.slotOurs), u(g_skinStats.readOurs), u(g_skinStats.notLive),
                     u(g_skinStats.vsCreateFailed), u(g_skinStats.composeJoined), u(g_skinStats.composeMasked), medText, p99Text,
                     u(g_skinStats.viewsGiven), u(g_skinStats.viewsLive), u(g_skinStats.sourceViews), u(g_skinStats.sourceLive), u(g_skinStats.sourceClears));
     Log::get().note("skin join: hook window: %s, calls %llu, lists usable %llu (faulted %llu, overflowed %llu, implausible %llu, other %llu), lists of no entries %llu "
@@ -2563,9 +2640,25 @@ void skinSummaryLocked(ID3D11DeviceContext* ctx) {
                     hook.state == SkinHookState::StoodDown ? " -- " : "", hook.state == SkinHookState::StoodDown ? hook.why : "");
     char event[420];
     while (skinEntityHookNextEvent(event, sizeof(event))) Log::get().note("%s", event);
+    if (g_skinStats.offPairCount) {
+        // The pairs behind "writing no history", most binds first: each is a skinned family's pixel shader that is not on the export list (kSkinPairs),
+        // so its pixels keep no history (aliased under FSR). One with many binds is a coverage gap: check it with skin_clone_test --corpus and add it.
+        SkinStats::OffPair* const pairs = g_skinStats.offPairs;
+        const uint32_t count = g_skinStats.offPairCount;
+        std::sort(pairs, pairs + count, [](const SkinStats::OffPair& x, const SkinStats::OffPair& y) { return x.binds > y.binds; });
+        std::string list;
+        const uint32_t shown = std::min<uint32_t>(count, 8);
+        for (uint32_t i = 0; i < shown; ++i)
+            list += std::string(i ? ", " : "") + kFamilies[pairs[i].family].name + "+ps_" + hex64(pairs[i].ps) + " " + std::to_string(pairs[i].binds);
+        Log::get().note("skin join: no-history pairs this window (a skinned family's pixel shader not on the export list; its pixels keep no history): %s%s",
+                        list.c_str(), count > shown || g_skinStats.offPairsDropped ? " (and more)" : "");
+    }
+    g_skinStats.offPairCount = 0;
+    g_skinStats.offPairsDropped = 0;
     g_skinStats.draws = g_skinStats.drawsOff = g_skinStats.unsafeDeclined = g_skinStats.eyeFrames = g_skinStats.slotTaken = g_skinStats.notLive = g_skinStats.vsCreateFailed = 0;
     g_skinStats.composeJoined = g_skinStats.composeMasked = g_skinStats.viewsGiven = g_skinStats.viewsLive = 0;
     g_skinStats.sourceViews = g_skinStats.sourceLive = g_skinStats.sourceClears = 0;
+    g_skinStats.slotOurs = g_skinStats.readOurs = 0;
     std::memset(g_skinStats.hist, 0, sizeof(g_skinStats.hist));
 }
 
@@ -2586,6 +2679,7 @@ void skinBuildPoseLocked(ID3D11DeviceContext* ctx) {
             refs.stream = listed ? c.stream.Get() : nullptr;
             refs.streamOffset = listed ? c.streamOffset : 0u;
             refs.why = listed ? c.why : "";
+            SkinGpuScope skinGpu;
             g_skin.buildPose(ctx, e.poolSrv.Get(), e.poolBytes / emit::kItemBytes, ended, refs);
         }
     }
@@ -3143,38 +3237,26 @@ void attachEmitLocked(bool quiet) {
                         result);
 }
 
-// F2: the second skin, VR with the feature live. The hook is armed once (its own line says what it did) and its gate opened; the
-// chain dispatch then feeds the join. A hook that stood down leaves the job table's prefix join, and the log says so.
+// F2: the second skin, with the feature live, in VR and flat alike. The hook is armed once (its own line says what it did) and its gate
+// opened; the chain dispatch then feeds the join. A hook that stood down leaves the job table's prefix join, and the log says so.
 void armSkinLocked() {
-    if (runtimeFlatProfile()) { g_skinDeclinedFlat = true; return; }
-    g_skinDeclinedFlat = false;
     char line[420] = {};
     const SkinHookState state = skinEntityHookArm(line, sizeof(line));
     skinEntityHookSetGate(true);
     if (state == SkinHookState::Armed) Log::get().note("%s", line);
     else Log::get().note("skin join: %s", line);
     g_skinWanted.store(true, std::memory_order_release);
-    Log::get().note("skin join: the second skin is live (VR): the skinned characters' vertex shaders (vs_D99A, 61AE, 114A, 7B0D, 8B58, A6A3) compute last frame's position "
+    Log::get().note("skin join: the second skin is live (%s): the skinned characters' vertex shaders (vs_D99A, 61AE, 114A, 7B0D, 8B58, A6A3) compute last frame's position "
                     "from last frame's palette and pose and the keyed pixel shaders export it to target 7; identity from the %s, checked against the palette "
                     "chain's own job table every frame. A character it cannot join has no history for that frame, never a guess.",
-                    state == SkinHookState::Armed ? "game's entry list (read-only hook), the table's prefix as the fallback" : "job table's prefix");
-}
-
-// A session that started in the flat profile declined the second skin when engine motion went live (armSkinLocked). The profile
-// switch to VR reaches engineVelocityConfigure again with engine motion already live, which has nothing else to do, so this is
-// the ask: arm it once, now, before the first VR draw derives the skinned families. Only for the decline above: a VR session whose
-// emit hook came up late, or whose arm was never owed, is left as it was.
-void armSkinForProfileLocked() {
-    if (!g_skinDeclinedFlat || runtimeFlatProfile() || !g_emitLive.load(std::memory_order_acquire)) return;
-    Log::get().note("skin join: the session started in the flat profile and is now in VR: arming the second skin at the switch.");
-    armSkinLocked();
+                    runtimeFlatProfile() ? "flat" : "VR", state == SkinHookState::Armed ? "game's entry list (read-only hook), the table's prefix as the fallback" : "job table's prefix");
 }
 }  // namespace engine_velocity_detail
 
 void engineVelocityConfigure(bool on) {
     std::lock_guard<std::recursive_mutex> lock(g_mutex);
     if (on && live.load(std::memory_order_acquire) && !g_emitAttached) { attachEmitLocked(true); return; }
-    if (on == live.load(std::memory_order_acquire)) { if (on) armSkinForProfileLocked(); return; }
+    if (on == live.load(std::memory_order_acquire)) return;
     if (!on) { engineVelocityShutdown(); return; }
     // The emit bracket rides the shared eval hooks, held open by its own
     // want; the bracket itself needs the lookup verified.
@@ -3231,7 +3313,6 @@ void engineVelocityShutdown() {
     g_lookup.store(nullptr, std::memory_order_release);
     g_emitLive.store(false, std::memory_order_release);
     g_skinWanted.store(false, std::memory_order_release);
-    g_skinDeclinedFlat = false;
     skinEntityHookSetGate(false);   // the relay then forwards straight to the game's function
     g_flatEngineGpu.reset(nullptr);
     clearLocked();
@@ -3284,6 +3365,11 @@ void engineVelocityRememberPs(ID3D11PixelShader* shader, uint64_t hash, const vo
 }
 
 #ifdef EDVR_ENGINE_VELOCITY_RIG
+// skin_lifecycle_tests.h: the pixel shader whose export the rig withholds (g_rigWithheldExportPs).
+void engineVelocityWithholdExportForRig(uint64_t ps) {
+    std::lock_guard<std::recursive_mutex> lock(g_mutex);
+    g_rigWithheldExportPs = ps;
+}
 // remember_cap_tests.h: how many objects are kept, and the cap, so the rig fills exactly to it.
 size_t engineVelocityRememberedForRig(bool pixel) {
     std::lock_guard<std::recursive_mutex> lock(g_mutex);
@@ -3291,12 +3377,11 @@ size_t engineVelocityRememberedForRig(bool pixel) {
 }
 size_t engineVelocityRememberCapForRig() { return kRememberCap; }
 // profile_switch_tests.h: whether family f is derived, under which profile, and whether it took the second skin.
-bool engineVelocityFamilyStateForRig(int f, bool* derivedFlat, bool* skin, bool* derivedSkin) {
+bool engineVelocityFamilyStateForRig(int f, bool* derivedFlat, bool* skin) {
     std::lock_guard<std::recursive_mutex> lock(g_mutex);
     if (f < 0 || f >= kFamilyCount) return false;
     if (derivedFlat) *derivedFlat = g_families[f].derivedFlat;
     if (skin) *skin = g_families[f].skin;
-    if (derivedSkin) *derivedSkin = g_families[f].derivedSkin;
     return g_families[f].derived;
 }
 // pin_tests.h: the 32 bytes the rig's lookup check reads (null: no check), and the pin's size.
@@ -3535,7 +3620,7 @@ bool engineVelocityFlatBeginDraw(ID3D11DeviceContext* ctx, bool* gameHadTarget6)
     if (gameHadTarget6) *gameHadTarget6 = g_flatGame.rtv[kEngineVelocityTarget] != nullptr;
     engineVelocityBeforeDraw(ctx, false);
     if (!engineVelocityDrawSubstituted()) {
-        if (wasBound || g_flatGame.bound || g_flatPending.load(std::memory_order_relaxed)) {
+        if (wasBound || g_flatGame.bound || g_flatGame.skin || g_flatPending.load(std::memory_order_relaxed)) {
             std::lock_guard<std::recursive_mutex> lock(g_mutex);
             flatFlushLocked(ctx, EngineVelocityFlushCause::kDeclined, wasBound);
         }
@@ -3944,7 +4029,7 @@ void engineVelocityFrameBoundary(ID3D11DeviceContext* ctx, bool clockAlreadyAdva
     ++g_draw.frames;
     // The frame's palette-chain dispatches are joined once: at the first skinned draw that needed the views, or here when no draw did (the history chain must
     // not skip a frame because a character was out of view).
-    if (ctx) g_skin.flushPending(ctx);
+    if (ctx) { SkinGpuScope skinGpu; g_skin.flushPending(ctx); }
     skinBuildPoseLocked(ctx);     // F2: the frame's pose table, now that every draw has said which records it read
     if (ctx) pollCaptures(ctx);   // the eye-pass capture's GPU timers, without waiting
     // The on-foot source's slot target lives only while the source is drawn:
@@ -4047,7 +4132,7 @@ bool giveViewsLocked(Eye& e, ID3D11Texture2D* sceneDepth, EngineVelocityViews* o
         out->gameMark->AddRef();
     }
     // F2 on foot: the source's target 7, once a skinned draw wrote it this frame (a skinned pixel then takes its exact motion, or none: a view of nothing would
-    // hand the consumers a texture of zeros they would read as "masked"). Never in the flat profile: it has no target 7, so this stays null.
+    // hand the consumers a texture of zeros they would read as "masked"). The flat source eye has one too (the second skin).
     if (withSkin && e.skinSrv && e.skinWrittenFrame == frame) {
         out->skin = e.skinSrv.Get();
         out->skin->AddRef();
@@ -4309,6 +4394,7 @@ void engineVelocityNoteChainDispatch(ID3D11DeviceContext* ctx, uint32_t groups) 
     if (!g_skinWanted.load(std::memory_order_acquire) || !live.load(std::memory_order_acquire)) return;
     std::lock_guard<std::recursive_mutex> lock(g_mutex);
     // One dispatch of the frame's palette chain (the game makes one or two a frame): noted here, joined once per present frame (SkinJoinGpu::noteChain).
+    SkinGpuScope skinGpu;
     g_skin.noteChain(ctx, frameNow(), groups);
 }
 

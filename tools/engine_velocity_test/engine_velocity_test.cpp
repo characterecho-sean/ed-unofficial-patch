@@ -240,6 +240,8 @@ void corpus(ID3D11Device* device, ID3D11DeviceContext* context, const std::wstri
         {L"vs_BE0937494FCBFB31", L"ps_6F6C07795D7C8ACC", false},
         // 2026-11-05 (Frontier 14:37, a bartender): an NPC's eyes, keyed for VR with the second skin.
         {L"vs_DB14AF2F2F33D220", L"ps_98B178C1002F5CBC", false},
+        // 2026-12-05 (Pioneer Supplies, the shop preview): the eyes' flat pixel shader. Same vertex shader, flatPs.
+        {L"vs_DB14AF2F2F33D220", L"ps_04E1EB5F97868490", false},
         // 2026-11-08 (Frontier 11:03, on foot beside the SRV at a planet): the family's stock G-buffer material that
         // refused the view for want of a source, drawn with the HDR world camera's bytes. Keyed in both profiles.
         {L"vs_01BC4D64051EFDEF", L"ps_416EFA7992C6D7CA", false},
@@ -429,9 +431,9 @@ int wmain(int argc, wchar_t** argv) {
     check(edvr::engineVelocityPoolFamilyPair(hullVs, hullPs) &&
           edvr::engineVelocityPoolFamilyPair(hullVs, hullSiblingPs),
           "flat keys the hull pair beside its sibling");
-    // The NPC pairs. 8B58 and the eyes stay VR-only. The body, face, hair and suit are keyed on flat too
-    // (Epic concourse 2026-11-20). Hair's flat pixel shader is ED91, not the VR shader 4757. Each pixel shader
-    // belongs to its own vertex shader only.
+    // The NPC pairs. All are keyed on flat too, motion-only (the body, face, hair and suit since the Epic concourse 2026-11-20; 8B58
+    // and the eyes since 2026-12-05). The flat pixel shaders of the hair (159B, not 4757) and the eyes (04E1, not
+    // 98B1) are the families' flatPs. Each pixel shader belongs to its own vertex shader only.
     struct NpcPair { uint64_t vs, ps; };
     constexpr NpcPair npcPairs[] = {
         {0x67AE6A496923EFE7ull, 0xA63F538442BEB4F0ull}, {0xB959D660CFF69FDFull, 0x634A942BBE49F2BDull},
@@ -441,17 +443,15 @@ int wmain(int argc, wchar_t** argv) {
         {0xDB14AF2F2F33D220ull, 0x98B178C1002F5CBCull},   // 2026-11-05: an NPC's eyes
     };
     constexpr NpcPair flatNpcPairs[] = {
-        {0xB959D660CFF69FDFull, 0x634A942BBE49F2BDull},
+        {0x67AE6A496923EFE7ull, 0xA63F538442BEB4F0ull}, {0xB959D660CFF69FDFull, 0x634A942BBE49F2BDull},
         {0x9431170286419DBAull, 0x249A9F129BD0A4E9ull}, {0x3A1F9455F5460BC6ull, 0xBDEC75BB5FD84820ull},
         {0x2046C2F60892FFB1ull, 0x4757660E153ACDE9ull},
         {0xBE0937494FCBFB31ull, 0x6F6C07795D7C8ACCull},
+        {0xDB14AF2F2F33D220ull, 0x98B178C1002F5CBCull},
     };
     constexpr NpcPair flatOnlyNpcPairs[] = {
-        {0x2046C2F60892FFB1ull, 0x159BB11A8C0FBC9Bull},
-    };
-    constexpr NpcPair vrOnlyNpcPairs[] = {
-        {0x67AE6A496923EFE7ull, 0xA63F538442BEB4F0ull},
-        {0xDB14AF2F2F33D220ull, 0x98B178C1002F5CBCull},
+        {0x2046C2F60892FFB1ull, 0x159BB11A8C0FBC9Bull},   // the hair (Epic concourse 2026-11-20)
+        {0xDB14AF2F2F33D220ull, 0x04E1EB5F97868490ull},   // the eyes (2026-12-05, the shop preview)
     };
     static_assert(edvr::engine_velocity_family::kFamilyCount <= edvr::engine_velocity_detail::kMaxFamilies,
                   "every keyed family has its own substituted-draw counter");
@@ -473,23 +473,21 @@ int wmain(int argc, wchar_t** argv) {
               edvr::engine_velocity_family::keyedPs(family, a.ps, true) &&
               !edvr::engine_velocity_family::supportedPair(a.vs, a.ps) &&
               !edvr::engine_velocity_family::flatSceneSource(family),
-              "flat: the body, face, hair and suit are keyed for motion and are not scene sources");
+              "flat: the NPC families are keyed for motion and are not scene sources");
     }
     for (const auto& a : flatOnlyNpcPairs) {
         const int family = edvr::engine_velocity_family::familyOfVs(a.vs);
-        check(edvr::engine_velocity_family::keyedPs(family, a.ps, true) &&
+        check(edvr::engineVelocityPoolFamilyPair(a.vs, a.ps) && edvr::engine_velocity_family::keyedPs(family, a.ps, true) &&
               !edvr::engine_velocity_family::supportedPair(a.vs, a.ps),
-              "flat: the concourse hair pixel shader is keyed for motion and is not a scene source");
+              "flat: the hair's and the eyes' flat pixel shaders are keyed for motion and are not scene sources");
+        check(!edvr::engine_velocity_family::skinPair(a.vs, a.ps), "flat: unproven hair and eye pixel shaders withhold E export until corpus-qualified");
     }
-    for (const auto& a : vrOnlyNpcPairs) {
-        check(!edvr::engineVelocityPoolFamilyVs(a.vs) && !edvr::engineVelocityPoolFamilyPair(a.vs, a.ps) &&
-              !edvr::engine_velocity_family::supportedPair(a.vs, a.ps),
-              "flat: the rigid body and the eyes stay unkeyed");
-    }
+    check(edvr::engine_velocity_family::skinPair(0xFABC4C3582ECC7D8ull, 0x3EC912B4E2509CC2ull),
+          "skin export: the corpus-qualified 61AE+4504 pair keeps its E export");
     edvr::g_runtimeProfile = edvr::RuntimeProfile::Vr;
     for (const auto& a : flatOnlyNpcPairs) {
         check(!edvr::engineVelocityPoolFamilyPair(a.vs, a.ps),
-              "VR: the flat hair pixel shader stays unkeyed");
+              "VR: the hair's and the eyes' flat pixel shaders stay unkeyed");
     }
     edvr::g_runtimeProfile = edvr::RuntimeProfile::LegacyVr;
     shader_tests::run({device.Get(), context.Get(), &check});

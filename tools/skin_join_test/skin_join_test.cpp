@@ -996,8 +996,8 @@ void caseChainVerdicts() {
         check(fn.find("static skinjoin::ChainVerdicts verdicts;") != std::string::npos && fn.find("verdicts.bound(cs, shaderRegistryGeneration(),") != std::string::npos &&
                   gen != std::string::npos && fn.find("unordered_map") == std::string::npos && fn.find("EnterCriticalSection") == std::string::npos,
               "J14.l skinChainBound keeps its verdicts in skinjoin::ChainVerdicts and passes the registry's generation (an inline load), not the lock");
-        check(ex.find("if (engineVelocitySkinWanted() && skinChainBound()) engineVelocityNoteChainDispatch(self, x);") != std::string::npos,
-              "J14.m the dispatch hook feeds the chain's dispatches to the join only when skinChainBound() says so");
+        check(ex.find("if (self == g_state->ownerCtx && !g_flatComputeInternal && !g_vrWorldInternal && engineVelocitySkinWanted() && skinChainBound())") != std::string::npos,
+              "J14.m the dispatch hook feeds the chain's dispatches to the join only when skinChainBound() says so (owner context, never ED-UP's own work)");
     }
 }
 }  // namespace

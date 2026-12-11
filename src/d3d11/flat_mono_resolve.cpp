@@ -1415,7 +1415,7 @@ bool flatMonoResolve(ID3D11Device* device,ID3D11DeviceContext* context,const Fla
     stats.lastReset=reset;
     const bool engine=f.engine.slots && f.engine.pool && f.engine.sceneNow && f.engine.scenePrev;
     if(!reset && !engine)return fail(reason,"flat-resolve-engine-source-views-unavailable");
-    // F2 on foot: the source pass's target 7 (only the VR world route has one; the flat profile's views carry none), bound at t17 for the prep with the debug.w bit.
+    // F2 on foot: the source pass's target 7 (the VR world route's, or the flat source eye's once a skinned draw wrote it), bound at t17 for the prep with the debug.w bit.
     const bool skin=engine && f.engine.skin!=nullptr;
     // All external backend work is inside the same complete state isolation.
     Isolate isolated(g.context.Get(),g.isolated.Get(),g.capture);

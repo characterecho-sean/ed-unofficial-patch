@@ -169,7 +169,7 @@ inline FlatProjectionRecipes flatProjectionDrawRecipes(uint64_t vs, uint64_t ps)
     case 0xBE0937494FCBFB31ull: if (ps == 0x6F6C07795D7C8ACCull) result.add(S::Vertex,1,L::ForwardColumns,269); break;
     case 0x6E0FF482B7C2FCE6ull: if (ps == 0x85238AB973FAF4F2ull) result.add(S::Vertex,1,L::ForwardColumns,269); break;
     case 0xF7D1124819FB0569ull: if (ps == 0xBE3EA29C554ABFF3ull) result.add(S::Vertex,1,L::ForwardColumns,269); break;
-    case 0xDB14AF2F2F33D220ull: if (ps == 0x6B8C26FAC5558C6Cull) result.add(S::Vertex,1,L::ForwardColumns,269); break;
+    case 0xDB14AF2F2F33D220ull: if (ps == 0x6B8C26FAC5558C6Cull || ps == 0x04E1EB5F97868490ull) result.add(S::Vertex,1,L::ForwardColumns,269); break;
     case 0x4F35E78BB85BEEF8ull: if (ps == 0x955020BEA565271Eull) result.add(S::Vertex,1,L::ForwardColumns,269); break;
     case 0x2046C2F60892FFB1ull: if (ps == 0x159BB11A8C0FBC9Bull) result.add(S::Vertex,1,L::ForwardColumns,269); break;
     case 0xF5096E66B0E96BB4ull: if (ps == 0x5A87AD6A0E752E0Aull) result.add(S::Vertex,1,L::ForwardColumns,269); break;
