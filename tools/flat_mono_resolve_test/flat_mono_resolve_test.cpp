@@ -102,7 +102,7 @@ const ShardUnit kUnits[]={
     {"sdkForeground:shipped",4},{"sdkForeground:control",4},
     {"sdkForeground:mutant1",1},{"sdkForeground:mutant2",1},{"sdkForeground:mutant3",1},{"sdkForeground:mutant4",1},
     {"sdkForeground:mutant5",3},{"sdkForeground:mutant6",4},{"sdkForeground:mutant7",4},{"sdkForeground:mutant8",5},
-    {"mapEasuGpuTests",5},{"mapSmaaLookupLeakTests",3},{"uiLayerSmaaGpuTests",3},{"sdkForegroundSupersampleGpuTests",5},
+    {"flatMapAaIdleTests",5},{"mapEasuGpuTests",5},{"mapSmaaLookupLeakTests",3},{"uiLayerSmaaGpuTests",3},{"sdkForegroundSupersampleGpuTests",5},
     {"upscalerSlotGpuTests",2},{"firstPersonGpuTests",1},{"firstPersonPhaseGpuTests",1},
     {"firstPerson:mutants1of4",1},{"firstPerson:mutants2of4",2},{"firstPerson:mutants3of4",2},{"firstPerson:mutants4of4",1},
     {"firstPersonPhase:mutants1of3",3},{"firstPersonPhase:mutants2of3",3},{"firstPersonPhase:mutants3of3",3},
@@ -353,6 +353,7 @@ bool dittoEvaluate(ID3D11DeviceContext* c,unsigned slot,const char*,const DittoF
 #include "flat_taa_history_depth_gpu_tests.h"
 #include "flat_context_isolation_gpu_tests.h"
 #include "flat_map_easu_gpu_tests.h"   // the map temporal-off frames' EASU, against the bilinear tap (2026-10-10)
+#include "flat_map_aa_idle_tests.h"
 #include "flat_map_smaa_lookup_gpu_tests.h"   // the map SMAA lookup textures: no leak after a failed view, retry, reset (review 0.19.1 finding 2)
 #include "flat_ui_layer_smaa_gpu_tests.h"   // the HUD layer's edge smoothing: the production SMAA passes on a layer in its own convention (2026-10-24)
 #include "flat_sdk_foreground_gpu_tests.h"
@@ -414,6 +415,7 @@ int main(int argc,char** argv) {
         // The HDR route's resolver half (design section 81): before the D3D message check below, so its draws are held to it.
         if(shardRuns("hdrRouteGpuTests"))timedSuite("hdrRouteGpuTests",[&]{return hdrRouteGpuTests(device.Get(),context.Get());});
         timedSuite("sdkForegroundGpuTests",[&]{return sdkForegroundGpuTests(device.Get(),context.Get());});   // gated case by case inside (the "sdkForeground:*" units)
+        if(shardRuns("flatMapAaIdleTests"))timedSuite("flatMapAaIdleTests",[&]{flatMapAaIdleTests(check);});
         if(shardRuns("mapEasuGpuTests"))timedSuite("mapEasuGpuTests",[&]{return mapEasuGpuTests(device.Get(),context.Get());});
         if(shardRuns("mapSmaaLookupLeakTests"))timedSuite("mapSmaaLookupLeakTests",[&]{return mapSmaaLookupLeakTests(device.Get(),context.Get());});
         if(shardRuns("uiLayerSmaaGpuTests"))timedSuite("uiLayerSmaaGpuTests",[&]{return uiLayerSmaaGpuTests(device.Get(),context.Get());});

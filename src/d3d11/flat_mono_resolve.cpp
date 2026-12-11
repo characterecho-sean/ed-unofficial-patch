@@ -8,6 +8,7 @@
 #include "xess_fg.h"   // xessFgNoteCamera: the frame's camera for XeSS Frame Generation
 #include "map_easu.h"
 #include "map_smaa.h"
+#include "flat_map_aa_idle.h"
 #include "temporal_shader_bytecode.h"
 #include <d3d11_1.h>
 #include <wrl/client.h>
@@ -341,6 +342,7 @@ struct State {
     ComPtr<ID3D11UnorderedAccessView> smaaEdgesUav, smaaWeightsUav, smaaBlendedUav;
     uint32_t smaaW=0, smaaH=0;
     bool lastSpatialSmaa=false;
+    FlatMapAaIdle mapAaIdle;
     // The HDR route's pixel-shader half (section 81), made on first use (initializeHdr): one triangle vertex shader,
     // the finish and the spatial recovery as pixel shaders, and a rasterizer state that culls nothing. The render-target
     // view over the game's H is cached by the texture it was made for and holds a reference to it, so the address
@@ -386,6 +388,16 @@ struct State {
 // Explicit owner-thread cleanup only: releasing driver objects from a static
 // destructor during DLL detach would run under the loader lock.
 State& g=*new State;
+void releaseMapAaImages() {
+    // Compress, edges, weights and blend write every in-bounds texel before it is read.
+    // In particular, map_smaa_shader.h writes zero weights for edge-free pixels; re-creation needs no clear.
+    g.easuTmpUav.Reset();g.easuTmpSrv.Reset();g.easuTmp.Reset();
+    g.smaaEdgesUav.Reset();g.smaaEdgesSrv.Reset();g.smaaEdges.Reset();
+    g.smaaWeightsUav.Reset();g.smaaWeightsSrv.Reset();g.smaaWeights.Reset();
+    g.smaaBlendedUav.Reset();g.smaaBlendedSrv.Reset();g.smaaBlended.Reset();
+    g.easuTmpW=g.easuTmpH=g.smaaW=g.smaaH=0;
+    g.mapAaIdle=FlatMapAaIdle{};
+}
 FlatMonoResolveStats& stats=*new FlatMonoResolveStats;
 // Session budgets survive flatMonoResolveReset: repeated backend/resource
 // resets must not restart diagnostic output. Keep camera cuts independently
@@ -1206,6 +1218,11 @@ void flatMonoResolveReset() {
             static_cast<unsigned long long>(job.frame));
     }
     pixels.cancel();resolveInputs.cancel();xessReleaseFeatures();++stats.fullResets;stats.currentContinueRun=0;g=State{};
+}
+void flatMonoResolveFrame(uint64_t frame) {
+    // Check the textures themselves so a failed view creation cannot leave a partial allocation resident.
+    if((g.easuTmp || g.smaaEdges || g.smaaWeights || g.smaaBlended) && g.mapAaIdle.releaseDue(frame))
+        releaseMapAaImages();
 }
 void flatMonoResolveSetIsolation(FlatContextIsolation request) { g_isolationRequest=request; }
 void flatMonoResolveArmPixels(uint64_t frame) {
@@ -2046,6 +2063,7 @@ bool flatMonoResolveSpatialFallback(ID3D11Device* device,ID3D11DeviceContext* co
             context->CSSetUnorderedAccessViews(0,1,&nullUav,nullptr);
         }
         g.lastSpatialEasu=true;
+        g.mapAaIdle.noteUse(f.frame);
         *output=(colorDesc.Format==DXGI_FORMAT_R8G8B8A8_UNORM_SRGB?spatialOut->srgb:spatialOut->srv).Get();
         (*output)->AddRef();
         return true;

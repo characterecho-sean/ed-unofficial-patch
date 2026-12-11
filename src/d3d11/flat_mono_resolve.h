@@ -429,6 +429,8 @@ bool flatMonoResolveLastSpatialWasSmaa();
 void flatMonoResolveSetIsolation(FlatContextIsolation request);
 // Owner thread: release renderer resources/history. Does not shut down shared SDKs.
 void flatMonoResolveReset();
+// Owner thread, every frame even when rendering is refused: retire idle map AA scratch images.
+void flatMonoResolveFrame(uint64_t frame);
 // Manual F10 diagnostic; owner-thread poll also runs when rendering is refused.
 // Independent from history: arm/poll never change renderer state or parameters.
 void flatMonoResolveArmPixels(uint64_t frame);
