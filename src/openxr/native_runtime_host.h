@@ -26,6 +26,7 @@
 #include <chrono>
 #include <memory>
 #include <mutex>
+#include <utility>
 #include "../common/comfort_fade.h"
 #include "../common/left_eye_share.h"
 #include "../common/scope_zoom_window.h"
@@ -43,6 +44,7 @@
 #include "native_frame_client.h"
 #include "native_fov_trim.h"
 #include "native_timing_client.h"
+#include "native_reflex_frame_client.h"
 #include "device_gpu_timing.h"
 #include "producer_gpu_timing.h"
 #include "submission_stats.h"
@@ -312,6 +314,29 @@ class NativeRuntimeHost : public SystemSource, public FrameSink, public Composit
   OnFootRecorderClient onFootRec;            // F213: the on-foot flight recorder's records (rt_eye, rt_recentre), handed to the graphics half's export (optional)
   double recEyePrevWanted[3]={},recEyePrevApplied[3]={};   // F213: eyePoll's wanted and applied offsets at its last record, to tell a change
   NativeTimingClient timing;
+  NativeReflexFrameClient reflexFrames;
+  struct ReflexFinalEye {
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> texture;
+    EdupNativeReflexSource source{};
+  };
+  inline static std::mutex reflexFinalMutex; // All final issuers, including a replacement host.
+  ReflexFinalEye reflexFinalEyes[2];
+  std::atomic<bool> reflexFinalPending{false};
+  uint64_t reflexPoseFrameMismatches=0; // XR-owner admission failures; first eight are logged.
+  // POD-only caller evidence: no texture reference or destructor runs at
+  // thread exit. A Submit consumes it once and copies it to the owner job.
+  struct ReflexCallerReceipt {
+    const NativeRuntimeHost* owner=nullptr;
+    const void* texture=nullptr;
+    uint64_t generation=0;
+    unsigned eye=2;
+    EdupNativeReflexSource source{};
+  };
+  static ReflexCallerReceipt& reflexCallerReceipt() {
+    static thread_local ReflexCallerReceipt receipt{};
+    return receipt;
+  }
+  EdupNativeReflexSource reflexCaptureReceipt{}; // XR owner, only during boundary.publish.
   DeviceGpuTiming deviceTiming;
   bool deviceTimingReady=false;
   // Producer-side (Elite's own device) copy timing; separate from deviceTiming
@@ -1579,6 +1604,9 @@ class NativeRuntimeHost : public SystemSource, public FrameSink, public Composit
         case SeatIntro::Sampling: case SeatIntro::Retry: break;     // the ask stays; the next frame samples or applies again
       }
     }
+    // No prior eye remains source-labelled when the next pose/frame can
+    // start overwriting the producer's reusable output textures.
+    clearReflexFinalEyes(0,true);
     timingRetire(); // Provider waitBegin rejects an unfinished previous pair.
     timingSequence=timing.waitBegin(); timingFrameActive=timingSequence!=0;
     timingApplicationSequence.store(timingSequence,std::memory_order_release);
@@ -1828,20 +1856,69 @@ class NativeRuntimeHost : public SystemSource, public FrameSink, public Composit
     // Standing/raw need their own supported runtime spaces and remain absent.
     return operation&&generation==compositorGeneration&&seated.space()&&origin==vr::TrackingUniverseSeated;
   }
+  void reflexPoseConsumed(uint64_t sequence) override {
+    // Called only after the OpenVR ABI has copied the render pose into the
+    // game's buffer. The graphics provider resolves this caller's Late job.
+    reflexFrames.poseConsumed(sequence);
+  }
+  void reflexEyeSource(vr::EVREye eye,const vr::Texture_t* texture,uint64_t sequence) override {
+    auto& pending=reflexCallerReceipt();pending={};
+    if (!reflexFrames.active()) return;
+    if ((eye!=vr::Eye_Left&&eye!=vr::Eye_Right)||!texture||texture->eType!=vr::API_DirectX||!texture->handle) return;
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> source;
+    EdupNativeReflexSource acknowledged{};
+    if (SUCCEEDED(static_cast<IUnknown*>(texture->handle)->QueryInterface(IID_PPV_ARGS(&source))) &&
+        reflexFrames.eyeSource(source.Get(),unsigned(eye),sequence,&acknowledged))
+      pending={this,texture->handle,acknowledged.generation,unsigned(eye),acknowledged};
+  }
+  void clearReflexFinalEyes(uint64_t sequence,bool invalidate=false) {
+    if (!reflexFinalPending.load(std::memory_order_acquire)) return;
+    // Only a normal active XR-owner frame advance invalidates final tags.
+    // Retirement callers drop references; retained tags cannot pass the
+    // provider's current frame/epoch checks and must not erase replacements.
+    const bool erase=invalidate && service.isOwner() && reflexFrames.active();
+    ReflexFinalEye clear[2];
+    {
+      std::lock_guard<std::mutex> lock(reflexFinalMutex);
+      for (unsigned eye=0;eye<2;++eye) if (!sequence || reflexFinalEyes[eye].source.poseSequence==sequence) {
+        if (erase) {
+          EdupNativeReflexSource current{};
+          if (native_reflex::readFinalSource(reflexFinalEyes[eye].texture.Get(),current) &&
+              native_reflex::sameSource(current,reflexFinalEyes[eye].source))
+            native_reflex::clearFinalSource(reflexFinalEyes[eye].texture.Get());
+        }
+        clear[eye]=std::move(reflexFinalEyes[eye]);
+        reflexFinalEyes[eye]={};
+      }
+      reflexFinalPending.store(reflexFinalEyes[0].texture || reflexFinalEyes[1].texture,std::memory_order_release);
+    }
+    // Release retained resources outside the final-issuer mutex.
+  }
+  void reflexEyeSubmitted(vr::EVREye eye,uint64_t sequence,bool accepted) override {
+    reflexFrames.eyeSubmitted(unsigned(eye),sequence,accepted);
+  }
   vr::EVRCompositorError submitEye(uint64_t generation,vr::EVREye eye,const vr::Texture_t* texture,
       const vr::VRTextureBounds_t* bounds,vr::EVRSubmitFlags flags) override {
+    const auto pending=reflexCallerReceipt();reflexCallerReceipt()={};
+    EdupNativeReflexSource acknowledged{};
+    // Caller code uses only its copied provider receipt. Compositor and
+    // runtime generations have separate owners and are checked on XR owner.
+    if (pending.owner==this && pending.generation==pending.source.generation && pending.eye==unsigned(eye) &&
+        texture && texture->eType==vr::API_DirectX && texture->handle==pending.texture &&
+        native_reflex::validSource(pending.source))
+      acknowledged=pending.source;
     gameFrameCallMs.store(GetTickCount64(),std::memory_order_relaxed); // the game's call, from any thread: flatClearTick's quiet window
     // Native on-foot F0: the submit shape, one line a second (submit_shape.h). Records what was handed over; changes nothing.
     submitshape::submitShapeNote(int(eye),texture?texture->handle:nullptr,texture&&texture->eType==vr::API_DirectX,bounds!=nullptr,
       bounds?bounds->uMin:0.0f,bounds?bounds->vMin:0.0f,bounds?bounds->uMax:0.0f,bounds?bounds->vMax:0.0f,GetTickCount64());
     const auto admission=clearOverlapHandoff();
-    return submitEyeAdmitted(generation,eye,texture,bounds,flags,admission);
+    return submitEyeAdmitted(generation,eye,texture,bounds,flags,admission,acknowledged);
   }
   // Carry the caller's admission through the synchronous owner rendezvous.
   // A later admission may invalidate it before this owner job publishes its
   // pair; that must not resurrect stale asynchronous handoff eligibility.
   vr::EVRCompositorError submitEyeAdmitted(uint64_t generation,vr::EVREye eye,const vr::Texture_t* texture,
-      const vr::VRTextureBounds_t* bounds,vr::EVRSubmitFlags flags,uint64_t admission) {
+      const vr::VRTextureBounds_t* bounds,vr::EVRSubmitFlags flags,uint64_t admission,EdupNativeReflexSource acknowledged={}) {
     if(!service.isOwner()) {
       auto result=vr::VRCompositorError_InvalidTexture;
       const auto sequence=timingApplicationSequence.load(std::memory_order_acquire);
@@ -1858,7 +1935,7 @@ class NativeRuntimeHost : public SystemSource, public FrameSink, public Composit
         timing.applicationSegment(sequence,false);
       if(sequence) timing.producerPause(sequence);
       RenderRoute::Park cyclePark;
-      const bool dispatched=renderRoute.invoke([&]{frameCycleSubmitToken.store(cycleToken,std::memory_order_release);frameCycles.submitOwnerBegin(cycleToken,frameCycleUs());result=submitEyeAdmitted(generation,eye,texture,bounds,flags,admission);frameCycles.submitOwnerEnd(cycleToken,frameCycleUs());frameCycleSubmitToken.store(0,std::memory_order_release);},&cyclePark);
+      const bool dispatched=renderRoute.invoke([&,acknowledged]{frameCycleSubmitToken.store(cycleToken,std::memory_order_release);frameCycles.submitOwnerBegin(cycleToken,frameCycleUs());result=submitEyeAdmitted(generation,eye,texture,bounds,flags,admission,acknowledged);frameCycles.submitOwnerEnd(cycleToken,frameCycleUs());frameCycleSubmitToken.store(0,std::memory_order_release);},&cyclePark);
       // Admission after the route returns excludes the rendezvous itself and
       // permits the next between-eye game interval. A completed pair retires
       // the timing context, in which case this callback correctly returns 0.
@@ -1875,6 +1952,7 @@ class NativeRuntimeHost : public SystemSource, public FrameSink, public Composit
     if(GetCurrentThreadId()!=ownerThread)return vr::VRCompositorError_InvalidTexture;
     auto operation=gate.tryEnter(runtimeGeneration);
     if(!operation||generation!=compositorGeneration||serviceStopped||serviceFailed)return vr::VRCompositorError_InvalidTexture;
+    if(acknowledged.generation!=runtimeGeneration)acknowledged={};
     // A Submit for the game frame flatClearTick ended: no frame is open for it, and it is dropped here, before the timing and GPU-marker
     // work below. Traced for the first eight only, like the other per-event lines.
     if(staleFrameEnded&&!state.frameOpen()) {
@@ -1895,7 +1973,16 @@ class NativeRuntimeHost : public SystemSource, public FrameSink, public Composit
     LARGE_INTEGER submitBegin{},submitEnd{}; const auto submitClock=QueryPerformanceCounter(&submitBegin);
     bool pairReady=false;
     // Not `captured`: that name is the EyeCapture member (C4458).
-    const auto published=boundary.publish(eye,texture,bounds,flags,pairReady);
+    vr::EVRCompositorError published=vr::VRCompositorError_InvalidTexture;
+    {
+      struct ReceiptScope {
+        EdupNativeReflexSource& target;
+        EdupNativeReflexSource previous;
+        ~ReceiptScope() { target=previous; }
+      } restore{reflexCaptureReceipt,reflexCaptureReceipt};
+      reflexCaptureReceipt=acknowledged;
+      published=boundary.publish(eye,texture,bounds,flags,pairReady);
+    }
     // frame_end_overlap scope: separate device (finishPair below then needs
     // no graphicsCalls rendezvous with Elite's thread -- capture() above,
     // reached from publish(), already ran any producer copy that did),
@@ -2305,6 +2392,22 @@ class NativeRuntimeHost : public SystemSource, public FrameSink, public Composit
     Microsoft::WRL::ComPtr<ID3D11Texture2D> submittedSource;
     if(FAILED(static_cast<IUnknown*>(texture->handle)->QueryInterface(IID_PPV_ARGS(&submittedSource))))
       return vr::VRCompositorError_InvalidTexture;
+    // Match the immutable acknowledgment copied from this Submit caller.
+    // A mutable tag alone could belong to another worker reusing the image.
+    EdupNativeReflexSource reflexSource{};
+    const bool trackReflex=reflexFrames.active();
+    if (trackReflex && native_reflex::validSource(reflexCaptureReceipt)) {
+      if (!native_reflex::readSource(submittedSource.Get(),reflexSource) || reflexSource.generation!=runtimeGeneration ||
+          !native_reflex::sameSource(reflexSource,reflexCaptureReceipt))
+        reflexSource={};
+      else if (reflexSource.poseSequence!=sequence) {
+        ++reflexPoseFrameMismatches;
+        if (reflexPoseFrameMismatches<=8) nativeTracePrintf(
+          "native_reflex_frame,source_refused=pose_frame_mismatch,source_sequence=%llu,active_sequence=%llu,total=%llu\n",
+          (unsigned long long)reflexSource.poseSequence,(unsigned long long)sequence,(unsigned long long)reflexPoseFrameMismatches);
+        reflexSource={};
+      }
+    } else if (!trackReflex) clearReflexFinalEyes(0);
     D3D11_TEXTURE2D_DESC submittedDesc{};submittedSource->GetDesc(&submittedDesc);
     const auto submittedWidth=uint32_t(std::lround(submittedDesc.Width*(bounds?std::fabs(bounds->uMax-bounds->uMin):1.f)));
     const auto submittedHeight=uint32_t(std::lround(submittedDesc.Height*(bounds?std::fabs(bounds->vMax-bounds->vMin):1.f)));
@@ -2341,6 +2444,30 @@ class NativeRuntimeHost : public SystemSource, public FrameSink, public Composit
       if(r!=vr::VRCompositorError_None)break;
       r=finishCapturedEye(eye,submittedSource.Get(),bounds,temporalOutput,temporalBounds,treated,treatedBounds,menuTreated);
       } while(false);
+      // Propagate only while enrolled. Off/Flat cleanup touches retained
+      // owned outputs once, then leaves the game's private data alone.
+      if (reflexFrames.active()) {
+        auto* reflexOutput=treated?treated.Get():submittedSource.Get();
+        ReflexFinalEye previous;
+        {
+          std::lock_guard<std::mutex> lock(reflexFinalMutex);
+          bool reflexStamped=false;
+          // A distinct treatment result can outlive reuse of its raw input
+          // during the rendezvous too. Preserve the exact caller receipt
+          // through the whole treatment, regardless of output aliasing.
+          EdupNativeReflexSource currentRaw{};
+          if (r==vr::VRCompositorError_None && native_reflex::validSource(reflexSource) &&
+              native_reflex::readSource(submittedSource.Get(),currentRaw) && native_reflex::sameSource(currentRaw,reflexSource))
+            reflexStamped=native_reflex::writeFinalSource(reflexOutput,reflexSource,reflexOutput==submittedSource.Get());
+          else native_reflex::clearFinalSource(reflexOutput);
+          auto& finalEye=reflexFinalEyes[unsigned(eye)];
+          previous=std::move(finalEye);
+          finalEye={};
+          if (reflexStamped) { finalEye.texture=reflexOutput;finalEye.source=reflexSource; }
+          reflexFinalPending.store(reflexFinalEyes[0].texture || reflexFinalEyes[1].texture,std::memory_order_release);
+        }
+        // Releasing a displaced texture is outside metadata serialization.
+      } else clearReflexFinalEyes(0);
       if(appOpened && !timing.applicationSegment(timingSequence,false)) timingInvalidate();
       if(timingGpuBegun[unsigned(eye)] &&
           !timing.producerSegmentEnd(timingSequence,unsigned(eye),submittedSource.Get()))
@@ -4202,6 +4329,11 @@ class NativeRuntimeHost : public SystemSource, public FrameSink, public Composit
     producerTiming.shutdown(); // Same contract: release only, safe off the render thread.
     const auto timingClosed=timing.close();
     if(FAILED(timingClosed)) nativeTracePrintf("native_timing,close_failure=%08lx\n",(unsigned long)timingClosed);
+    if(reflexCallerReceipt().owner==this)reflexCallerReceipt()={};
+    reflexCaptureReceipt={};
+    const auto reflexClosed=reflexFrames.close();
+    if(FAILED(reflexClosed)) nativeTracePrintf("native_reflex_frame,close_failure=%08lx\n",(unsigned long)reflexClosed);
+    clearReflexFinalEyes(0);
     desktopWindow.close(); // CPU only: the graphics half lets the held eye images go at its next Present
     if(FAILED(temporal.close()))return clean=false;
     if(FAILED(sharpen.close()))return clean=false;
@@ -4578,6 +4710,9 @@ class NativeRuntimeHost : public SystemSource, public FrameSink, public Composit
         }
       }
       // Optional, like the timing above: a graphics half without the export leaves Elite's window as it was.
+      acquired=reflexFrames.acquire(options.graphicsProvider,externalDevice,runtimeGeneration);
+      if(acquired!=S_OK) nativeTracePrintf("native_reflex_frame,unavailable=%08lx\n",(unsigned long)acquired);
+      else nativeTracePuts("native_reflex_frame,provider_acquired=1");
       acquired=desktopWindow.acquire(options.graphicsProvider,externalDevice,runtimeGeneration);
       if(acquired!=S_OK) nativeTracePrintf("native_desktop_window,unavailable=%08lx\n",(unsigned long)acquired);
       else nativeTracePuts("native_desktop_window,provider_acquired=1");

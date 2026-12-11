@@ -41,15 +41,27 @@ python tools\fetch_ffx_dx11.py
 python tools\fetch_xess.py
 python tools\fetch_fsr4.py
 python tools\fetch_openxr_loader.py
+python tools\fetch_reflex.py
 ```
 
-Each tool except the OpenXR loader's writes to its own folder under
-`%LOCALAPPDATA%\EDUP`, one copy per machine that every checkout uses. The build
-takes the first copy it finds, in this order: the SDK's environment variable,
-the checkout's `third_party\`, `%LOCALAPPDATA%\EDUP`, `%LOCALAPPDATA%\EDVR`. The
-last one is where the tools wrote before the rename to ED-UP. The build still
-reads it, and nothing writes, moves or deletes it. `python tools\sdk_paths.py`
-lists the copies on a machine.
+The OpenXR loader fetcher uses a checkout-local folder by default. The SDK
+fetchers default to separate folders under `%LOCALAPPDATA%\EDUP`, shared by
+checkouts under the same user profile. For those SDKs, the build uses the
+SDK's environment variable when set. Otherwise it checks the checkout's
+`third_party\`, `%LOCALAPPDATA%\EDUP`, and `%LOCALAPPDATA%\EDVR` in that order.
+The last folder is the cache from before the rename to ED-UP. The build reads
+it as a fallback and leaves it in place. `python tools\sdk_paths.py` lists the
+shared cache locations.
+
+`fetch_reflex.py` stages and verifies NVIDIA's pinned Reflex statistics header
+and license in `%LOCALAPPDATA%\EDUP\reflex-sdk` by default. Fetch it once before
+building; neither the native build nor the Linux build wrapper downloads it.
+Set `EDUP_REFLEX_SDK` to use another verified SDK directory, or set it to `none`
+to omit the statistics integration. With no SDK the build also succeeds without
+PCL statistics and stages no Reflex notice. Under Wine, an explicit SDK path
+must use Wine's path spelling. Binaries containing the statistics integration
+require `NVIDIA-REFLEX-LICENSE.txt`; release archives and the launcher manifest
+preserve that license beside the graphics DLL.
 
 `fetch_fsr4.py` stages AMD's FidelityFX (FSR 4.1) headers and its two signed
 D3D12 DLLs (about 29 MB) into `%LOCALAPPDATA%\EDUP\fsr4-sdk`; `third_party\fsr4`
