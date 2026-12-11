@@ -15,6 +15,7 @@
 #include "gpu_timing.h"
 #include "gpu_adapter_name.h"  // adapterName -- shared with dlaa.cpp
 #include "hdr_backend_flags.h"  // the HDR route's creation flags, pure (section 81)
+#include "fsr3_surface_pool.h"
 
 // Bare `/D EDVR_HAVE_FSR3` (no value, matching how a future build.bat block
 // might be typed beside NGX's `/DEDVR_HAVE_NGX=1`, build.bat:300) would make
@@ -141,28 +142,35 @@ FfxInterface  g_backend{};
 // fsr3ReleaseFeatures has destroyed every context.
 std::vector<uint8_t> g_scratch;
 
+struct WorkingSurfaces {
+    ID3D11Texture2D* dilatedDepth = nullptr;
+    ID3D11Texture2D* dilatedMv = nullptr;
+    ID3D11Texture2D* prevNearestDepth = nullptr;
+    uint64_t surfaceBytes = 0;
+    int uncounted = 0;
+
+    WorkingSurfaces() = default;
+    WorkingSurfaces(const WorkingSurfaces&) = delete;
+    WorkingSurfaces& operator=(const WorkingSurfaces&) = delete;
+    ~WorkingSurfaces() {
+        if (dilatedDepth) dilatedDepth->Release();
+        if (dilatedMv) dilatedMv->Release();
+        if (prevNearestDepth) prevNearestDepth->Release();
+    }
+};
+// Calls must serialize complete dispatches on the immediate context. Each
+// rewrites this scratch; only the FFX context's history stays per slot.
+using SurfacePool = Fsr3SurfacePool<WorkingSurfaces, kUpscalerSlots>;
+SurfacePool g_surfacePool;
+
 struct EyeCtx {
     FfxFsr3UpscalerContext ctx{};
     bool     valid = false;
     uint32_t w = 0, h = 0, outW = 0, outH = 0;
-    // FSR 3.1 moved three of the upscaler's own working surfaces out of the
-    // context and into the dispatch description, so that a host running
-    // frame interpolation can share them with it: dilatedDepth,
-    // dilatedMotionVectors and reconstructedPrevNearestDepth are allocated
-    // by the CALLER to the port's own recipe (ffxFsr3UpscalerGetShared-
-    // ResourceDescriptions, asked below rather than hard-coded). They are
-    // not optional. A null one registers as the port's NULL resource
-    // (RegisterResourceDX11 maps a null pointer to internal index 0), and
-    // then the dilate pass writes its motion vectors nowhere and the
-    // reprojection reads zero back: the upscaler still accumulates, it just
-    // never sees any motion at all. That is exactly what
-    // tools\fsr3_engine_test's (d0) probe measured before these existed --
-    // a uniform +40 px motion vector produced byte-identical output to a
-    // zero one. EDVR does not run frame interpolation, so these are private
-    // scratch, one set per eye, keyed and destroyed with the context.
-    ID3D11Texture2D* dilatedDepth = nullptr;
-    ID3D11Texture2D* dilatedMv = nullptr;
-    ID3D11Texture2D* prevNearestDepth = nullptr;
+    // FSR 3.1 requires three caller-owned surfaces on every dispatch. A null
+    // resource silently loses motion (fsr3_engine_test's d0 case). The pool
+    // owns them to the port's recipe; this context retains one reference.
+    SurfacePool::Handle surfaces = nullptr;
     // AMD's own debug checking, baked in at creation (always off now) and
     // part of the key below.
     bool diagnostics = false;
@@ -348,7 +356,7 @@ constexpr FormatCheck kFsrUavFormats[] = {
     {DXGI_FORMAT_R16G16B16A16_FLOAT, "R16G16B16A16_FLOAT"},
 };
 
-// One of the three caller-owned working surfaces (EyeCtx above), made to
+// One of the three caller-owned working surfaces, made to
 // the description AMD's port itself hands back rather than to numbers
 // copied out of it: a port update that changes a format or a size is then
 // a clean refusal with a reason, not a silently wrong surface.
@@ -387,9 +395,26 @@ bool makeSharedSurface(const FfxCreateResourceDescription& want, ID3D11Texture2D
 }
 
 void releaseEyeSurfaces(EyeCtx& e) {
-    if (e.dilatedDepth) { e.dilatedDepth->Release(); e.dilatedDepth = nullptr; }
-    if (e.dilatedMv) { e.dilatedMv->Release(); e.dilatedMv = nullptr; }
-    if (e.prevNearestDepth) { e.prevNearestDepth->Release(); e.prevNearestDepth = nullptr; }
+    g_surfacePool.release(e.surfaces);
+}
+
+bool sharedSurfaceKey(const FfxFsr3UpscalerSharedResourceDescriptions& shared,
+                      uint32_t w, uint32_t h, Fsr3SurfaceKey& key) {
+    key = Fsr3SurfaceKey{g_device, w, h, {}};
+    const FfxResourceDescription* descriptions[] = {
+        &shared.dilatedDepth.resourceDescription,
+        &shared.dilatedMotionVectors.resourceDescription,
+        &shared.reconstructedPrevNearestDepth.resourceDescription,
+    };
+    for (std::size_t i = 0; i < key.formats.size(); ++i) {
+        const FfxResourceDescription& desc = *descriptions[i];
+        // Exact sizes are required even when a larger allocation would fit:
+        // AMD's debug view samples normalized UVs across the whole texture.
+        if (desc.type != FFX_RESOURCE_TYPE_TEXTURE2D || desc.width != w || desc.height != h ||
+            desc.mipCount > 1) return false;
+        key.formats[i] = static_cast<uint32_t>(desc.format);
+    }
+    return true;
 }
 
 // Latch this key's failure on the eye and answer with its stored reason from
@@ -571,14 +596,27 @@ bool ensureContext(unsigned eye, uint32_t w, uint32_t h, uint32_t outW, uint32_t
         if (why) *why = e.failWhy;
         return false;
     }
-    // The three caller-owned working surfaces (EyeCtx). Made here, with the
-    // context, so a dispatch never has to: a null one is not an error the
-    // port reports, it is a silent loss of every motion vector.
+    // Acquire the exact render-size/format set, retaining it until this
+    // context is destroyed. A failed partial create is freed by the pool.
     FfxFsr3UpscalerSharedResourceDescriptions shared{};
     const FfxErrorCode sr = ffxFsr3UpscalerGetSharedResourceDescriptions(&e.ctx, &shared);
-    if (sr != FFX_OK || !makeSharedSurface(shared.dilatedDepth, &e.dilatedDepth, hdr, "fsr-dilated-depth") ||
-        !makeSharedSurface(shared.dilatedMotionVectors, &e.dilatedMv, hdr, "fsr-dilated-motion") ||
-        !makeSharedSurface(shared.reconstructedPrevNearestDepth, &e.prevNearestDepth, hdr, "fsr-previous-nearest-depth")) {
+    Fsr3SurfaceKey surfaceKey{};
+    const bool layoutOk = sr == FFX_OK && sharedSurfaceKey(shared, w, h, surfaceKey);
+    if (layoutOk) {
+        e.surfaces = g_surfacePool.acquire(surfaceKey, [&](WorkingSurfaces& surfaces) {
+            if (!makeSharedSurface(shared.dilatedDepth, &surfaces.dilatedDepth, hdr, "fsr-dilated-depth") ||
+                !makeSharedSurface(shared.dilatedMotionVectors, &surfaces.dilatedMv, hdr, "fsr-dilated-motion") ||
+                !makeSharedSurface(shared.reconstructedPrevNearestDepth,
+                                   &surfaces.prevNearestDepth, hdr, "fsr-previous-nearest-depth")) return false;
+            bool c0 = false, c1 = false, c2 = false;
+            surfaces.surfaceBytes = textureBytes(surfaces.dilatedDepth, &c0) +
+                                    textureBytes(surfaces.dilatedMv, &c1) +
+                                    textureBytes(surfaces.prevNearestDepth, &c2);
+            surfaces.uncounted = (c0 ? 0 : 1) + (c1 ? 0 : 1) + (c2 ? 0 : 1);
+            return true;
+        });
+    }
+    if (!e.surfaces) {
         releaseEyeSurfaces(e);
         ffxFsr3UpscalerContextDestroy(&e.ctx);
         snprintf(g_reasonBuf, sizeof(g_reasonBuf),
@@ -586,23 +624,25 @@ bool ensureContext(unsigned eye, uint32_t w, uint32_t h, uint32_t outW, uint32_t
                  "%ux%u (dilated depth, dilated motion vectors, reconstructed previous nearest "
                  "depth): %s",
                  upscalerSlotLabel(static_cast<int>(eye)), w, h,
-                 sr != FFX_OK ? "the port would not describe them" : "this device would not "
-                                                                     "create one of them");
+                 sr != FFX_OK ? "the port would not describe them"
+                     : !layoutOk ? "the port did not request single-mip render-size textures"
+                     : "this device would not create one of them");
         g_reason = g_reasonBuf;
         latchCreateFailure(e, eye, w, h, outW, outH, diagnostics, infiniteDepth, hdr, g_reason);
         if (why) *why = e.failWhy;
         return false;
     }
-    // The three are made here with both bind flags (makeSharedSurface), and
+    const WorkingSurfaces& working = e.surfaces->get();
+    // The three are made with both bind flags (makeSharedSurface), and
     // every dispatch registers all three: the check is the same front stop
     // fsr3Evaluate puts on the caller's textures, so that an edit to
     // makeSharedSurface can never quietly hand the port a surface whose SRV
     // creation would throw out of the dispatch instead.
     {
         const struct { ID3D11Texture2D* tex; const char* name; } surfaces[3] = {
-            {e.dilatedDepth, "dilated depth"},
-            {e.dilatedMv, "dilated motion vectors"},
-            {e.prevNearestDepth, "reconstructed previous nearest depth"},
+            {working.dilatedDepth, "dilated depth"},
+            {working.dilatedMv, "dilated motion vectors"},
+            {working.prevNearestDepth, "reconstructed previous nearest depth"},
         };
         for (const auto& s : surfaces) {
             const char* missing = missingBindFlag(s.tex, true);
@@ -631,21 +671,23 @@ bool ensureContext(unsigned eye, uint32_t w, uint32_t h, uint32_t outW, uint32_t
     // The figure is the three surfaces' own bytes (textureBytes), computed,
     // never a measured delta: see bytesPerPixel's comment for the flights
     // that showed the measured one was noise.
-    bool c0 = false, c1 = false, c2 = false;
-    const uint64_t surfaceBytes = textureBytes(e.dilatedDepth, &c0) +
-                                  textureBytes(e.dilatedMv, &c1) +
-                                  textureBytes(e.prevNearestDepth, &c2);
-    const int uncounted = (c0 ? 0 : 1) + (c1 ? 0 : 1) + (c2 ? 0 : 1);
+    const uint64_t surfaceBytes = working.surfaceBytes;
+    const int uncounted = working.uncounted;
+    uint64_t poolBytes = 0;
+    g_surfacePool.forEach([&](const WorkingSurfaces& surfaces) { poolBytes += surfaces.surfaceBytes; });
     Log::get().note(
         "fsr3: the context is created for %s at %ux%u -> %ux%u%s; its three working "
-        "surfaces take %.1f MB%s (the port's own history targets are not counted); the "
+        "surfaces take %.1f MB%s, shared by %u slot(s); the pool takes %.1f MB total "
+        "(each allocation counted once; the port's own history targets are not counted); the "
         "history starts here (made in %.0f ms).",
         upscalerSlotLabel(static_cast<int>(eye)), w, h, outW, outH,
         hdr ? (diagnostics ? ", HDR input with automatic exposure (the flat HDR route), AMD's own debug checking on"
                            : ", HDR input with automatic exposure (the flat HDR route)")
             : (diagnostics ? ", AMD's own debug checking on" : ""),
         static_cast<double>(surfaceBytes) / (1024.0 * 1024.0),
-        uncounted ? " plus surfaces of a format this build does not size" : "", ms);
+        uncounted ? " plus surfaces of a format this build does not size" : "",
+        static_cast<unsigned>(e.surfaces->referenceCount()),
+        static_cast<double>(poolBytes) / (1024.0 * 1024.0), ms);
     return true;
 }
 
@@ -887,19 +929,20 @@ bool fsr3Evaluate(ID3D11DeviceContext* ctx, unsigned eye, ID3D11Texture2D* colou
                                                FFX_RESOURCE_STATE_COMPUTE_READ);
     }
     // The three caller-owned working surfaces FSR 3.1 dispatches through
-    // (EyeCtx, ensureContext): the dilate pass writes the dilated motion
-    // vectors and depth into the first two and the reprojection reads them
+    // (the pool entry acquired in ensureContext): the dilate pass writes
+    // motion vectors and depth into the first two and the reprojection reads them
     // straight back, so leaving them null costs every motion vector
     // silently -- FFX_OK, an accumulating history, and no motion in it.
-    const FfxResourceDescription dilDepthDesc = GetFfxResourceDescriptionDX11(e.dilatedDepth);
-    const FfxResourceDescription dilMvDesc = GetFfxResourceDescriptionDX11(e.dilatedMv);
-    const FfxResourceDescription prevDepthDesc = GetFfxResourceDescriptionDX11(e.prevNearestDepth);
-    dd.dilatedDepth = ffxGetResourceDX11_Fsr31(e.dilatedDepth, dilDepthDesc, L"EDVR_FSR_DilatedDepth",
+    const WorkingSurfaces& working = e.surfaces->get();
+    const FfxResourceDescription dilDepthDesc = GetFfxResourceDescriptionDX11(working.dilatedDepth);
+    const FfxResourceDescription dilMvDesc = GetFfxResourceDescriptionDX11(working.dilatedMv);
+    const FfxResourceDescription prevDepthDesc = GetFfxResourceDescriptionDX11(working.prevNearestDepth);
+    dd.dilatedDepth = ffxGetResourceDX11_Fsr31(working.dilatedDepth, dilDepthDesc, L"EDVR_FSR_DilatedDepth",
                                                FFX_RESOURCE_STATE_UNORDERED_ACCESS);
     dd.dilatedMotionVectors = ffxGetResourceDX11_Fsr31(
-        e.dilatedMv, dilMvDesc, L"EDVR_FSR_DilatedMv", FFX_RESOURCE_STATE_UNORDERED_ACCESS);
+        working.dilatedMv, dilMvDesc, L"EDVR_FSR_DilatedMv", FFX_RESOURCE_STATE_UNORDERED_ACCESS);
     dd.reconstructedPrevNearestDepth =
-        ffxGetResourceDX11_Fsr31(e.prevNearestDepth, prevDepthDesc, L"EDVR_FSR_PrevNearestDepth",
+        ffxGetResourceDX11_Fsr31(working.prevNearestDepth, prevDepthDesc, L"EDVR_FSR_PrevNearestDepth",
                                  FFX_RESOURCE_STATE_UNORDERED_ACCESS);
     // exposure and transparencyAndComposition stay zero-initialised (no
     // resource): design doc 3.3 -- preExposure is the constant 1 instead,
@@ -989,8 +1032,8 @@ void fsr3ReleaseFeatures() {
     for (EyeCtx& e : g_ctx) {
         if (e.valid) {
             ffxFsr3UpscalerContextDestroy(&e.ctx);
-            releaseEyeSurfaces(e);
         }
+        releaseEyeSurfaces(e);
         // Zeroed whether or not it was valid, so a create-failure latch
         // (EyeCtx::failed) is cleared too: an explicit release is the caller
         // saying "start again", and the next evaluate at that key must be
