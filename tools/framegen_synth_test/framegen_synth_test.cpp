@@ -154,6 +154,26 @@ struct Gpu {
         return SUCCEEDED(dev->CreateBuffer(&bd, nullptr, &cb));
     }
 
+    // The module intentionally never waits for readbacks. The fixture must finish its
+    // submitted work before advancing, so runner speed cannot exhaust its staging ring.
+    bool complete(Scope& sc) {
+        ComPtr<ID3D11Query> done;
+        const D3D11_QUERY_DESC desc{D3D11_QUERY_EVENT, 0};
+        HRESULT hr = dev->CreateQuery(&desc, &done);
+        if (SUCCEEDED(hr)) {
+            ctx->End(done.Get());
+            ctx->Flush();
+            const ULONGLONG deadline = GetTickCount64() + 10000;
+            do {
+                hr = ctx->GetData(done.Get(), nullptr, 0, D3D11_ASYNC_GETDATA_DONOTFLUSH);
+                if (hr != S_FALSE) break;
+                SwitchToThread();
+            } while (GetTickCount64() < deadline);
+        }
+        sc.ok(hr == S_OK, "case 6: submitted GPU work completes before advancing the fixture");
+        return hr == S_OK;
+    }
+
     bool makeTex(int w, int h, DXGI_FORMAT fmt, const void* data, UINT pitch, Tex& out, bool wantUav) {
         D3D11_TEXTURE2D_DESC td{};
         td.Width = w; td.Height = h; td.MipLevels = 1; td.ArraySize = 1; td.Format = fmt; td.SampleDesc.Count = 1;
@@ -833,8 +853,7 @@ void case6Module(Gpu& g, Scope& sc) {
                     }
                 }
             }
-            g.ctx->Flush();
-            Sleep(15);
+            if (!g.complete(sc)) return;
         }
         sc.ok(frameGenSynthResident(), "case 6: with the key on the synthesizer's resources are resident");
         sc.ok(shown == 12 && shownOnOdd == 0, "case 6: the f = 0.5 S is handed out on the even frames of each eye only (12 of 24 calls, none of the odd)");
@@ -846,7 +865,12 @@ void case6Module(Gpu& g, Scope& sc) {
         frameGenSynthEyeFrame(g.dev.Get(), g.ctx.Get(), 0, frame, ask);
         sc.ok(frameGenSynthShown(0, frame) != nullptr, "case 6: wantShown builds the f = 0.5 S on a turn that would have built the f = 1 one");
         ++frame;
-        for (int k = 0; k < 4; ++k) { g.ctx->Flush(); Sleep(15); frame += 10; frameGenSynthEyeFrame(g.dev.Get(), g.ctx.Get(), 0, frame, f); }   // gaps: read the rest back
+        // Readbacks belong to each eye: advancing eye 0 cannot collect eye 1's final scores.
+        for (int k = 0; k < 4; ++k) {
+            if (!g.complete(sc)) return;
+            frame += 10;
+            for (uint32_t eye = 0; eye < 2; ++eye) frameGenSynthEyeFrame(g.dev.Get(), g.ctx.Get(), eye, frame, f);
+        }   // gaps: read the rest back without scoring another frame
         const FrameGenSynthWindow w = frameGenSynthOpenWindow();
         uint64_t px = 0, bin0 = 0;
         for (int c = 0; c < kFrameGenShadowClasses; ++c) { px += w.cls[c].pixels; bin0 += w.cls[c].hist[0]; }
@@ -876,12 +900,14 @@ void case6Module(Gpu& g, Scope& sc) {
         sc.ok(w.rotSamples >= w.scored && w.rotMax < 0.01f && w.tcells == w.cells && w.tout == 0 && w.clamped == 0, label);
         // A gap is not scored: after an f = 1 frame, the next call 5 frames later scores nothing.
         frameGenSynthEyeFrame(g.dev.Get(), g.ctx.Get(), 1, 4000, f);   // reads back what eye 1 still had in flight
-        g.ctx->Flush();
-        Sleep(15);
+        if (!g.complete(sc)) return;
         frameGenSynthEyeFrame(g.dev.Get(), g.ctx.Get(), 1, 4100, f);
         const unsigned scoredBefore = frameGenSynthOpenWindow().scored;
         for (int k = 0; k < 6; ++k) frameGenSynthEyeFrame(g.dev.Get(), g.ctx.Get(), 1, 5000 + 7u * k, f);   // every call a gap from the one before it
-        for (int k = 0; k < 4; ++k) { g.ctx->Flush(); Sleep(15); frameGenSynthEyeFrame(g.dev.Get(), g.ctx.Get(), 1, 6000 + 7u * k, f); }
+        for (int k = 0; k < 4; ++k) {
+            if (!g.complete(sc)) return;
+            frameGenSynthEyeFrame(g.dev.Get(), g.ctx.Get(), 1, 6000 + 7u * k, f);
+        }
         sc.ok(frameGenSynthOpenWindow().scored == scoredBefore, "case 6: an f = 1 frame followed by a gap in the frame numbers is not scored");
         // A frame the module cannot build from is counted, not built.
         const FrameGenSynthWindow w0 = frameGenSynthOpenWindow();
@@ -910,10 +936,12 @@ void case6Module(Gpu& g, Scope& sc) {
             if (!makeInputs(g, s, m.out, m.depth, m.mv)) { sc.ok(false, "case 6: the scrolling inputs were made"); return; }
             f.outSrv = m.out.srv.Get(); f.depthSrv = m.depth.srv.Get(); f.mvSrv = m.mv.srv.Get();
             frameGenSynthEyeFrame(g.dev.Get(), g.ctx.Get(), 0, 300 + static_cast<uint32_t>(k), f);
-            g.ctx->Flush();
-            Sleep(15);
+            if (!g.complete(sc)) return;
         }
-        for (int k = 0; k < 4; ++k) { g.ctx->Flush(); Sleep(15); frameGenSynthEyeFrame(g.dev.Get(), g.ctx.Get(), 0, 400 + 10u * k, f); }
+        for (int k = 0; k < 4; ++k) {
+            if (!g.complete(sc)) return;
+            frameGenSynthEyeFrame(g.dev.Get(), g.ctx.Get(), 0, 400 + 10u * k, f);
+        }
         const FrameGenSynthWindow w = frameGenSynthOpenWindow();
         const FrameGenShadowClassStats& wc = w.cls[2];
         const double px = wc.pixels ? static_cast<double>(wc.pixels) : 1.0;
