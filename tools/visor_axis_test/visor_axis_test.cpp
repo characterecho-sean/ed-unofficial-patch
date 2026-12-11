@@ -47,6 +47,7 @@
 #include "visor_axis_vs.h"      // F121c: the HLSL text, for the control that compiles the F121 floors (0.0) beside the shipped bytes
 #include "visor_census_core.h"
 #include "visor_eye_trust.h"
+#include "idle_copy_checks.h"
 
 using Microsoft::WRL::ComPtr;
 
@@ -359,6 +360,7 @@ int main(int argc, char** argv) {
         return 0;
     }
     if (mode != "--self-test" || argc < 3) return 2;
+    idleCopyChecks(check);
     const std::string root = argv[2];
     Rig rig;
     std::printf("visor_axis_test: debug layer %s\n", rig.debugLayer ? "ON" : "not installed (messages not checked)");

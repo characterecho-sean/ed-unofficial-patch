@@ -398,10 +398,25 @@ int findTarget(void* dsv) {
     return -1;
 }
 
-void releaseGpu() {
+void releaseCopy() {
     if (g_copyTex) { g_copyTex->Release(); g_copyTex = nullptr; }
     g_copyW = g_copyH = 0;
     g_copyFmt = DXGI_FORMAT_UNKNOWN;
+}
+
+// A sample owns the full-size copy only until its small staging results
+// have been decoded, or the sample has been abandoned.
+void finishSample() {
+    releaseCopy();
+    g_stagingInFlight = false;
+    g_stagingHas[0] = g_stagingHas[1] = false;
+    g_stagingTarget = -1;
+    g_stagingDirectHr = S_OK;
+    g_stagingAtBoundary = false;
+}
+
+void releaseGpu() {
+    finishSample();
     for (ID3D11Buffer*& s : g_staging) {
         if (s) { s->Release(); s = nullptr; }
     }
@@ -409,8 +424,6 @@ void releaseGpu() {
     if (g_out) { g_out->Release(); g_out = nullptr; }
     if (g_cb) { g_cb->Release(); g_cb = nullptr; }
     if (g_cs) { g_cs->Release(); g_cs = nullptr; }
-    g_stagingInFlight = false;
-    g_stagingHas[0] = g_stagingHas[1] = false;
 }
 
 bool ensureGpu(ID3D11Device* dev, ID3D11DeviceContext* ctx) {
@@ -506,7 +519,7 @@ ID3D11ShaderResourceView* copiedView(ID3D11Device* dev, ID3D11DeviceContext* ctx
                                      ID3D11Texture2D* tex, uint32_t w, uint32_t h,
                                      DXGI_FORMAT copyFmt, DXGI_FORMAT readFmt) {
     if (!g_copyTex || g_copyW != w || g_copyH != h || g_copyFmt != copyFmt) {
-        if (g_copyTex) { g_copyTex->Release(); g_copyTex = nullptr; }
+        releaseCopy();
         D3D11_TEXTURE2D_DESC td{};
         td.Width = w;
         td.Height = h;
@@ -521,7 +534,7 @@ ID3D11ShaderResourceView* copiedView(ID3D11Device* dev, ID3D11DeviceContext* ctx
             g_copyH = h;
             g_copyFmt = copyFmt;
         } else {
-            g_copyTex = nullptr;
+            releaseCopy();
             return nullptr;
         }
     }
@@ -532,6 +545,7 @@ ID3D11ShaderResourceView* copiedView(ID3D11Device* dev, ID3D11DeviceContext* ctx
     sd.Texture2D.MipLevels = 1;
     ID3D11ShaderResourceView* srv = nullptr;
     dev->CreateShaderResourceView(g_copyTex, &sd, &srv);
+    if (!srv) releaseCopy();
     return srv;
 }
 
@@ -617,6 +631,7 @@ void depthProbeConfigure(Config& cfg) {
     g_why = why;
     g_wanted = depthProbeLiveFor(why, g_onFoot);   // F207: the native on-foot arm is configured here and made live by the frame boundary (on foot only)
     g_pickOnly = g_wanted && !depthProbeDiagnosticsFor(why);
+    if (!depthProbeDiagnosticsFor(why)) finishSample();
     if (g_pickOnly) g_layoutTarget = g_layoutRecord = -1;   // a live switch from the diagnostics: the layout census stops sampling at once
     // F207: leaving the pick-only arm (the key off, the profile changed), or coming to it from an arm that is not live, clears what the probe holds: off foot it holds no depth texture, and a
     // pair kept from before is never answered.
@@ -1082,7 +1097,7 @@ bool depthProbeWantsSample(void* current, void* next) {
 }
 
 void depthProbeSample(ID3D11DeviceContext* ctx, void* dsvPtr) {
-    if (!g_wanted || !dsvPtr || !ctx) return;
+    if (!g_wanted || g_pickOnly || g_stagingInFlight || !dsvPtr || !ctx) return;
     const int idx = findTarget(dsvPtr);
     if (idx < 0) return;
     Target& t = g_targets[idx];
@@ -1114,7 +1129,7 @@ void depthProbeSample(ID3D11DeviceContext* ctx, void* dsvPtr) {
     }
 
     ID3D11DepthStencilView* dsv = static_cast<ID3D11DepthStencilView*>(dsvPtr);
-    guardedBudget(g_budget, [&] {
+    const bool completed = guardedBudget(g_budget, [&] {
         ID3D11Device* dev = nullptr;
         ctx->GetDevice(&dev);
         if (!dev) return;
@@ -1156,6 +1171,8 @@ void depthProbeSample(ID3D11DeviceContext* ctx, void* dsvPtr) {
         if (res) res->Release();
         dev->Release();
     });
+    if (!completed || !g_stagingInFlight) finishSample();
+    else if (!g_stagingHas[1]) releaseCopy();
 }
 
 void depthProbeNoteClear(ID3D11DepthStencilView* dsv, float depth) {
@@ -1179,7 +1196,10 @@ bool depthProbeDrawsAtSize(uint32_t w, uint32_t h, uint32_t* draws) {
 }
 
 void depthProbeFrameBoundary(ID3D11DeviceContext* ctx) {
-    if (!g_wanted) return;
+    if (!g_wanted) {
+        finishSample();
+        return;
+    }
     // drawsLastFrame, firstBindLastFrame and live target identities all roll
     // below. One invalidation covers count changes and any evicted slot.
     invalidateScenePickCache();
@@ -1482,7 +1502,7 @@ void depthProbeFrameBoundary(ID3D11DeviceContext* ctx) {
             const DXGI_FORMAT readFmt = depthReadFormat(t.texFmt, &copyFmt);
             if (readFmt == DXGI_FORMAT_UNKNOWN) continue;
             g_boundaryLastMs = stampMs();
-            guardedBudget(g_budget, [&] {
+            const bool completed = guardedBudget(g_budget, [&] {
                 ID3D11Device* dev = nullptr;
                 ctx->GetDevice(&dev);
                 if (!dev) return;
@@ -1503,6 +1523,7 @@ void depthProbeFrameBoundary(ID3D11DeviceContext* ctx) {
                 }
                 dev->Release();
             });
+            if (!completed || !g_stagingInFlight) finishSample();
             break;
         }
     }
@@ -1526,7 +1547,6 @@ void depthProbeFrameBoundary(ID3D11DeviceContext* ctx) {
             }
         }
         if (!stillDrawing) {
-            g_stagingInFlight = false;
             const int tIdx = g_stagingTarget >= 0 ? g_stagingTarget : 0;
             Target& t = g_targets[tIdx];
             ++t.sampleLines;
@@ -1582,7 +1602,7 @@ void depthProbeFrameBoundary(ID3D11DeviceContext* ctx) {
                 g_stagingAtBoundary ? "at the frame boundary" : "at its unbind",
                 static_cast<double>(clear), clear < 0.0f ? " = never seen" : "",
                 kNearPlaneM, part[0], part[1]);
-            g_stagingAtBoundary = false;
+            finishSample();
         }
     }
 }
@@ -1591,6 +1611,7 @@ void depthProbeFrameBoundary(ID3D11DeviceContext* ctx) {
 // path's caches. Both edges of the arm, and a live switch away from it, clear it: off foot the probe holds no reference to the game's depth, and after an edge no pair, count or cached pick
 // from before is answered (the textures after a hangar load are not the ones the last session's pair named). The temporal and capture arms never come here.
 static void dropPickOnlyState() {
+    finishSample();
     for (int i = 0; i < g_targetCount; ++i) {
         Target& t = g_targets[i];
         if (t.tex) t.tex->Release();

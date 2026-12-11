@@ -21,6 +21,7 @@
 #include "temporal_pass.h"    // F200: temporalPassWantsFssChrome, whether the temporal path runs
 #include "visor_axis_math.h"  // F121: the shift per eye, the counts and the log lines (pure; tools\visor_axis_test runs the same)
 #include "visor_census_core.h"   // F121b: the census of the HDR scene after the visor draw (pure; the rig runs the same decode and model)
+#include "visor_census_idle.h"
 #include "visor_eye_trust.h"  // F121c: the eye-trust guard and its instrument (pure; the rig runs the same)
 #include "vscreen.h"          // F121c: vScreenCopyResourceRaw, the census's copies past the copy hook (which reports a write to the UI layer's eye check)
 #include <cstring>
@@ -495,6 +496,7 @@ struct CensusGpu {
     ID3D11Texture2D* copy[2] = {};
     ID3D11ShaderResourceView* copySrv[2] = {};
     uint32_t copyW[2] = {}, copyH[2] = {};
+    visorcensus::CopyIdlePolicy copyIdle;
     struct Slot {
         bool inFlight = false, shifted = false;   // F121c: shifted = taken right after a draw through the replacement vertex shader
         uint64_t attempt = 0;
@@ -512,12 +514,20 @@ CensusGpu g_cen;
 visorcensus::Window g_cenWin;
 uint64_t g_cenWinMs = 0;
 
+void censusReleaseCopy(int e) {
+    CensusGpu& g = g_cen;
+    if (g.copySrv[e]) g.copySrv[e]->Release();
+    if (g.copy[e]) g.copy[e]->Release();
+    g.copySrv[e] = nullptr;
+    g.copy[e] = nullptr;
+    g.copyW[e] = g.copyH[e] = 0;
+}
+
 void censusRelease() {
     ++g_axisAttempt;   // outstanding readbacks from the released resources cannot affect a later resource generation
     CensusGpu& g = g_cen;
     for (int e = 0; e < 2; ++e) {
-        if (g.copySrv[e]) g.copySrv[e]->Release();
-        if (g.copy[e]) g.copy[e]->Release();
+        censusReleaseCopy(e);
         if (g.uav[e]) g.uav[e]->Release();
         if (g.out[e]) g.out[e]->Release();
         for (auto* st : g.stage[e])
@@ -583,10 +593,7 @@ bool censusEnsure(ID3D11DeviceContext* ctx) {
 bool censusCopyFor(ID3D11DeviceContext* ctx, int e, const D3D11_TEXTURE2D_DESC& td) {
     CensusGpu& g = g_cen;
     if (g.copy[e] && g.copyW[e] == td.Width && g.copyH[e] == td.Height) return true;
-    if (g.copySrv[e]) g.copySrv[e]->Release();
-    if (g.copy[e]) g.copy[e]->Release();
-    g.copySrv[e] = nullptr;
-    g.copy[e] = nullptr;
+    censusReleaseCopy(e);
     ID3D11Device* dev = nullptr;
     ctx->GetDevice(&dev);
     if (!dev) return false;
@@ -602,10 +609,7 @@ bool censusCopyFor(ID3D11DeviceContext* ctx, int e, const D3D11_TEXTURE2D_DESC& 
     const bool ok = SUCCEEDED(dev->CreateTexture2D(&cd, nullptr, &g.copy[e])) && SUCCEEDED(dev->CreateShaderResourceView(g.copy[e], nullptr, &g.copySrv[e]));
     dev->Release();
     if (!ok) {
-        if (g.copySrv[e]) g.copySrv[e]->Release();
-        if (g.copy[e]) g.copy[e]->Release();
-        g.copySrv[e] = nullptr;
-        g.copy[e] = nullptr;
+        censusReleaseCopy(e);
         return false;
     }
     g.copyW[e] = td.Width;
@@ -670,6 +674,7 @@ void censusPoll(ID3D11DeviceContext* ctx) {
 // The begin: decides whether this draw is a sample (the first, then every sixth, an eye) and keeps the game's exposure view while the game's state is bound.
 void censusBegin(ID3D11DeviceContext* ctx, int eye) {
     CensusGpu& g = g_cen;
+    g.copyIdle.begin();
     g.pending = false;
     if (g.failed) return;
     if ((g.draws[eye]++ % visorcensus::kEvery) != 0u) return;
@@ -1116,7 +1121,14 @@ void remlokScissorEnd(ID3D11DeviceContext* ctx) {
     }
 }
 
-void remlokFrameBoundary() { g_matchesThisFrame = 0; }
+void remlokFrameBoundary() {
+    g_matchesThisFrame = 0;
+    if (g_cen.copyIdle.frameBoundary(g_cen.pending)) {
+        // Submitted readbacks need only the staging ring. Keep their slots,
+        // sequence and correction attempt intact for the next censusPoll.
+        for (int e = 0; e < 2; ++e) censusReleaseCopy(e);
+    }
+}
 
 void remlokShutdown() {
     censusRelease();   // F121b
