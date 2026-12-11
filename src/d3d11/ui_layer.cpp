@@ -8058,6 +8058,12 @@ bool uiLayerFrameGenInputs(uint64_t sequence, uint32_t eye, UiLayerFrameGenInput
     return true;
 }
 
+// Record B's picture edits for S before any door return (uiLayerFrameGenInputs).
+static void frameGenRecordDoor(Eye& e, uint64_t sequence, bool rippleApplied) {
+    e.fgDoorSeq = sequence;
+    e.fgEdit = rippleApplied ? 1u : (scopeZoomWanted() ? 2u : 0u);
+}
+
 // F26: the eye check's re-arm on a native on-foot mode change. The eye tables are reset on each change; a mismatch is tolerated for
 // kEyeSwapPersist composites after it (kEyeRearmWindow composites counts the window), and only a mismatch that persists stands down.
 uint32_t g_eyeEdgeSeen = 0;             // nativeOnFootEdges() at the last composite
@@ -8097,9 +8103,7 @@ ID3D11Texture2D* uiLayerComposite(uint64_t sequence, uint32_t eye, ID3D11Texture
     Ptr<ID3D11Texture2D> rewritten;
     const uint64_t rippleBefore = g_win.rippleApplied;
     if (g_rippleLive) guarded("shieldRipple.door", [&] { rippleDoor(e, eye, sequence, frame, region, layerUv, ownedFrame, resolved, &rewritten); });
-    // Phase 2.3b: what this door does to the picture, for the S finished after it (uiLayerFrameGenInputs).
-    e.fgDoorSeq = sequence;
-    e.fgEdit = g_win.rippleApplied != rippleBefore ? 1u : (scopeZoomWanted() ? 2u : 0u);
+    frameGenRecordDoor(e, sequence, g_win.rippleApplied != rippleBefore);
     const auto handOn = [&]() -> ID3D11Texture2D* {
         if (!rewritten) return nullptr;
         rewritten->AddRef();
