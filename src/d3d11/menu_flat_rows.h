@@ -33,6 +33,7 @@ struct FlatPageRow {
 
 inline constexpr FlatPageRow kFlatPageRows[] = {
     {"fix", "temporal_aa",       FlatRowRead::RequestedMode},
+    {"fix", "render_scale",      FlatRowRead::Allowlist},
     {"fix", "temporal_aa_model", FlatRowRead::Allowlist},
     // DittoSR's picture controls, under the DLSS preset and dimmed unless Anti-aliasing is DittoSR (menu.cpp). `menu performance`, so VR's page has them too.
     {"fix", "dittosr_sharpness", FlatRowRead::Allowlist},

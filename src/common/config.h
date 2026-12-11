@@ -85,6 +85,14 @@ public:
     // The same read with the runtime override ignored: what the settings FILE says (what a restore goes back to).
     std::string configuredTemporalMode() const;
 
+    struct FlatRenderSettings {
+        std::string scale;
+        std::string temporalMode;
+    };
+    // Reads the two settings together. The game's 3D-off sizing can precede
+    // the switch, so it can preview the incoming flat file without activating it.
+    FlatRenderSettings flatRenderSettings(bool incoming) const;
+
     // A runtime-only override of one key (aa_compare.h: the AA comparison key). It lives in memory beside the parsed file and
     // NEVER reaches it: no ini is written, a reload of the file leaves it in place, and getString / requestedTemporalMode answer
     // the override instead of the file while it is set. A profile switch clears every override (switchProfile): the other
@@ -150,10 +158,10 @@ private:
     Config() = default;
     // Reads m_path and swaps the result in. fromDefaults: a file that is missing or unreadable
     // still replaces the map (with an empty one), which is what a profile switch needs.
-    void parse(bool fromDefaults = false);
+    void parse(bool fromDefaults = false, bool publishAudit = true);
     // The settings file for the active profile: the first candidate that exists, else the first.
     // Takes no lock, so init() and switchProfile() call it before taking the exclusive one.
-    std::wstring chooseSettingsPath() const;
+    std::wstring chooseSettingsPath(bool flat) const;
     // The name of m_path (or the profile's, before one is chosen). The caller holds m_lock.
     const char* iniNameLocked() const {
         return m_path.empty() ? (runtimeFlatProfile() ? kIniNameFlat : kIniNameVr)

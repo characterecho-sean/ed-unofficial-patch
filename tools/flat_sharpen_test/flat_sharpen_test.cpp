@@ -478,16 +478,16 @@ void panelTable(const std::string& root, const std::string& gen) {
               std::strcmp(kFlatTabNames[kFlatTabCount - 1], "Debug") == 0,
           "the flat panel has exactly three tabs: Performance, Visual, then Debug last");
     {
-        const char* const order[][2] = {{"fix", "temporal_aa"}, {"fix", "temporal_aa_model"},
+        const char* const order[][2] = {{"fix", "temporal_aa"}, {"fix", "render_scale"}, {"fix", "temporal_aa_model"},
                                         {"fix", "dittosr_sharpness"}, {"fix", "dittosr_frame_weight"}, {"fix", "dittosr_anti_shimmer"}, {"fix", "dittosr_sharpen"},
                                         {"fix", "xess_frame_generation"}, {"fix", "xess_generated_frames"},
                                         {"fix", "render_sharpness"}, {"fix", "ui_quality"},
                                         {"fix", "hud_antialiasing"}, {"fix", "optimized_stations"}, {"fix", "station_window_distance"}, {"fix", "skip_rooms_behind_doors"},
                                         {"menu", "monitor_panel_view"}, {"menu", "fps_overlay_lock"}};
-        bool same = kFlatPageRowCount == 16;
-        for (size_t i = 0; same && i < 16; ++i)
+        bool same = kFlatPageRowCount == sizeof(order) / sizeof(order[0]);
+        for (size_t i = 0; same && i < kFlatPageRowCount; ++i)
             same = std::strcmp(kFlatPageRows[i].section, order[i][0]) == 0 && std::strcmp(kFlatPageRows[i].key, order[i][1]) == 0;
-        check(same, "the Performance tab has the flat page's sixteen rows in their order (DittoSR's four rows under the DLSS preset, the two XeSS Frame Generation rows under those, HUD Anti-Aliasing directly under UI quality, "
+        check(same, "the Performance tab has all seventeen rows in order (Render scale under Anti-aliasing, DittoSR's four rows under the DLSS preset, the two XeSS Frame Generation rows under those, HUD Anti-Aliasing directly under UI quality, "
                     "Window 3D distance directly under Optimized stations, Skip closed rooms under that)");
     }
     // The XeSS Frame Generation rows (2026-11-12): read through the gate. The page omits them until Anti-aliasing is XeSS, and omits the frames row until

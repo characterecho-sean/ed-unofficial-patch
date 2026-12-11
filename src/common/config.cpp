@@ -38,6 +38,13 @@ struct Config::Impl {
     // successful parse. A parse clears it, so an edit that leaves a value
     // malformed says so again -- once. See firstNoteFor().
     std::set<std::string, std::less<>> noteNoted;
+
+    std::string getString(const char* key, const char* fallback) const {
+        const auto overridden = overrides.find(key);
+        if (overridden != overrides.end()) return overridden->second;
+        const auto value = values.find(key);
+        return value == values.end() ? std::string(fallback) : value->second;
+    }
 };
 
 namespace {
@@ -167,7 +174,7 @@ void resolveUserSettingsDirs(const std::wstring& moduleDir, const std::wstring& 
 // folder (%LOCALAPPDATA%\EDUP\<install>\edup*.ini) so unelevated runs never need write access
 // under Program Files; module/exe-beside files and legacy edvr*.ini names remain read fallbacks
 // until an install migrates. init() and switchProfile() both pick through here.
-std::wstring Config::chooseSettingsPath() const {
+std::wstring Config::chooseSettingsPath(bool flat) const {
     const std::wstring exeDir = executableDirectory();
     std::wstring edupDir, legacyDir;
     resolveUserSettingsDirs(m_moduleDir, exeDir, &edupDir, &legacyDir);
@@ -177,7 +184,7 @@ std::wstring Config::chooseSettingsPath() const {
         if (!dir.empty()) candidates.push_back(dir + L"\\" + leaf);
     };
     const bool edupHasVr = !edupDir.empty() && existingFile(edupDir + L"\\" + kIniNameVrW);
-    if (runtimeFlatProfile()) {
+    if (flat) {
         push(edupDir, kIniNameFlatW);
         push(m_moduleDir, kIniNameFlatW);
         push(exeDir, kIniNameFlatW);
@@ -195,7 +202,7 @@ std::wstring Config::chooseSettingsPath() const {
     for (const std::wstring& candidate : candidates) {
         if (existingFile(candidate)) return candidate;
     }
-    const wchar_t* preferred = runtimeFlatProfile() ? kIniNameFlatW : kIniNameVrW;
+    const wchar_t* preferred = flat ? kIniNameFlatW : kIniNameVrW;
     return (!edupDir.empty() ? edupDir : m_moduleDir) + L"\\" + preferred;
 }
 
@@ -222,7 +229,7 @@ std::wstring Config::vrSettingsPath() const {
 }
 
 bool Config::switchProfile() {
-    const std::wstring next = chooseSettingsPath();
+    const std::wstring next = chooseSettingsPath(runtimeFlatProfile());
     bool changed = false;
     {
         WriteGuard g(m_lock);
@@ -259,7 +266,7 @@ void Config::init(const std::wstring& moduleDir) {
     // One file is read, whole: m_path is the first candidate that exists, and iniName()
     // (config.h) names it for every message that has to say which file it means.
     m_moduleDir = moduleDir;
-    const std::wstring chosen = chooseSettingsPath();
+    const std::wstring chosen = chooseSettingsPath(runtimeFlatProfile());
     {
         WriteGuard g(m_lock);
         m_path = chosen;
@@ -307,7 +314,7 @@ void reportDeprecatedEnvironment() {
     for (const char* warning : deprecatedEnvironmentWarnings()) Log::get().note("%s", warning);
 }
 
-void Config::parse(bool fromDefaults) {
+void Config::parse(bool fromDefaults, bool publishAudit) {
     // Parsed into a local and swapped in only on success.
     //
     // This used to clear every value first and then open the file. A failed open
@@ -332,7 +339,7 @@ void Config::parse(bool fromDefaults) {
     // The one place a parse ends: `parsed` replaces the map, under the lock, and the generation
     // moves. `parsed` then owns the PREVIOUS map, freed when this function returns, after the
     // lock is gone, so a reader is never held up by the destructor of a map it is not using.
-    auto commit = [this, &parsed](const BY_HANDLE_FILE_INFORMATION* info) {
+    auto commit = [this, &parsed, publishAudit](const BY_HANDLE_FILE_INFORMATION* info) {
         {
             // The only stretch of parse() under the lock: the audit's bookkeeping,
             // the swap, the note set's reset and the stamp. Nothing in here calls
@@ -352,7 +359,7 @@ void Config::parse(bool fromDefaults) {
             // not.
             if (info) m_lastWrite = info->ftLastWriteTime;
         }
-        auditFlush();
+        if (publishAudit) auditFlush();
     };
 
     // FILE_SHARE_DELETE, so that reading the ini does not stop it being replaced,
@@ -668,27 +675,14 @@ std::string Config::getString(const char* key, const char* def) const {
         // lock is released -- which is why this returns a std::string and not a
         // reference or a const char*.
         ReadGuard g(m_lock);
-        if (m_impl) {
-            if (!m_impl->overrides.empty()) {
-                const auto ov = m_impl->overrides.find(key);
-                if (ov != m_impl->overrides.end()) return ov->second;
-            }
-            const auto it = m_impl->values.find(key);
-            if (it != m_impl->values.end()) return it->second;
-        }
+        if (m_impl) return m_impl->getString(key, def ? def : "");
     }
     return std::string(def ? def : "");
 }
 
 std::string Config::requestedTemporalMode() const {
     ReadGuard g(m_lock);
-    if (!m_impl) return "off";
-    if (!m_impl->overrides.empty()) {
-        const auto ov = m_impl->overrides.find("fix.temporal_aa");
-        if (ov != m_impl->overrides.end()) return ov->second;
-    }
-    const auto it = m_impl->values.find("fix.temporal_aa");
-    return it == m_impl->values.end() ? "off" : it->second;
+    return m_impl ? m_impl->getString("fix.temporal_aa", "off") : "off";
 }
 
 std::string Config::configuredTemporalMode() const {
@@ -696,6 +690,27 @@ std::string Config::configuredTemporalMode() const {
     if (!m_impl) return "off";
     const auto it = m_impl->values.find("fix.temporal_aa");
     return it == m_impl->values.end() ? "off" : it->second;
+}
+
+Config::FlatRenderSettings Config::flatRenderSettings(bool incoming) const {
+    auto read = [](const Impl* impl) -> FlatRenderSettings {
+        if (!impl) return {"game", "off"};
+        return {impl->getString("fix.render_scale", "game"), impl->getString("fix.temporal_aa", "off")};
+    };
+    if (!incoming) {
+        const ReadGuard guard(m_lock);
+        return read(m_impl);
+    }
+
+    // Use the same path selection, parser and moved-key resolution as the
+    // real profile switch. The preview has no access to the live map or its
+    // runtime overrides. The real switch is responsible for audit messages.
+    Impl parsed;
+    Config preview;
+    preview.m_impl = &parsed;
+    preview.m_path = chooseSettingsPath(true);
+    preview.parse(true, false);
+    return read(&parsed);
 }
 
 void Config::setRuntimeOverride(const char* key, const char* value) {

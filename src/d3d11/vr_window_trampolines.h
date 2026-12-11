@@ -6,7 +6,7 @@
 //             remembered kind and mode index before the original runs, so the display mode the user had is kept at 3D on (the
 //             maintainer's decision; H6). The rewrite is logged, capped.
 //   0x2864310 the settings copy W (rcx = the first argument whose +0x1180 is the render context). After the copy, the hold
-//             (vrSsaaHoldAfterCopy) sets the copied Supersampling field to 1.0 while VR is live.
+//             (vrSsaaHoldAfterCopy) applies the VR 1.0 hold or the selected flat render scale.
 //
 // The DisplayConfig save (0x7FCDE0) is NOT held: its object's field layout is not proven (see the doc, "The save corruption").
 //
@@ -16,9 +16,14 @@
 // fields the signature masks), and CodeHook refuses any prologue it cannot relocate. A refusal is one line and the entry is not patched.
 #pragma once
 
+#include <cstdint>
+
 namespace edvr {
 
-// Installs the two entries once, after the build check. Logs one line that says which installed and why not otherwise.
-void vrWindowTrampolinesInstall();
+bool vrWindowTrampolinesFound(bool includesVr, uint32_t* firstMissing);
+
+// Installs the settings copy once after the build check. The window request
+// is hooked only if the install scope includes VR.
+void vrWindowTrampolinesInstall(bool includesVr);
 
 }  // namespace edvr

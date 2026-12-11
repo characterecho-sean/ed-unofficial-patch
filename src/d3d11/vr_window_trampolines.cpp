@@ -50,12 +50,8 @@ constexpr PinnedEntry kCopy = {kCopyRva, kCopyBytes, sizeof(kCopyBytes)};
 // every field of the block the rewrite restores: +0x08, +0x10, +0x18, +0x20 (the kind), +0x24 and +0x25. The copy W reads its render
 // context at the first argument's +0x1180, the settings object at ctx+0x33C8 and the 3D mode at +0x30 of it (vr_ssaa_hold.cpp's copy
 // hold reads the same two). On an unknown build each must be found, or the gate's instruments and both hooks stand down.
-constexpr uint32_t kRequestFieldRvas[6] = {0x7ECCA4, 0x7ECCBF, 0x7ECCFF, 0x7ECC6D, 0x7ECD4B, 0x7ECD52};
-constexpr uint32_t kCopyFieldRvas[3] = {0x2864338, 0x286433F, 0x286434D};
-constexpr uint32_t kEntryRvas[11] = {kRequestRva, kCopyRva,
-                                     kRequestFieldRvas[0], kRequestFieldRvas[1], kRequestFieldRvas[2], kRequestFieldRvas[3],
-                                     kRequestFieldRvas[4], kRequestFieldRvas[5],
-                                     kCopyFieldRvas[0], kCopyFieldRvas[1], kCopyFieldRvas[2]};  // all (gameRvasFound)
+constexpr uint32_t kRequestRvas[] = {kRequestRva, 0x7ECCA4, 0x7ECCBF, 0x7ECCFF, 0x7ECC6D, 0x7ECD4B, 0x7ECD52};
+constexpr uint32_t kCopyRvas[] = {kCopyRva, 0x2864338, 0x286433F, 0x286434D};
 
 constexpr uint32_t kRewriteCap = 64;
 
@@ -299,7 +295,7 @@ uint64_t requestReplacement(void* a, void* b, void* c, void* d, void* e, void* f
             bool ok = true;
             for (int i = 0; i < 4 && ok; ++i) ok = readU64(req + kReqBlockOff + 8u * i, &before[i]);
             for (int i = 0; i < 4; ++i) after[i] = g_block[i].load(std::memory_order_acquire);
-            // An unknown build: +0x26 and +0x27 are bytes the request's reader is not witnessed reading (kRequestFieldRvas stop at +0x25),
+            // An unknown build: +0x26 and +0x27 are bytes the request's reader is not witnessed reading (kRequestRvas witnesses stop at +0x25),
             // so they keep the request's own value. Build 337337 writes the block whole, as it always has.
             if (ok && !gameBuildKnown()) after[3] = (after[3] & 0x0000FFFFFFFFFFFFull) | (before[3] & 0xFFFF000000000000ull);
             for (int i = 0; ok && i < 4; ++i) ok = writeU64(req + kReqBlockOff + 8u * i, after[i]);
@@ -331,8 +327,9 @@ uint64_t requestReplacement(void* a, void* b, void* c, void* d, void* e, void* f
     return result;
 }
 
-// The settings copy (W): the original copies the settings block into the render context; then the hold (vrSsaaHoldAfterCopy) reads
-// the copied value and, while VR is live, sets the field to 1.0. ctx is the first argument's +0x1180, read before the copy.
+// The settings copy (W): the original fills the render context, then the
+// Supersampling owner applies the VR hold or flat preset. The context is
+// read at the first argument's +0x1180 before the original call.
 uint64_t copyReplacement(void* a, void* b, void* c, void* d, void* e, void* f, void* g, void* h) {
     // Timed while the flat profile is active (cross_profile_cost.h inactiveFor): the read before the copy and the hold after it, not the copy.
     cross_profile::Probe probe = cross_profile::enterSite(cross_profile::Site::VrSettingsCopy,
@@ -448,11 +445,12 @@ bool installOne(const uint8_t* base, const PinnedEntry& entry, void* replacement
 
 // For vr_ssaa_gate.cpp's build check: whether gameRva finds both entries (always on build 337337); the first it does not in
 // *firstMissing.
-bool vrWindowTrampolinesFound(uint32_t* firstMissing) {
-    return gameRvasFound(kEntryRvas, sizeof(kEntryRvas) / sizeof(kEntryRvas[0]), firstMissing);
+bool vrWindowTrampolinesFound(bool includesVr, uint32_t* firstMissing) {
+    return gameRvasFound(kCopyRvas, sizeof(kCopyRvas) / sizeof(kCopyRvas[0]), firstMissing) &&
+           (!includesVr || gameRvasFound(kRequestRvas, sizeof(kRequestRvas) / sizeof(kRequestRvas[0]), firstMissing));
 }
 
-void vrWindowTrampolinesInstall() {
+void vrWindowTrampolinesInstall(bool includesVr) {
     static bool done = false;
     if (done) return;
     done = true;
@@ -461,14 +459,20 @@ void vrWindowTrampolinesInstall() {
         Log::get().note("vr window: trampolines off: the game module could not be found");
         return;
     }
-    g_installTickMs.store(GetTickCount64(), std::memory_order_release);
-    refreshUserSize();
-    const bool req = installOne(base, kRequest, reinterpret_cast<void*>(&requestReplacement),
-                                reinterpret_cast<void**>(&g_requestOrig), &g_requestHook, "0x7ECC30 (mode request)");
+    bool req = false;
+    if (includesVr) {
+        g_installTickMs.store(GetTickCount64(), std::memory_order_release);
+        refreshUserSize();
+        req = installOne(base, kRequest, reinterpret_cast<void*>(&requestReplacement),
+                         reinterpret_cast<void**>(&g_requestOrig), &g_requestHook, "0x7ECC30 (mode request)");
+    }
     const bool copy = installOne(base, kCopy, reinterpret_cast<void*>(&copyReplacement),
                                  reinterpret_cast<void**>(&g_copyOrig), &g_copyHook, "0x2864310 (settings copy)");
-    Log::get().note("vr window: trampolines: 0x7ECC30 (mode request, window rewrite) %s; 0x2864310 (settings copy, hold) %s; DisplaySettings %ux%u; the display config save is not held (its field layout is not proven)",
-                    req ? "installed" : "not installed", copy ? "installed" : "not installed", g_userW.load(), g_userH.load());
+    if (includesVr)
+        Log::get().note("vr window: trampolines: 0x7ECC30 (mode request, window rewrite) %s; 0x2864310 (settings copy, hold) %s; DisplaySettings %ux%u; the display config save is not held (its field layout is not proven)",
+                        req ? "installed" : "not installed", copy ? "installed" : "not installed", g_userW.load(), g_userH.load());
+    else
+        Log::get().note("flat render scale: settings copy relay %s", copy ? "installed" : "refused");
 }
 
 }  // namespace edvr

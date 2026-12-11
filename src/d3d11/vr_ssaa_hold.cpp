@@ -3,13 +3,17 @@
 
 #include "vr_ssaa_gate.h"       // vrSsaaGateFrame: the frame number the instrument line carries
 #include "vr_ssaa_hold_math.h"
+#include "device_hook.h"  // flatSwitchAvailable: the flat profile needs the resize hook
 #include "ui_panel_scale.h"  // uiPanelScaleEarlyHooks: the setter and getter hooks, installed at DLL load
+#include "ui_sizing_math.h"  // the setter receiver and the live Supersampling bounds
 
+#include "../common/config.h"
 #include "../common/elite_graphics_folder.h"       // the Options\Graphics folder under %LOCALAPPDATA%
 #include "../common/game_build.h"                  // gameRva, gamePinMatches: build 337337's addresses, or an unknown build's by signature
 #include "../common/log.h"
 #include "../common/native_render_settings.h"      // edvrQueryNativeRenderSizing: the runtime's live VR session (eye sizes valid)
 #include "../common/runtime_profile.h"             // runtimeFlatProfile, runtimeFeaturesAllowed
+#include "../common/temporal_mode.h"
 
 #include <windows.h>
 
@@ -64,6 +68,8 @@ std::atomic<uint32_t> g_copyCalls{0};     // the settings copy relay's calls (th
 std::atomic<uint32_t> g_copyLines{0};     // the lines it logged (capped)
 std::atomic<uint32_t> g_copyLastKey{0xFFFFFFFFu};  // its last logged (allowed, live, arriving, wrote) and copied bits: a change logs
 std::atomic<uint32_t> g_copyLastBits{kNoneBits};
+std::atomic<int> g_lastBlockMode{-1};     // the previous copy's 3D mode (-1 none yet)
+std::atomic<uint64_t> g_flatCopyKey{0}; // change-only flat copy result and failure cause
 std::atomic<bool> g_modeKnown{false};     // Settings.xml's mode, read at the loader only (startup)
 std::atomic<int> g_mode{-1};
 std::atomic<bool> g_held{false};          // the field is held at 1.0 right now; the panel factor reads 1.0 then
@@ -199,6 +205,21 @@ void afterLoader(uintptr_t obj);
 
 // The VR profile allows the hold: never under the flat profile, and only where the runtime's features are on.
 bool holdAllowedNow() { return !runtimeFlatProfile() && runtimeFeaturesAllowed(); }
+
+float configuredFlatScale(ssaahold::FlatScaleCopyRoute route) {
+    if (route == ssaahold::FlatScaleCopyRoute::Game) return 0.0f;
+    const auto settings = Config::get().flatRenderSettings(route == ssaahold::FlatScaleCopyRoute::IncomingFlat);
+    return ssaahold::flatRenderScaleValue(ssaahold::parseFlatRenderScale(settings.scale),
+                                         temporalModeEnabled(settings.temporalMode), 0.0f);
+}
+
+bool flatScaleFitsContext(uintptr_t ctx, float scale, float* minimum = nullptr, float* maximum = nullptr) {
+    float lo = 0.0f, hi = 0.0f;
+    const bool read = ctx && readFloatGuarded(ctx + kUiSsOffMin, &lo) && readFloatGuarded(ctx + kUiSsOffMax, &hi);
+    if (minimum) *minimum = lo;
+    if (maximum) *maximum = hi;
+    return read && ssaahold::flatRenderScaleWithinBounds(scale, lo, hi);
+}
 
 bool loaderHoldThunk(void* a, void* b, void* c) {
     WrapperFn orig = g_wrapperOrig.load(std::memory_order_acquire);
@@ -387,12 +408,19 @@ void vrSsaaHoldShutdown() {
         g_slotWritten = false;
 }
 
-// The setter's value. The game's own value is remembered (restored on release); while the runtime's VR session is live, the value
-// passed on is 1.0 and the hold is on; otherwise the game's value passes unchanged.
-float vrSsaaHoldSetterValue(float requested) {
+// The setter remembers the game's value for the VR release. The last known
+// 3D-off copy allows the flat setting; the next sizing pass reads its own copy's mode.
+float vrSsaaHoldSetterValue(uintptr_t ctx, float requested) {
     g_gameBits.store(bitsOf(requested), std::memory_order_release);
-    if (g_slotState.load(std::memory_order_acquire) != 1 || !g_holdAllowed.load(std::memory_order_acquire)) return requested;
-    if (!g_vrLive.load(std::memory_order_acquire)) return requested;
+    if (g_slotState.load(std::memory_order_acquire) != 1) return requested;
+    if (!g_holdAllowed.load(std::memory_order_acquire) || !g_vrLive.load(std::memory_order_acquire)) {
+        if (runtimeFlatProfile() && runtimeScopeIncludesFlat() && flatSwitchAvailable() &&
+            g_lastBlockMode.load(std::memory_order_acquire) == 0) {
+            const float scale = configuredFlatScale(ssaahold::FlatScaleCopyRoute::ActiveFlat);
+            if (scale > 0.0f && flatScaleFitsContext(ctx, scale)) return scale;
+        }
+        return requested;
+    }
     const uint32_t bits = bitsOf(requested);
     g_held.store(true, std::memory_order_release);
     g_requestedBits.store(bits, std::memory_order_release);
@@ -483,7 +511,7 @@ void vrSsaaHoldProfileChanged() {
 
 // The copy's source block, for the instrument only (log): W copies 0x160 bytes of the active preset entry, [[ctx+0x33C8]+0x230] +
 // index*0x178 + 0x14 (index [obj+0x258], count [obj+0x228]), to ctx+0x3428, and a small header of the object (+0x30, +0x58..+0x80) to
-// ctx+0x33D0.. (read from 0x2864310..0x2861FEB, build 337337). Nothing in it is proven to hold the 3D mode; this logs which dwords change
+// ctx+0x33D0.. (read from settings-copy function 0x2864310, build 337337). Nothing in it is proven to hold the 3D mode; this logs which dwords change
 // between copies, so a 3D-on apply shows the mode field if it is there. Never written.
 constexpr uintptr_t kCtxSettingsObjOff = 0x33C8;
 constexpr uint32_t kBlockBytes = 0x160, kHeadFrom = 0x30, kHeadBytes = 0x54;  // object +0x30 .. +0x84
@@ -548,14 +576,9 @@ static bool readBlockMode(uintptr_t ctx, unsigned* mode) {
     return true;
 }
 
-static std::atomic<int> g_lastBlockMode{-1};  // the previous copy's block mode (-1 none yet): a rise from 0 is a 3D-on apply
-
-// The settings copy's hold (the W relay in vr_window_trampolines.cpp): after the game copies its settings into the render context,
-// the copied value is the game's own, and when the copy says 3D is on the field is set to 1.0 (the size writer reads it next). The source
-// block is not written. The decision is ssaahold::copyHolds: the block's own 3D mode when it reads (any profile, any live state, since the
-// apply runs 0.7 s before the profile switch and the runtime session never drops on a live switch), else the VR profile or an arriving
-// 3D-on with a live session. Every call is counted; a line is logged on the first calls and whenever the inputs, the result or the copied
-// value change (capped at 64), so the next log says what each sizing pass saw.
+// W copies the game's requested scale into the render context immediately
+// before Cobra sizes the scene. The destination gets the VR hold or flat
+// preset. The game's source remains the value to use when either override ends.
 void vrSsaaHoldAfterCopy(uintptr_t ctx) {
     if (!ctx || g_slotState.load(std::memory_order_acquire) != 1) return;
     const uint32_t call = g_copyCalls.fetch_add(1, std::memory_order_relaxed) + 1;
@@ -570,10 +593,14 @@ void vrSsaaHoldAfterCopy(uintptr_t ctx) {
     const bool modeKnown = readBlockMode(ctx, &blockMode);
     const int lastMode = g_lastBlockMode.exchange(modeKnown ? static_cast<int>(blockMode) : -1, std::memory_order_acq_rel);
     const bool modeRose = modeKnown && lastMode == 0 && blockMode != 0;
-    const bool holds = ssaahold::copyHolds(modeKnown, blockMode, modeRose, runtimeScopeIncludesVr(), runtimeFeaturesAllowed(), profileAllows,
+    const bool vrInScope = runtimeScopeIncludesVr();
+    const bool holds = ssaahold::copyHolds(modeKnown, blockMode, modeRose, vrInScope, runtimeFeaturesAllowed(), profileAllows,
                                            live, arriving);
     const bool allowed = holds;  // the instrument line's "hold allowed" is the decision
     int wrote = 0;  // 0 not written, 1 written 1.0, -1 write failed
+    float flatResult = 0.0f;
+    float flatMinimum = 0.0f, flatMaximum = 0.0f;
+    bool flatBoundsFit = true;
     if (holds) {
         if (writeFloatGuarded(ctx + kCtxSsOff, ssaahold::kHeldValue)) {
             wrote = 1;
@@ -584,11 +611,39 @@ void vrSsaaHoldAfterCopy(uintptr_t ctx) {
         }
     } else {
         g_copyHeld.store(false, std::memory_order_release);
+        const auto route = ssaahold::flatScaleCopyRoute(runtimeFlatProfile(), runtimeScopeIncludesFlat() && flatSwitchAvailable(),
+                                                        modeKnown, blockMode);
+        const float scale = haveCopied ? configuredFlatScale(route) : 0.0f;
+        if (scale > 0.0f) {
+            flatBoundsFit = flatScaleFitsContext(ctx, scale, &flatMinimum, &flatMaximum);
+            const bool applied = flatBoundsFit && (copied == scale || writeFloatGuarded(ctx + kCtxSsOff, scale));
+            flatResult = applied ? scale : -scale;
+            // The 3D-off copy can size flat before the profile switch. Its
+            // release must not overwrite the flat input with the prior VR value.
+            if (applied) g_held.store(false, std::memory_order_release);
+        }
     }
+    if (ssaahold::flatCopyLogChanged(g_flatCopyKey, flatResult, flatBoundsFit)) {
+        if (flatResult > 0.0f)
+            Log::get().note("flat render scale: settings copy applied %.6f (game requested %.4f)",
+                            static_cast<double>(flatResult), static_cast<double>(copied));
+        else if (flatResult < 0.0f && !flatBoundsFit)
+            Log::get().note("flat render scale: preset %.6f refused by unreadable or unsupported runtime bounds %.6g..%.6g; "
+                            "the copied game value %.4f remains",
+                            static_cast<double>(-flatResult), static_cast<double>(flatMinimum),
+                            static_cast<double>(flatMaximum), static_cast<double>(copied));
+        else if (flatResult < 0.0f)
+            Log::get().note("flat render scale: settings copy could not apply %.6f. The copied game value remains",
+                            static_cast<double>(-flatResult));
+        else
+            Log::get().note("flat render scale: settings copy released the flat override");
+    }
+    if (!vrInScope) return;
     // The instrument line.
     const uint32_t bits = haveCopied ? bitsOf(copied) : kNoneBits;
     const uint32_t key = (allowed ? 1u : 0u) | (live ? 2u : 0u) | (arriving ? 4u : 0u) | (wrote == 1 ? 8u : wrote < 0 ? 16u : 0u) |
-                         (profileAllows ? 32u : 0u) | (modeKnown ? 64u : 0u) | (modeRose ? 128u : 0u) | ((blockMode & 0x7u) << 8);
+                         (profileAllows ? 32u : 0u) | (modeKnown ? 64u : 0u) | (modeRose ? 128u : 0u) | ((blockMode & 0x7u) << 8) |
+                         (flatResult > 0.0f ? 2048u : flatResult < 0.0f ? 4096u : 0u) | (!flatBoundsFit ? 8192u : 0u);
     if (g_copyLines.load(std::memory_order_relaxed) < 64 &&
         (call <= 6 || key != g_copyLastKey.load(std::memory_order_relaxed) || bits != g_copyLastBits.load(std::memory_order_relaxed))) {
         g_copyLastKey.store(key, std::memory_order_relaxed);
@@ -602,7 +657,7 @@ void vrSsaaHoldAfterCopy(uintptr_t ctx) {
                         "%d), VR live %d; copied %s, %s; ctx 0x%llX",
                         call, vrSsaaGateFrame(), runtimeProfileName(), modeText, allowed ? 1 : 0, profileAllows ? 1 : 0, arriving ? 1 : 0,
                         live ? 1 : 0, copiedText,
-                        wrote == 1 ? "wrote 1.0" : wrote < 0 ? "write FAILED" : "wrote nothing (the sizing pass reads the copied value)",
+                        ssaahold::copyOutcomeText(wrote, flatResult, flatBoundsFit),
                         static_cast<unsigned long long>(ctx));
     }
     logCopyBlockChange(ctx, call);

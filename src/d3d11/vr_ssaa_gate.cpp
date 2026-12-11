@@ -24,9 +24,7 @@
 
 namespace edvr {
 
-// vr_window_trampolines.cpp's and vr_ssaa_hold.cpp's: whether gameRva finds every address they need (always on build 337337); the
-// first it does not in *firstMissing.
-bool vrWindowTrampolinesFound(uint32_t* firstMissing);
+// The hold's build check, owned by vr_ssaa_hold.cpp.
 bool vrSsaaHoldFound(uint32_t* firstMissing);
 
 namespace {
@@ -67,10 +65,10 @@ double nowSeconds() {
 // The game build: its PE header readable (gameBuildIdentity), and every address the trampolines this gate installs and the hold
 // need found (gameRva: build 337337's own; an unknown build's by signature). *missing: the first that was not, 0 when the header
 // was unreadable.
-bool gameBuildChecked(uint32_t* missing) {
+bool gameBuildChecked(bool includesVr, uint32_t* missing) {
     *missing = 0;
     if (!GetModuleHandleW(nullptr) || !gameBuildIdentity(nullptr, nullptr)) return false;
-    return vrWindowTrampolinesFound(missing) && vrSsaaHoldFound(missing);
+    return vrWindowTrampolinesFound(includesVr, missing) && vrSsaaHoldFound(missing);
 }
 
 // A small text file, read whole. False when missing or over 1 MB.
@@ -122,8 +120,9 @@ std::string narrow(const std::wstring& w) {
 void vrSsaaGateStartup() {
     bool expected = false;
     if (!g_started.compare_exchange_strong(expected, true, std::memory_order_acq_rel)) return;
+    const bool includesVr = runtimeScopeIncludesVr();
     uint32_t missing = 0;
-    if (!gameBuildChecked(&missing)) {
+    if (!gameBuildChecked(includesVr, &missing)) {
         if (missing)
             Log::get().note("vr ssaa gate: %s, and 0x%X in build 337337 was not found by signature; instruments off", gameBuildText(),
                             missing);
@@ -134,14 +133,7 @@ void vrSsaaGateStartup() {
     }
     vrSsaaHoldReport();
     g_on.store(true, std::memory_order_release);
-    // The game's mode request (window rewrite) and settings copy (hold) are installed for the VR scope. A flat-only install hooks
-    // neither: the game's requests pass untouched there (vr_window_trampolines.cpp checks the profile again on each call).
-    if (runtimeScopeIncludesVr()) {
-        vrWindowTrampolinesInstall();
-    } else {
-        Log::get().note("vr window: trampolines not installed: %s profile, install scope flat (the game's mode request and settings copy are not touched)",
-                        runtimeProfileName());
-    }
+    if (includesVr || runtimeScopeIncludesFlat()) vrWindowTrampolinesInstall(includesVr);
 
     // Settings.xml names the 3D mode (the live value is not located in this step; see the line below).
     wchar_t appdata[MAX_PATH] = {};

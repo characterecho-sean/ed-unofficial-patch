@@ -429,8 +429,8 @@ void getterNoteImpl(void* self) {
         vrSsaaHoldNoteContext(ctx);
     }
     g_getterSeen.store(true, std::memory_order_relaxed);
-    float cur = 0.0f;  // log only: the first getter read's value (the getter returns ctx+0x3564)
-    if (ctx && vrSsaaGateGetterPending() && readFloatAt(ctx + kUiSsOffCur, &cur)) vrSsaaGateNoteGetter(cur);
+    float current = 0.0f;  // Log the field once; the getter itself returns Cobra's applied value unchanged.
+    if (ctx && vrSsaaGateGetterPending() && readFloatAt(ctx + kUiSsOffCur, &current)) vrSsaaGateNoteGetter(current);
 }
 
 // SEH around each (no destructors in any of them; a fault in the game's memory must not become the game's crash).
@@ -449,10 +449,11 @@ std::atomic<GetterFn> g_origGetter{nullptr};
 void setterBeforeThunk(void* self, float x) { setterBeforeImpl(self, x); }
 void setterAfterThunk(void* self, float x) { setterAfterImpl(self, x); }
 void getterNoteThunk(void* self, float) { getterNoteImpl(self); }
-
 void __fastcall hookedSetter(void* self, float x) {
     modeWatchHint(ModeHint::Setter);  // the mode watch re-reads Settings.xml now (mode_watch.h); the setter is how Supersampling is set
-    x = vrSsaaHoldSetterValue(x);  // the Supersampling hold (vr_ssaa_hold.h): 1.0 while the 3D mode is on, else the game's value
+    uintptr_t ctx = 0;
+    if (!readGame(reinterpret_cast<const uint8_t*>(self) + kUiSsCtxFromThis, &ctx, sizeof(ctx))) ctx = 0;
+    x = vrSsaaHoldSetterValue(ctx, x);  // the shared owner chooses a preset only within this context's live bounds
     guardedRun(setterBeforeThunk, self, x);
     const SetterFn orig = g_origSetter.load(std::memory_order_acquire);
     if (orig) orig(self, x);

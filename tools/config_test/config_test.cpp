@@ -1521,6 +1521,26 @@ static void switchProfileCases(const std::wstring& scratch) {
         return cfg.switchProfile();
     };
 
+    {
+        const std::wstring dir = freshDir(L"_incoming_flat_scale");
+        if (!writeIni(dir, "[fix]\r\nrender_scale = quality\r\ntemporal_aa = dlss\r\n", L"edup-flat.ini") ||
+            !writeIni(dir, "[fix]\r\nrender_scale = game\r\ntemporal_aa = on\r\n", L"edup.ini")) {
+            fail("incoming flat render scale fixtures", "could not write them");
+        } else {
+            cfg.init(dir);
+            toProfile(RuntimeProfile::Vr);
+            const auto incoming = cfg.flatRenderSettings(true);
+            switchCheck(incoming.scale == "quality" && incoming.temporalMode == "dlss",
+                        "the first flat sizing pass can read the incoming profile", incoming.scale + " / " + incoming.temporalMode);
+            switchCheck(runtimeVrProfile() && cfg.requestedTemporalMode() == "on" && std::string(cfg.iniName()) == "edup.ini",
+                        "reading incoming flat settings leaves active VR settings intact", cfg.iniName());
+            toProfile(RuntimeProfile::Flat);
+            const auto flat = cfg.flatRenderSettings(false);
+            switchCheck(flat.scale == "quality" && flat.temporalMode == "dlss",
+                        "the committed flat profile has the same settings", flat.scale + " / " + flat.temporalMode);
+        }
+    }
+
     // flat present (A), then VR (B): each switch lands on its own file, and a switch bumps the generation once.
     {
         const std::wstring dir = freshDir(L"_switch_flat_then_vr");

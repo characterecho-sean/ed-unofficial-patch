@@ -3202,8 +3202,11 @@ void buildContent(MenuContent& c) {
                         body += "This GPU makes up to " + std::to_string(xessFgMaxGeneratedFrames()) + " per frame.  ";
                 }
                 if (!openxrScaleRow) {
+                    const bool flatRenderScale = runtimeFlatProfile() && std::strcmp(d.section, "fix") == 0 &&
+                                                 std::strcmp(d.key, "render_scale") == 0;
                     body += std::string("Shipped ") + displayValue(d, d.shipped) + ".  " +
-                            (d.applies == 1   ? "Applies at once."
+                            (flatRenderScale  ? "Applies on Elite's next graphics Apply."
+                             : d.applies == 1 ? "Applies at once."
                              : d.applies == 2 ? "Takes effect at the next launch."
                                               : "When it applies is not documented.");
                 }

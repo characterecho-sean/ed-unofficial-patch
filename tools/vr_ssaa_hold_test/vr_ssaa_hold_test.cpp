@@ -202,6 +202,68 @@ void decideCases() {
     check(!copyHolds(false, 0, false, true, true, false, true, false), "block unreadable, flat, live, not arriving: no hold");
 }
 
+void flatScaleCases() {
+    using namespace edvr::ssaahold;
+    check(std::strcmp(copyOutcomeText(0, -0.5f, false), "flat render scale refused by runtime bounds") == 0,
+          "a bounds refusal reports no failed write");
+    check(std::strcmp(copyOutcomeText(0, -0.5f, true), "flat render scale write FAILED") == 0,
+          "a failed flat write reports a write failure");
+    check(std::strcmp(copyOutcomeText(0, 0.5f, true), "applied flat render scale") == 0 &&
+          std::strcmp(copyOutcomeText(0, 0.0f, true), "wrote nothing (the sizing pass reads the copied value)") == 0 &&
+          std::strcmp(copyOutcomeText(1, 0.0f, true), "wrote 1.0") == 0 &&
+          std::strcmp(copyOutcomeText(-1, 0.0f, true), "write FAILED") == 0,
+          "applied, released and VR write outcomes retain their descriptions");
+    std::atomic<uint64_t> flatLogState{0};
+    check(flatCopyLogChanged(flatLogState, -0.5f, false), "flat bounds refusal emits a diagnostic");
+    check(flatCopyLogChanged(flatLogState, -0.5f, true), "same-preset write failure after bounds refusal emits a diagnostic");
+    check(!flatCopyLogChanged(flatLogState, -0.5f, true), "repeated flat write failure is suppressed");
+    check(flatCopyLogChanged(flatLogState, -0.5f, false), "same-preset bounds refusal after write failure emits a diagnostic");
+    check(flatCopyLogChanged(flatLogState, -1.0f, false), "different refused preset emits a diagnostic");
+    check(flatCopyLogChanged(flatLogState, 1.0f, true), "applied preset after refusal emits a diagnostic");
+    check(flatCopyLogChanged(flatLogState, 0.0f, true) && !flatCopyLogChanged(flatLogState, 0.0f, true),
+          "released override emits once");
+    const auto configuredValue = [](const char* preset) { return flatRenderScaleValue(parseFlatRenderScale(preset), true, 0.75f); };
+    check(same(configuredValue("native"), 1.0f), "flat Native renders at display scale");
+    check(same(configuredValue("quality"), 0.6666667f), "flat Quality renders at two thirds");
+    check(same(configuredValue("balanced"), 0.58f), "flat Balanced renders at 58 percent");
+    check(same(configuredValue("performance"), 0.5f), "flat Performance renders at half scale");
+    check(same(configuredValue("ultra_performance"), 0.3333333f), "flat Ultra Performance renders at one third");
+    check(same(configuredValue("game"), 0.75f), "flat Game keeps the game's Supersampling");
+    check(same(configuredValue(""), 0.75f), "an omitted preset keeps the game's Supersampling");
+
+    constexpr float newGameValue = 1.25f;
+    check(same(flatRenderScaleValue(FlatRenderScale::Quality, true, newGameValue), 0.6666667f) &&
+          same(flatRenderScaleValue(FlatRenderScale::Quality, false, newGameValue), newGameValue),
+          "turning temporal AA off gives the next apply the game's latest Supersampling");
+    check(same(flatRenderScaleValue(FlatRenderScale::Game, true, newGameValue), newGameValue),
+          "reloading as Game returns the most recent game value");
+
+    check(same(flatRenderScaleValue(FlatRenderScale::Performance, true, 0.75f, 0.5f, 0.5f), 0.5f),
+          "a preset exactly on both runtime bounds is accepted");
+    check(same(flatRenderScaleValue(FlatRenderScale::Balanced, true, 0.75f, 1.1920929e-7f, 3.402823466e+38f), 0.58f),
+          "Cobra's default finite float bounds preserve the chosen ratio");
+    check(same(flatRenderScaleValue(FlatRenderScale::UltraPerformance, true, 0.75f, 0.5f, 2.0f), 0.75f),
+          "a preset below Cobra's current minimum keeps the game's value");
+    check(same(flatRenderScaleValue(FlatRenderScale::Native, true, 0.75f, 0.25f, 0.9f), 0.75f),
+          "a preset above Cobra's current maximum keeps the game's value");
+    check(same(flatRenderScaleValue(FlatRenderScale::Quality, true, 0.75f, 1.0f, 0.5f), 0.75f) &&
+          same(flatRenderScaleValue(FlatRenderScale::Quality, true, 0.75f, NAN, 2.0f), 0.75f) &&
+          same(flatRenderScaleValue(FlatRenderScale::Quality, true, 0.75f, 0.0f, INFINITY), 0.75f),
+          "invalid runtime bounds cannot activate a flat preset");
+
+    check(flatScaleCopyRoute(true, true, true, 0) == FlatScaleCopyRoute::ActiveFlat,
+          "an active flat sizing pass uses its current flat settings");
+    check(flatScaleCopyRoute(false, true, true, 0) == FlatScaleCopyRoute::IncomingFlat,
+          "the 3D-off sizing pass uses incoming flat settings before profile commit");
+    check(flatScaleCopyRoute(true, true, true, 4) == FlatScaleCopyRoute::Game &&
+          copyHolds(true, 4, true, true, true, false, false, false),
+          "the 3D-on sizing pass keeps the VR 1.0 hold while the flat profile is still active");
+    check(flatScaleCopyRoute(true, true, false, 0) == FlatScaleCopyRoute::Game,
+          "an unreadable copy cannot activate flat scaling during a 3D-on apply");
+    check(flatScaleCopyRoute(false, false, true, 0) == FlatScaleCopyRoute::Game,
+          "a 3D-off apply with no flat in scope keeps the game's value");
+}
+
 void toastCases() {
     char buf[160] = {};
     const int n = edvr::ssaahold::formatHoldToast(buf, sizeof(buf), 0.85f);
@@ -537,15 +599,20 @@ void installCases() {
     check(!install("test: not found") && edvr::g_requestOrig == nullptr && edvr::g_installTarget == nullptr,
           "issue 124: an entry not found by signature is refused, nothing hooked");
     uint32_t missing = 0;
-    check(!edvr::vrWindowTrampolinesFound(&missing) && missing == edvr::kRequestRva,
+    check(!edvr::vrWindowTrampolinesFound(true, &missing) && missing == edvr::kRequestRva,
           "issue 124: the gate's check names the entry that was not found");
+    check(edvr::vrWindowTrampolinesFound(false, &missing),
+          "flat-only scope can hook the settings copy without a window-request target");
+    edvr::g_stubLost = edvr::kCopyRva;
+    check(!edvr::vrWindowTrampolinesFound(false, &missing) && missing == edvr::kCopyRva,
+          "flat-only scope refuses an unresolved settings-copy target");
     edvr::g_stubLost = 0;
     edvr::g_stubShift = kShift;
     check(!install("test: moved, bytes not there") && edvr::g_installTarget == nullptr,
           "issue 124: an entry found by signature whose bytes are not the pin is refused, nothing hooked");
     std::memcpy(image.data() + edvr::kRequestRva + kShift, edvr::kRequestBytes, sizeof(edvr::kRequestBytes));
     check(install("test: moved") && edvr::g_installTarget == static_cast<void*>(image.data() + edvr::kRequestRva + kShift) &&
-              edvr::vrWindowTrampolinesFound(&missing) && missing == 0,
+              edvr::vrWindowTrampolinesFound(true, &missing) && missing == 0,
           "issue 124: an entry found by signature on an unknown build is hooked at the address found");
     edvr::g_stubKnown = true;
     edvr::g_stubShift = 0;
@@ -566,6 +633,7 @@ int main(int argc, char** argv) {
     }
     parseCases();
     decideCases();
+    flatScaleCases();
     toastCases();
     displayConfigCases();
     windowFlatCases();
@@ -578,6 +646,6 @@ int main(int argc, char** argv) {
         return 1;
     }
     std::printf("PASS: %d vr ssaa hold checks (Settings.xml mode parse, held value by profile and mode, the toast, the display config "
-                "guard, the window request by profile, the install ordering)\n", g_checks);
+                "guard, the window request by profile, install ordering, flat render scale)\n", g_checks);
     return 0;
 }

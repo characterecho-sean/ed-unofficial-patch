@@ -2,9 +2,13 @@
 // drives every function here, and the DLL calls the very same ones.
 #pragma once
 
+#include <atomic>
+#include <cstdint>
 #include <cstddef>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <string_view>
 
 #include "../common/stereo_mode.h"
 
@@ -15,6 +19,69 @@ using edvr::parseStereoscopicMode;
 
 // The value the game's Supersampling is held at while Elite's 3D mode is on: HMD Image Quality is then the only render control.
 constexpr float kHeldValue = 1.0f;
+
+enum class FlatRenderScale { Game, Native, Quality, Balanced, Performance, UltraPerformance };
+enum class FlatScaleCopyRoute { Game, ActiveFlat, IncomingFlat };
+
+// Emit a flat copy diagnostic only when its result or failure cause changes.
+inline bool flatCopyLogChanged(std::atomic<uint64_t>& previous, float result, bool boundsFit) {
+    uint32_t bits = 0;
+    std::memcpy(&bits, &result, sizeof(bits));
+    const uint64_t key = bits | (uint64_t(result < 0.0f && !boundsFit) << 32);
+    return previous.exchange(key, std::memory_order_acq_rel) != key;
+}
+
+// Describe the copy outcome without calling a bounds refusal a failed write.
+inline const char* copyOutcomeText(int wrote, float flatResult, bool flatBoundsFit) {
+    return wrote == 1 ? "wrote 1.0" : wrote < 0 ? "write FAILED" : flatResult > 0.0f ? "applied flat render scale" :
+           flatResult < 0.0f && !flatBoundsFit ? "flat render scale refused by runtime bounds" :
+           flatResult < 0.0f ? "flat render scale write FAILED" : "wrote nothing (the sizing pass reads the copied value)";
+}
+
+// Cobra converts the scale to pixel dimensions. Quality and Ultra Performance
+// use the exact fractions behind the nominal 0.67x and 0.33x labels.
+// A zero ratio leaves the game's Supersampling in control.
+constexpr float flatRenderScaleRatio(FlatRenderScale scale) {
+    switch (scale) {
+        case FlatRenderScale::Native: return 1.0f;
+        case FlatRenderScale::Quality: return 2.0f / 3.0f;
+        case FlatRenderScale::Balanced: return 0.58f;
+        case FlatRenderScale::Performance: return 0.5f;
+        case FlatRenderScale::UltraPerformance: return 1.0f / 3.0f;
+        case FlatRenderScale::Game: return 0.0f;
+    }
+    return 0.0f;
+}
+
+inline FlatRenderScale parseFlatRenderScale(std::string_view text) {
+    if (text == "native") return FlatRenderScale::Native;
+    if (text == "quality") return FlatRenderScale::Quality;
+    if (text == "balanced") return FlatRenderScale::Balanced;
+    if (text == "performance") return FlatRenderScale::Performance;
+    if (text == "ultra_performance") return FlatRenderScale::UltraPerformance;
+    return FlatRenderScale::Game;
+}
+
+// The copy bypasses Cobra's setter, so it must respect the same live bounds.
+// Keep the game's value if an exact preset cannot be applied; do not silently
+// substitute a different ratio or trust an unreadable/non-finite range.
+inline bool flatRenderScaleWithinBounds(float ratio, float minimum, float maximum) {
+    return std::isfinite(minimum) && std::isfinite(maximum) && minimum >= 0.0f && maximum >= minimum &&
+           ratio > 0.0f && ratio >= minimum && ratio <= maximum;
+}
+
+inline float flatRenderScaleValue(FlatRenderScale scale, bool temporalEnabled, float requested,
+                                  float minimum = 0.0f, float maximum = 1.0f) {
+    const float ratio = flatRenderScaleRatio(scale);
+    return temporalEnabled && flatRenderScaleWithinBounds(ratio, minimum, maximum) ? ratio : requested;
+}
+
+// The block's 3D mode leads the profile switch. During a 3D-off apply
+// the sizing pass can already need the incoming flat file's setting.
+inline FlatScaleCopyRoute flatScaleCopyRoute(bool activeFlat, bool flatAvailable, bool modeKnown, unsigned mode) {
+    if (!flatAvailable || !modeKnown || mode != 0) return FlatScaleCopyRoute::Game;
+    return activeFlat ? FlatScaleCopyRoute::ActiveFlat : FlatScaleCopyRoute::IncomingFlat;
+}
 
 // The one decision the loader and the setter both take. holdAllowed is the VR profile (the flat profile is never held); modeKnown
 // says Settings.xml's mode was read. Held only when all of that holds and the mode is not 0 (off).

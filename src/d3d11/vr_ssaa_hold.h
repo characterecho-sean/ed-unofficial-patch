@@ -1,6 +1,7 @@
 // The VR Supersampling hold (docs/vr-supersampling-gate-2026-10-10.md). While the runtime's VR session is live, the game's Supersampling
 // field (render context +0x3564, the value every sizing and shader consumer reads) is held at 1.0, so HMD Image Quality is the only
-// render control in VR. When the session ends, the game's own value is restored, so flat uses the user's Supersampling.
+// render control in VR. Flat keeps the game's Supersampling by default, and
+// can substitute a preset on the same setter and settings-copy paths.
 //
 // THE LIVE DECISION. "VR active" is the runtime's published render sizing (edvrQueryNativeRenderSizing, valid == 1), set when an OpenXR
 // session has its eye sizes and cleared at teardown (native_runtime_host.h). Settings.xml's <StereoscopicMode> is read only at startup,
@@ -36,8 +37,8 @@ void vrSsaaHoldReport();
 // DLL unload: the loader's slot is put back. Idempotent.
 void vrSsaaHoldShutdown();
 
-// The setter's value: 1.0 while VR is live (and the game's value is remembered), the requested value otherwise.
-float vrSsaaHoldSetterValue(float requested);
+// The setter's value: VR hold, flat preset, or the game's requested value.
+float vrSsaaHoldSetterValue(uintptr_t ctx, float requested);
 
 // Whether the field is held at 1.0 right now (the panel factor reads 1.0 then). Lock-free.
 bool vrSsaaHoldActive();
@@ -50,7 +51,8 @@ void vrSsaaHoldFrameBoundary();
 // Called at a profile switch, render thread, frame boundary: the hold follows the active profile, not only the live VR session.
 void vrSsaaHoldProfileChanged();
 
-// The settings copy's hold (called from the W relay with the render context, after the copy). Holds 1.0 when the copied block's 3D mode (settings object +0x30) is on, whatever the profile and the session (vr_ssaa_hold_math.h copyHolds).
+// Called from the W relay after the settings copy. Applies the VR hold or
+// flat preset using the copied 3D mode before Cobra sizes the scene.
 void vrSsaaHoldAfterCopy(uintptr_t ctx);
 
 // ui_panel_scale.cpp's setter and getter thunks: the render context the call was made on.
