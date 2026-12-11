@@ -1,4 +1,5 @@
 #include "shared_texture_transfer.h"
+#include "shared_texture_transfer_state.h"
 
 #include "immediate_executor.h"
 #include "gpu_work_observer.h"
@@ -80,17 +81,15 @@ HRESULT timeoutResult() noexcept {
 
 }  // namespace
 
-struct SharedTextureTransfer::Impl final {
-  enum class Stage { None, ConsumerAcquire };
-
-  explicit Impl() : owner(std::this_thread::get_id()) {}
+struct SharedTextureTransfer::Transport final {
+  explicit Transport() : owner(std::this_thread::get_id()) {}
 
   bool onOwner() const noexcept {
     return owner == std::this_thread::get_id();
   }
 
   bool hasResources() const noexcept {
-    return sharedProducer && sharedConsumer && privateTexture &&
+    return sharedProducer && sharedConsumer &&
         producerMutex && consumerMutex && consumerEvent;
   }
 
@@ -98,7 +97,7 @@ struct SharedTextureTransfer::Impl final {
     consumerEvent.Reset();
     consumerMutex.Reset();
     producerMutex.Reset();
-    privateTexture.Reset();
+    pendingTexture.Reset();
     sharedConsumer.Reset();
     sharedProducer.Reset();
     sourceWidth = sourceHeight = 0;
@@ -108,7 +107,7 @@ struct SharedTextureTransfer::Impl final {
   HRESULT validateInitialize(ID3D11Device* producerDevice,
                              ID3D11Device* consumerDevice,
                              ImmediateExecutor* executor) noexcept {
-    if (!onOwner() || initialized || pendingStage != Stage::None || faulted ||
+    if (!onOwner() || initialized || state.pending() || state.faulted ||
         !producerDevice || !consumerDevice || !executor ||
         sameDevice(producerDevice, consumerDevice) ||
         (producerDevice->GetCreationFlags() & D3D11_CREATE_DEVICE_SINGLETHREADED) ||
@@ -171,9 +170,6 @@ struct SharedTextureTransfer::Impl final {
     sharedDescription.CPUAccessFlags = 0;
     sharedDescription.MiscFlags = D3D11_RESOURCE_MISC_SHARED_NTHANDLE |
         D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX;
-    D3D11_TEXTURE2D_DESC privateDescription = sharedDescription;
-    privateDescription.Format = choice.privateFormat;
-    privateDescription.MiscFlags = 0;
 
     ComPtr<ID3D11Texture2D> nextSharedProducer;
     ComPtr<IDXGIKeyedMutex> nextProducerMutex;
@@ -207,7 +203,6 @@ struct SharedTextureTransfer::Impl final {
 
     ComPtr<ID3D11Texture2D> nextSharedConsumer;
     ComPtr<IDXGIKeyedMutex> nextConsumerMutex;
-    ComPtr<ID3D11Texture2D> nextPrivate;
     ComPtr<ID3D11Query> nextEvent;
     HRESULT result = consumerDevice1->OpenSharedResource1(
         nextHandle, IID_PPV_ARGS(&nextSharedConsumer));
@@ -215,14 +210,12 @@ struct SharedTextureTransfer::Impl final {
     nextHandle = nullptr;
     if (result == S_OK && nextSharedConsumer)
       result = nextSharedConsumer.As(&nextConsumerMutex);
-    if (result == S_OK && nextConsumerMutex)
-      result = consumer->CreateTexture2D(&privateDescription, nullptr, &nextPrivate);
-    if (result == S_OK && nextPrivate) {
+    if (result == S_OK && nextConsumerMutex) {
       const D3D11_QUERY_DESC queryDescription{D3D11_QUERY_EVENT, 0};
       result = consumer->CreateQuery(&queryDescription, &nextEvent);
     }
     if (result != S_OK || !nextSharedConsumer || !nextConsumerMutex ||
-        !nextPrivate || !nextEvent) {
+        !nextEvent) {
       if (nextHandle) CloseHandle(nextHandle);
       return result == S_OK ? E_FAIL : result;
     }
@@ -233,7 +226,6 @@ struct SharedTextureTransfer::Impl final {
     clearResources();
     sharedProducer = std::move(nextSharedProducer);
     sharedConsumer = std::move(nextSharedConsumer);
-    privateTexture = std::move(nextPrivate);
     producerMutex = std::move(nextProducerMutex);
     consumerMutex = std::move(nextConsumerMutex);
     consumerEvent = std::move(nextEvent);
@@ -243,14 +235,9 @@ struct SharedTextureTransfer::Impl final {
     return S_OK;
   }
 
-  HRESULT publish(ID3D11Texture2D*& output) noexcept {
-    if (!privateTexture) return E_FAIL;
-    output = privateTexture.Get();
-    return S_OK;
-  }
-
   HRESULT producerCopy(ID3D11Texture2D* source, DWORD timeoutMs,
-                       TransferWallTimes* times, ProducerGpuTiming* producerTiming) noexcept {
+                       TransferWallTimes* times, ProducerGpuTiming* producerTiming,
+                       const void* slot, ID3D11Texture2D* destination) noexcept {
     if (!source || !hasResources()) return E_INVALIDARG;
     HRESULT mutexResult = E_FAIL;
     bool callbackRan = false;
@@ -277,35 +264,34 @@ struct SharedTextureTransfer::Impl final {
       });
     } catch (...) {}
     if (!callbackRan) return E_ABORT;
-    if (!callbackCompleted) { faulted = true; return E_FAIL; }
+    if (!callbackCompleted) { state.faulted = true; return E_FAIL; }
     if (mutexResult == WAIT_TIMEOUT) {
-      pendingStage = Stage::None;
       return mutexResult;
     }
     if (mutexResult != S_OK) {
-      faulted = true;
+      state.faulted = true;
       return mutexResult;
     }
-    pendingStage = Stage::ConsumerAcquire;
+    state.pendingOwner = slot;
+    pendingTexture = destination;
     return S_OK;
   }
 
   HRESULT consume(DWORD timeoutMs, GpuWorkObserver* observer = nullptr, unsigned phase = 0,
                   TransferWallTimes* times = nullptr) noexcept {
-    if (!hasResources() || pendingStage != Stage::ConsumerAcquire) return E_INVALIDARG;
+    if (!hasResources() || !state.pending()) return E_INVALIDARG;
     HRESULT mutexResult;
     { SubmissionWallScope measured(times?&times->consumerAcquire:nullptr);
       mutexResult = consumerMutex->AcquireSync(1, timeoutMs); }
     if (mutexResult == WAIT_TIMEOUT) {
-      pendingStage = Stage::ConsumerAcquire;
       return mutexResult;
     }
     if (mutexResult != S_OK) {
-      faulted = true;
+      state.faulted = true;
       return mutexResult;
     }
     if(observer) observer->beginGpuWork(phase, consumerContext.Get());
-    consumerContext->CopyResource(privateTexture.Get(), sharedConsumer.Get());
+    consumerContext->CopyResource(pendingTexture.Get(), sharedConsumer.Get());
     if(observer) observer->endGpuWork(phase, consumerContext.Get());
     { SubmissionWallScope measured(times?&times->consumerFlush:nullptr);
       consumerContext->Flush(); }
@@ -313,27 +299,18 @@ struct SharedTextureTransfer::Impl final {
     const HRESULT releaseResult = consumerMutex->ReleaseSync(0);
     mutexResult = deviceResult == S_OK ? releaseResult : deviceResult;
     if (mutexResult != S_OK) {
-      faulted = true;
+      state.faulted = true;
       return mutexResult;
     }
-    pendingStage = Stage::None;
+    state.pendingOwner = nullptr;
+    pendingTexture.Reset();
     return S_OK;
-  }
-
-  HRESULT receiveInternal(ID3D11Texture2D*& output, DWORD timeoutMs,
-                          GpuWorkObserver* observer = nullptr, unsigned phase = 0,
-                          TransferWallTimes* times = nullptr) noexcept {
-    output = nullptr;
-    if (pendingStage != Stage::ConsumerAcquire) return E_UNEXPECTED;
-    const HRESULT consumed = consume(timeoutMs, observer, phase, times);
-    if (consumed != S_OK) return consumed;
-    return publish(output);
   }
 
   HRESULT drainConsumer(DWORD timeoutMs) noexcept {
     if (!hasResources()) return S_OK;
     if (!consumerContext || !consumerEvent) {
-      faulted = true;
+      state.faulted = true;
       return E_FAIL;
     }
     consumerContext->End(consumerEvent.Get());
@@ -342,7 +319,7 @@ struct SharedTextureTransfer::Impl final {
     for (;;) {
       const HRESULT deviceResult = consumer->GetDeviceRemovedReason();
       if (deviceResult != S_OK) {
-        faulted = true;
+        state.faulted = true;
         return deviceResult;
       }
       BOOL complete = FALSE;
@@ -353,7 +330,7 @@ struct SharedTextureTransfer::Impl final {
           consumerEvent.Get(), &complete, sizeof(complete), 0);
       if (result == S_OK && complete) return S_OK;
       if (FAILED(result)) {
-        faulted = true;
+        state.faulted = true;
         return result;
       }
       if (GetTickCount64() - started >= timeoutMs) return timeoutResult();
@@ -365,16 +342,16 @@ struct SharedTextureTransfer::Impl final {
     if (!onOwner()) return E_ACCESSDENIED;
     if (timeoutMs == INFINITE) return E_INVALIDARG;
     if (!initialized) return S_OK;
-    if (faulted) return E_FAIL;
-    if (pendingStage == Stage::ConsumerAcquire) {
-      ID3D11Texture2D* ignored = nullptr;
-      const HRESULT received = receiveInternal(ignored, timeoutMs);
+    if (state.faulted) return E_FAIL;
+    if (state.pending()) {
+      const HRESULT received = consume(timeoutMs);
       if (received != S_OK) return received == WAIT_TIMEOUT ? E_PENDING : received;
     }
     const HRESULT drained = drainConsumer(timeoutMs);
     if (drained != S_OK) return drained;
     clearResources();
-    pendingStage = Stage::None;
+    state.pendingOwner = nullptr;
+    pendingTexture.Reset();
     consumerDevice1.Reset();
     consumerContext.Reset();
     producerContext.Reset();
@@ -393,11 +370,10 @@ struct SharedTextureTransfer::Impl final {
   ComPtr<ID3D11Device1> consumerDevice1;
   ImmediateExecutor* producerExecutor = nullptr;
   bool initialized = false;
-  bool faulted = false;
-  Stage pendingStage = Stage::None;
+  SharedTextureTransferState state;
   ComPtr<ID3D11Texture2D> sharedProducer;
   ComPtr<ID3D11Texture2D> sharedConsumer;
-  ComPtr<ID3D11Texture2D> privateTexture;
+  ComPtr<ID3D11Texture2D> pendingTexture;
   ComPtr<IDXGIKeyedMutex> producerMutex;
   ComPtr<IDXGIKeyedMutex> consumerMutex;
   ComPtr<ID3D11Query> consumerEvent;
@@ -405,21 +381,79 @@ struct SharedTextureTransfer::Impl final {
   PixelFamily sourceFamily = PixelFamily::RGBA8;
 };
 
+struct SharedTextureTransfer::Impl final {
+  const std::thread::id owner = std::this_thread::get_id();
+  std::shared_ptr<Transport> transport;
+  ComPtr<ID3D11Texture2D> privateTexture;
+
+  bool onOwner() const noexcept { return owner == std::this_thread::get_id(); }
+
+  HRESULT prepareTexture(const D3D11_TEXTURE2D_DESC& source,
+                         const FormatChoice& choice, DWORD timeoutMs) noexcept {
+    if (privateTexture) {
+      D3D11_TEXTURE2D_DESC old{};
+      privateTexture->GetDesc(&old);
+      if (old.Width == source.Width && old.Height == source.Height &&
+          old.Format == choice.privateFormat) return S_OK;
+    }
+    D3D11_TEXTURE2D_DESC description = source;
+    description.Format = choice.privateFormat;
+    description.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+    description.MiscFlags = 0;
+    ComPtr<ID3D11Texture2D> next;
+    const HRESULT result = transport->consumer->CreateTexture2D(&description, nullptr, &next);
+    if (result != S_OK || !next) return result == S_OK ? E_FAIL : result;
+    // The transport's event covers commands from both capture slots, including
+    // stereo reads of the private texture being replaced.
+    if (privateTexture) {
+      const HRESULT drained = transport->drainConsumer(timeoutMs);
+      if (drained != S_OK) return drained;
+    }
+    privateTexture = std::move(next);
+    return S_OK;
+  }
+};
+
 SharedTextureTransfer::SharedTextureTransfer() : impl_(new Impl()) {}
 
 SharedTextureTransfer::~SharedTextureTransfer() {
-  if (impl_ && impl_->initialized) std::terminate();
+  if (impl_ && impl_->transport) std::terminate();
 }
 
 HRESULT SharedTextureTransfer::initialize(ID3D11Device* producer,
                                           ID3D11Device* consumer,
                                           ImmediateExecutor* producerExecutor) noexcept {
-  if (!impl_) return E_FAIL;
+  if (!impl_ || !impl_->onOwner()) return E_ACCESSDENIED;
+  if (impl_->transport) return E_INVALIDARG;
   try {
-    return impl_->validateInitialize(producer, consumer, producerExecutor);
+    auto transport = std::make_shared<Transport>();
+    const HRESULT result = transport->validateInitialize(producer, consumer, producerExecutor);
+    if (result == S_OK) impl_->transport = std::move(transport);
+    return result;
   } catch (...) {
     return E_FAIL;
   }
+}
+
+HRESULT SharedTextureTransfer::initializeShared(SharedTextureTransfer& other) noexcept {
+  if (!impl_ || !impl_->onOwner() || !other.impl_ || !other.impl_->onOwner())
+    return E_ACCESSDENIED;
+  if (impl_->transport || !other.impl_->transport) return E_INVALIDARG;
+  if (!other.impl_->transport->state.ready()) return E_PENDING;
+  impl_->transport = other.impl_->transport;
+  return S_OK;
+}
+
+bool SharedTextureTransfer::canExchangeBuffers(const SharedTextureTransfer& other) const noexcept {
+  return this != &other && impl_ && other.impl_ && impl_->onOwner() && other.impl_->onOwner() &&
+      impl_->transport && other.impl_->transport &&
+      impl_->transport->state.canExchange(other.impl_->transport->state);
+}
+
+bool SharedTextureTransfer::exchangeBuffers(SharedTextureTransfer& other) noexcept {
+  if (!canExchangeBuffers(other)) return false;
+  std::swap(impl_->privateTexture, other.impl_->privateTexture);
+  return true;
 }
 
 HRESULT SharedTextureTransfer::copy(ID3D11Texture2D* source,
@@ -436,9 +470,10 @@ HRESULT SharedTextureTransfer::enqueue(ID3D11Texture2D* source, DWORD timeoutMs,
                                        ProducerGpuTiming* producerTiming) noexcept {
   if (!impl_ || !impl_->onOwner()) return E_ACCESSDENIED;
   if (timeoutMs == INFINITE) return E_INVALIDARG;
-  if (!impl_->initialized || impl_->faulted) return E_FAIL;
+  if (!impl_->transport || impl_->transport->state.faulted) return E_FAIL;
+  auto& transport = *impl_->transport;
   try {
-    if (impl_->pendingStage != Impl::Stage::None) return E_PENDING;
+    if (transport.state.pending()) return E_PENDING;
     if (!source) return E_INVALIDARG;
     D3D11_TEXTURE2D_DESC sourceDescription{};
     source->GetDesc(&sourceDescription);
@@ -447,12 +482,15 @@ HRESULT SharedTextureTransfer::enqueue(ID3D11Texture2D* source, DWORD timeoutMs,
       return E_INVALIDARG;
     ComPtr<ID3D11Device> sourceDevice;
     source->GetDevice(&sourceDevice);
-    if (!sameDevice(sourceDevice.Get(), impl_->producer.Get())) return E_INVALIDARG;
-    const HRESULT resources = impl_->createResources(sourceDescription, choice, timeoutMs);
+    if (!sameDevice(sourceDevice.Get(), transport.producer.Get())) return E_INVALIDARG;
+    const HRESULT resources = transport.createResources(sourceDescription, choice, timeoutMs);
     if (resources != S_OK) return resources;
-    return impl_->producerCopy(source, timeoutMs, times, producerTiming);
+    const HRESULT prepared = impl_->prepareTexture(sourceDescription, choice, timeoutMs);
+    if (prepared != S_OK) return prepared;
+    return transport.producerCopy(source, timeoutMs, times, producerTiming,
+                                  impl_.get(), impl_->privateTexture.Get());
   } catch (...) {
-    impl_->faulted = true;
+    transport.state.faulted = true;
     return E_FAIL;
   }
 }
@@ -463,36 +501,56 @@ HRESULT SharedTextureTransfer::receive(ID3D11Texture2D*& output,
   output = nullptr;
   if (!impl_ || !impl_->onOwner()) return E_ACCESSDENIED;
   if (timeoutMs == INFINITE) return E_INVALIDARG;
-  if (!impl_->initialized || impl_->faulted) return E_FAIL;
+  if (!impl_->transport || impl_->transport->state.faulted) return E_FAIL;
+  auto& transport = *impl_->transport;
+  if (!transport.state.pendingFor(impl_.get())) return E_UNEXPECTED;
   try {
-    return impl_->receiveInternal(output, timeoutMs, observer, phase, times);
+    const HRESULT result = transport.consume(timeoutMs, observer, phase, times);
+    if (result == S_OK) output = impl_->privateTexture.Get();
+    return result;
   } catch (...) {
-    impl_->faulted = true;
+    transport.state.faulted = true;
     return E_FAIL;
   }
 }
 
 HRESULT SharedTextureTransfer::shutdown(DWORD timeoutMs) noexcept {
-  if (!impl_) return E_FAIL;
+  if (!impl_ || !impl_->onOwner()) return E_ACCESSDENIED;
+  if (timeoutMs == INFINITE) return E_INVALIDARG;
+  if (!impl_->transport) return S_OK;
+  auto& transport = *impl_->transport;
   try {
-    return impl_->shutdown(timeoutMs);
+    if (transport.state.faulted) return E_FAIL;
+    if (transport.state.pending()) {
+      if (!transport.state.pendingFor(impl_.get())) return E_PENDING;
+      const HRESULT received = transport.consume(timeoutMs);
+      if (received != S_OK) return received == WAIT_TIMEOUT ? E_PENDING : received;
+    }
+    // All private outputs use this consumer context. Even an empty slot must
+    // retire outstanding reads before detaching; the last slot owns teardown.
+    const HRESULT drained = impl_->transport.use_count() == 1
+        ? transport.shutdown(timeoutMs) : transport.drainConsumer(timeoutMs);
+    if (drained != S_OK) return drained;
+    impl_->privateTexture.Reset();
+    impl_->transport.reset();
+    return S_OK;
   } catch (...) {
-    impl_->faulted = true;
+    transport.state.faulted = true;
     return E_FAIL;
   }
 }
 
 bool SharedTextureTransfer::ready() const noexcept {
-  return impl_ && impl_->onOwner() && impl_->initialized && !impl_->faulted &&
-      impl_->pendingStage == Impl::Stage::None;
+  return impl_ && impl_->onOwner() && impl_->transport && impl_->transport->state.ready();
 }
 
 bool SharedTextureTransfer::pending() const noexcept {
-  return impl_ && impl_->onOwner() && impl_->pendingStage != Impl::Stage::None;
+  return impl_ && impl_->onOwner() && impl_->transport &&
+      impl_->transport->state.pendingFor(impl_.get());
 }
 
 bool SharedTextureTransfer::faulted() const noexcept {
-  return impl_ && impl_->onOwner() && impl_->faulted;
+  return impl_ && impl_->onOwner() && impl_->transport && impl_->transport->state.faulted;
 }
 
 }  // namespace edvr::openxr

@@ -145,6 +145,20 @@ void run() {
   check(d.pixels(previous.texture(vr::Eye_Left),firstColor)&&d.pixels(previous.texture(vr::Eye_Right),secondColor),"next incomplete capture and mutable game texture cannot corrupt saved pair");
   cap.capture(vr::Eye_Right,&texture);
   check(cap.exchangeBuffers(previous)&&d.pixels(previous.texture(vr::Eye_Left),0xFF000000)&&d.pixels(cap.texture(vr::Eye_Right),secondColor),"second completed pair rotates both buffers");
+  ComPtr<ID3D11Texture2D> savedLeft=previous.texture(vr::Eye_Left);
+  ComPtr<ID3D11ShaderResourceView> savedView;
+  check(previous.shaderView(vr::Eye_Left,&savedView)==S_OK,"retained view before mid-sequence resize");
+  check(cap.capture(vr::Eye_Left,&resized)==vr::VRCompositorError_None&&
+    d.pixels(cap.texture(vr::Eye_Left),firstColor)&&d.pixels(savedLeft.Get(),0xFF000000),
+    "resize after exchange leaves retained pixels unchanged");
+  check(cap.exchangeBuffers(previous)&&previous.texture(vr::Eye_Left)!=savedLeft.Get(),
+    "resized capture exchanges with retained buffer");
+  ComPtr<ID3D11Resource> savedResource;savedView->GetResource(&savedResource);
+  check(savedResource.Get()==cap.texture(vr::Eye_Left)&&cap.texture(vr::Eye_Left)==savedLeft.Get(),
+    "retained texture and view stay paired through resize and exchange");
+  cap.reset();
+  check(!cap.texture(vr::Eye_Left)&&d.pixels(previous.texture(vr::Eye_Left),firstColor),
+    "reset of recycled capture preserves resized retained image");
 }
 }
 int main(int argc,char** argv) {

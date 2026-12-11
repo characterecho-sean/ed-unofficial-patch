@@ -21,17 +21,20 @@ class EyeCapture final {
   // The device is retained, as is its immediate context. The caller owns
   // context serialization and keeps the device usable until shutdown.
   HRESULT initialize(ID3D11Device* device);
-  // Shared mode constructs each transfer on this consumer/XR owner thread.
+  // Shared mode constructs each private slot on this consumer/XR owner thread.
+  // shareWith, if supplied, lends its per-eye transports to this capture;
+  // both captures retain independent private outputs and may retire in either order.
   // The producer context is used only through producerExecutor. Call
   // shutdownShared successfully before normal shutdown or destruction.
   HRESULT initializeShared(ID3D11Device* producer, ID3D11Device* consumer,
-                           ImmediateExecutor* producerExecutor);
+                           ImmediateExecutor* producerExecutor, EyeCapture* shareWith = nullptr);
   HRESULT shutdownShared(DWORD timeoutMs = 5000);
   void reset();
   void shutdown();
   // Exchange complete capture buffers after successful frame submission. No
   // pixels are copied: the other pair remains immutable while this one is
-  // reused for the next frame. Both captures must have identical ownership.
+  // reused for the next frame. Shared captures must reference the same per-eye
+  // transports; those transports stay in place when private buffers exchange.
   bool exchangeBuffers(EyeCapture& other);
 
   vr::EVRCompositorError capture(vr::EVREye eye, const vr::Texture_t* texture,

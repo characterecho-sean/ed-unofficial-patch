@@ -1,3 +1,15 @@
+#include "transport_state_cases.h"
+#if defined(EDUP_PORTABLE_TEST)
+#include <cstdio>
+int main() {
+  unsigned checks=0,failures=0;
+  transportStateCases([&](bool ok,const char* why) {
+    ++checks;if(!ok){++failures;std::printf("FAIL: %s\n",why);}
+  });
+  std::printf("shared transport state: %u checks, %u failures\n",checks,failures);
+  return failures?1:0;
+}
+#else
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include "../../src/openxr/eye_capture.h"
@@ -196,6 +208,57 @@ void invalidInputs(Fixture& f){
   check(f.executor.calls()==initialCalls,"invalid inputs request no producer callbacks");
 }
 
+void sharedSlotSequence(Fixture& f) {
+  SharedTextureTransfer current,previous,unrelated;
+  check(current.initialize(f.producer.Get(),f.consumer.Get(),&f.executor)==S_OK&&
+    previous.initializeShared(current)==S_OK&&
+    unrelated.initialize(f.producer.Get(),f.consumer.Get(),&f.executor)==S_OK,
+    "two private slots share one eye transport");
+  check(!current.exchangeBuffers(unrelated),"independent transports cannot exchange private outputs");
+  ComPtr<ID3D11Texture2D> first,second,resized;
+  constexpr auto format=DXGI_FORMAT_R8G8B8A8_UNORM;
+  check(sourceTexture(f,format,W,H,901,first)&&sourceTexture(f,format,W,H,902,second)&&
+    sourceTexture(f,format,W+7,H+5,903,resized),"shared slot sequence inputs");
+  ID3D11Texture2D* output=nullptr;
+  check(current.copy(first.Get(),output,5000)==S_OK&&output,"first private capture");
+  ComPtr<ID3D11Texture2D> retained=output;
+  check(current.exchangeBuffers(previous),"completed private capture exchanges");
+  check(current.copy(second.Get(),output,5000)==S_OK&&output&&output!=retained.Get(),
+    "next capture uses another private texture on the same transport");
+  check(readback(f,retained.Get(),format,W,H,pattern(format,W,H,901)),
+    "capture after exchange preserves the previous private image");
+
+  check(previous.enqueue(first.Get(),5000)==S_OK&&previous.pending()&&!current.pending()&&!current.ready(),
+    "one pending publication excludes the other private slot");
+  ID3D11Texture2D* wrong=sentinel;
+  check(current.receive(wrong,0)==E_UNEXPECTED&&!wrong&&
+    current.enqueue(resized.Get(),0)==E_PENDING&&!current.exchangeBuffers(previous),
+    "peer cannot receive, resize or exchange a pending handoff");
+  check(current.shutdown(0)==E_PENDING,"peer retirement preserves pending owner");
+  check(previous.receive(output,5000)==S_OK&&output==retained.Get(),
+    "pending publication completes into its own private texture");
+
+  // Queue a consumer read of the other slot without waiting for it on the CPU.
+  auto description=D3D11_TEXTURE2D_DESC{};retained->GetDesc(&description);
+  ComPtr<ID3D11Texture2D> queuedRead;
+  check(f.consumer->CreateTexture2D(&description,nullptr,&queuedRead)==S_OK,"queued read target");
+  if(queuedRead)f.consumerContext->CopyResource(queuedRead.Get(),retained.Get());
+  check(current.copy(resized.Get(),output,5000)==S_OK&&output,
+    "transport and current private output resize mid-sequence");
+  check(readback(f,output,format,W+7,H+5,pattern(format,W+7,H+5,903))&&
+    readback(f,retained.Get(),format,W,H,pattern(format,W,H,901))&&
+    readback(f,queuedRead.Get(),format,W,H,pattern(format,W,H,901)),
+    "resize preserves both the retained private image and its queued read");
+  check(current.exchangeBuffers(previous)&&current.copy(second.Get(),output,5000)==S_OK&&
+    readback(f,output,format,W,H,pattern(format,W,H,902)),
+    "exchange after resize restores the other slot's dimensions");
+  check(current.shutdown()==S_OK,"one private slot detaches cleanly");
+  check(previous.copy(resized.Get(),output,5000)==S_OK&&
+    readback(f,output,format,W+7,H+5,pattern(format,W+7,H+5,903)),
+    "remaining slot keeps the transport usable after peer shutdown");
+  check(previous.shutdown()==S_OK&&unrelated.shutdown()==S_OK,"last slot retires the transport");
+}
+
 void captureIntegration(Fixture& f) {
   EyeCapture sameEye;
   const unsigned beforeSameEye=f.executor.calls();
@@ -249,7 +312,7 @@ void captureIntegration(Fixture& f) {
         eyes.texture(vr::Eye_Left)==leftSnapshot.Get()&&f.executor.calls()==beforeWrong,
     "shared wrong-device eye rejected without mutation");
   EyeCapture previous;
-  check(previous.initializeShared(f.producer.Get(),f.consumer.Get(),&f.executor)==S_OK,"shared previous pair initialized");
+  check(previous.initializeShared(f.producer.Get(),f.consumer.Get(),&f.executor,&eyes)==S_OK,"shared previous pair initialized");
   const unsigned beforeExchange=f.executor.calls();
   check(eyes.exchangeBuffers(previous)&&f.executor.calls()==beforeExchange&&
     previous.texture(vr::Eye_Left)==leftSnapshot.Get()&&previous.texture(vr::Eye_Right)==rightSnapshot.Get(),
@@ -260,6 +323,17 @@ void captureIntegration(Fixture& f) {
     "next partial shared transfer cannot overwrite either saved eye");
   check(previous.bounds(vr::Eye_Left).uMin==1.f&&previous.colorSpace(vr::Eye_Right)==vr::ColorSpace_Linear,
     "shared replay preserves flipped bounds and color interpretation");
+  ComPtr<ID3D11Texture2D> resizedSource;
+  check(sourceTexture(f,DXGI_FORMAT_R8G8B8A8_UNORM,W+3,H+2,214,resizedSource),"resized shared capture input");
+  const vr::Texture_t resized{resizedSource.Get(),vr::API_DirectX,vr::ColorSpace_Linear};
+  check(eyes.capture(vr::Eye_Left,&resized)==vr::VRCompositorError_None&&
+    readback(f,previous.texture(vr::Eye_Left),DXGI_FORMAT_R8G8B8A8_UNORM,W,H,pattern(DXGI_FORMAT_R8G8B8A8_UNORM,W,H,211)),
+    "shared capture resize preserves retained eye");
+  check(eyes.exchangeBuffers(previous)&&previous.colorSpace(vr::Eye_Left)==vr::ColorSpace_Linear&&
+    readback(f,previous.texture(vr::Eye_Left),DXGI_FORMAT_R8G8B8A8_UNORM,W+3,H+2,pattern(DXGI_FORMAT_R8G8B8A8_UNORM,W+3,H+2,214)),
+    "resized shared capture exchanges pixels and metadata");
+  ComPtr<ID3D11ShaderResourceView> resizedView;
+  check(previous.shaderView(vr::Eye_Left,&resizedView)==S_OK,"resized shared capture has a readable view");
   check(previous.shutdownShared()==S_OK,"shared previous pair retires independently");previous.shutdown();
   eyes.reset();
   check(!eyes.texture(vr::Eye_Left)&&!eyes.texture(vr::Eye_Right),
@@ -380,7 +454,7 @@ void deferredIntegration(Fixture& f) {
   for(bool rightFirst:{false,true}) {
     EyeCapture eyes,previous;
     check(eyes.initializeShared(f.producer.Get(),f.consumer.Get(),&f.executor)==S_OK&&
-      previous.initializeShared(f.producer.Get(),f.consumer.Get(),&f.executor)==S_OK,"deferred eye banks initialize");
+      previous.initializeShared(f.producer.Get(),f.consumer.Get(),&f.executor,&eyes)==S_OK,"deferred eye banks initialize");
     ComPtr<ID3D11Texture2D> source[2];vr::Texture_t textures[2]{};
     for(unsigned e=0;e<2;++e) {
       check(sourceTexture(f,DXGI_FORMAT_R8G8B8A8_UNORM,W,H,800+e,source[e]),"deferred eye input");
@@ -399,6 +473,9 @@ void deferredIntegration(Fixture& f) {
     check(eyes.capture(vr::EVREye(first),&textures[first],nullptr,vr::Submit_Default,true,nullptr,true)==vr::VRCompositorError_None,"partial next pair enqueued");
     eyes.reset();check(!eyes.hasPending()&&!eyes.texture(vr::EVREye(first)),"clear discards pending metadata");
     check(eyes.completePending()==S_OK&&!eyes.texture(vr::EVREye(first)),"clear cannot republish discarded pending pixels");
+    check(!eyes.exchangeBuffers(previous)&&
+      previous.capture(vr::EVREye(first),&textures[first])==vr::VRCompositorError_InvalidTexture,
+      "reset preserves transport exclusion until discarded handoff retires");
     f.executor.refuse();const auto shutdownCalls=f.executor.calls();
     check(eyes.shutdownShared()==S_OK&&previous.shutdownShared()==S_OK&&f.executor.calls()==shutdownCalls,"shutdown drains abandoned first eye after producer stop");
     f.executor.resume();
@@ -459,6 +536,7 @@ int run(bool hardware){
   printAdapter(f.producer.Get(),"producer");printAdapter(f.consumer.Get(),"consumer");
   std::printf("shared_texture consumer_thread=%lu\n",static_cast<unsigned long>(GetCurrentThreadId()));
   invalidInputs(f);
+  sharedSlotSequence(f);
   captureIntegration(f);
   deferredIntegration(f);
   {
@@ -580,5 +658,7 @@ int main(int argc,char** argv){
   if(argc==2&&!std::strcmp(argv[1],"--benchmark"))return benchmark();
   if(argc<2||std::strcmp(argv[1],"--self-test"))return 2;
   const bool hardware=argc==3&&!std::strcmp(argv[2],"--hardware");if(argc>3||(argc==3&&!hardware))return 2;
+  transportStateCases(check);
   std::thread watchdog([]{Sleep(30000);ExitProcess(124);});watchdog.detach();return run(hardware);
 }
+#endif

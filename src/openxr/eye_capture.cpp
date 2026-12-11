@@ -69,28 +69,35 @@ HRESULT EyeCapture::initialize(ID3D11Device* device) {
 }
 
 HRESULT EyeCapture::initializeShared(ID3D11Device* producer, ID3D11Device* consumer,
-                                     ImmediateExecutor* producerExecutor) {
+                                     ImmediateExecutor* producerExecutor, EyeCapture* shareWith) {
   if (sharedInitialized_) return E_PENDING;
   if (initialized_) shutdown();
   if (!producer || !consumer || !producerExecutor) return E_INVALIDARG;
+  if (shareWith && (shareWith == this || !shareWith->sharedInitialized_ ||
+      shareWith->sharedOwner_ != std::this_thread::get_id() ||
+      shareWith->sharedProducer_.Get() != producer || shareWith->sharedConsumer_.Get() != consumer ||
+      shareWith->sharedExecutor_ != producerExecutor)) return E_INVALIDARG;
   try {
     // Validate ownership and the producer executor before publishing shared
     // mode. Pixel resources remain lazy until the first accepted texture.
-    auto first = std::make_unique<SharedTextureTransfer>();
-    const HRESULT validated = first->initialize(producer, consumer, producerExecutor);
-    if (validated != S_OK) return validated;
-    sharedTransfers_[0] = std::move(first);
     sharedProducer_ = producer;
     sharedConsumer_ = consumer;
     sharedExecutor_ = producerExecutor;
     sharedOwner_ = std::this_thread::get_id();
     sharedInitialized_ = true;
+    for (unsigned eye = 0; eye < 2; ++eye) {
+      sharedTransfers_[eye] = std::make_unique<SharedTextureTransfer>();
+      const HRESULT validated = shareWith
+          ? sharedTransfers_[eye]->initializeShared(*shareWith->sharedTransfers_[eye])
+          : sharedTransfers_[eye]->initialize(producer, consumer, producerExecutor);
+      if (validated != S_OK) {
+        (void)shutdownShared();
+        return validated;
+      }
+    }
     return S_OK;
   } catch (...) {
-    sharedProducer_.Reset();
-    sharedConsumer_.Reset();
-    sharedExecutor_ = nullptr;
-    sharedOwner_ = {};
+    (void)shutdownShared();
     return E_OUTOFMEMORY;
   }
 }
@@ -114,12 +121,13 @@ bool EyeCapture::exchangeBuffers(EyeCapture& other) {
         sharedProducer_ != other.sharedProducer_ || sharedConsumer_ != other.sharedConsumer_ ||
         sharedExecutor_ != other.sharedExecutor_) return false;
     for(unsigned e=0;e<2;++e)
-      if((sharedTransfers_[e]&&sharedTransfers_[e]->pending())||
-         (other.sharedTransfers_[e]&&other.sharedTransfers_[e]->pending()))return false;
+      if(!sharedTransfers_[e] || !other.sharedTransfers_[e] ||
+         !sharedTransfers_[e]->canExchangeBuffers(*other.sharedTransfers_[e]))return false;
   } else if (!initialized_ || device_ != other.device_) return false;
   for (unsigned eye = 0; eye < 2; ++eye) {
+    if (sharedInitialized_)
+      (void)sharedTransfers_[eye]->exchangeBuffers(*other.sharedTransfers_[eye]);
     std::swap(eyes_[eye], other.eyes_[eye]);
-    std::swap(sharedTransfers_[eye], other.sharedTransfers_[eye]);
   }
   return true;
 }
@@ -190,14 +198,8 @@ vr::EVRCompositorError EyeCapture::captureShared(
 
   const unsigned index = eyeIndex(eye);
   try {
-    if (!sharedTransfers_[index])
-      sharedTransfers_[index] = std::make_unique<SharedTextureTransfer>();
     auto& transfer = sharedTransfers_[index];
-    if (!transfer->ready() && !transfer->pending() && !transfer->faulted()) {
-      const HRESULT initialized = transfer->initialize(
-          sharedProducer_.Get(), sharedConsumer_.Get(), sharedExecutor_);
-      if (initialized != S_OK) return vr::VRCompositorError_InvalidTexture;
-    }
+    if (!transfer) return vr::VRCompositorError_InvalidTexture;
     if (transfer->pending()) {
       ID3D11Texture2D* previous = nullptr;
       if (transfer->receive(previous, 100) != S_OK)

@@ -4524,7 +4524,7 @@ class NativeRuntimeHost : public SystemSource, public FrameSink, public Composit
     bool capturesReady=false;
     if(separateGraphics()) {
       capturesReady=captured.initializeShared(externalDevice,graphics.device(),&graphicsCalls)==S_OK&&
-          previousPair.initializeShared(externalDevice,graphics.device(),&graphicsCalls)==S_OK&&
+          previousPair.initializeShared(externalDevice,graphics.device(),&graphicsCalls,&captured)==S_OK&&
           skybox.initializeShared(externalDevice,graphics.device(),&graphicsCalls)==S_OK;
     } else if(!graphicsCalls.invoke([&]{capturesReady=SUCCEEDED(captured.initialize(graphics.device()))&&SUCCEEDED(previousPair.initialize(graphics.device()))&&SUCCEEDED(skybox.initialize(graphics.device()));}))
       return result("capture_render_boundary",XR_ERROR_GRAPHICS_DEVICE_INVALID);

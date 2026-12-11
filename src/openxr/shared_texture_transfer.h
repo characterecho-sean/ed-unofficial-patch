@@ -36,12 +36,19 @@ class SharedTextureTransfer final {
   // stable until copy/enqueue returns.
   HRESULT initialize(ID3D11Device* producer, ID3D11Device* consumer,
                      ImmediateExecutor* producerExecutor) noexcept;
+  // Attach a private output slot to an existing transport on the same owner
+  // thread. Shared surfaces, mutexes, size, pending state and faults have one
+  // owner; each slot retains its own consumer-private texture. Attachment
+  // requires an idle, healthy transport. Exchanges require that same transport.
+  HRESULT initializeShared(SharedTextureTransfer& other) noexcept;
+  bool canExchangeBuffers(const SharedTextureTransfer& other) const noexcept;
+  bool exchangeBuffers(SharedTextureTransfer& other) noexcept;
   // On success output receives a borrowed consumer-private texture. It remains
-  // valid until the next copy attempt or successful shutdown; callers must
-  // not Release the borrowed reference. Inputs are DEFAULT-usage RGBA/BGRA8,
+  // valid until the next copy attempt, exchange or successful shutdown. Callers
+  // must not Release the borrowed reference. Inputs are DEFAULT-usage RGBA/BGRA8,
   // one mip/slice, non-MSAA, without CPU access. No color conversion is done.
   // Invalid input and executor refusal clear output without poisoning the
-  // transfer. A new copy returns E_PENDING if a previous call already left a
+  // transfer. A new copy returns E_PENDING if either slot already left a
   // handoff pending. The call that first times out returns raw WAIT_TIMEOUT.
   // Require exactly S_OK for success: raw WAIT_TIMEOUT/WAIT_ABANDONED are
   // positive values. INFINITE is rejected. timeoutMs bounds each GPU wait,
@@ -64,13 +71,19 @@ class SharedTextureTransfer final {
   HRESULT receive(ID3D11Texture2D*& output, DWORD timeoutMs = 100,
                   GpuWorkObserver* observer = nullptr, unsigned phase = 0,
                   TransferWallTimes* times = nullptr) noexcept;
+  // Retire this slot without a producer callback. A peer's pending handoff
+  // returns E_PENDING; complete or retire that peer before retrying. Only the
+  // final attached slot releases the shared transport's resources.
   HRESULT shutdown(DWORD timeoutMs = 5000) noexcept;
 
+  // ready/faulted describe the common transport; pending identifies only this
+  // slot's handoff, so it cannot receive another slot's unpublished output.
   bool ready() const noexcept;
   bool pending() const noexcept;
   bool faulted() const noexcept;
 
  private:
+  struct Transport;
   struct Impl;
   std::unique_ptr<Impl> impl_;
 };
