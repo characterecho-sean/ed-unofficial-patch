@@ -188,8 +188,7 @@ XrResult D3D11Stereo::shutdown() {
   immediateExecutor_=nullptr;
   ownedImmediateScene_=false;sceneOwnerThread_=0;
   // The notice's textures belong to this device; they go before it does.
-  for(unsigned i=0;i<2;++i){notice_[i].Reset();noticeWidth_[i]=noticeHeight_[i]=noticeEyeWidth_[i]=noticeEyeHeight_[i]=0;}
-  noticeFormat_=0;noticeFallback_=false;
+  releaseNotice();
   context_.Reset();immediateContext_.Reset();device_.Reset();session_=XR_NULL_HANDLE;format_=0;dispatch_={};lastResult_=XR_SUCCESS;
   for(auto& view:layerViews_)view={XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW};
   return first;
@@ -348,6 +347,7 @@ XrResult D3D11Stereo::renderCaptured(const XrView (&views)[2],XrSpace space,cons
   for(int k=0;k<4;++k)shareFacts_.circleCentreUv[k]=0.f;
   if(ownedImmediateScene_&&GetCurrentThreadId()!=sceneOwnerThread_)return XR_ERROR_CALL_ORDER_INVALID;
   if(!ready_)return lastResult_==XR_SUCCESS?XR_ERROR_CALL_ORDER_INVALID:lastResult_;
+  updateNoticeIdle(false);
   if(!space)return XR_ERROR_HANDLE_INVALID;
   if(FAILED(device_->GetDeviceRemovedReason()))return XR_ERROR_GRAPHICS_DEVICE_INVALID;
   ComPtr<ID3D11ShaderResourceView> srvs[2];BlitConstants constants[2]{};
@@ -682,6 +682,7 @@ XrResult D3D11Stereo::renderSkybox(const XrView (&views)[2], XrSpace space,
   layer={XR_TYPE_COMPOSITION_LAYER_PROJECTION};
   fade=comfort::sanitize(fade);
   if(!ready_)return lastResult_==XR_SUCCESS?XR_ERROR_CALL_ORDER_INVALID:lastResult_;
+  updateNoticeIdle(false);
   if(!space)return XR_ERROR_HANDLE_INVALID;
   if(!capture.ready())return XR_ERROR_VALIDATION_FAILURE;
   if(FAILED(device_->GetDeviceRemovedReason()))return XR_ERROR_GRAPHICS_DEVICE_INVALID;
@@ -693,14 +694,10 @@ XrResult D3D11Stereo::renderSkybox(const XrView (&views)[2], XrSpace space,
        !(td.BindFlags&D3D11_BIND_SHADER_RESOURCE)||!sameDevice(device_.Get(),texture))return XR_ERROR_VALIDATION_FAILURE;
     const auto color=capture.colorSpace(i);
     if(color!=vr::ColorSpace_Auto&&color!=vr::ColorSpace_Gamma&&color!=vr::ColorSpace_Linear)return XR_ERROR_VALIDATION_FAILURE;
-    const bool gamma=color!=vr::ColorSpace_Linear;
-    DXGI_FORMAT f=DXGI_FORMAT_UNKNOWN;
-    if(td.Format==DXGI_FORMAT_R8G8B8A8_TYPELESS)f=gamma?DXGI_FORMAT_R8G8B8A8_UNORM_SRGB:DXGI_FORMAT_R8G8B8A8_UNORM;
-    if(td.Format==DXGI_FORMAT_B8G8R8A8_TYPELESS)f=gamma?DXGI_FORMAT_B8G8R8A8_UNORM_SRGB:DXGI_FORMAT_B8G8R8A8_UNORM;
-    if(f==DXGI_FORMAT_UNKNOWN)return XR_ERROR_VALIDATION_FAILURE;
-    D3D11_SHADER_RESOURCE_VIEW_DESC sd{};sd.Format=f;sd.ViewDimension=D3D11_SRV_DIMENSION_TEXTURE2D;sd.Texture2D.MipLevels=1;
+    if(td.Format!=DXGI_FORMAT_R8G8B8A8_TYPELESS&&td.Format!=DXGI_FORMAT_B8G8R8A8_TYPELESS)
+      return XR_ERROR_VALIDATION_FAILURE;
     // Fully black (below): the faces are validated above, and nothing samples them, so no view of them is made.
-    if(fade<1.f&&FAILED(device_->CreateShaderResourceView(texture,&sd,&faces[i])))return XR_ERROR_RUNTIME_FAILURE;
+    if(fade<1.f&&FAILED(capture.shaderView(i,&faces[i])))return XR_ERROR_RUNTIME_FAILURE;
   }
   SkyConstants constants[2]{};
   for(unsigned eye=0;eye<2;++eye) {
@@ -767,6 +764,20 @@ XrResult D3D11Stereo::renderSkybox(const XrView (&views)[2], XrSpace space,
   }
   layer.space=space;layer.viewCount=2;layer.views=layerViews_;return XR_SUCCESS;
 }
+void D3D11Stereo::releaseNotice() {
+  for(unsigned i=0;i<2;++i) {
+    notice_[i].Reset();
+    noticeWidth_[i]=noticeHeight_[i]=noticeEyeWidth_[i]=noticeEyeHeight_[i]=0;
+  }
+  noticeFormat_=0;
+  noticeFallback_=false;
+  noticeIdle_.reset();
+}
+
+void D3D11Stereo::updateNoticeIdle(bool notice) {
+  if(noticeIdle_.frame(notice))releaseNotice();
+}
+
 bool D3D11Stereo::noticeFormatSupported() const {
   return format_==DXGI_FORMAT_R8G8B8A8_UNORM_SRGB||format_==DXGI_FORMAT_B8G8R8A8_UNORM_SRGB||
          format_==DXGI_FORMAT_R8G8B8A8_UNORM||format_==DXGI_FORMAT_B8G8R8A8_UNORM;
@@ -804,6 +815,7 @@ XrResult D3D11Stereo::ensureNotice() {
 XrResult D3D11Stereo::renderNotice(const XrView (&views)[2],XrSpace space,XrCompositionLayerProjection& layer,bool text,const XrPosef* seatOrigin) {
   layer={XR_TYPE_COMPOSITION_LAYER_PROJECTION};
   if(!ready_||!context_)return lastResult_==XR_SUCCESS?XR_ERROR_CALL_ORDER_INVALID:lastResult_;
+  updateNoticeIdle(true);
   if(!space)return XR_ERROR_HANDLE_INVALID;
   if(!noticeFormatSupported())return XR_ERROR_SWAPCHAIN_FORMAT_UNSUPPORTED;
   if(FAILED(device_->GetDeviceRemovedReason()))return XR_ERROR_GRAPHICS_DEVICE_INVALID;

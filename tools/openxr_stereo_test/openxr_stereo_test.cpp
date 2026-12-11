@@ -357,6 +357,28 @@ void captureSky(Fixture& f,SkyboxCapture& capture) {
   uint32_t black[64]{};for(auto& source:faces)f.runtime.context->UpdateSubresource(source.Get(),0,nullptr,black,32,0);
   // Local COM references disappear here; only private copies may render.
 }
+void noticeIdleSelfTest() {
+  Fixture f;
+  for(auto& view:f.sizes)view.recommendedImageRectWidth=view.recommendedImageRectHeight=512;
+  f.runtime.width=f.runtime.height=512;
+  if(f.init(true)!=XR_SUCCESS){check(false,"notice idle renderer initializes");return;}
+  SkyboxCapture sky;captureSky(f,sky);
+  XrCompositionLayerProjection layer{};
+  check(f.renderer.renderNotice(f.views,space,layer)==XR_SUCCESS&&f.renderer.noticeGeneration()==1,
+        "notice idle creates the first texture pair");
+  for(unsigned frame=0;frame<119;++frame)
+    check(renderPair(f,layer)==XR_SUCCESS,"notice idle captured frame renders");
+  check(f.renderer.noticeSize(0,nullptr,nullptr)&&f.renderer.noticeSize(1,nullptr,nullptr),
+        "notice texture pair survives 119 captured frames");
+  check(f.renderer.renderSkybox(f.views,space,sky,layer,1.f)==XR_SUCCESS,
+        "notice idle black skybox frame renders");
+  check(!f.renderer.noticeSize(0,nullptr,nullptr)&&!f.renderer.noticeSize(1,nullptr,nullptr)&&
+        f.renderer.noticeGeneration()==1,
+        "120th frame releases both notices across captured and skybox routes");
+  check(f.renderer.renderNotice(f.views,space,layer)==XR_SUCCESS&&f.renderer.noticeGeneration()==2&&
+        f.renderer.noticeSize(0,nullptr,nullptr)&&f.renderer.noticeSize(1,nullptr,nullptr),
+        "notice use after retirement recreates both textures");
+}
 uint32_t skyOracle(const XrView& view,unsigned x,unsigned y,unsigned* chosen=nullptr) {
   const auto& f=view.fov;
   const double left=std::tan(f.angleLeft),right=std::tan(f.angleRight),up=std::tan(f.angleUp),down=std::tan(f.angleDown);
@@ -1045,6 +1067,7 @@ void embeddedShaderPin() {
 
 int selfTest(){
   noticeSelfTest();
+  noticeIdleSelfTest();
   for(bool unorm:{false,true}){
     Fixture f;f.runtime.unorm=unorm;f.runtime.grow=true;check(f.init()==XR_SUCCESS,"initialize actual swapchains/RTVs/shaders");
     check(f.runtime.formatCalls==3,"growing format count retry");XrCompositionLayerProjection layer{};

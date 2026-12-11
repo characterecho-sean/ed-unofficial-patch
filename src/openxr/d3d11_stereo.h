@@ -12,6 +12,7 @@
 #include <wrl/client.h>
 #include "eye_capture.h"
 #include "skybox_capture.h"
+#include "stereo_resource_lifetime.h"
 #include "graphics_bridge_client.h"
 #include "immediate_executor.h"
 #include "gpu_work_observer.h"
@@ -236,6 +237,9 @@ class D3D11Stereo final {
 
   // The notice's text, one texture per eye, made again when the eye image's size or the chosen format changes.
   XrResult ensureNotice();
+  void releaseNotice();
+  void updateNoticeIdle(bool notice);
+  NoticeIdlePolicy noticeIdle_;
   Microsoft::WRL::ComPtr<ID3D11Texture2D> notice_[2];
   uint32_t noticeWidth_[2]{}, noticeHeight_[2]{};
   uint32_t noticeEyeWidth_[2]{}, noticeEyeHeight_[2]{};

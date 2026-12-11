@@ -76,7 +76,7 @@ HRESULT SkyboxCapture::initializeShared(ID3D11Device* producer,
     auto first = std::make_unique<SharedTextureTransfer>();
     const HRESULT validated = first->initialize(producer, consumer, producerExecutor);
     if (validated != S_OK) return validated;
-    sharedBanks_[0].transfers[0] = std::move(first);
+    resources_.bank(0)[0] = std::move(first);
     sharedProducer_ = producer;
     sharedConsumer_ = consumer;
     sharedExecutor_ = producerExecutor;
@@ -93,13 +93,7 @@ HRESULT SkyboxCapture::initializeShared(ID3D11Device* producer,
 }
 
 void SkyboxCapture::clear() {
-  for (Face& face : faces_) {
-    face.copy.Reset();
-    face.color = vr::ColorSpace_Auto;
-    face.captured = false;
-  }
-  complete_ = false;
-  if (sharedInitialized_) committedBank_ = -1;
+  resources_.clear();
 }
 
 void SkyboxCapture::shutdown() {
@@ -115,8 +109,8 @@ HRESULT SkyboxCapture::shutdownShared(DWORD timeoutMs) {
   if (sharedOwner_ != std::this_thread::get_id()) return E_ACCESSDENIED;
   if (timeoutMs == INFINITE) return E_INVALIDARG;
   HRESULT result = S_OK;
-  for (auto& bank : sharedBanks_) {
-    for (auto& transfer : bank.transfers) {
+  for (unsigned bank = 0; bank < 2; ++bank) {
+    for (auto& transfer : resources_.bank(bank)) {
       if (!transfer) continue;
       const HRESULT current = transfer->shutdown(timeoutMs);
       if (current != S_OK && result == S_OK) result = current;
@@ -124,14 +118,13 @@ HRESULT SkyboxCapture::shutdownShared(DWORD timeoutMs) {
   }
   if (result != S_OK) return result;
   clear();
-  for (auto& bank : sharedBanks_) {
-    for (auto& transfer : bank.transfers) transfer.reset();
+  for (unsigned bank = 0; bank < 2; ++bank) {
+    for (auto& transfer : resources_.bank(bank)) transfer.reset();
   }
   sharedProducer_.Reset();
   sharedConsumer_.Reset();
   sharedExecutor_ = nullptr;
   sharedOwner_ = {};
-  committedBank_ = -1;
   sharedInitialized_ = false;
   return S_OK;
 }
@@ -169,12 +162,12 @@ vr::EVRCompositorError SkyboxCapture::setShared(const vr::Texture_t* textures,
       return vr::VRCompositorError_TextureUsesUnsupportedFormat;
   }
 
-  const int inactive = committedBank_ == 0 ? 1 : 0;
-  auto& bank = sharedBanks_[inactive];
+  const unsigned inactive = resources_.inactiveBank();
+  auto& bank = resources_.bank(inactive);
   ComPtr<ID3D11Texture2D> outputs[6];
   try {
     for (unsigned face = 0; face < 6; ++face) {
-      auto& transfer = bank.transfers[face];
+      auto& transfer = bank[face];
       if (!transfer) transfer = std::make_unique<SharedTextureTransfer>();
       if (!transfer->ready() && !transfer->pending() && !transfer->faulted()) {
         const HRESULT initialized = transfer->initialize(
@@ -197,13 +190,12 @@ vr::EVRCompositorError SkyboxCapture::setShared(const vr::Texture_t* textures,
   }
 
   // Only this final fixed-size commit changes the published all-six set.
+  Resources::Snapshot next{};
   for (unsigned face = 0; face < 6; ++face) {
-    faces_[face].copy = outputs[face];
-    faces_[face].color = textures[face].eColorSpace;
-    faces_[face].captured = true;
+    next[face].copy = std::move(outputs[face]);
+    next[face].color = textures[face].eColorSpace;
   }
-  committedBank_ = inactive;
-  complete_ = true;
+  resources_.commit(std::move(next), int(inactive));
   return vr::VRCompositorError_None;
 }
 
@@ -270,25 +262,57 @@ vr::EVRCompositorError SkyboxCapture::set(const vr::Texture_t* textures,
     return vr::VRCompositorError_InvalidTexture;
   }
 
+  Resources::Snapshot next{};
   for (unsigned face = 0; face < 6; ++face) {
-    faces_[face].copy = std::move(fresh[face]);
-    faces_[face].color = textures[face].eColorSpace;
-    faces_[face].captured = true;
+    next[face].copy = std::move(fresh[face]);
+    next[face].color = textures[face].eColorSpace;
   }
-  complete_ = true;
+  resources_.commit(std::move(next));
   return vr::VRCompositorError_None;
 }
 
 ID3D11Texture2D* SkyboxCapture::texture(unsigned face) const {
-  return face < 6 && complete_ && faces_[face].captured
-             ? faces_[face].copy.Get()
+  return face < 6 && resources_.ready()
+             ? resources_.face(face).copy.Get()
              : nullptr;
 }
 
 vr::EColorSpace SkyboxCapture::colorSpace(unsigned face) const {
-  return face < 6 && complete_ && faces_[face].captured
-             ? faces_[face].color
+  return face < 6 && resources_.ready()
+             ? resources_.face(face).color
              : vr::ColorSpace_Auto;
+}
+
+HRESULT SkyboxCapture::shaderView(unsigned face, ID3D11ShaderResourceView** output) const {
+  if (!output) return E_POINTER;
+  *output = nullptr;
+  if (sharedInitialized_ && sharedOwner_ != std::this_thread::get_id()) return E_ACCESSDENIED;
+  if (!texture(face)) return E_INVALIDARG;
+  HRESULT result = S_OK;
+  const auto view = resources_.shaderView(face, [&](const auto& copy, vr::EColorSpace color) {
+    ComPtr<ID3D11ShaderResourceView> created;
+    D3D11_TEXTURE2D_DESC td{};
+    copy->GetDesc(&td);
+    const bool gamma = color != vr::ColorSpace_Linear;
+    D3D11_SHADER_RESOURCE_VIEW_DESC sd{};
+    if (td.Format == DXGI_FORMAT_R8G8B8A8_TYPELESS)
+      sd.Format = gamma ? DXGI_FORMAT_R8G8B8A8_UNORM_SRGB : DXGI_FORMAT_R8G8B8A8_UNORM;
+    else if (td.Format == DXGI_FORMAT_B8G8R8A8_TYPELESS)
+      sd.Format = gamma ? DXGI_FORMAT_B8G8R8A8_UNORM_SRGB : DXGI_FORMAT_B8G8R8A8_UNORM;
+    else {
+      result = E_INVALIDARG;
+      return created;
+    }
+    sd.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
+    sd.Texture2D.MipLevels = 1;
+    ComPtr<ID3D11Device> device;
+    copy->GetDevice(&device);
+    result = device->CreateShaderResourceView(copy.Get(), &sd, &created);
+    if (FAILED(result)) created.Reset();
+    return created;
+  });
+  if (FAILED(result)) return result;
+  return view ? view.CopyTo(output) : E_FAIL;
 }
 
 }  // namespace edvr::openxr

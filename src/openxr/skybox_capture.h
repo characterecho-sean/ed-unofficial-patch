@@ -5,6 +5,7 @@
 #include <wrl/client.h>
 
 #include "../openvr/compat/openvr_v0_9_20.h"
+#include "stereo_resource_lifetime.h"
 
 namespace edvr::openxr { class ImmediateExecutor; class SharedTextureTransfer; }
 
@@ -31,37 +32,32 @@ class SkyboxCapture final {
   void shutdown();
   HRESULT shutdownShared(DWORD timeoutMs = 5000);
   bool ready() const {
-    return sharedInitialized_ ? (complete_ && sharedOwner_ == std::this_thread::get_id())
-                              : (initialized_ && complete_);
+    return sharedInitialized_ ? (resources_.ready() && sharedOwner_ == std::this_thread::get_id())
+                              : (initialized_ && resources_.ready());
   }
   // Borrowed private copy, valid until successful set, clear or shutdown.
   ID3D11Texture2D* texture(unsigned face) const;
   vr::EColorSpace colorSpace(unsigned face) const;
+  // Returns an owning reference to a lazily cached view. A successful set
+  // replaces all six views; failed sets preserve them. Clear/shutdown retire
+  // the cache. Shared-mode calls stay on the consumer owner thread.
+  HRESULT shaderView(unsigned face, ID3D11ShaderResourceView** output) const;
 
  private:
-  struct Face {
-    Microsoft::WRL::ComPtr<ID3D11Texture2D> copy;
-    vr::EColorSpace color = vr::ColorSpace_Auto;
-    bool captured = false;
-  };
-
-  struct SharedBank {
-    std::unique_ptr<SharedTextureTransfer> transfers[6];
-  };
+  using Resources = SkyboxResources<Microsoft::WRL::ComPtr<ID3D11Texture2D>,
+      Microsoft::WRL::ComPtr<ID3D11ShaderResourceView>, SharedTextureTransfer,
+      vr::EColorSpace>;
 
   vr::EVRCompositorError setShared(const vr::Texture_t* textures, uint32_t count);
 
-  Face faces_[6];
+  Resources resources_;
   Microsoft::WRL::ComPtr<ID3D11Device> device_;
   Microsoft::WRL::ComPtr<ID3D11DeviceContext> context_;
   bool initialized_ = false;
-  bool complete_ = false;
-  SharedBank sharedBanks_[2];
   Microsoft::WRL::ComPtr<ID3D11Device> sharedProducer_;
   Microsoft::WRL::ComPtr<ID3D11Device> sharedConsumer_;
   std::thread::id sharedOwner_{};
   ImmediateExecutor* sharedExecutor_ = nullptr;
-  int committedBank_ = -1;
   bool sharedInitialized_ = false;
 };
 

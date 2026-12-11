@@ -11,6 +11,7 @@
 
 #include "../../src/openxr/skybox_capture.h"
 #include "../../src/common/system_d3d11.h"
+#include "resource_lifetime_cases.h"
 
 using Microsoft::WRL::ComPtr;
 using edvr::openxr::SkyboxCapture;
@@ -136,6 +137,7 @@ int main(int argc, char** argv) {
   }
 
   Checks checks;
+  skybox_lifetime_test::run(checks);
   // System32's d3d11 through common/system_d3d11.h, never an import: EDVR's proxy sits beside this exe.
   const auto createDevice = edvr::systemD3D11CreateDevice();
   checks.expect(createDevice != nullptr, "system d3d11.dll");
@@ -169,6 +171,32 @@ int main(int argc, char** argv) {
   auto inputs = MakeInputs(sources);
   checks.expect(capture.set(inputs.data(), 6) == vr::VRCompositorError_None && capture.ready(),
                 "six faces publish atomically");
+
+  const DXGI_FORMAT expectedViewFormats[6] = {
+      DXGI_FORMAT_R8G8B8A8_UNORM_SRGB, DXGI_FORMAT_B8G8R8A8_UNORM,
+      DXGI_FORMAT_R8G8B8A8_UNORM_SRGB, DXGI_FORMAT_B8G8R8A8_UNORM,
+      DXGI_FORMAT_R8G8B8A8_UNORM_SRGB, DXGI_FORMAT_B8G8R8A8_UNORM};
+  ComPtr<ID3D11ShaderResourceView> oldViews[6];
+  for (unsigned face = 0; face < 6; ++face) {
+    checks.expect(capture.shaderView(face, &oldViews[face]) == S_OK && oldViews[face],
+                  "face shader view created");
+    ComPtr<ID3D11ShaderResourceView> repeated;
+    checks.expect(capture.shaderView(face, &repeated) == S_OK &&
+                      repeated.Get() == oldViews[face].Get(), "face shader view reused");
+    if (oldViews[face]) {
+      D3D11_SHADER_RESOURCE_VIEW_DESC desc{};
+      oldViews[face]->GetDesc(&desc);
+      ComPtr<ID3D11Resource> resource;
+      oldViews[face]->GetResource(&resource);
+      checks.expect(desc.Format == expectedViewFormats[face] &&
+                        resource.Get() == capture.texture(face),
+                    "cached view selects the face's color space and private texture");
+    }
+  }
+  checks.expect(capture.shaderView(0, nullptr) == E_POINTER, "null shader view output rejected");
+  ID3D11ShaderResourceView* rejectedView = oldViews[0].Get();
+  checks.expect(capture.shaderView(6, &rejectedView) == E_INVALIDARG && !rejectedView,
+                "invalid face clears shader view output");
 
   std::array<ID3D11Texture2D*, 6> oldPointers{};
   std::array<std::vector<unsigned char>, 6> oldPixels;
@@ -205,6 +233,10 @@ int main(int argc, char** argv) {
                 "replacement publishes");
   for (unsigned face = 0; face < 6; ++face) {
     checks.expect(capture.texture(face) != oldPointers[face], "replacement uses fresh private texture");
+    ComPtr<ID3D11ShaderResourceView> resizedView;
+    checks.expect(capture.shaderView(face, &resizedView) == S_OK && resizedView &&
+                      resizedView.Get() != oldViews[face].Get(),
+                  "resized replacement invalidates cached face views");
     std::vector<unsigned char> actual;
     checks.expect(ReadPixels(device.Get(), capture.texture(face), &actual) &&
                       actual == replacementPixels[face], "replacement pixels copied");
@@ -224,9 +256,12 @@ int main(int argc, char** argv) {
 
   std::array<ID3D11Texture2D*, 6> replacementPointers{};
   std::array<std::vector<unsigned char>, 6> snapshotPixels;
+  ComPtr<ID3D11ShaderResourceView> snapshotViews[6];
   for (unsigned face = 0; face < 6; ++face) {
     replacementPointers[face] = capture.texture(face);
     checks.expect(ReadPixels(device.Get(), replacementPointers[face], &snapshotPixels[face]),"snapshot read succeeds");
+    checks.expect(capture.shaderView(face, &snapshotViews[face]) == S_OK,
+                  "snapshot view captured before invalid updates");
   }
   auto invalid = replacementInputs;
   invalid[5].eType = vr::API_OpenGL;
@@ -283,12 +318,21 @@ int main(int argc, char** argv) {
       checks.expect(capture.set(candidate.data(),6)==vr::VRCompositorError_InvalidTexture,"mip/array/MSAA source rejected");}
   }
   SameSnapshot(device.Get(),capture,replacementPointers,snapshotPixels,&checks,"all failed updates preserve every private face and pixel");
+  for (unsigned face = 0; face < 6; ++face) {
+    ComPtr<ID3D11ShaderResourceView> preserved;
+    checks.expect(capture.shaderView(face, &preserved) == S_OK &&
+                      preserved.Get() == snapshotViews[face].Get(),
+                  "failed updates preserve the cached face views");
+  }
 
   checks.expect(capture.texture(6) == nullptr && capture.colorSpace(6) == vr::ColorSpace_Auto,
                 "face bounds are safe");
   capture.clear();
   bool empty=!capture.ready();for(unsigned face=0;face<6;++face)empty=empty&&!capture.texture(face);
   checks.expect(empty, "clear retires all six faces");
+  rejectedView = oldViews[0].Get();
+  checks.expect(capture.shaderView(0, &rejectedView) == E_INVALIDARG && !rejectedView,
+                "clear makes cached shader views unavailable");
   checks.expect(capture.set(replacementInputs.data(),6)==vr::VRCompositorError_None,"clear permits replacement");
   capture.shutdown();
   checks.expect(!capture.ready()&&capture.set(replacementInputs.data(),6)==vr::VRCompositorError_InvalidTexture, "shutdown rejects new copies");

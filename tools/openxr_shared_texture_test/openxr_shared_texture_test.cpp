@@ -303,8 +303,10 @@ void captureIntegration(Fixture& f) {
   check(skybox.set(firstInputs,6)==vr::VRCompositorError_None&&skybox.ready(),
     "skybox first six-face set publishes");
   ID3D11Texture2D* firstPointers[6]{};
+  ComPtr<ID3D11Texture2D> retainedFirst[6];
   for(unsigned face=0;face<6;++face) {
     firstPointers[face]=skybox.texture(face);
+    retainedFirst[face]=firstPointers[face];
     check(firstPointers[face]&&skybox.colorSpace(face)==firstInputs[face].eColorSpace&&
           readback(f,firstPointers[face],kFormats[face],W,H,firstPixels[face]),
       "skybox first set metadata and pixels");
@@ -329,21 +331,23 @@ void captureIntegration(Fixture& f) {
           readback(f,skybox.texture(face),kFormats[face],W,H,secondPixels[face]),
       "skybox retry metadata and pixels");
 
-  // The third set returns to bank zero, exercising the reusable transfer
-  // resources created by the first set rather than allocating a third bank.
-  check(skybox.set(thirdInputs,6)==vr::VRCompositorError_None,"skybox reusable bank set");
+  // The third set recreates the retired bank. Kept private copies of the
+  // first set must remain immutable after both subsequent commits.
+  check(skybox.set(thirdInputs,6)==vr::VRCompositorError_None,"skybox retired bank recreated");
   for(unsigned face=0;face<6;++face)
-    check(skybox.texture(face)==firstPointers[face]&&
+    check(skybox.texture(face)!=retainedFirst[face].Get()&&
           skybox.colorSpace(face)==vr::ColorSpace_Auto&&
-          readback(f,skybox.texture(face),kFormats[face],W,H,thirdPixels[face]),
-      "skybox bank reuse updates pixels and metadata");
+          readback(f,skybox.texture(face),kFormats[face],W,H,thirdPixels[face])&&
+          readback(f,retainedFirst[face].Get(),kFormats[face],W,H,firstPixels[face]),
+      "skybox recreated bank publishes new pixels and preserves retained old copies");
 
   vr::Texture_t wrongInputs[6]{};
   for(unsigned face=0;face<6;++face) wrongInputs[face]=thirdInputs[face];
   wrongInputs[3].handle=foreign.Get();
+  auto* thirdPointer=skybox.texture(0);
   const unsigned beforeSkyWrong=f.executor.calls();
   check(skybox.set(wrongInputs,6)==vr::VRCompositorError_TextureIsOnWrongDevice&&
-        skybox.texture(0)==firstPointers[0]&&f.executor.calls()==beforeSkyWrong,
+        skybox.texture(0)==thirdPointer&&f.executor.calls()==beforeSkyWrong,
     "skybox wrong-device face rejected before transaction");
   skybox.clear();check(!skybox.ready()&&!skybox.texture(0),"shared skybox clear invalidates publication");
   f.executor.refuse();const unsigned beforeSkyShutdown=f.executor.calls();
