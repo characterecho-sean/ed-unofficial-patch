@@ -52,8 +52,8 @@ float readStrength() {
 }
 void clear(ID3D11Texture2D** out,float* b) { if(out)*out=nullptr; if(b)std::memset(b,0,4*sizeof(float)); }
 
-bool g_layerOnlyEye=false;   // Phase 2.3b: B's door just took the layer-only path (treatB, read by finishS under the same lock)
-HRESULT treatB(void* p,uint64_t seq,uint32_t eye,ID3D11Texture2D* source,const float* bounds,ID3D11Texture2D** output,float* outBounds) {
+bool g_layerOnlyEye=false;   // Phase 2.3b: B's door just took the layer-only path (treat, read by finishS under the same lock)
+HRESULT WINAPI treat(void* p,uint64_t seq,uint32_t eye,ID3D11Texture2D* source,const float* bounds,ID3D11Texture2D** output,float* outBounds) {
   g_layerOnlyEye=false; State* s=identify(p);
   edvr::uiLayerMapRunEnd(nullptr);   // the Galaxy Map's run of sprites leaves EDVR's targets bound; the door reads and sets the output merger (ui_layer.h)
   if(!s||!s->active||s!=current||GetCurrentThreadId()!=s->thread||eye>1||!seq||seq<s->floor||(s->invalidated&&seq<=s->floor)||!source||!output||!outBounds||!validBounds(bounds)||!validTexture(source)||FAILED(s->device->GetDeviceRemovedReason())||!sameDevice(s->device,source)) return E_INVALIDARG;
@@ -167,9 +167,10 @@ void finishS(State* s,uint64_t seq,uint32_t eye,ID3D11Texture2D* source,const fl
   }
   ctx->Release();
 }
-HRESULT WINAPI treat(void* p,uint64_t seq,uint32_t eye,ID3D11Texture2D* source,const float* bounds,ID3D11Texture2D** output,float* outBounds) {
+// The callback treats B under the session lock, then finishes S using that door's result.
+HRESULT WINAPI treatAndFinishS(void* p,uint64_t seq,uint32_t eye,ID3D11Texture2D* source,const float* bounds,ID3D11Texture2D** output,float* outBounds) {
   clear(output,outBounds); std::lock_guard<std::mutex> lock(mutex);
-  const HRESULT hr=treatB(p,seq,eye,source,bounds,output,outBounds);
+  const HRESULT hr=treat(p,seq,eye,source,bounds,output,outBounds);
   // B's door hands on its output (S_OK) or B as it arrived (S_FALSE): that is B finished, before the runtime's menu.
   if(State* s=identify(p))if(s->active&&s==current&&GetCurrentThreadId()==s->thread)finishS(s,seq,eye,source,bounds,hr,hr==S_OK&&output?*output:source);
   return hr;
@@ -182,7 +183,7 @@ extern "C" HRESULT WINAPI edvrAcquireNativeSharpen(const EdvrNativeSharpenReques
   if(!t||t->size!=sizeof(*t)||t->version!=EDVR_NATIVE_SHARPEN_VERSION_1)return E_INVALIDARG;*t={sizeof(*t),EDVR_NATIVE_SHARPEN_VERSION_1};
   if(!r||r->size!=sizeof(*r)||r->version!=EDVR_NATIVE_SHARPEN_VERSION_1||!r->gameDevice||!r->generation)return E_INVALIDARG;
   IUnknown* identity=nullptr;if(FAILED(r->gameDevice->QueryInterface(IID_IUnknown,(void**)&identity)))return E_INVALIDARG;identity->Release();
-  std::lock_guard<std::mutex> lock(mutex);if(current||used==16)return E_PENDING;State&s=pool[used++];s={};s.device=r->gameDevice;s.thread=GetCurrentThreadId();s.generation=r->generation;s.active=true;current=&s;available.store(true);t->context=&s;t->treatEye=treat;t->invalidate=invalidate;t->close=close;edvr::Log::get().note("native sharpen: acquired generation %llu.",(unsigned long long)r->generation);return S_OK;
+  std::lock_guard<std::mutex> lock(mutex);if(current||used==16)return E_PENDING;State&s=pool[used++];s={};s.device=r->gameDevice;s.thread=GetCurrentThreadId();s.generation=r->generation;s.active=true;current=&s;available.store(true);t->context=&s;t->treatEye=treatAndFinishS;t->invalidate=invalidate;t->close=close;edvr::Log::get().note("native sharpen: acquired generation %llu.",(unsigned long long)r->generation);return S_OK;
 }
 
 namespace edvr {
