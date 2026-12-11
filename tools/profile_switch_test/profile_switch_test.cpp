@@ -325,6 +325,124 @@ int runReplayQueryIntegration(const std::wstring& root, bool withGameQueries) {
     return g_bad ? 1 : 0;
 }
 
+int runWakePulseOffsets(const std::wstring& root) {
+    // Regression check for wakePulseSkips -> ringStartCapture draw offsets with no probe armed:
+    // fix.loading_dim = stock leaves loaderPanelWants() false, and quad_probe / quad_skip are unarmed,
+    // so State::qsStartIndex and State::qsBaseVertex stay 0. The ring geometry lives only at
+    // (startIndex = 60, baseVertex = 100); reading stale (0, 0) lands on (0, 0) vertices and fails ringDecide.
+    SetEnvironmentVariableW(L"LOCALAPPDATA", root.c_str());
+    SetEnvironmentVariableW(L"EDUP_LOG_DIR", (root + L"\\logs").c_str());
+    SetEnvironmentVariableW(L"EDUP_LOG_DIR_FOR", nullptr);
+    const std::wstring logs = root + L"\\logs";
+    {
+        Proxy p;
+        edvr::openxr::PresentDevice d;
+        if (!p.load(root + L"\\d3d11.dll") || FAILED(d.initialize(p.module, D3D_DRIVER_TYPE_WARP, 64, 64))) {
+            report(false, "wake-pulse offsets fixture creates a WARP device through d3d11.dll");
+            return 1;
+        }
+        report(p.read()[kProfile] == kVr, "wake-pulse offsets fixture starts in VR profile");
+
+        // Present once so vScreenFrameBoundary latches drawGateWanted() for fix.wake_pulse = off.
+        report(SUCCEEDED(d.present(0)), "wake-pulse offsets initial Present latches draw gate");
+
+        // Offscreen panel surface matching wake_pulse's 1.2224:1 aspect (1002x820, aspect 1.22195).
+        D3D11_TEXTURE2D_DESC td{};
+        td.Width = 1002; td.Height = 820; td.MipLevels = 1; td.ArraySize = 1;
+        td.Format = DXGI_FORMAT_R8G8B8A8_UNORM; td.SampleDesc.Count = 1;
+        td.Usage = D3D11_USAGE_DEFAULT; td.BindFlags = D3D11_BIND_RENDER_TARGET;
+        Microsoft::WRL::ComPtr<ID3D11Texture2D> panelTex;
+        Microsoft::WRL::ComPtr<ID3D11RenderTargetView> panelRtv;
+        bool ok = SUCCEEDED(d.device()->CreateTexture2D(&td, nullptr, panelTex.GetAddressOf())) &&
+                  SUCCEEDED(d.device()->CreateRenderTargetView(panelTex.Get(), nullptr, panelRtv.GetAddressOf()));
+
+        // VB: slots [0..199] sit at (0, 0) (r = 0, rejected by ringDecide); slots [200..391] form a
+        // thin circle at r = 0.475 in the panel's 65529-unit space (accepted by ringDecide).
+        constexpr uint32_t kStartIndex = 60;
+        constexpr int32_t  kBaseVertex = 100;
+        constexpr uint32_t kRingCount  = 192;  // 32 quads (>= 24), not in built-in {1728, 576}
+        struct Pos2 { float x, y; };
+        std::vector<Pos2> verts(200 + kRingCount, Pos2{0.0f, 0.0f});
+        constexpr float kRadius = 0.475f * 65529.0f;
+        for (uint32_t i = 0; i < kRingCount; ++i) {
+            const float a = static_cast<float>(i) * (6.2831853f / static_cast<float>(kRingCount));
+            verts[200 + i] = Pos2{kRadius * std::cos(a), kRadius * std::sin(a)};
+        }
+        // IB: [0..59] index 0 (fails even with baseVertex = 100); [60..251] index 100..291 (fails if
+        // baseVertex = 0, lands on VB [200..391] only when both startIndex = 60 and baseVertex = 100).
+        std::vector<uint16_t> indices(kStartIndex + kRingCount, 0u);
+        for (uint32_t i = 0; i < kRingCount; ++i) {
+            indices[kStartIndex + i] = static_cast<uint16_t>(100 + i);
+        }
+
+        Microsoft::WRL::ComPtr<ID3D11Buffer> vb, ib;
+        D3D11_BUFFER_DESC vbd{};
+        vbd.ByteWidth = static_cast<UINT>(verts.size() * sizeof(Pos2));
+        vbd.Usage = D3D11_USAGE_DEFAULT;
+        vbd.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+        D3D11_SUBRESOURCE_DATA vinit{verts.data(), 0, 0};
+        D3D11_BUFFER_DESC ibd{};
+        ibd.ByteWidth = static_cast<UINT>(indices.size() * sizeof(uint16_t));
+        ibd.Usage = D3D11_USAGE_DEFAULT;
+        ibd.BindFlags = D3D11_BIND_INDEX_BUFFER;
+        D3D11_SUBRESOURCE_DATA iinit{indices.data(), 0, 0};
+        ok = ok &&
+             SUCCEEDED(d.device()->CreateBuffer(&vbd, &vinit, vb.GetAddressOf())) &&
+             SUCCEEDED(d.device()->CreateBuffer(&ibd, &iinit, ib.GetAddressOf()));
+        report(ok, "wake-pulse offsets fixture built 1002x820 panel RTV, IB, and VB");
+
+        if (ok) {
+            ID3D11RenderTargetView* rtv = panelRtv.Get();
+            ID3D11ShaderResourceView* nullSrvs[4] = {};
+            ID3D11Buffer* vbPtr = vb.Get();
+            const UINT stride = sizeof(Pos2);
+            const UINT vbOff = 0;
+            d.context()->OMSetRenderTargets(1, &rtv, nullptr);
+            d.context()->PSSetShaderResources(0, 4, nullSrvs);
+            d.context()->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+            d.context()->IASetIndexBuffer(ib.Get(), DXGI_FORMAT_R16_UINT, 0);
+            d.context()->IASetVertexBuffers(0, 1, &vbPtr, &stride, &vbOff);
+
+            // Frame 1: one small non-candidate draw establishes the panel (g_panelFrames = 1) so
+            // frame 2's ring draw is intermittent (1 of 2 frames = 50% <= 80%) and starts a capture.
+            d.context()->DrawIndexedInstanced(6, 1, 0, 0, 0);
+            bool presented = SUCCEEDED(d.present(0));
+            // Frame 2: the ring draw with non-zero startIndex and baseVertex triggers ringStartCapture.
+            d.context()->OMSetRenderTargets(1, &rtv, nullptr);
+            d.context()->PSSetShaderResources(0, 4, nullSrvs);
+            d.context()->DrawIndexedInstanced(kRingCount, 1, kStartIndex, kBaseVertex, 0);
+            presented = presented && SUCCEEDED(d.present(0));
+            // Let the staged readback settle (kRingSettle = 4 frames) and decode in wakePulseReport.
+            for (int f = 0; f < 6 && presented; ++f) {
+                presented = SUCCEEDED(d.present(0));
+            }
+            // Frame 9: a second draw of the adopted count is skipped and reported.
+            d.context()->OMSetRenderTargets(1, &rtv, nullptr);
+            d.context()->PSSetShaderResources(0, 4, nullSrvs);
+            d.context()->DrawIndexedInstanced(kRingCount, 1, kStartIndex, kBaseVertex, 0);
+            presented = presented && SUCCEEDED(d.present(0));
+            report(presented, "wake-pulse offsets Presents ran cleanly through capture settle and drop");
+
+            const std::string adoptedNeedle =
+                "wake pulse: the marker on this 1002x820 panel is the 192-index draw -- all 32 of its quads sit on one circle";
+            const std::string droppedNeedle = "wake pulse: 1 flash draw(s) dropped so far.";
+            std::string text;
+            const bool sawAdopted = waitFor([&] {
+                text = readLogs(logs);
+                return text.find(adoptedNeedle) != std::string::npos &&
+                       text.find(droppedNeedle) != std::string::npos;
+            }, 2000);
+            report(sawAdopted, "wakePulseSkips forwards current startIndex/baseVertex to ringStartCapture with no probe armed (adopted 192-index ring and dropped next draw)");
+            report(text.find("not a ring") == std::string::npos,
+                   "wakePulseSkips did not decode stale (0, 0) offsets as a non-ring");
+
+            ID3D11RenderTargetView* nullRtv = nullptr;
+            d.context()->OMSetRenderTargets(1, &nullRtv, nullptr);
+            d.context()->Flush();
+        }
+    }
+    return g_bad ? 1 : 0;
+}
 int runBias(const std::wstring& root, bool vrOnly) {
     SetEnvironmentVariableW(L"LOCALAPPDATA", root.c_str());
     SetEnvironmentVariableW(L"EDUP_LOG_DIR", (root + L"\\logs").c_str());
@@ -567,6 +685,23 @@ int runMain(const std::wstring& dllArg) {
         }
     }
 
+    // wakePulseSkips -> ringStartCapture draw-offset regression check on real build\d3d11.dll (WARP):
+    // with loading_dim = stock and no probes armed, qsStartIndex/qsBaseVertex stay 0; the ring draw at
+    // (startIndex = 60, baseVertex = 100) is adopted only when beginPanelOverride forwards args.start/args.base.
+    {
+        const std::wstring wpRoot = base + L"\\wake-pulse-offsets";
+        const std::wstring wpGfx = edvr::eliteGraphicsFolderUnder(wpRoot);
+        const bool wpReady = prepare(wpRoot, dll, "both") &&
+            std::filesystem::create_directories(wpGfx, ec) &&
+            writeFile(wpRoot + L"\\edup.ini", "[fix]\r\nloading_dim = stock\r\nwake_pulse = off\r\n") &&
+            writeFile(wpGfx + L"\\Settings.xml", "<StereoscopicMode>3</StereoscopicMode>");
+        report(wpReady, "wake-pulse offsets fixture staged (VR, loading_dim=stock, no probes)");
+        if (wpReady) {
+            const intptr_t wpRc = _wspawnl(_P_WAIT, self, self, L"--wake-pulse-offsets", wpRoot.c_str(), nullptr);
+            report(wpRc == 0, "wake-pulse offsets integration passes (exit " +
+                              std::to_string(static_cast<long long>(wpRc)) + ")");
+        }
+    }
     return finish();
 }
 
@@ -580,6 +715,7 @@ int wmain(int argc, wchar_t** argv) {
     if (argc == 3 && std::wcscmp(argv[1], L"--texture-bias-vr-only") == 0) return runBias(argv[2], true);
     if (argc == 3 && std::wcscmp(argv[1], L"--replay-query-bypass") == 0) return runReplayQueryIntegration(argv[2], false);
     if (argc == 3 && std::wcscmp(argv[1], L"--replay-query-cache") == 0) return runReplayQueryIntegration(argv[2], true);
+    if (argc == 3 && std::wcscmp(argv[1], L"--wake-pulse-offsets") == 0) return runWakePulseOffsets(argv[2]);
     if (argc < 2 || !argv[1] || !*argv[1]) {
         std::printf("usage: profile_switch_test.exe <path to d3d11.dll>\n");
         return 2;
