@@ -64,6 +64,28 @@ inline void phases(DeviceTiming& t,ID3D11DeviceContext* c,bool reverse=false) {
 inline void collectorCases(ID3D11Device* d,ID3D11DeviceContext* c) {
     EdvrNativeDeviceGpuSample out[8]{};
     {
+        Ops o;DeviceTiming t;check(t.initialize(d,c,o.callbacks()),"direct-sampling timing initializes");
+        check(t.beginFrame(1,true),"post-blit copy frame begins");
+        for(unsigned phase:{2u,3u,0u,1u}){t.beginGpuWork(phase,c);t.endGpuWork(phase,c);}
+        t.acceptFrame(1);
+        check(t.poll(out,8)==1&&out[0].status==EdvrNativeGpuValid&&
+              out[0].transferMs[0]==1.0&&out[0].transferMs[1]==1.0&&
+              out[0].composeMs[0]==1.0&&out[0].composeMs[1]==1.0,
+              "copies after the blit retain transfer and compose timing identities");
+        t.beginFrame(2,true);const auto before=o.commands;t.expectConsumerCopies(false);
+        check(o.commands==before,"copy expectation is CPU-only");
+        for(unsigned phase:{2u,3u}){t.beginGpuWork(phase,c);t.endGpuWork(phase,c);}
+        t.acceptFrame(2);
+        check(t.poll(out,8)==1&&out[0].status==EdvrNativeGpuValid&&
+              out[0].transferMs[0]==0.0&&out[0].transferMs[1]==0.0&&
+              out[0].composeMs[0]==1.0&&out[0].composeMs[1]==1.0,
+              "replay without consumer copies reports zero transfer work");
+        t.beginFrame(3,true);t.beginGpuWork(2,c);t.endGpuWork(2,c);t.beginGpuWork(3,c);t.endGpuWork(3,c);t.acceptFrame(3);
+        check(t.poll(out,8)==1&&out[0].status==EdvrNativeGpuIncomplete,
+              "next fresh frame again requires its replay-copy phases");
+        check(!o.bad&&!o.active,"direct-sampling timing keeps query lifetimes balanced");
+    }
+    {
         Ops o;DeviceTiming t;check(t.initialize(d,c,o.callbacks()),"typed collector initializes");
         const auto initial=o.commands;check(t.beginFrame(1,true)&&o.commands==initial,"frame begin has no context commands");
         phases(t,c,true);const auto issued=o.commands;

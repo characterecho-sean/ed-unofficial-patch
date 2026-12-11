@@ -1,5 +1,25 @@
 # OpenXR submit overlap and recurring measurements
 
+## Status
+
+- **2026-12-11:** #373 implements direct shared-eye sampling with a private
+  replay pair, dependent on #372. Rebase onto `development` after #372 merges
+  remains pending. See the December audit below for the lifetime argument.
+- **Estimate relative to #372:** two 2700x2700 RGBA8 eye textures, 58,320,000
+  bytes (55.6 MiB). No measured memory or frame-time saving. With
+  `resubmitEnabled=1`, one consumer copy per fresh eye remains after stereo
+  blit; replay frames do not copy pixels.
+- Native Windows validation passed at
+  `9359db2f63d54da8a3c3a6f4081e4f72274067f4`, including 468 shared-texture
+  checks. Earlier capture refusals remain unexplained; the quiet-phase pass
+  does not prove their cause.
+- **Pending:** hardware TYPELESS sharing/typed views, hyperspace, station load,
+  menu pause, alt-tab and repeated replay/resume flights; same-scene VRAM and
+  GPU measurements against #372. Record headset, OpenXR runtime, per-eye
+  dimensions and upscaler with those results.
+- No temporary investigation key was added by this handoff change.
+- Historical September measurements and ruled-out hypotheses follow.
+
 ## Baseline and hypotheses
 
 The September 15 Frontier flight loaded `v0.16.2-132-gc5e88dc-dirty` and used
@@ -53,12 +73,11 @@ keyed-mutex publication remain synchronous on the bound render thread. Source
 pointers are not retained for later producer work. Each eye has one bounded
 pending slot; a second enqueue cannot overwrite an unresolved slot.
 
-The XR owner acquires and copies both pending slots into its private textures
-immediately before stereo composition. An incomplete or discarded pair cannot
-publish stale pixels. Reuse and shutdown drain pending transfers on the
-consumer without invoking a stopped producer. Retaining a prior pair still
-swaps completed capture banks without copying them; exchanging banks with
-unresolved transfers is rejected. Both source copies remain in place.
+The September implementation acquired and copied both pending slots into
+private textures before stereo composition, then exchanged completed capture
+banks without copying. The December direct-sampling change below replaces that
+separate-device consumer path. Reuse and shutdown still retire pending
+transfers on the consumer without invoking a stopped producer.
 
 Captured scenes draw directly on EDVR's owned immediate context. Every pass
 still binds all required state, unbinds its resources and flushes before
@@ -207,3 +226,100 @@ checking the build first. Confirm a completed recurring window, valid GPU
 timings, treatment activity and clean shutdown. A correct flight qualifies
 integration; a speedup requires a controlled comparison against the baseline at
 matching dimensions and settings.
+
+## 2026-12-11: direct sampling and private replay audit (#373)
+
+The pre-implementation audit on December 9 used #372 baseline
+`0ccf51f38d316107e95882942aa1dfeec8bcc0f2`. Direct shared-surface replay was
+rejected: after successful pair A, a fresh frame B can overwrite shared eye 0
+and never submit eye 1. The next pose wait closes B empty while history still
+names A. Replaying shared surfaces would show B0/A1 with A's metadata. A
+fresh-to-withheld switch between eyes in one frame is prevented by the
+once-per-frame latch, but the next-frame counterexample remains.
+
+Holding A's consumer keys across frames cannot fix this: the XR owner
+synchronously invokes producer work, which waits for key 0. Only that owner
+could release the held keys, so it would stall until the bounded wait fails.
+The implemented fallback keeps independent private replay pixels.
+
+### Frame state and invalidation
+
+`EyeFrameState` owns the latch/history policy used by `NativeRuntimeHost`.
+Capture, transport policy and replay metadata run on the serialized XR owner;
+producer copies run only through the synchronous producer executor.
+
+| Event | Current frame | Replay history |
+|---|---|---|
+| Pose wait | Retire unused direct publications; reset latch and fresh-eye mask | Retain last successful pair unless invalidated |
+| First accepted pixel-bearing eye | Latch withhold once; fresh eyes publish separately | Never promote an incomplete pair |
+| Complete fresh pair | Acquire both, stereo blit, optionally preserve replay, release keys, finish XR frame | Invalidate before preservation; promote only after both copies and XR finish succeed |
+| Withheld pair | Skip producer copies and sample private history | Require resubmit, valid pair, matching space and reference generation; otherwise no scene layer |
+| Partial, empty, no-render or background frame | No complete fresh scene pair | No promotion or replay pixel writes |
+| Clear, resubmit edge, FOV-trim change, origin/reference change or session restart | Reset affected state | Invalidate history; geometry checks also reject stale replay |
+| Compose/end failure or fatal state | Reject usable scene work | Invalidate history; terminal transport faults remain faulted |
+
+Hyperspace and station-load markers use the same latched withhold path.
+Skybox/loading uses `composeBackground`, never scene-pair promotion. Menu pause
+with continued submits follows the ordinary fresh/withheld path; pause or
+alt-tab without submits can leave a partial publication to retire. Loss of
+focus alone does not establish whether history is valid.
+
+### Shared leases, replay and retirement
+
+Each direct eye follows idle -> published key 1 -> consumer-held key 1 ->
+flushed/released key 0. Both consumer leases cover stereo draws, including
+cross-eye sampling, and the optional post-blit preservation copies.
+`SharedReadRelease` covers early compose exits and releases acquired eyes even
+if the other eye fails. No producer callback occurs under these leases; they
+end before another submit, pose wait or replay interval. The consumer flushes
+before releasing key 0, ordering future producer writes after its queued reads.
+Deferred finish is FIFO before the next wait/submit.
+
+`EyeCapture::preserveReplay` copies both eyes only after a successful fresh
+stereo blit with resubmit enabled. Old validity is cleared before its first
+write. Promotion also saves views, origin, space, reference, placement, zoom,
+bounds and color interpretation. Repeated withheld frames read that private
+pair, independent of a partial shared publication. Replay reads and replacement
+writes use the same consumer immediate context.
+
+Unused publications retire by consumer acquire/release without a producer
+callback or replay copy, on the next pose wait or empty finish. Metadata reset
+cannot hide them. Resize/reformat requires retirement and consumer drain before
+replacement. Acquire timeouts retain pending work for bounded retry/retirement;
+terminal acquire/release/device faults poison the common transport. Close
+drains stereo and retires published/held eyes without a producer callback; a
+terminal fault retains the failed generation.
+
+Direct sampling uses TYPELESS RGBA8/BGRA8 surfaces with typed sRGB/UNORM views;
+copy-only skybox transport retains UNORM. Allocation/open failures propagate.
+Hardware support still needs qualification against Microsoft's [extended shared
+Texture2D
+requirements](https://learn.microsoft.com/en-us/windows/win32/direct3d11/direct3d-11-1-features#extended-support-for-shared-texture2d-resources)
+and [typed SRV
+rules](https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nf-d3d11-id3d11device-createshaderresourceview).
+[AcquireSync](https://learn.microsoft.com/en-us/windows/win32/api/dxgi/nf-dxgi-idxgikeyedmutex-acquiresync)
+must return exactly `S_OK`; positive timeout/abandoned results are failures.
+
+### Allocation estimate and evidence limits
+
+Relative to #372's two shared plus four private eye allocations, #373 keeps two
+shared plus two private replay allocations. The current capture aliases the
+shared output; it is not another pixel allocation. The estimated delta is two
+RGBA8 2700x2700 textures: 2 x 2700 x 2700 x 4 = **58,320,000 bytes (55.6
+MiB)**, excluding driver overhead. No measured saving is claimed. With
+`resubmitEnabled=1`, one consumer copy per complete fresh eye remains, moved
+after stereo blit. Disabled resubmit and withheld replay do not make that copy.
+Timing collection accepts post-blit phases and absent-copy frames without
+inventing work; duplicate/missing required phases invalidate samples.
+
+The December 9 audit recorded portable frame/queue/transport results of 19/85/9
+checks and 19 caught behavior mutants, following API-level failing baseline
+builds. Those are historical results, not new hardware evidence. [Native
+Windows validation at
+`9359db2f`](https://github.com/characterecho-sean/ed-unofficial-patch/actions/runs/48619962415/job/149415846118)
+later passed, including 468 shared-texture checks with clean D3D11 debug layers
+after moving execution to the quiet phase. That pass supports a contention
+hypothesis without proving earlier capture refusals' cause. Hardware TYPELESS
+sharing, transition/replay flights and controlled VRAM/GPU measurements remain
+pending as listed in Status. #372 must merge before the pending rebase onto
+`development`; neither PR is merged by this audit.

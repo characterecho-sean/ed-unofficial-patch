@@ -57,10 +57,16 @@ bool DeviceGpuTiming::beginFrame(uint64_t sequence, bool enabled) noexcept {
     if (!initialized_ || abandoned_ || !sequence || sequence<=lastSequence_) return false;
     retireFrameLocked(!enabled);
     sequence_=lastSequence_=sequence; enabled_=enabled;
+    expectedPhases_=kAllPhases;
     frameStarted_=frameAccepted_=false;
     frameStatus_=!enabled?EdvrNativeGpuDisabled:(stopped_?EdvrNativeGpuQueryFailure:EdvrNativeGpuPending);
     statusPending_=frameStatus_!=EdvrNativeGpuPending; statusAtMs_=nowMs();
     return true;
+}
+void DeviceGpuTiming::expectConsumerCopies(bool expected) noexcept {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!initialized_ || abandoned_ || !sequence_ || frameStarted_ || frameAccepted_) return;
+    expectedPhases_=expected?kAllPhases:0xCu;
 }
 bool DeviceGpuTiming::acceptFrame(uint64_t sequence) noexcept {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -88,7 +94,7 @@ void DeviceGpuTiming::beginGpuWork(unsigned phase, ID3D11DeviceContext* context)
     retireLocked();
     if (!sequence_ || frameAccepted_ || !enabled_) return;
     if (stopped_) { failCurrentLocked(EdvrNativeGpuQueryFailure); return; }
-    if (phase>3) { failCurrentLocked(EdvrNativeGpuIncomplete); return; }
+    if (phase>3 || !(expectedPhases_&(1u<<phase))) { failCurrentLocked(EdvrNativeGpuIncomplete); return; }
     if (active_<0) {
         if (frameStarted_) {
             // No second scope in one frame, including duplicate work after closure.
@@ -99,7 +105,6 @@ void DeviceGpuTiming::beginGpuWork(unsigned phase, ID3D11DeviceContext* context)
             return;
         }
         frameStarted_=true;
-        if (phase>1) { failCurrentLocked(EdvrNativeGpuIncomplete); return; }
         unsigned index=0;
         while (index<kSlots && (slots_[index].pending || (retireMask_&(1u<<index)))) ++index;
         if (index==kSlots) { failCurrentLocked(EdvrNativeGpuIncomplete); return; }
@@ -111,11 +116,10 @@ void DeviceGpuTiming::beginGpuWork(unsigned phase, ID3D11DeviceContext* context)
         if (!driver_->begin(index)) {
             driver_->destroy(index); s={}; failCurrentLocked(EdvrNativeGpuQueryFailure); return;
         }
-        s.sequence=sequence_; s.queryOpen=true; active_=static_cast<int>(index);
+        s.sequence=sequence_; s.queryOpen=true; s.expectedPhases=expectedPhases_; active_=static_cast<int>(index);
     }
     auto& s=slots_[active_];
-    if (s.sequence!=sequence_ || s.openPhase>=0 || (s.phaseMask&(1u<<phase)) ||
-        (phase>=2 && (s.phaseMask&3u)!=3u)) { failCurrentLocked(EdvrNativeGpuIncomplete); return; }
+    if (s.sequence!=sequence_ || s.openPhase>=0 || (s.phaseMask&(1u<<phase))) { failCurrentLocked(EdvrNativeGpuIncomplete); return; }
     if (!driver_->timestamp(unsigned(active_),phase*2)) { failCurrentLocked(EdvrNativeGpuQueryFailure); return; }
     s.openPhase=static_cast<int>(phase);
 }
@@ -127,7 +131,7 @@ void DeviceGpuTiming::endGpuWork(unsigned phase, ID3D11DeviceContext* context) n
     if (phase>3 || s.openPhase!=static_cast<int>(phase)) { failCurrentLocked(EdvrNativeGpuIncomplete); return; }
     if (!driver_->timestamp(unsigned(active_),phase*2+1)) { failCurrentLocked(EdvrNativeGpuQueryFailure); return; }
     s.phaseMask|=1u<<phase; s.order[s.phaseCount++]=phase; s.openPhase=-1;
-    if (s.phaseMask==kAllPhases) {
+    if (s.phaseMask==s.expectedPhases) {
         const bool closed=driver_->end(unsigned(active_)); s.queryOpen=false;
         if (!closed) { stopped_=true; failCurrentLocked(EdvrNativeGpuQueryFailure); return; }
         s.pending=true; s.completedAtMs=nowMs(); active_=-1;
@@ -160,7 +164,7 @@ unsigned DeviceGpuTiming::poll(EdvrNativeDeviceGpuSample* out, unsigned capacity
                 sample.status=EdvrNativeGpuQueryFailure;
             else {
                 uint64_t previous=0;
-                for (unsigned n=0; n<4; ++n) {
+                for (unsigned n=0; n<s.phaseCount; ++n) {
                     const unsigned p=s.order[n];
                     const auto begin=raw.ticks[p*2],end=raw.ticks[p*2+1];
                     if (end<begin || (n && begin<previous)) { sample.status=EdvrNativeGpuQueryFailure; break; }

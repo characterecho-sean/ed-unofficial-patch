@@ -1,3 +1,4 @@
+#include "handoff_lease_cases.h"
 #include "../../src/openxr/present_work_queue.h"
 #include "../../src/openxr/present_quiescence.h"
 #include "../../src/openxr/render_shutdown.h"
@@ -228,6 +229,7 @@ void renderShutdownDeadline() {
 
 int selfTest() {
   Watchdog watchdog;
+  eyeHandoffLeaseCases(check);
   basicAndOrdering(); exceptionAndCaptureLifetime(); reentrantAndClose();
   cancellationAndActiveClose(); capacity();
   quiescenceStopAndLateAcknowledgement(); quiescenceWrongThreadAndSelfWait();

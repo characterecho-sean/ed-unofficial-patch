@@ -1054,7 +1054,7 @@ REM whose window is a child of a message-only one.
 set "RUN_JOBS_ARGS="
 if defined EDUP_JOBS set "RUN_JOBS_ARGS=--jobs %EDUP_JOBS%"
 python tools\run_jobs.py --script "%ROOT%\build.bat" --times "%BUILD%\rig_times.json" ^
-    --exe-dir "%BUILD%" --quiet native_timing_test,gpu_timing_test,gpu_census_test,gpu_pass_profile_test,vtable_test,stall_sampler_test,config_test,srv_turret_hud_test ^
+    --exe-dir "%BUILD%" --quiet native_timing_test,gpu_timing_test,gpu_census_test,gpu_pass_profile_test,vtable_test,stall_sampler_test,config_test,srv_turret_hud_test,openxr_shared_texture_test ^
     --after openxr_module_test=openxr_exports_test ^
     --after flat_mono_resolve_shard1=flat_mono_resolve_test ^
     --after flat_mono_resolve_shard2=flat_mono_resolve_test ^
@@ -3442,6 +3442,7 @@ if errorlevel 1 ( echo [edup] ERROR: OpenXR stopped-Present shutdown test build 
 exit /b 0
 
 :rig_openxr_shared_texture_test
+if "%EDUP_RIG_STEP%"=="run" goto openxr_shared_texture_test_run
 if not exist "%OBJ%\openxr_shared_texture_test" mkdir "%OBJ%\openxr_shared_texture_test"
 REM Cross-device texture handoff and consumer-only retirement after producer stop.
 %CC% /nologo /W4 /O2 /EHsc /std:c++17 /MT ^
@@ -3451,6 +3452,8 @@ REM Cross-device texture handoff and consumer-only retirement after producer sto
     "src\openxr\producer_gpu_timing.cpp" "src\d3d11\gpu_span_d3d11.cpp" ^
     /link /INCREMENTAL:NO dxgi.lib
 if errorlevel 1 ( echo [edup] ERROR: OpenXR shared texture test build failed & exit /b 1 )
+if "%EDUP_RIG_STEP%"=="build" exit /b 0
+:openxr_shared_texture_test_run
 "%BUILD%\openxr_shared_texture_test.exe" --dry-run || exit /b 1
 "%BUILD%\openxr_shared_texture_test.exe" --self-test || exit /b 1
 exit /b 0

@@ -1,3 +1,15 @@
+#include "handoff_state_cases.h"
+#if defined(EDUP_PORTABLE_TEST)
+#include <cstdio>
+int main() {
+  unsigned checks = 0, failures = 0;
+  eyeFrameStateCases([&](bool ok, const char* why) {
+    ++checks; if (!ok) { ++failures; std::printf("FAIL: %s\n", why); }
+  });
+  std::printf("eye frame state: %u checks, %u failures\n", checks, failures);
+  return failures ? 1 : 0;
+}
+#else
 #include "../../src/openxr/frame_boundary.h"
 #include "../../src/openxr/runtime_gate.h"
 #include "../../src/openxr/system_publication.h"
@@ -936,6 +948,7 @@ void traceBatchTest() {
 int main(int argc, char** argv) {
   if (argc == 2 && std::strcmp(argv[1], "--dry-run") == 0) { std::puts("Would test injected OpenXR frame boundary; no runtime or files."); return 0; }
   if (argc != 2 || std::strcmp(argv[1], "--self-test") != 0) return 2;
+  eyeFrameStateCases(check);
   gateTest(); boundedBlockedGateTest(); frameBoundaryTest(); publishFinishPairSplitTest(); frameEndOwnerBodyStatsTest();
   frameEndOwnerBodyRaceTest();
   latePacingSteadyTest(); latePacingSkippedPeriodTest(); latePacingPeriodChangeTest();
@@ -943,3 +956,4 @@ int main(int argc, char** argv) {
   reportSelectionTest();traceBatchTest();
   std::printf("openxr_frame_test: %u checks, %u failures\n", checks.load(), failures.load()); return failures.load() ? 1 : 0;
 }
+#endif

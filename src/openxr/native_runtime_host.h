@@ -41,6 +41,7 @@
 #include "native_desktop_window_client.h"
 #include "onfoot_recorder_client.h"
 #include "native_frame_client.h"
+#include "eye_frame_state.h"
 #include "native_fov_trim.h"
 #include "native_timing_client.h"
 #include "device_gpu_timing.h"
@@ -226,7 +227,7 @@ inline uint64_t nextRenderSizingGeneration() {
   static std::atomic<uint64_t> generation{0};
   return generation.fetch_add(1,std::memory_order_relaxed)+1;
 }
-class NativeRuntimeHost : public SystemSource, public FrameSink, public CompositorSource, public AuxiliarySource, public RuntimeBackend {
+class NativeRuntimeHost : public SystemSource, public FrameSink, public CompositorSource, public AuxiliarySource, public RuntimeBackend, public EyeFrameState {
  public:
   NativeRuntimeHost(OwnerService& owner,RenderThreadDispatcher& dispatcher,RenderRoute& route,ID3D11Device* supplied=nullptr)
       :service(owner),renderRoute(route),graphicsCalls(dispatcher),externalDevice(supplied){
@@ -279,7 +280,6 @@ class NativeRuntimeHost : public SystemSource, public FrameSink, public Composit
   NativeDevice graphics; SessionBinding binding; D3D11Stereo stereo; SessionState state;
   EyeCapture captured;
   EyeCapture previousPair;
-  bool previousPairValid=false,frameWithheld=false,frameDecisionReady=false;
   XrView previousViews[2]{};
   StereoPlacement previousPlacement[2]{};
   XrSpace previousSpace=XR_NULL_HANDLE;
@@ -1544,6 +1544,9 @@ class NativeRuntimeHost : public SystemSource, public FrameSink, public Composit
     auto operation=gate.tryEnter(runtimeGeneration);
     if(!operation||generation!=compositorGeneration||!poses.read().connected||!state.running()||state.terminal()||serviceStopped||serviceFailed||!seated.space()||!changes.active())
       return vr::VRCompositorError_InvalidTexture;
+    // A missing second Submit may leave only one shared eye published. Retire
+    // it without copying history or asking the producer before the next frame.
+    if(captured.discardPending()!=S_OK){timingInvalidate();return vr::VRCompositorError_InvalidTexture;}
     // The game is calling again: any Submit from here on belongs to a frame it begins, not to the one flatClearTick ended.
     staleFrameEnded=false;
     // No frame of ours is open yet at this point in WaitGetPoses, which is
@@ -1588,7 +1591,7 @@ class NativeRuntimeHost : public SystemSource, public FrameSink, public Composit
     submitSample={};transferWall={};submitSample.sequence=timingSequence;submitCallbacksBegin=graphicsCalls.calls;
     if(temporalFrameEyes!=3)invalidateEyeTreatments(); // prior incomplete pair never reached the runtime
     temporalFrameEyes=0;std::memset(frameTangentShift,0,sizeof(frameTangentShift));
-    frameWithheld=false;frameDecisionReady=false;
+    beginEyeFrame();
     ++compositorWaits;frameGeometryAvailable=false;frameGeometry={};
     auto fail=[&](XrResult error){timingInvalidate();lastCompositorResult=error;poses.invalidate(generation);menu.invalidate();invalidateEyeTreatments();
       geometry.invalidate(geometryGeneration);dropPoseFrame();
@@ -2298,7 +2301,7 @@ class NativeRuntimeHost : public SystemSource, public FrameSink, public Composit
     const auto sequence=activeFrameSequence;
     if(features.acquired()&&!frameDecisionReady) {
       if(features.latch(sequence,featureDecision)!=S_OK)return vr::VRCompositorError_InvalidTexture;
-      frameDecisionReady=true;frameWithheld=featureDecision.withhold!=0;
+      latchEyeDecision(featureDecision.withhold!=0);
       if(frameWithheld)++withheldPairs;
     }
     // Dimensions describe Elite's ROI before upscaling.
@@ -2378,6 +2381,7 @@ class NativeRuntimeHost : public SystemSource, public FrameSink, public Composit
     if(r==vr::VRCompositorError_None&&menuTreated&&menuEyes[unsigned(eye)]++==0)
       nativeTracePrintf("native_menu,first_captured_eye=%u\n",unsigned(eye));
     if(r==vr::VRCompositorError_None && copyPixels){
+      noteFreshEye(unsigned(eye));
       ++copiedEyes;temporalFrameEyes|=1u<<unsigned(eye);
       // The eye is captured: its finished texture (after the upscaler, sharpening, the UI layer and the menu) is what visual.desktop_window shows in Elite's window.
       // It goes with whether this runtime has served the game a hidden-area mesh, the test Elite's own mirror makes (either eye's mesh non-empty, kept once served, as the
@@ -2713,6 +2717,15 @@ class NativeRuntimeHost : public SystemSource, public FrameSink, public Composit
   XrResult compose(XrCompositionLayerProjection& layer) override {
     LARGE_INTEGER composeBegan{},composeEnded{}; const auto composeClock=QueryPerformanceCounter(&composeBegan);
     auto* observer=timingFrameActive&&deviceTimingReady?&deviceTiming:nullptr;
+    if(observer&&captured.samplesShared())
+      deviceTiming.expectConsumerCopies(wantsReplayCopy(true,featureFrame.resubmitEnabled!=0));
+    struct SharedReadRelease {
+      EyeCapture& eyes;
+      TransferWallTimes& times;
+      bool done=false;
+      ~SharedReadRelease(){if(!done)(void)eyes.releaseShared(&times);}
+      HRESULT finish(){done=true;return eyes.releaseShared(&times);}
+    } sharedReadRelease{captured,transferWall};
     if(!frameWithheld&&separateGraphics()) {
       SubmissionWallScope measured(&submitSample.receiveMs);
       if(captured.completePending(observer,&transferWall)!=S_OK)
@@ -2737,9 +2750,19 @@ class NativeRuntimeHost : public SystemSource, public FrameSink, public Composit
     StereoViewCircle circleArg;
     circleArg.on=circleNow.on;
     std::memcpy(circleArg.tc,circleNow.tc,sizeof(circleArg.tc));
-    const auto r=frameWithheld?stereo.renderCaptured(previousViews,previousSpace,previousPair,layer,observer,nullptr,previousPlacement,fade,
+    auto r=frameWithheld?stereo.renderCaptured(previousViews,previousSpace,previousPair,layer,observer,nullptr,previousPlacement,fade,
                                                      previousHeadValid?&previousHeadPose:nullptr,leftShare,&hidden,zoomStripNow,previousZoomed,&previousOrigin,&circleArg):
       stereo.renderCaptured(frameViews,frameSpace,captured,layer,observer,&wall,framePlacement,fade,locatedHeadPose(),leftShare,&hidden,zoomStripNow,zoomAppliedNow,&frameOrigin,&circleArg);
+    if(captured.samplesShared()&&wantsReplayCopy(r==XR_SUCCESS,featureFrame.resubmitEnabled!=0)) {
+      // This is the only private pair. Invalidate before its first write so
+      // an allocation/device failure cannot publish a half-updated history.
+      previousPairValid=false;
+      replayPrepared=captured.preserveReplay(previousPair,observer)==S_OK;
+      if(!replayPrepared)r=XR_ERROR_RUNTIME_FAILURE;
+    }
+    // Both eye draws (including cross-eye sampling) and replay copies have
+    // been submitted before either shared surface returns to the producer.
+    if(sharedReadRelease.finish()!=S_OK)r=XR_ERROR_RUNTIME_FAILURE;
     {   // B3-3: whether the right eye's mirror of the strip was drawn on this frame, and how wide, counted over the run of the strip
       const StereoShareFacts& mirrorFacts=stereo.shareFacts();
       zoomMirror.note(zoomStripNow,frameWithheld?previousZoomed:zoomAppliedNow,mirrorFacts.mirrorDrawn,mirrorFacts.mirrorWidth);
@@ -2760,11 +2783,14 @@ class NativeRuntimeHost : public SystemSource, public FrameSink, public Composit
     return frameGeometryAvailable&&(frameGeometry.headFlags&both)==both?&frameGeometry.headPose:nullptr;
   }
   bool sceneLayerAvailable() const override {
-    return !frameWithheld || (featureFrame.resubmitEnabled && previousPairValid && previousSpace==frameSpace &&
+    return replayAvailable(featureFrame.resubmitEnabled!=0,previousSpace==frameSpace,
       previousReference==poses.read().originGeneration);
   }
   void sceneFinished(bool pixels,XrResult result) override {
-    if(result!=XR_SUCCESS){previousPairValid=false;return;}
+    if(result!=XR_SUCCESS){finishEyeFrame(pixels,false,featureFrame.resubmitEnabled!=0,false);return;}
+    // Deferred no-render frames can have producer snapshots but no compose.
+    // Discard those publications without touching the private replay pair.
+    if(!pixels&&captured.discardPending()!=S_OK){previousPairValid=false;return;}
     if(frameWithheld) {
       if(pixels) {
         ++replayedPairs;
@@ -2774,15 +2800,16 @@ class NativeRuntimeHost : public SystemSource, public FrameSink, public Composit
       return;
     }
     if(!pixels||!featureFrame.resubmitEnabled)return;
-    if(captured.exchangeBuffers(previousPair)) {
+    const bool saved=captured.samplesShared()?replayPrepared:captured.exchangeBuffers(previousPair);
+    if(finishEyeFrame(pixels,true,true,saved)) {
       previousViews[0]=frameViews[0];previousViews[1]=frameViews[1];previousSpace=frameSpace;previousOrigin=frameOrigin;
       if(const XrPosef* head=locatedHeadPose()){previousHeadPose=*head;previousHeadValid=true;} else previousHeadValid=false;
       // The kept pair carries the placement it was drawn with; a replay of it
       // under a changed trim would otherwise stretch those pixels.
       previousPlacement[0]=framePlacement[0];previousPlacement[1]=framePlacement[1];
       previousZoomed=zoomAppliedNow;   // a replay of it draws the same narrowed left picture, which the share's dimming has to know
-      previousReference=poses.read().originGeneration;previousPairValid=true;
-    } else previousPairValid=false;
+      previousReference=poses.read().originGeneration;
+    }
   }
   XrResult composeBackground(XrCompositionLayerProjection& layer) override {
     // The flat notice was drawn before its frame ended (flatClearFrame); the layer it made is handed over, not drawn again.
@@ -4523,8 +4550,8 @@ class NativeRuntimeHost : public SystemSource, public FrameSink, public Composit
       unsigned(separateGraphics()),unsigned(separateGraphics()));
     bool capturesReady=false;
     if(separateGraphics()) {
-      capturesReady=captured.initializeShared(externalDevice,graphics.device(),&graphicsCalls)==S_OK&&
-          previousPair.initializeShared(externalDevice,graphics.device(),&graphicsCalls)==S_OK&&
+      capturesReady=captured.initializeShared(externalDevice,graphics.device(),&graphicsCalls,nullptr,true)==S_OK&&
+          previousPair.initialize(graphics.device())==S_OK&&
           skybox.initializeShared(externalDevice,graphics.device(),&graphicsCalls)==S_OK;
     } else if(!graphicsCalls.invoke([&]{capturesReady=SUCCEEDED(captured.initialize(graphics.device()))&&SUCCEEDED(previousPair.initialize(graphics.device()))&&SUCCEEDED(skybox.initialize(graphics.device()));}))
       return result("capture_render_boundary",XR_ERROR_GRAPHICS_DEVICE_INVALID);

@@ -1,5 +1,8 @@
 #pragma once
 
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include <d3d11.h>
 #include <memory>
 #include <thread>
@@ -21,17 +24,23 @@ class EyeCapture final {
   // The device is retained, as is its immediate context. The caller owns
   // context serialization and keeps the device usable until shutdown.
   HRESULT initialize(ID3D11Device* device);
-  // Shared mode constructs each transfer on this consumer/XR owner thread.
+  // Shared mode constructs each private slot on this consumer/XR owner thread.
+  // shareWith, if supplied, lends its per-eye transports to this capture;
+  // both captures retain independent private outputs and may retire in either order.
+  // sampleShared instead leases each shared surface until releaseShared;
+  // it allocates no private eye pixels and cannot exchange capture buffers.
   // The producer context is used only through producerExecutor. Call
   // shutdownShared successfully before normal shutdown or destruction.
   HRESULT initializeShared(ID3D11Device* producer, ID3D11Device* consumer,
-                           ImmediateExecutor* producerExecutor);
+                           ImmediateExecutor* producerExecutor, EyeCapture* shareWith = nullptr,
+                           bool sampleShared = false);
   HRESULT shutdownShared(DWORD timeoutMs = 5000);
   void reset();
   void shutdown();
   // Exchange complete capture buffers after successful frame submission. No
   // pixels are copied: the other pair remains immutable while this one is
-  // reused for the next frame. Both captures must have identical ownership.
+  // reused for the next frame. Shared captures must reference the same per-eye
+  // transports; those transports stay in place when private buffers exchange.
   bool exchangeBuffers(EyeCapture& other);
 
   vr::EVRCompositorError capture(vr::EVREye eye, const vr::Texture_t* texture,
@@ -47,10 +56,21 @@ class EyeCapture final {
   // metadata; transfer retirement still drains any outstanding handoff.
   HRESULT completePending(GpuWorkObserver* observer = nullptr,
                           TransferWallTimes* times = nullptr);
+  // Direct mode counts both unacquired publications and held read leases.
   bool hasPending() const;
+  bool samplesShared() const { return sharedInitialized_ && sharedDirect_; }
+  // Owner-only direct-mode retirement. releaseShared flushes submitted reads
+  // before returning key 0; discardPending also acquires unused publications.
+  // Both visit both eyes on error and never call the producer.
+  HRESULT releaseShared(TransferWallTimes* times = nullptr);
+  HRESULT discardPending(DWORD timeoutMs = 100);
+  // Copy one complete leased pair to a consumer-private replay capture after
+  // its blit. The caller invalidates old history before entry and publishes
+  // the replacement only after this and the XR frame finish succeed.
+  HRESULT preserveReplay(EyeCapture& replay, GpuWorkObserver* observer = nullptr);
 
   // Borrowed pointers: pixels remain immutable until reset, shutdown, or the
-  // next capture of the same eye. The owner supplies once-per-frame ordering;
+  // next capture of the same eye (or releaseShared in direct mode). The owner supplies once-per-frame ordering;
   // this class deliberately has no frame-order policy. capture only enqueues
   // a copy on the immediate context and does not change pipeline bindings.
   ID3D11Texture2D* texture(vr::EVREye eye) const;
@@ -85,6 +105,7 @@ class EyeCapture final {
   std::thread::id sharedOwner_{};
   ImmediateExecutor* sharedExecutor_ = nullptr;
   bool sharedInitialized_ = false;
+  bool sharedDirect_ = false;
   bool initialized_ = false;
   mutable uint64_t shaderViewsCreated_ = 0;
 };

@@ -19,6 +19,9 @@ public:
     DeviceGpuTiming& operator=(const DeviceGpuTiming&) = delete;
     bool initialize(ID3D11Device*, ID3D11DeviceContext*, const edvr::GpuSpanD3D11Ops& = {}) noexcept;
     bool beginFrame(uint64_t sequence, bool enabled) noexcept;
+    // CPU-only, before the first work marker: direct sampling has no
+    // consumer copies when history is disabled or the frame is replayed.
+    void expectConsumerCopies(bool expected) noexcept;
     bool acceptFrame(uint64_t sequence) noexcept;
     void invalidate() noexcept;
     unsigned poll(EdvrNativeDeviceGpuSample* out, unsigned capacity) noexcept;
@@ -29,7 +32,7 @@ public:
 private:
     struct Slot {
         uint64_t sequence=0, completedAtMs=0;
-        unsigned phaseMask=0, phaseCount=0;
+        unsigned phaseMask=0, phaseCount=0, expectedPhases=0xFu;
         std::array<unsigned,4> order{};
         int openPhase=-1;
         bool allocated=false, queryOpen=false, pending=false, accepted=false;
@@ -49,5 +52,6 @@ private:
     bool frameStarted_=false, frameAccepted_=false, statusPending_=false;
     uint32_t frameStatus_=EdvrNativeGpuPending;
     unsigned retireMask_=0;
+    unsigned expectedPhases_=0xFu;
 };
 }
