@@ -16,6 +16,7 @@
 #include "galaxy_map_ui.h"   // the Galaxy Map's panel mask and probe: mapui::pointerOpen, the panel shaders' hashes, the blend states
 
 #include "ui_layer_math.h"
+#include "ui_layer_idle.h"
 #include "map_run_core.h"   // the Galaxy Map's run of sprites: when the real context's render targets change
 #include "flat_ui_layer.h"  // the back-off trail's hooks (log only; the flat profile calls them)
 #include "flat_star_glow_math.h"  // visual.star_glow: the blend equation of the star pass
@@ -260,6 +261,14 @@ void weaponsStandDown(const char* why) {
 // The game's 820E/6EAA draw is taken out of the scene and re-issued (viewport remap, jitter cancel, seeded depth) into the eye's R32G32_FLOAT layer D with blend
 // off and t0 swapped for a UV ramp, so D holds the game's own uv_jit + d; the door rewrites the picture over D's coverage (rippleDoor, below). One shared set of
 // pieces: the ramp, D's blend, the door's sampler, parameters and shader, and the first-draw checks (R1).
+struct RippleRegionCopy {
+    Ptr<ID3D11Texture2D> tex;
+    Ptr<ID3D11ShaderResourceView> srv;
+    uint32_t w = 0, h = 0;
+    DXGI_FORMAT fmt = DXGI_FORMAT_UNKNOWN;
+};
+RippleRegionCopy g_rippleCopy;
+
 struct RippleShared {
     Ptr<ID3D11Texture2D> rampTex;
     Ptr<ID3D11ShaderResourceView> rampSrv;
@@ -397,6 +406,16 @@ struct LayerDs {
     float seedJx = 0.0f, seedJy = 0.0f;
 };
 
+// H', the bloom feed at H's size, shared by both eyes.
+struct GlowFeedTexture {
+    Ptr<ID3D11Texture2D> tex;
+    Ptr<ID3D11RenderTargetView> rtv;
+    Ptr<ID3D11ShaderResourceView> srv;
+    uint32_t w = 0, h = 0;
+    UiLayerIdle idle;
+};
+GlowFeedTexture g_glow;
+
 struct Eye {
     UiCoverageCommandCache coverage;
     // The layer: R8G8B8A8_UNORM, cleared to (0, 0, 0, 1) at the first draw
@@ -436,6 +455,7 @@ struct Eye {
     Ptr<ID3D11ShaderResourceView> mSrv;
     uint32_t mW = 0, mH = 0;
     uint64_t mSeq = 0;
+    UiLayerIdle mIdle;
 
     // The Galaxy Map's panel mask (galaxy_map_ui.h): the panels' alpha alone, A8_UNORM at the 8-bit layer's size (e.w, e.h), made at the first panel draw of a Galaxy Map,
     // cleared at the first panel draw (or the arrow's probe) of each eye-frame and released at the frame boundary once the map is shut.
@@ -498,6 +518,7 @@ struct Eye {
     uint32_t hdrDraws = 0;
     const void* hdrTarget = nullptr;  // the HDR target those draws left (identity)
     LayerDs hdrDs;                    // its own depth-stencil, seeded the same way
+    UiLayerIdle hdrDsIdle;            // shared by HUD, weapons and shield-ripple depth/stencil uses
     uint64_t hdrToneSeq = 0;          // the frame the tonemap re-issue ran for
     uint64_t hdrGlowSeq = 0;          // the frame whose HUD light a first-level draw's H' has taken (uiLayerHeadsetGlowFeed)
     uint64_t hdrEyeFrames = 0;        // eye-frames that took HUD draws into this layer, since the DLL loaded (uiLayerHudEyeFrames)
@@ -515,6 +536,8 @@ struct Eye {
     Ptr<ID3D11ShaderResourceView> wSrv;
     uint32_t wW = 0, wH = 0;
     uint64_t wSeq = 0;               // the frame whose weapons draws it holds
+    bool wNeedsClear = true;         // a recreated target has no pixels, even if the render sequence repeats
+    UiLayerIdle wIdle;
     uint32_t wDraws = 0;
     const void* wTarget = nullptr;   // the HDR target those draws left (identity)
     uint64_t wToneSeq = 0;           // the frame the tonemap re-issue ran for (any re-issue: the HUD's runs every frame)
@@ -540,6 +563,7 @@ struct Eye {
     uint64_t gSeq = 0;               // the frame whose glass draws it holds
     uint32_t gDraws = 0;
     LayerDs gDs;
+    UiLayerIdle gIdle;               // G and its private depth-stencil have the same producer
 
     // The shield ripple's displacement layer D (R32G32_FLOAT, the HDR layers' size): the game's own uv_jit + d where the shield-strike refraction drew this
     // frame, cleared far outside [0, 1] elsewhere. Made at the first 820E draw, released after kShieldRippleIdleFrames frames without one. dJx/dJy: the jitter its
@@ -554,12 +578,7 @@ struct Eye {
     uint32_t dRenderW = 0, dRenderH = 0;
     uint64_t dBornFrame = 0, dLastFrame = 0;
     uint32_t dTotalDraws = 0, dTotalApplied = 0;
-    // the door's copy of the picture
-    Ptr<ID3D11Texture2D> rcTex;
-    Ptr<ID3D11ShaderResourceView> rcSrv;
-    uint32_t rcW = 0, rcH = 0;
-    DXGI_FORMAT rcFmt = DXGI_FORMAT_UNKNOWN;
-    // ...and, for a frame that is not EDVR's own (the flat profile's picture), EDVR's copy of it that the ripple rewrites and hands on in its place.
+    // For a frame that is not EDVR's own (the flat profile's picture), EDVR's copy of it that the ripple rewrites and hands on in its place.
     Ptr<ID3D11Texture2D> roTex;
     Ptr<ID3D11UnorderedAccessView> roUav;
     uint32_t roW = 0, roH = 0;
@@ -1672,9 +1691,13 @@ bool ensureWeaponsLayerFor(ID3D11DeviceContext* ctx, int eye, const char* madeFo
     if (e.wTex && e.wW == s.w && e.wH == s.h) return true;
     const bool resized = e.wTex != nullptr;
     e.wW = e.wH = 0;
-    e.wSeq = 0;
-    e.wDraws = 0;
-    e.wFires = e.wMarks = e.wGlass = 0;
+    // Idle release keeps publication/loss accounting for the next content frame.
+    if (resized) {
+        e.wSeq = 0;
+        e.wDraws = 0;
+        e.wFires = e.wMarks = e.wGlass = 0;
+    }
+    e.wNeedsClear = true;
     Ptr<ID3D11Device> dev;
     ctx->GetDevice(&dev);
     if (!dev || !makeTarget(dev.Get(), s.w, s.h, DXGI_FORMAT_R16G16B16A16_FLOAT, &e.wTex, &e.wRtv, &e.wSrv)) {
@@ -1685,6 +1708,7 @@ bool ensureWeaponsLayerFor(ID3D11DeviceContext* ctx, int eye, const char* madeFo
     }
     e.wW = s.w;
     e.wH = s.h;
+    e.wIdle.touch(g_rip.frame);
     Log::get().note("sharp weapons: %s eye's weapons layer %s at %ux%u (R16G16B16A16_FLOAT, %.1f MB) for %s -- the weapons fire and the scope's gunsight mark are drawn into it and "
                     "composited after the upscale.",
                     eye == 0 ? "left" : "right", resized ? "re-created" : "created", s.w, s.h, uiLayerMB(uiLayerBytes(s.w, s.h, 8)), madeFor);
@@ -1718,6 +1742,7 @@ bool ensureGlassHalfFor(ID3D11DeviceContext* ctx, int eye, uint32_t tw, uint32_t
     }
     e.gW = tw;
     e.gH = th;
+    e.gIdle.touch(g_rip.frame);
     return true;
 }
 
@@ -1768,6 +1793,7 @@ bool ensureMult(ID3D11DeviceContext* ctx, Eye& e, int eye) {
         return false;
     e.mW = e.w;
     e.mH = e.h;
+    e.mIdle.touch(g_rip.frame);
     Log::get().note("ui quality: layer: %s eye's multiply transmittance created at %ux%u (%.1f MB) "
                     "-- a draw that tints the frame by its colour went into the layer.",
                     eye == 0 ? "left" : "right", e.w, e.h, uiLayerMB(uiLayerBytes(e.w, e.h)));
@@ -1939,6 +1965,52 @@ void releaseLayerDs(LayerDs& l) {
     l.seedJx = l.seedJy = 0.0f;
 }
 
+void releaseMultiply(Eye& e) {
+    e.mTex.Reset();
+    e.mRtv.Reset();
+    e.mSrv.Reset();
+    e.mW = e.mH = 0;
+    e.mSeq = 0;
+    e.mIdle = UiLayerIdle{};
+}
+
+// The pixels go; publication history and stand-down streaks remain until the
+// next content frame checks them, or the whole layer is explicitly released.
+void releaseWeaponsTarget(Eye& e) {
+    e.wTex.Reset();
+    e.wRtv.Reset();
+    e.wSrv.Reset();
+    e.wW = e.wH = 0;
+    e.wNeedsClear = true;
+    e.wIdle = UiLayerIdle{};
+}
+
+void releaseGlassHalf(Eye& e) {
+    e.gTex.Reset();
+    e.gRtv.Reset();
+    e.gSrv.Reset();
+    e.gW = e.gH = 0;
+    e.gSeq = 0;
+    e.gDraws = 0;
+    releaseLayerDs(e.gDs);
+    e.gIdle = UiLayerIdle{};
+}
+
+// Only Present advances the idle clock. Render/XR sequence numbers can pause
+// or change on a mode switch, and are reserved for content and seed freshness.
+void layerIdleTick() {
+    if (g_glow.tex && g_glow.idle.releaseDue(g_rip.frame, false)) g_glow = GlowFeedTexture{};
+    for (Eye& e : g_eye) {
+        if (e.mTex && e.mIdle.expired(g_rip.frame)) releaseMultiply(e);
+        if (e.wTex && e.wIdle.expired(g_rip.frame)) releaseWeaponsTarget(e);
+        if ((e.gTex || e.gDs.tex) && e.gIdle.expired(g_rip.frame)) releaseGlassHalf(e);
+        if (e.hdrDs.tex && e.hdrDsIdle.expired(g_rip.frame)) {
+            releaseLayerDs(e.hdrDs);
+            e.hdrDsIdle = UiLayerIdle{};
+        }
+    }
+}
+
 // THE GALAXY MAP'S RUN OF SPRITES (map_run_core.h). The state machine decides; this holds what it points at: the game's render targets (references, taken from the issue that starts the
 // run), the layer's HDR RTV and the eye's D16 (references, so an address cannot be reused while the context holds them), the owner context and the thread. References are never held
 // across a frame: uiLayerFrameBoundary ends the run.
@@ -1984,14 +2056,19 @@ void mapRunReleaseRefs() {
 // (the door state kept): the key went off, the pass went away, or the layer
 // stood down. About 380 MB at 1.25 on a 4340x4284 eye is not left resident
 // for a feature that is off.
-bool releaseLayers() {
+bool releaseLayers(bool ownerReset = true) {
     // The run holds the HDR layer's view and the eye's D16: let it go (the layer is released with no context at hand, so nothing is bound back; the game's next set replaces ours).
     if (g_mapRun.core.held) {
         g_mapRun.core.drop();
         mapRunReleaseRefs();
         mapRunCount();
     }
-    bool any = false;
+    // H' also feeds visual.star_glow with no UI layer, in either profile.
+    // Ordinary layer stand-down uses its idle clock; resize/device reset is unconditional.
+    const bool releaseGlow = g_glow.idle.releaseDue(g_rip.frame, ownerReset);
+    bool any = (releaseGlow && g_glow.tex != nullptr) || g_rippleCopy.tex != nullptr;
+    if (releaseGlow) g_glow = GlowFeedTexture{};
+    g_rippleCopy = RippleRegionCopy{};
     for (Eye& e : g_eye) {
         any = any || e.tex || e.mTex || e.maskTex || e.mapDepthTex || e.ds.tex || e.dsCopy || e.dsDirect[0].depth || e.dsDirect[1].depth || e.out || e.copy || e.frameSrv || e.frameUav ||
               e.hdrTex || e.hdrDs.tex || e.wTex || e.gTex || e.gDs.tex || e.smaa.ready() || e.fxaa.ready();
@@ -2009,11 +2086,7 @@ bool releaseLayers() {
         e.worldSeq = 0;
         e.screenTakenSeq = 0;
         e.chainOpen = false;
-        e.mTex.Reset();
-        e.mRtv.Reset();
-        e.mSrv.Reset();
-        e.mW = e.mH = 0;
-        e.mSeq = 0;
+        releaseMultiply(e);
         e.maskTex.Reset();
         e.maskRtv.Reset();
         e.maskSrv.Reset();
@@ -2034,22 +2107,14 @@ bool releaseLayers() {
         e.hdrDraws = 0;
         e.hdrTarget = nullptr;
         releaseLayerDs(e.hdrDs);
+        e.hdrDsIdle = UiLayerIdle{};
         e.hdrToneSeq = 0;
         e.hdrMissStreak = 0;
-        e.wTex.Reset();
-        e.wRtv.Reset();
-        e.wSrv.Reset();
-        e.wW = e.wH = 0;
+        releaseWeaponsTarget(e);
         e.wSeq = 0;
         e.wDraws = 0;
         e.wFires = e.wMarks = e.wGlass = 0;
-        e.gTex.Reset();
-        e.gRtv.Reset();
-        e.gSrv.Reset();
-        e.gW = e.gH = 0;
-        e.gSeq = 0;
-        e.gDraws = 0;
-        releaseLayerDs(e.gDs);
+        releaseGlassHalf(e);
         e.wFireSeq = e.wMarkNotedSeq = 0;
         e.wTarget = nullptr;
         e.wToneSeq = 0;
@@ -2087,16 +2152,13 @@ bool releaseLayers() {
         g_sharpScratch = SharpScratch{};
     }
     for (Eye& e : g_eye) {
-        if (e.dTex || e.rcTex || e.roTex) any = true;
+        if (e.dTex || e.roTex) any = true;
         e.dTex.Reset();
         e.dRtv.Reset();
         e.dSrv.Reset();
         e.dW = e.dH = 0;
         e.dSeq = e.dAppliedSeq = 0;
         e.dDraws = 0;
-        e.rcTex.Reset();
-        e.rcSrv.Reset();
-        e.rcW = e.rcH = 0;
         e.roTex.Reset();
         e.roUav.Reset();
         e.roW = e.roH = 0;
@@ -2128,11 +2190,7 @@ bool releaseQualityOnlyLayers() {
         e.hdrDraws = 0;
         e.hdrTarget = nullptr;
         e.hdrMissStreak = 0;
-        e.mTex.Reset();
-        e.mRtv.Reset();
-        e.mSrv.Reset();
-        e.mW = e.mH = 0;
-        e.mSeq = 0;
+        releaseMultiply(e);
         releaseLayerDs(e.ds);
     }
     return any;
@@ -2990,9 +3048,14 @@ bool beginInner(ID3D11DeviceContext* ctx, int which) {
                 markStandDown(g_draw.eye, e.wMarkMissStreak, why);
             }
         }
+    }
+    // Recreating an idle target can require a clear within this frame; it
+    // does not mean content from an earlier frame was lost.
+    if (wl && (e.wSeq != g_draw.seq || e.wNeedsClear)) {
         const int timer = routeBegin(ctx, UiRouteStage::kHdrClear, g_draw.eye, g_draw.seq);
         vScreenClearRenderTargetViewRaw(ctx, e.wRtv.Get(), kUiLayerClear);
         routeEnd(ctx, timer);
+        e.wNeedsClear = false;
         e.wSeq = g_draw.seq;
         e.wDraws = 0;
         e.wFires = e.wMarks = e.wGlass = 0;
@@ -3314,6 +3377,10 @@ bool beginInner(ID3D11DeviceContext* ctx, int which) {
         if (g_draw.rawDepthWritePotential && !g_draw.counted) ++g_win.privateDepthPotentialBegins;
     }
     g_draw.active = true;
+    if (which == 1) e.mIdle.touch(g_rip.frame);
+    if (wl) e.wIdle.touch(g_rip.frame);
+    if (gh) e.gIdle.touch(g_rip.frame);
+    if (needsDs && g_draw.hdr && !gh) e.hdrDsIdle.touch(g_rip.frame);
     if (mapDsv && mapDepthColour) mapui::g_depth.tested.fetch_add(1, std::memory_order_relaxed);
     // A multiply's second issue -- the game's draw again, into the
     // transmittance -- is the layer's own work: timed to uiLayerEnd. The
@@ -5831,13 +5898,6 @@ bool crispCoverageContextReady(ID3D11DeviceContext* ctx) {
 // that follows the HUD's (or follows a plain copy of H, when no HUD is in the layer this frame) draws a fullscreen triangle that reads S and blends it
 // in with the factor (m, m, m, 0): source BLEND_FACTOR, destination ONE, ADD. H' = H + HUD + m * S, each term once -- S holds no HUD and H holds no
 // star light of its own that S repeats beyond the k - 1 the setting asks for.
-struct GlowFeedTexture {
-    Ptr<ID3D11Texture2D> tex;
-    Ptr<ID3D11RenderTargetView> rtv;
-    Ptr<ID3D11ShaderResourceView> srv;
-    uint32_t w = 0, h = 0;
-};
-GlowFeedTexture g_glow;
 ID3D11PixelShader* g_glowPs = nullptr;
 bool g_glowPsTried = false;
 ID3D11PixelShader* g_starAddPs = nullptr;   // kStarGlowAddPsHlsl: S read as it is
@@ -6000,6 +6060,7 @@ static ID3D11ShaderResourceView* glowFeedPass(ID3D11DeviceContext* ctx, const Ey
     FlatCrispGpu::beginOne(ctx, g_flatCrispGpu.glow, g_flatCrispGpu.glowBusy, g_flatCrispGpu.glowOpen, g_flatCrispGpu.glowCadence);
     vScreenExecuteCommandListRaw(ctx, list.Get(), 1);
     FlatCrispGpu::endOne(ctx, g_flatCrispGpu.glow, g_flatCrispGpu.glowOpen);
+    g_glow.idle.touch(g_rip.frame);
     g_flatCrispGpu.poll(ctx);
     verdict = UiGlowFeed::kFed;
     if (use) use->applied = true;
@@ -6414,17 +6475,17 @@ void rippleDoor(Eye& e, uint32_t eye, uint64_t sequence, ID3D11Texture2D* frame,
         destUav = e.roUav.Get();
         dest = e.roTex.Get();
     }
-    // The copy of the region: the one image the pass reads (so a pixel never reads one it has written).
-    if (!e.rcTex || e.rcW != rw || e.rcH != rh || e.rcFmt != fd.Format) {
-        e.rcW = e.rcH = 0;
-        if (!makeTex(dev.Get(), rw, rh, fd.Format, view, D3D11_BIND_SHADER_RESOURCE, &e.rcTex, &e.rcSrv, nullptr)) {
-            e.rcTex.Reset();
-            e.rcSrv.Reset();
+    // The region copy is filled, read and unbound in this call on the render thread.
+    // Both eyes use the same immediate context, so its commands consume each copy before the next eye overwrites it.
+    if (!g_rippleCopy.tex || g_rippleCopy.w != rw || g_rippleCopy.h != rh || g_rippleCopy.fmt != fd.Format) {
+        g_rippleCopy = RippleRegionCopy{};
+        if (!makeTex(dev.Get(), rw, rh, fd.Format, view, D3D11_BIND_SHADER_RESOURCE, &g_rippleCopy.tex, &g_rippleCopy.srv, nullptr)) {
+            g_rippleCopy = RippleRegionCopy{};
             return decline(2);
         }
-        e.rcW = rw;
-        e.rcH = rh;
-        e.rcFmt = fd.Format;
+        g_rippleCopy.w = rw;
+        g_rippleCopy.h = rh;
+        g_rippleCopy.fmt = fd.Format;
     }
     ShieldRippleParams p{};
     for (int i = 0; i < 4; ++i) p.region[i] = static_cast<int32_t>(region[i]);
@@ -6447,7 +6508,7 @@ void rippleDoor(Eye& e, uint32_t eye, uint64_t sequence, ID3D11Texture2D* frame,
     ctx->CSGetConstantBuffers(0, 1, &savedCb);
     ctx->CSGetSamplers(0, 1, &savedSmp);
     const D3D11_BOX box{region[0], region[1], 0, region[2], region[3], 1};
-    ctx->CopySubresourceRegion(e.rcTex.Get(), 0, 0, 0, 0, frame, 0, &box);
+    ctx->CopySubresourceRegion(g_rippleCopy.tex.Get(), 0, 0, 0, 0, frame, 0, &box);
     if (!ownedFrame) ctx->CopyResource(dest, frame);   // the copy the pass rewrites starts as the whole picture
     ID3D11ShaderResourceView* nullSrv[2] = {};
     ID3D11UnorderedAccessView* nullUav = nullptr;
@@ -6458,7 +6519,7 @@ void rippleDoor(Eye& e, uint32_t eye, uint64_t sequence, ID3D11Texture2D* frame,
     ctx->CSSetConstantBuffers(0, 1, &cb);
     ID3D11SamplerState* smp = g_rip.lin.Get();
     ctx->CSSetSamplers(0, 1, &smp);
-    ID3D11ShaderResourceView* srvs[2] = {e.rcSrv.Get(), e.dSrv.Get()};
+    ID3D11ShaderResourceView* srvs[2] = {g_rippleCopy.srv.Get(), e.dSrv.Get()};
     ctx->CSSetShaderResources(0, 2, srvs);
     ID3D11UnorderedAccessView* uav = destUav;
     ctx->CSSetUnorderedAccessViews(0, 1, &uav, nullptr);
@@ -6489,7 +6550,7 @@ void rippleDoor(Eye& e, uint32_t eye, uint64_t sequence, ID3D11Texture2D* frame,
     }
 }
 
-// D, its copy and its coverage stencil let go after kShieldRippleIdleFrames frames with no 820E draw; the shared ramp with the last of them.
+// Each eye's D and output copy go after kShieldRippleIdleFrames with no 820E draw; the shared region copy and ramp go with the last eye.
 void rippleIdleTick() {
     ++g_rip.frame;
     bool any = false;
@@ -6506,9 +6567,6 @@ void rippleIdleTick() {
             e.dW = e.dH = 0;
             e.dSeq = 0;
             e.dDraws = 0;
-            e.rcTex.Reset();
-            e.rcSrv.Reset();
-            e.rcW = e.rcH = 0;
             e.roTex.Reset();
             e.roUav.Reset();
             e.roW = e.roH = 0;
@@ -6517,7 +6575,8 @@ void rippleIdleTick() {
             any = true;
         }
     }
-    if (!any && g_rip.rampTex) {
+    if (!any) {
+        g_rippleCopy = RippleRegionCopy{};
         g_rip.rampTex.Reset();
         g_rip.rampSrv.Reset();
         g_rip.rampW = g_rip.rampH = 0;
@@ -8285,6 +8344,7 @@ void uiLayerFrameBoundary(ID3D11DeviceContext* ctx) {
     }
     // The shield ripple's idle clock (D released after kShieldRippleIdleFrames).
     rippleIdleTick();
+    layerIdleTick();
     // The flat profile's back-off (flatBackOff) lifts itself here.
     if (runtimeFlatProfile() && g_flatBackOffUntilMs && !detail::g_uiLayerIssueBlocked &&
         backOffNowMs() >= g_flatBackOffUntilMs) {
@@ -8394,7 +8454,7 @@ void uiLayerFrameBoundary(ID3D11DeviceContext* ctx) {
     // Not live -- off, no pass, the jitter switches set, stood down: this
     // frame's doors have run, so nothing still needs the layers. Let the
     // memory go; the next live frame makes them again.
-    if (!detail::g_uiLayerLive && releaseLayers()) {
+    if (!detail::g_uiLayerLive && releaseLayers(false)) {
         Log::get().note("ui quality: layer: not live -- both eyes' layers and composite outputs "
                         "released.");
     } else if (detail::g_uiLayerLive && !detail::g_uiQualityLive && releaseQualityOnlyLayers()) {
@@ -8548,7 +8608,6 @@ bool uiLayerFlatRelease() {
         e.doorFromPass = false;
         e.compositedSeq = 0;
     }
-    g_glow = GlowFeedTexture{};  // H' is H's size: a resize or a profile switch builds it afresh
     targetCacheReset();
     g_flatDraw = FlatDraw{};
     g_crispPending = CrispTonePending{};
@@ -8633,7 +8692,6 @@ void releaseDeviceObjects() {
         g_covPs = nullptr;
     }
     g_covTried = false;
-    g_glow = GlowFeedTexture{};
     if (g_glowPs) {
         g_glowPs->Release();
         g_glowPs = nullptr;
