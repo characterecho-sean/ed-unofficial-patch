@@ -27,6 +27,9 @@ struct ID3D11Texture2D;
 
 namespace edvr {
 
+// The L and M presets are too expensive for DLAA and the Quality modes.
+inline unsigned dlaaSafe(unsigned preset) { return (preset == 12 || preset == 13) ? 11u : preset; }
+
 // The upscaler feature slots (dlaa.cpp's g_feature, fsr3_engine.cpp's g_ctx): each slot keeps its own feature, its own size
 // key and its own history, so two callers never share an accumulation. Slots 0 and 1 are the eyes' (slot 0 is also the flat
 // profile's); slot 2 is the VR world route's (vr_world_route.h, kVrWorldFeatureSlot). Every slot has the full frame.

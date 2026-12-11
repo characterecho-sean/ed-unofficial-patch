@@ -39,6 +39,7 @@ inline TemporalPresetSelection temporalPresetFor(const std::string& model) {
         return {11, true};
     if (_stricmp(model.c_str(), "l") == 0) return {12, true};
     if (_stricmp(model.c_str(), "m") == 0) return {13, true};
+    if (_stricmp(model.c_str(), "e") == 0) return {5, true};
     return {11, model.empty()};
 }
 

@@ -17,6 +17,8 @@
 // after buildLadder).
 #include "../../src/d3d11/dlaa.h"
 #include "../../src/d3d11/dlss_floor.h"  // the served floor's rule, SDK-free the same way
+#include "../../src/d3d11/ngx_preset_override.h"
+#include "../../src/common/temporal_mode.h"
 
 #include <cstdio>
 #include <cstring>
@@ -73,6 +75,23 @@ int main(int argc, char** argv) {
         return 0;
     }
     if (std::strcmp(argv[1], "--self-test")) return 2;
+
+    const auto presetE = temporalPresetFor("e");
+    CHECK(presetE.known && presetE.full == 5);
+    const auto uppercaseE = temporalPresetFor("E");
+    CHECK(uppercaseE.known && dlaaSafe(uppercaseE.full) == 5);
+    CHECK(dlaaSafe(11) == 11 && dlaaSafe(12) == 11 && dlaaSafe(13) == 11);
+
+    // Fixtures reconstruct the template and arguments in NVIDIA's shipped DLSS 310.9.1 runtime.
+    const auto qualityOverride = parseNgxPresetOverride("Info: (Quality) Using DRS Overridden Preset K");
+    CHECK(qualityOverride.preset == 'K' && kNgxPresetModes[qualityOverride.mode] == "Quality");
+    const auto dlaaOverride = parseNgxPresetOverride("[tid:1][ngx:1] Info: (DLAA) Using DRS Overridden Preset E\r\n");
+    CHECK(dlaaOverride.preset == 'E' && kNgxPresetModes[dlaaOverride.mode] == "DLAA");
+    CHECK(parseNgxPresetOverride("Info: (Quality) Using App hint Preset K").preset == '\0');
+    CHECK(parseNgxPresetOverride("read scaling ratio from DRS, value = 0.500000").preset == '\0');
+    CHECK(parseNgxPresetOverride("Info: (Quality) Using DRS Overridden Preset ").preset == '\0');
+    CHECK(parseNgxPresetOverride("Info: (Quality) Using DRS Overridden Preset KK").preset == '\0');
+    CHECK(parseNgxPresetOverride("Info: (Quality) Using DRS Overridden Preset Preset_C").preset == '\0');
 
     // --- dlssModeByRatio: build point 4 -- the one ratio rule, shared by
     // ensureFeature's range-unknown fallback and evaluateCrop. ---

@@ -5971,7 +5971,7 @@ void temporalPassConfigure(Config& cfg) {
     // Preset (nvsdk_ngx_defs.h, DLSS SDK 310.4) has no A, B, C or D at all
     // -- they were removed, with the header saying to use J or K instead --
     // and it marks G, H, I, N and O as reverting to default behaviour if
-    // asked for. E and F are deprecated; this UI exposes K, L and M.
+    // asked for. The menu exposes E (deprecated CNN), K, L and M.
     // A tidier-looking letter range would offer four presets that no
     // longer exist.
     if (!preset.known) {
@@ -5983,7 +5983,7 @@ void temporalPassConfigure(Config& cfg) {
             modelWarned = true;
             Log::get().note(
                 "temporal aa: fix.temporal_aa_model = \"%s\" is not a model this build knows "
-                "(k, l, m, or legacy steady/quality; j, auto and responsive were removed). Running preset K.",
+                "(k, l, m, e, or legacy steady/quality; j, auto and responsive were removed). Running preset K.",
                 model.c_str());
         }
     }

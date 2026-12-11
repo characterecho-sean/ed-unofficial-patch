@@ -1,7 +1,9 @@
 #include "dlaa.h"
 #include "dlss_floor.h"  // dlssModeRanges, defined below beside dlaaAvailable
 #include "hdr_backend_flags.h"  // the HDR route's creation flags, pure (section 81)
+#include "ngx_preset_override.h"
 
+#include <atomic>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -83,6 +85,42 @@ NVSDK_NGX_Parameter* g_params = nullptr;
 NVSDK_NGX_Parameter* g_caps = nullptr;
 bool                 g_optimalFailNoted = false;
 
+struct NgxPresetObservation {
+    std::atomic<char> reported{'\0'};
+    char logged = '\0';
+};
+NgxPresetObservation g_ngxPresetOverrides[kNgxPresetModes.size()];
+std::atomic<unsigned> g_ngxPresetModesPending{0};
+
+void NVSDK_CONV ngxLog(const char* message, NVSDK_NGX_Logging_Level, NVSDK_NGX_Feature) noexcept {
+    if (!message) return;
+    const auto observation = parseNgxPresetOverride(message);
+    if (!observation.preset) return;
+    // NVIDIA can call concurrently and only lends us the message until return.
+    // Publish the parsed value without entering NGX or the ED-UP logger.
+    g_ngxPresetOverrides[observation.mode].reported.store(observation.preset, std::memory_order_relaxed);
+    g_ngxPresetModesPending.fetch_or(1u << observation.mode, std::memory_order_release);
+}
+
+// The override line uses NGX's normal log level. Keep the SDK's other sinks enabled.
+constexpr NVSDK_NGX_FeatureCommonInfo kNgxFeatureInfo{
+    {}, nullptr, {ngxLog, NVSDK_NGX_LOGGING_LEVEL_ON, false}
+};
+
+void reportNgxPresetOverrides() {
+    if (!g_ngxPresetModesPending.load(std::memory_order_relaxed)) return;
+    const unsigned pending = g_ngxPresetModesPending.exchange(0, std::memory_order_acquire);
+    for (std::size_t mode = 0; mode < kNgxPresetModes.size(); ++mode) {
+        if (!(pending & (1u << mode))) continue;
+        auto& observation = g_ngxPresetOverrides[mode];
+        const char preset = observation.reported.load(std::memory_order_relaxed);
+        if (preset == observation.logged) continue;
+        observation.logged = preset;
+        Log::get().note("dlss: NGX reports a driver preset override for %s to %c.",
+                        kNgxPresetModes[mode].data(), preset);
+    }
+}
+
 // Stage 0 price report (docs/foveated-dlss-design-2026-09-14.md): the
 // environment stamp's one new fact, off adapterName (gpu_adapter_name.h,
 // shared with fsr3_engine.cpp -- there is no reason to ask the adapter
@@ -144,28 +182,26 @@ const char* presetName(unsigned p) {
     }
 }
 
-// L and M are upscaling models: under DLAA L cost five times K on the desk.
-unsigned dlaaSafe(unsigned p) { return (p == 12 || p == 13) ? 11u : p; }
-
-// The hints for a feature about to be created: g_preset for every mode
-// (never L or M under DLAA and the Quality modes).
-void applyPresetHints() {
-    if (!g_params) return;
-    g_params->Set(NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_DLAA, dlaaSafe(g_preset));
-    g_params->Set(NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_UltraQuality, dlaaSafe(g_preset));
-    g_params->Set(NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_Quality, dlaaSafe(g_preset));
-    g_params->Set(NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_Balanced, g_preset);
-    g_params->Set(NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_Performance, g_preset);
-    g_params->Set(NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_UltraPerformance, g_preset);
-}
-
-// The preset a feature of this quality runs under, for the log.
+// The preset hint sent for a feature of this quality and named in the log.
 unsigned presetFor(NVSDK_NGX_PerfQuality_Value q) {
     if (q == NVSDK_NGX_PerfQuality_Value_DLAA || q == NVSDK_NGX_PerfQuality_Value_MaxQuality ||
         q == NVSDK_NGX_PerfQuality_Value_UltraQuality) {
         return dlaaSafe(g_preset);
     }
     return g_preset;
+}
+
+// Set all six hints before create so the selected quality and its logged hint agree.
+void applyPresetHints() {
+    if (!g_params) return;
+    g_params->Set(NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_DLAA, presetFor(NVSDK_NGX_PerfQuality_Value_DLAA));
+    g_params->Set(NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_UltraQuality,
+                  presetFor(NVSDK_NGX_PerfQuality_Value_UltraQuality));
+    g_params->Set(NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_Quality, presetFor(NVSDK_NGX_PerfQuality_Value_MaxQuality));
+    g_params->Set(NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_Balanced, presetFor(NVSDK_NGX_PerfQuality_Value_Balanced));
+    g_params->Set(NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_Performance, presetFor(NVSDK_NGX_PerfQuality_Value_MaxPerf));
+    g_params->Set(NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_UltraPerformance,
+                  presetFor(NVSDK_NGX_PerfQuality_Value_UltraPerformance));
 }
 
 const char* qualityName(NVSDK_NGX_PerfQuality_Value q) {
@@ -329,6 +365,7 @@ bool ensureFeature(ID3D11DeviceContext* ctx, int eye, uint32_t w, uint32_t h,
         if (reason) *reason = "an upscaler slot out of range";
         return false;
     }
+    reportNgxPresetOverrides(); // also pick up any late notification on a warm feature
     EyeFeature& f = g_feature[eye];
     if (!f.handle || f.w != w || f.h != h || f.outW != outW || f.outH != outH ||
         f.presetGen != g_presetGen || f.hdr != hdr) {
@@ -450,6 +487,7 @@ bool ensureFeature(ID3D11DeviceContext* ctx, int eye, uint32_t w, uint32_t h,
         create.result("ngx=0x%08X handle=%u", static_cast<unsigned>(cr), f.handle ? 1u : 0u);
         create.close();   // after the duration above is taken: the crumb's own write is not part of the creation's time
         perfMonitorNoteEvent(kEvNgx, ms);
+        reportNgxPresetOverrides();
         if (createMs) *createMs = ms;
         if (NVSDK_NGX_FAILED(cr) || !f.handle) {
             f.handle = nullptr;
@@ -481,14 +519,14 @@ bool ensureFeature(ID3D11DeviceContext* ctx, int eye, uint32_t w, uint32_t h,
         g_reason = "available";
         if (outW == w && outH == h) {
             Log::get().note(
-                "dlaa: the feature is created for %s at %ux%u, DLAA, preset %s (the "
+                "dlaa: the feature is created for %s at %ux%u, DLAA, preset hint %s (the "
                 "runtime's optimal render size for this output %ux%u, which DLAA ignores); "
                 "the history starts here (made in %.0f ms).",
                 upscalerSlotLabel(eye), w, h, presetName(presetFor(quality)), optW, optH, ms);
         } else {
             Log::get().note(
                 "dlss: the feature is created for %s, %ux%u in and %ux%u out (%.0f%% "
-                "per axis), the %s mode, preset %s, whose own render size is %ux%u and whose "
+                "per axis), the %s mode, preset hint %s, whose own render size is %ux%u and whose "
                 "range the runtime names as %ux%u..%ux%u; the history starts here (made in %.0f ms).",
                 upscalerSlotLabel(eye), w, h, outW, outH,
                 100.0 * static_cast<double>(w) / static_cast<double>(outW),
@@ -530,7 +568,7 @@ bool dlaaAvailable(ID3D11Device* dev, const char** reason) {
             if (slash) *slash = 0;
             const NVSDK_NGX_Result init = NVSDK_NGX_D3D11_Init_with_ProjectID(
                 "6f2c7c6e-3d5a-4b91-8e0d-2a9f4c1b7e33", NVSDK_NGX_ENGINE_TYPE_CUSTOM,
-                "0.13", dir, dev);
+                "0.13", dir, dev, &kNgxFeatureInfo);
             if (NVSDK_NGX_FAILED(init)) {
                 snprintf(g_reasonBuf, sizeof(g_reasonBuf),
                          "NGX would not initialise: %s (0x%08X); is nvngx_dlss.dll "
@@ -565,6 +603,7 @@ bool dlaaAvailable(ID3D11Device* dev, const char** reason) {
                               ? static_cast<double>(qpcNow() - t0) * 1000.0 /
                                     static_cast<double>(qpcFrequency())
                               : 0.0;
+        reportNgxPresetOverrides();
         // Stage 0 price report: the environment stamp, once, whatever the
         // answer above -- a refusal is still evidence, and is diagnosed by
         // the GPU it was refused on. The runtime name, headset and refresh
@@ -838,6 +877,8 @@ void dlaaShutdown() {
         NVSDK_NGX_D3D11_Shutdown1(g_device);
         g_device = nullptr;
     }
+    reportNgxPresetOverrides();
+    for (auto& observation : g_ngxPresetOverrides) observation.logged = '\0';
 #endif
     if (g_evaluations > 0) {
         Log::get().note("dlaa: %u eye-frames evaluated this session (%u of them started "
