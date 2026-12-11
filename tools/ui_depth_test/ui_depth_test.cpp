@@ -287,7 +287,7 @@ int main(int argc, char** argv) {
         detail::g_uiDepthExcludeCount = 0;
         detail::g_uiDepthExclude[detail::g_uiDepthExcludeCount++] = kNullPsMesh;
         check(uiDepthIsExcluded(kNullPsMesh), "uiDepthIsExcluded: matches kNullPsMesh inline");
-        check(!uiDepthIsExcluded(0xEB5234DB6ADB491Dull) && !uiDepthIsExcluded(0),
+        check(!uiDepthIsExcluded(0x2778CA603B194DB9ull) && !uiDepthIsExcluded(0),
               "uiDepthIsExcluded: declines world-mesh VS and hash 0");
 
         rigfake::on = true;
