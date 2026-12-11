@@ -265,6 +265,7 @@ REM the PE identity itself, or names an address the signature table cannot place
 REM -- it reads only src\.
 python tools\run_jobs.py ^
     --gate "tools\fetch_openxr_loader.py --self-test" ^
+    --gate "tools\fetch_streamline.py --self-test" ^
     --gate "tools\fetch_xess.py --self-test" ^
     --gate "tools\fetch_edhm_2dmigoto.py --self-test" ^
     --gate "tools\fetch_fsr4.py --self-test" ^
@@ -758,6 +759,23 @@ if defined FFX (
     )
 )
 
+REM Optional NVIDIA Streamline headers. Keep the pinned binaries in the SDK cache.
+set STREAMLINE=
+set STREAMLINE_NONE=
+if /i "%EDUP_STREAMLINE_SDK%"=="none" set STREAMLINE_NONE=1
+if not defined STREAMLINE_NONE if defined EDUP_STREAMLINE_SDK set "STREAMLINE=%EDUP_STREAMLINE_SDK%"
+if not defined STREAMLINE_NONE if not defined STREAMLINE if exist "%ROOT%\third_party\streamline\include\sl.h" set "STREAMLINE=%ROOT%\third_party\streamline"
+if not defined STREAMLINE_NONE if not defined STREAMLINE if exist "%LOCALAPPDATA%\EDUP\streamline-sdk\include\sl.h" set "STREAMLINE=%LOCALAPPDATA%\EDUP\streamline-sdk"
+if not defined STREAMLINE_NONE if not defined STREAMLINE if exist "%LOCALAPPDATA%\EDVR\streamline-sdk\include\sl.h" set "STREAMLINE=%LOCALAPPDATA%\EDVR\streamline-sdk"
+set STREAMLINEFLAGS=/DEDVR_HAVE_STREAMLINE=0
+if defined STREAMLINE (
+    python "tools\fetch_streamline.py" --verify "%STREAMLINE%" || exit /b 1
+    set STREAMLINEFLAGS=/DEDVR_HAVE_STREAMLINE=1 /I"%STREAMLINE%\include"
+    echo [edup] Streamline SDK enabled at "%STREAMLINE%"
+) else (
+    echo [edup] Streamline SDK disabled
+)
+
 if defined EDUP_DLL_ONLY if not defined EDUP_COMPILE_ONLY (
     echo [edup] === DLL-only promotion ===
     python tools\build_receipt.py --verify "%BUILD%\full_build_receipt.json" ^
@@ -770,6 +788,8 @@ if defined EDUP_DLL_ONLY if not defined EDUP_COMPILE_ONLY (
         --context "ngx=%NGX%" ^
         --context "xess_request=%EDUP_XESS_SDK%" ^
         --context "xess=%XESS%" ^
+        --context "streamline_request=%EDUP_STREAMLINE_SDK%" ^
+        --context "streamline=%STREAMLINE%" ^
         --context "fsr4_request=%EDUP_FSR4_SDK%" ^
         --context "fsr4=%FSR4%" ^
         --context "ffx_request=%EDUP_FFX_DX11%" ^
@@ -787,7 +807,7 @@ if errorlevel 1 ( echo [edup] ERROR: ml64 failed & exit /b 1 )
 ml64.exe /nologo /c /Fo"%OBJ%\d3d11\weapon_ui_getter_probe.obj" "src\d3d11\weapon_ui_getter_probe.asm" >nul
 if errorlevel 1 ( echo [edup] ERROR: ml64 failed on weapon UI getter probe & exit /b 1 )
 
-python tools\compile_cache.py --prune --keep thunks.obj --keep weapon_ui_getter_probe.obj cl.exe %CFLAGS% %NGXFLAGS% %FSRFLAGS% %XESSFLAGS% %FSR4FLAGS% /Fo"%OBJ%\d3d11"\ ^
+python tools\compile_cache.py --prune --keep thunks.obj --keep weapon_ui_getter_probe.obj cl.exe %CFLAGS% %NGXFLAGS% %FSRFLAGS% %XESSFLAGS% %FSR4FLAGS% %STREAMLINEFLAGS% /Fo"%OBJ%\d3d11"\ ^
 
     "src\common\log.cpp" "src\common\config.cpp" ^
     "src\common\config_audit.cpp" ^
@@ -1111,6 +1131,8 @@ python tools\build_receipt.py --write "%BUILD%\full_build_receipt.json" ^
     --context "ngx=%NGX%" ^
     --context "xess_request=%EDUP_XESS_SDK%" ^
     --context "xess=%XESS%" ^
+    --context "streamline_request=%EDUP_STREAMLINE_SDK%" ^
+    --context "streamline=%STREAMLINE%" ^
     --context "fsr4_request=%EDUP_FSR4_SDK%" ^
     --context "fsr4=%FSR4%" ^
     --context "ffx_request=%EDUP_FFX_DX11%" ^
