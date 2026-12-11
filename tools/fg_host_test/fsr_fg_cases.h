@@ -1,0 +1,263 @@
+// Included inside the host rig's namespace, after its check helper.
+
+void testFsrCamera() {
+    float rows[6][4] = {{2, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 0, 1},
+                         {0, 0, .25f, 0}, {0, 0, 1, 0}, {12, -3, 40, 0}};
+    const auto camera = fgCameraParameters(rows);
+    check(camera.valid && camera.nearPlane == .25f && camera.farPlane == FLT_MAX &&
+              std::abs(camera.verticalFov - 1.57079633f) < 1.e-6f && camera.viewSpaceToMeters == 1.f &&
+              camera.position[0] == 12 && camera.position[1] == -3 && camera.position[2] == 40 &&
+              camera.right[0] == 1 && camera.up[1] == 1 && camera.forward[2] == 1,
+          "physical camera metadata carries the six-row origin, reversed infinite planes, FOV and metre units");
+    rows[4][2] = -1;
+    check(!fgCameraParameters(rows).valid, "an inconsistent direction receipt refuses AMD camera metadata");
+    rows[4][2] = 1;
+    rows[0][2] = .1f;
+    check(!fgCameraParameters(rows).valid, "a non-infinite depth projection refuses AMD camera metadata");
+    rows[0][2] = 0;
+    rows[2][0] = .125f;
+    check(!fgCameraParameters(rows).valid, "an off-centre unjittered projection refuses ambiguous AMD FOV metadata");
+    rows[2][0] = 0;
+    rows[5][0] = std::numeric_limits<float>::quiet_NaN();
+    check(!fgCameraParameters(rows).valid, "a non-finite world position refuses AMD camera metadata");
+}
+
+void testFsrFailOpen() {
+    char why[200]{};
+    auto backend = makeFsrFgBackend();
+    check(!backend->Prepare(nullptr, 8, 8, DXGI_FORMAT_R8G8B8A8_UNORM, why, sizeof(why)) &&
+              backend->MaxGeneratedFrames() == 0 && !backend->SetGeneratedFrames(1),
+          "an unavailable FSR device or SDK cannot advertise frame generation");
+    check(!backend->TagRenderInputs({}) && !backend->TagPresentation({}).hudlessAccepted &&
+              !backend->EndPresent(1, true).valid,
+          "unavailable FSR refuses input tags and never invents a presented count");
+    backend->Shutdown();
+}
+
+#if EDVR_HAVE_FSR4
+void testFsrRuntimeBoundary() {
+    using Microsoft::WRL::ComPtr;
+    char why[240]{};
+    FidelityFxApi api, otherClient;
+    check(fidelityFxLoad(api, why, sizeof(why)) && fidelityFxLoad(otherClient, why, sizeof(why)) &&
+              api.create == otherClient.create && api.dispatch == otherClient.dispatch,
+          "SR and FG clients resolve the same pinned loader exports");
+    if (!api.create) return;
+    const HMODULE module = GetModuleHandleW(L"amd_fidelityfx_loader_dx12.dll");
+    using SetFault = void (*)(FfxFixtureFault);
+    using Receipt = void (*)(FfxFixtureReceipt*);
+    using Generate = ffxReturnCode_t (*)(ffxDispatchDescFrameGeneration*);
+    using InvalidGenerate = ffxReturnCode_t (*)(ffxDispatchDescFrameGeneration*, uint32_t);
+    using Defer = void (*)(ffxDispatchDescFrameGeneration*);
+    using Finish = ffxReturnCode_t (*)();
+    SetFault fault = nullptr;
+    Receipt receipt = nullptr;
+    Generate generate = nullptr;
+    InvalidGenerate invalidGenerate = nullptr;
+    Defer defer = nullptr;
+    Finish finish = nullptr;
+    check(loadProc(module, "ffxFixtureFault", fault) && loadProc(module, "ffxFixtureReceipt", receipt) &&
+              loadProc(module, "ffxFixtureGenerate", generate) && loadProc(module, "ffxFixtureDefer", defer) &&
+              loadProc(module, "ffxFixtureFinish", finish) && loadProc(module, "ffxFixtureInvalidGenerate", invalidGenerate),
+          "the isolated AMD boundary fixture is loaded");
+    if (!fault || !receipt || !generate || !defer || !finish || !invalidGenerate) return;
+
+    HMODULE dxgi = LoadLibraryExW(L"dxgi.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    HMODULE d12 = LoadLibraryExW(L"d3d12.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    using Factory = HRESULT (WINAPI*)(UINT, REFIID, void**);
+    using Device = HRESULT (WINAPI*)(IUnknown*, D3D_FEATURE_LEVEL, REFIID, void**);
+    Factory createFactory = nullptr;
+    Device createDevice = nullptr;
+    ComPtr<IDXGIFactory4> factory;
+    ComPtr<IDXGIAdapter> adapter;
+    ComPtr<ID3D12Device> device;
+    const bool ready = loadProc(dxgi, "CreateDXGIFactory2", createFactory) &&
+        loadProc(d12, "D3D12CreateDevice", createDevice) &&
+        SUCCEEDED(createFactory(0, IID_PPV_ARGS(factory.GetAddressOf()))) &&
+        SUCCEEDED(factory->EnumWarpAdapter(IID_PPV_ARGS(adapter.GetAddressOf()))) &&
+        SUCCEEDED(createDevice(adapter.Get(), D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(device.GetAddressOf())));
+    check(ready, "the AMD boundary rig has an isolated DX12 WARP device");
+    if (!ready) return;
+
+    fault(FfxFixtureFault::NoProvider);
+    auto unavailable = makeFsrFgBackend();
+    check(!unavailable->Prepare(device.Get(), 8, 8, DXGI_FORMAT_R8G8B8A8_UNORM, why, sizeof(why)) &&
+              unavailable->MaxGeneratedFrames() == 0, "no runtime-offered provider keeps FSR unavailable");
+    unavailable->Shutdown();
+    fault(FfxFixtureFault::Create);
+    check(!unavailable->Prepare(device.Get(), 8, 8, DXGI_FORMAT_R8G8B8A8_UNORM, why, sizeof(why)),
+          "a refused runtime context keeps FSR unavailable");
+    unavailable->Shutdown();
+    fault(FfxFixtureFault::None);
+
+    // A second feature client keeps an SR context while FG comes and goes.
+    ffxCreateContextDescHeader srDesc{};
+    srDesc.type = 0x00010001;  // fixture's independent effect, not an SR ABI imitation
+    ffxContext sr = nullptr;
+    check(otherClient.create(&sr, &srDesc, nullptr) == FFX_API_RETURN_OK, "an independent SR client owns its context");
+    auto backend = makeFsrFgBackend();
+    check(backend->Prepare(device.Get(), 8, 8, DXGI_FORMAT_R8G8B8A8_UNORM, why, sizeof(why)) &&
+              backend->MaxGeneratedFrames() == 1 && backend->SetGeneratedFrames(3),
+          "a runtime-confirmed FSR provider offers one generated frame even for a larger requested multiplier");
+
+    ComPtr<ID3D12CommandQueue> queue;
+    D3D12_COMMAND_QUEUE_DESC queueDesc{};
+    check(SUCCEEDED(device->CreateCommandQueue(&queueDesc, IID_PPV_ARGS(queue.GetAddressOf()))), "the fixture has a direct presentation queue");
+    HWND window = CreateWindowExW(0, L"STATIC", L"FG boundary rig", WS_OVERLAPPEDWINDOW, 0, 0, 32, 32,
+                                   nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+    DXGI_SWAP_CHAIN_DESC1 desc{};
+    desc.Width = desc.Height = 8;
+    desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    desc.SampleDesc.Count = 1;
+    desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+    desc.BufferCount = 3;
+    desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+    ComPtr<IDXGISwapChain4> swap;
+    const bool presenter = backend->CreatePresenter(window, desc, queue.Get(), factory.Get(), swap.GetAddressOf(), why, sizeof(why)) &&
+                           backend->BeginPresentation(why, sizeof(why));
+    check(presenter, "FSR builds and begins its runtime-provided presenter");
+    if (!presenter) {
+        std::printf("FSR fixture presenter refusal: %s\n", why);
+        swap.Reset(); backend->Shutdown(); otherClient.destroy(&sr, nullptr); DestroyWindow(window); return;
+    }
+    const auto texture = [&](DXGI_FORMAT format) {
+        ComPtr<ID3D12Resource> resource;
+        D3D12_HEAP_PROPERTIES heap{}; heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+        D3D12_RESOURCE_DESC rd{};
+        rd.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+        rd.Width = rd.Height = 8; rd.DepthOrArraySize = rd.MipLevels = 1;
+        rd.Format = format; rd.SampleDesc.Count = 1;
+        check(SUCCEEDED(device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &rd,
+            D3D12_RESOURCE_STATE_COMMON, nullptr, IID_PPV_ARGS(resource.GetAddressOf()))), "the fixture texture is allocated");
+        return resource;
+    };
+    auto motion = texture(DXGI_FORMAT_R16G16_FLOAT), depth = texture(DXGI_FORMAT_R32_FLOAT);
+    auto color = texture(desc.Format), hold = texture(desc.Format), follow = texture(desc.Format), ui = texture(desc.Format);
+    ComPtr<ID3D12CommandAllocator> allocator;
+    ComPtr<ID3D12GraphicsCommandList> list;
+    device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(allocator.GetAddressOf()));
+    device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, allocator.Get(), nullptr, IID_PPV_ARGS(list.GetAddressOf()));
+    float rows[6][4] = {{2, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 0, 1},
+                         {0, 0, .25f, 0}, {0, 0, 1, 0}, {12, -3, 40, 0}};
+    FgRenderInputs render;
+    render.list = list.Get(); render.width = render.height = 8;
+    render.motion.resource = motion.Get(); render.depth.resource = depth.Get();
+    render.camera.valid = true; render.camera.frameMs = 20;
+    render.camera.parameters = fgCameraParameters(rows);
+    render.jitter = {.25f, -.5f}; render.reset.history = true;
+    FgPresentationInputs picture;
+    picture.list = list.Get(); picture.width = picture.height = 8;
+    picture.color.resource = color.Get(); picture.uiTexture.resource = ui.Get();
+    // Each source represents the feeder's existing composed picture; AMD's
+    // extraction route must retain color including menus and select exactly
+    // the current HOLD/FOLLOW/on-foot HUD-less receipt.
+    for (uint32_t id = 1; id <= 3; ++id) {
+        render.frameId = picture.frameId = id;
+        picture.hudless.resource = id == 2 ? follow.Get() : hold.Get();
+        picture.hud.motion = id == 2 ? FgHudMotion::Follow : FgHudMotion::Hold;
+        picture.hud.onFoot = id == 3;
+        check(backend->TagRenderInputs(render) && backend->TagPresentation(picture).hudlessAccepted,
+              "current render and HUD composition inputs are accepted");
+        backend->SetEnabled(true, id, "fixture");
+        backend->BeginPresent(id, true);
+        ffxDispatchDescFrameGeneration params{};
+        params.header.type = FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION;
+        params.commandList = list.Get(); params.frameID = id; params.numGeneratedFrames = 1;
+        params.presentColor = ffxApiGetResourceDX12(color.Get(), FFX_API_RESOURCE_STATE_COMPUTE_READ);
+        check(generate(&params) == FFX_API_RETURN_OK, "the SDK generation callback dispatches the current prepared frame");
+        const auto status = backend->EndPresent(id, true);
+        FfxFixtureReceipt got; receipt(&got);
+        check(got.enabled && got.hudless == picture.hudless.resource && got.presentColor == color.Get() &&
+                  got.uiRegistrations == 0 && !status.valid,
+              "HOLD/FOLLOW and on-foot+menus use current HUD extraction without double UI composition or guessed counts");
+    }
+    FfxFixtureReceipt got; receipt(&got);
+    check(got.width == 8 && got.height == 8 && got.prepares == 3 && got.generates == 3 && got.orderErrors == 0 &&
+              got.nearPlane == FLT_MAX && got.farPlane == .25f && got.meters == 1 && got.frameMs == 20 &&
+              got.position[0] == 12 && got.position[1] == -3 && got.position[2] == 40 &&
+              got.right[0] == 1 && got.up[1] == 1 && got.forward[2] == 1 &&
+              std::abs(got.fov - 1.57079633f) < 1.e-6f && got.jitterX == .25f && got.jitterY == -.5f &&
+              got.motionX == 1 && got.motionY == 1 && got.reset,
+          "AMD receives physical camera/jitter/reset/motion inputs in Configure-Prepare-Generate order");
+    ffxDispatchDescFrameGeneration deferred{};
+    deferred.header.type = FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION;
+    deferred.commandList = list.Get(); deferred.frameID = 3; deferred.numGeneratedFrames = 1;
+    deferred.presentColor = ffxApiGetResourceDX12(color.Get(), FFX_API_RESOURCE_STATE_COMPUTE_READ);
+    check(invalidGenerate(&deferred, 0) == FFX_API_RETURN_ERROR_PARAMETER,
+          "a null callback user is rejected before dereference");
+    check(invalidGenerate(&deferred, 1) == FFX_API_RETURN_ERROR_PARAMETER,
+          "null callback params are rejected before dereference");
+    check(invalidGenerate(&deferred, 2) == FFX_API_RETURN_ERROR_PARAMETER,
+          "a null callback command list is rejected before resource transitions");
+    receipt(&got);
+    check(got.generates == 3 && !fsrFgBackendFailed(*backend),
+          "malformed callback inputs never reach AMD dispatch or invalidate the current prepared frame");
+    defer(&deferred);
+    fsrFgBackendPause(*backend);
+    const bool finished = finish() == FFX_API_RETURN_OK;
+    receipt(&got);
+    check(finished && !fsrFgBackendFailed(*backend) && got.generates == 4 && !got.enabled,
+          "an SDK worker callback drains without holding its dispatch mutex during Pause");
+    backend->SetEnabled(true, 4, "fixture resumes");
+    // Current picture + stale render metadata must disable interpolation.
+    picture.frameId = 4;
+    backend->TagPresentation(picture);
+    backend->BeginPresent(4, true);
+    backend->EndPresent(4, true);
+    receipt(&got);
+    check(!got.enabled && got.prepares == 3, "stale render tags fail open to the composed rendered picture");
+    fault(FfxFixtureFault::Prepare);
+    render.frameId = picture.frameId = 5;
+    backend->TagRenderInputs(render); backend->TagPresentation(picture); backend->BeginPresent(5, true);
+    fault(FfxFixtureFault::None);
+    backend->EndPresent(5, true);
+    receipt(&got);
+    check(fsrFgBackendFailed(*backend) && !got.enabled, "a runtime preparation failure disables generation for fallback");
+    swap.Reset();
+    backend->Shutdown();
+    receipt(&got);
+    check(got.liveContexts == 1 && GetModuleHandleW(L"amd_fidelityfx_loader_dx12.dll") == module,
+          "FG shutdown releases its contexts while the SR client and pinned loader remain alive");
+    check(otherClient.destroy(&sr, nullptr) == FFX_API_RETURN_OK, "the independent SR context remains usable after FG shutdown");
+    receipt(&got);
+    check(got.liveContexts == 0, "SR and FG context lifetimes end independently without leaking a drained presenter");
+
+    // Recreation failure remains safely drainable; destruction failure must
+    // retain the unknown SDK state, including the proxy and its descriptors.
+    for (auto resizeFault : {FfxFixtureFault::Create, FfxFixtureFault::Destroy}) {
+        backend = makeFsrFgBackend();
+        const bool started = backend->Prepare(device.Get(), 8, 8, desc.Format, why, sizeof(why)) &&
+            backend->CreatePresenter(window, desc, queue.Get(), factory.Get(), swap.GetAddressOf(), why, sizeof(why)) &&
+            backend->BeginPresentation(why, sizeof(why));
+        check(started, "the resize boundary starts with a valid presenter");
+        if (!started) { swap.Reset(); backend->Shutdown(); break; }
+        check(SUCCEEDED(swap->ResizeBuffers(3, 16, 16, desc.Format, 0)), "the fixture resizes its presenter");
+        FfxFixtureReceipt before; receipt(&before);
+        fault(resizeFault);
+        backend->BeginPresent(6, false);
+        receipt(&got);
+        check(fsrFgBackendFailed(*backend) && got.destroys == before.destroys + 1 &&
+                  got.creates == before.creates + (resizeFault == FfxFixtureFault::Create ? 1u : 0u),
+              "resize failures stop generation and a failed destroy never creates a replacement");
+        const auto failed = got;
+        fault(FfxFixtureFault::None);
+        backend->EndPresent(6, false);
+        fsrFgBackendPause(*backend);
+        swap.Reset();
+        backend->Shutdown();
+        backend.reset();
+        receipt(&got);
+        if (resizeFault == FfxFixtureFault::Destroy) {
+            check(got.configures == failed.configures && got.waits == failed.waits &&
+                      got.destroys == failed.destroys && got.creates == failed.creates && got.liveContexts == 2,
+                  "a failed resize destroy retains SDK state without Configure, draining or another destroy during fallback and shutdown");
+        } else {
+            check(got.configures == failed.configures && got.liveContexts == 0 && got.destroys == failed.destroys + 1,
+                  "a refused resize creation releases the safely drained swap context without configuring a missing FG context");
+        }
+    }
+    list->Close();
+    list.Reset(); allocator.Reset();
+    DestroyWindow(window);
+}
+#endif

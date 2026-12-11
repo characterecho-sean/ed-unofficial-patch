@@ -661,9 +661,8 @@ void SettingsModel::refreshRows() {
             // fix.temporal_aa is read by the flat runtime through Config::requestedTemporalMode, which skips the allow-list.
             if (!edvr::flatProfileReadsKey(dotted.c_str()) && dotted != "fix.temporal_aa") continue;
         } else {
-            // XeSS Frame Generation cannot work under OpenXR: the flat selection's rows only (the settings the VR runtime never reads).
             const std::string vrDotted = std::string(def.section) + "." + def.key;
-            if (vrDotted == "fix.xess_frame_generation" || vrDotted == "fix.xess_generated_frames") continue;
+            if (edvr::isFrameGenerationKey(vrDotted)) continue;
         }
         SettingRow row;
         row.def = &def;
@@ -678,7 +677,7 @@ void SettingsModel::refreshRows() {
         const std::string dotted = std::string(def.section) + "." + def.key;
         const char* kAbsent = "\x01";
         row.value = iniValue(m_text, dotted, kAbsent);
-        if (row.value == kAbsent) {
+        if (row.value == kAbsent && dotted != edvr::kFgSelectorKey) {
             row.value = def.shipped;
             for (const auto& mv : kMovedSettings) {
                 if (!mv[0][0] || dotted != mv[1]) continue;

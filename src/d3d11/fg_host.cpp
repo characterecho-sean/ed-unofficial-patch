@@ -192,9 +192,9 @@ FgHudDecision FgHost::HudDecision() const {
     return s.hudDecidedId == s.frames.Id() ? s.hud : FgHudDecision{};
 }
 
-void FgHost::TagRenderInputs(const FgRenderInputs& inputs) {
+bool FgHost::TagRenderInputs(const FgRenderInputs& inputs) {
     State& s = *state_;
-    if (!s.proxy || !inputs.list || !inputs.motion.resource || !inputs.depth.resource) return;
+    if (!s.proxy || !inputs.list || !inputs.motion.resource || !inputs.depth.resource) return false;
     ComPtr<ID3D12Device> device;
     if (FAILED(inputs.list->GetDevice(IID_PPV_ARGS(device.GetAddressOf()))) || device.Get() != s.device.Get()) {
         if (!s.deviceNoted) {
@@ -202,7 +202,7 @@ void FgHost::TagRenderInputs(const FgRenderInputs& inputs) {
             Log::get().note("%s: the render inputs now come from another D3D12 device; frame generation gets no inputs from it",
                             s.tag);
         }
-        return;
+        return false;
     }
     FgRenderInputs frame = inputs;
     frame.frameId = s.frames.Id();
@@ -211,16 +211,17 @@ void FgHost::TagRenderInputs(const FgRenderInputs& inputs) {
     frame.reset.history = frame.reset.history || !frame.camera.valid;
     if (!s.backend->TagRenderInputs(frame)) {
         s.frames.TagFailed();
-        return;
+        return false;
     }
     s.frames.TagRecorded();
     s.camera.valid = false;
+    return true;
 }
 
 void FgHost::CommitRenderInputs(bool submitted) {
     State& s = *state_;
     if (const uint32_t discarded = s.frames.CommitInputs(submitted))
-        Log::get().note("%s: frame %u: the render command list did not close; its tags are dropped", s.tag, discarded);
+        Log::get().note("%s: frame %u: render input tags discarded before presentation", s.tag, discarded);
 }
 
 FgPresentationTags FgHost::TagPresentation(const FgPresentationInputs& inputs) {

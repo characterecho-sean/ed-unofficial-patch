@@ -51,20 +51,89 @@ last one is where the tools wrote before the rename to ED-UP. The build still
 reads it, and nothing writes, moves or deletes it. `python tools\sdk_paths.py`
 lists the copies on a machine.
 
-`fetch_fsr4.py` stages AMD's FidelityFX (FSR 4.1) headers and its two signed
-D3D12 DLLs (about 29 MB) into `%LOCALAPPDATA%\EDUP\fsr4-sdk`; `third_party\fsr4`
-or `EDUP_FSR4_SDK` name another copy, and `EDUP_FSR4_SDK=none` forces the build
-without it. A build with no copy still succeeds, and `fix.temporal_aa = fsr4`
-then refuses at run time. The DLLs land in `build\` and
-`python tools\install_edup.py --fsr4` places them beside the game. A release
-carries them: `package_native.py` packs the two DLLs and
-`AMD-FIDELITYFX-LICENSE.txt` into an `ed-up-fsr4-<hash>.zip` and lists them in the
-manifest, the launcher installs them as it installs XeSS's, and packaging fails
-("the build has no AMD FSR 4 runtime") when the build has none. AMD's licence
-allows redistributing the binaries unmodified, so they keep AMD's own Authenticode
-signature and no signing step touches them.
+`fetch_fsr4.py` stages the pinned FidelityFX SDK v2.4.0 subset into
+`%LOCALAPPDATA%\EDUP\fsr4-sdk`. It includes the public C headers for upscaling and
+DX12 frame generation, plus AMD's signed shared loader, FSR 4.1.2 upscaler and
+FSR Frame Generation 4.0.2 DLLs. [AMD SDK release notes](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/releases/tag/v2.4.0)
 
-Then build:
+If verification reports missing frame-generation files, rerun the fetcher for
+that SDK location.
+The fetcher resolves existing parent aliases, including macOS's `/var`, but
+refuses a linked SDK destination, including a Windows junction. Fetch and
+`--dry-run` apply the same destination checks. For a worktree that reads a
+shared SDK through a link, run the fetcher at the SDK's owning location.
+Read-only `--verify` can use the link.
+
+`third_party\fsr4` or `EDUP_FSR4_SDK` can supply another copy.
+`EDUP_FSR4_SDK=none` forces a build without it. A build with no SDK still
+succeeds, and `fix.temporal_aa = fsr4` then refuses at run time.
+`python tools\install_edup.py --fsr4` installs the loader, upscaler,
+frame-generation DLL and licence for developer flights. It refuses an
+incomplete runtime set. `--all` includes the set when built; a build without
+the SDK still installs its other components. `--verify-only --fsr4` checks
+all four files, as does plain `--verify-only` when the effective settings
+select FSR 4 upscaling or flat FSR frame generation.
+
+The full build stages the three DLLs and `AMD-FIDELITYFX-LICENSE.txt` in
+`build\`. Packaging requires all four files for the manual-install ZIP and
+the launcher's `ed-up-fsr4-<hash>.zip`. The launcher installs them under the
+same ownership rules as XeSS. AMD's licence allows redistributing the
+binaries unmodified, so they keep AMD's Authenticode signatures. [Pinned SDK licence](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/blob/7539ae8b6568ad29ed78a753404351daf3b5cca7/docs/license.md)
+
+### Optional NVIDIA Streamline SDK
+
+```
+python tools\fetch_streamline.py
+```
+
+The fetcher verifies NVIDIA's Streamline 2.14.16 x64 release archive and stages
+28 files. The subset includes headers, license notices, and six production
+DLLs: `sl.interposer.dll`, `sl.common.dll`, `sl.dlss_g.dll`, `sl.pcl.dll`,
+`sl.reflex.dll`, and `nvngx_dlssg.dll`. Each staged file has its own SHA-256
+pin, and the DLLs must be x64 PE images. The default destination is
+`%LOCALAPPDATA%\EDUP\streamline-sdk`. Use `--dest third_party\streamline`
+for a checkout-local copy or `EDUP_STREAMLINE_SDK` to point the build at an
+existing copy. `--verify DIR` checks a copy without downloading, and
+`--dry-run` shows the pins without network access or filesystem writes.
+[NVIDIA Streamline SDK 2.14.16](https://github.com/NVIDIA-RTX/Streamline/releases/tag/v2.14.16)
+
+The build verifies the selected copy before setting `EDVR_HAVE_STREAMLINE=1`.
+If automatic lookup finds no SDK or `EDUP_STREAMLINE_SDK=none` is set, the
+build sets `EDVR_HAVE_STREAMLINE=0`. A selected SDK that fails verification
+stops the build. Earlier four-DLL caches fail verification because they lack
+`sl.reflex.dll` and `nvngx_dlssg.dll`. The fetcher leaves those caches intact.
+Use a fresh `--dest` and point `EDUP_STREAMLINE_SDK` at it.
+
+NVIDIA requires Streamline Reflex for DLSS-G and lists `nvngx_dlssg.dll`
+alongside the DLSS-G plugin.
+[NVIDIA's DLSS-G programming guide](https://github.com/NVIDIA-RTX/Streamline/blob/v2.14.16/docs/ProgrammingGuideDLSS_G.md#80-integrate-sl-reflex),
+[NVIDIA's SDK build file](https://github.com/NVIDIA-RTX/Streamline/blob/v2.14.16/CMakeLists.txt#L85-L101)
+
+For a developer runtime test, put the six verified DLLs from the SDK's
+`bin\x64` folder in a `streamline` subdirectory beside ED-UP's graphics DLL.
+The backend opens the signed interposer from that directory and uses
+Streamline's manual DXGI factory proxy for the isolated DX12 presenter.
+The flat renderer already provides frame-matched depth, motion, HUD-less
+color and UI. DLSS-G still needs an engine timing source that can associate
+the real simulation, render submission and Present with one frame and own
+Reflex/PCL for that flat session. Until that source is available, choosing
+DLSS-G leaves the original presentation path active.
+[NVIDIA's manual hooking guide](https://github.com/NVIDIA-RTX/Streamline/blob/v2.14.16/docs/ProgrammingGuideManualHooking.md),
+[NVIDIA's PCL guide](https://github.com/NVIDIA-RTX/Streamline/blob/v2.14.16/docs/ProgrammingGuidePCL.md)
+
+NVIDIA's Streamline license permits distribution of covered material with its
+copyright and permission notices. The archive also carries third-party
+notices, an RTX SDK license and a Reflex SDK license. The RTX SDK license
+limits distribution to object code incorporated into an application with
+additional functionality and requires protective downstream terms. The
+Reflex supplement limits the distributable portions to the items it lists.
+The SDK stays in the developer or CI cache. Release bundling requires the
+maintainer to confirm the applicable terms and notices for each DLL.
+[Streamline license](https://github.com/NVIDIA-RTX/Streamline/blob/625db07d4bca5abc67d781c42af7e7fb0761f1b6/license.txt),
+[third-party notices](https://github.com/NVIDIA-RTX/Streamline/blob/625db07d4bca5abc67d781c42af7e7fb0761f1b6/3rd-party-licenses.md),
+[release archive with NVIDIA's SDK licenses](https://github.com/NVIDIA-RTX/Streamline/releases/tag/v2.14.16)
+
+### Run the build
 
 ```
 build.bat --wait-lock --jobs 4
@@ -110,6 +179,10 @@ Build logs, phase timings, and failed flat pixel fixtures are
 uploaded separately even when a gate fails. The workflow does not create a
 GitHub release or use signing secrets.
 
+A manual dispatch runs full Windows validation with the verified Streamline
+SDK first and then with `EDUP_STREAMLINE_SDK=none`. Packaging uses the second
+build. Other runs validate with Streamline disabled.
+
 A push to a `codex/release-*` branch runs the entire build and package path. If
 the commit already has a release tag, the runner uses its exact version;
 otherwise it creates a temporary local tag, `v0.0.0-ci`, before building. This
@@ -118,6 +191,32 @@ version. The temporary tag exists only on the runner; either branch result is a
 proof artifact, not a release asset. The branch push trigger works before this
 workflow reaches `main`. GitHub does not offer its manual **Run workflow**
 control for a new workflow until the workflow file is on the default branch.
+
+### Dedicated frame-generation mutation checks
+
+Routine full builds retain `fg_host_test --self-test`, including the AMD
+fake-API/software-WARP boundary cases when the SDK is enabled, and
+`tools\fg_host_test\mutants.py --self-test` for mutation anchors and zero-write
+dry-run behavior. They do not compile every mutation. Before this change,
+the SDK-enabled mutation gate alone compiled seven translation units for each
+of 12 mutations (84 uncached compilations) on every full build.
+
+The mutation runner's `--run` is an explicit developer operation. From a VS
+x64 tools prompt after a full build, it uses that build's isolated fixture:
+
+```
+python tools\fg_host_test\mutants.py --run --sdk third_party\fsr4 --fixture-dir build\obj\fghost
+```
+
+Use the selected SDK directory if it differs. Without an SDK, omit `--sdk`
+to check the SDK-free cases. `--dry-run` lists the selected mutations without
+writing or compiling; `--only resize-destroy,null-user,null-params,null-command-list`
+selects the resize regression and callback boundaries. The resize mutation
+restores the original combined destroy/create condition. These checks use
+fake vendor calls and software WARP; they do not prove hardware support.
+The **Native Windows build** manual dispatch also offers `fg_mutations`
+(default false) to run both SDK-enabled and SDK-free mutations after its
+standard validation builds. Pull-request and release builds leave it off.
 
 ### Linux: compile-only builds under Wine
 
@@ -164,7 +263,7 @@ step 17.9 min). Runner speed varies a good deal between runs (the same cold
 build was 20 min a day earlier), so compare runs made together.
 
 - **Pinned dependencies** (`third_party\ngx`, `ffx-dx11`, `xess`, `fsr4`,
-  `openxr\loader`; 229 MB measured before `fsr4`, whose DLLs add about 29 MB).
+  `openxr\loader`; 229 MB measured before `fsr4`, whose DLLs total about 83 MiB).
   Key: the runner image and the hash of the five `tools\fetch_*.py` files,
   which hold the pins. A hit skips the fetch and the
   FidelityFX build (2.7 min); the `--verify` step runs on a restored copy

@@ -42,7 +42,8 @@ public:
     void NoteCamera(const FgCamera&);
     FgHudDecision HudDecision(const FgHudPose&, double thresholdDeg);
     FgHudDecision HudDecision() const;
-    void TagRenderInputs(const FgRenderInputs&);
+    // True only when the backend recorded this frame's motion and depth tags.
+    bool TagRenderInputs(const FgRenderInputs&);
     void CommitRenderInputs(bool submitted);
     FgPresentationTags TagPresentation(const FgPresentationInputs&);
 

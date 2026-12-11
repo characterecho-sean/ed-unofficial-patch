@@ -1,6 +1,7 @@
 // WARP exercises the shipped mono shaders/renderer. Backend stubs inspect their
 // real GPU inputs and deliberately clobber state; SDK image quality is separate.
 #include "../../src/d3d11/flat_mono_resolve.h"
+#include "../../src/d3d11/fg_d3d11_feeder.h"
 #include "../../src/d3d11/flat_projection_math.h"
 #include "../../src/common/temporal_math.h"
 #include "../../src/d3d11/dlaa.h"
@@ -42,6 +43,7 @@ template<class F> decltype(auto) timedSuite(const char* name,F&& f){SuiteTimer t
 int failures=0,backendCalls=0;
 bool backendFail=false,backendReset=false,infiniteSeen=false;
 bool xessCaptureInputs=false; // opt-in for the real mask-less SDK argument fixture
+void (*fgPublicationObserver)(ID3D11DeviceContext*, const edvr::FgD3d11TemporalInputs&) = nullptr;
 std::vector<std::string> resetEvents;
 // What the HDR route's breadcrumbs (flat_hdr_crumbs.h) were handed to breadcrumb(), in order: the lines edup_breadcrumbs.txt would hold.
 std::vector<std::string> crumbLines;
@@ -262,6 +264,9 @@ void xessReleaseFeatures(){}
 void xessShutdown(){}
 bool xessBuiltIn(){return true;}
 void xessFgNoteCamera(const float[4][4],float){}   // XeSS Frame Generation's camera note: no bridge in the rig
+void fgD3d11PublishTemporalInputs(ID3D11DeviceContext* ctx, const FgD3d11TemporalInputs& frame) {
+    if (fgPublicationObserver) fgPublicationObserver(ctx, frame);
+}
 // XeSS has no rejection-mask input. Observe its actual depth/motion/reset
 // arguments without fabricating a mask; the fixture checks final pixels too.
 bool xessEvaluate(ID3D11DeviceContext* c,unsigned,ID3D11Texture2D*,ID3D11Texture2D* depth,ID3D11Texture2D* mv,

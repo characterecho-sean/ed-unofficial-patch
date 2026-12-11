@@ -79,6 +79,8 @@
 #include "mode_watch.h"         // modeWatchNoticeDue: the 3D mode watch's toast, once per commit
 #include "vscreen_res.h"
 #include "xess_fg_debug_view.h"   // fgdebug::parseView: the debug view row's pause badge reads the key as the runtime does
+#include "fg_d3d11_feeder.h"
+#include "dlss_fg_backend.h"
 #include "xess_fg.h"        // xessFgBridged, xessFgMaxGeneratedFrames: the XeSS Frame Generation rows (hint, and the options the GPU cannot make)
 #include "xinput_watch.h"   // the Hotkeys page's capture reads the pad
 #include "../../include/edvr_plugin_api.h"
@@ -437,14 +439,16 @@ std::string dottedOf(const MenuRowDef& d) {
 bool menuRowControlsPages(const MenuRowDef& d) {
     // The DLSS preset, DittoSR's rows and the XeSS Frame Generation rows come and go with these choices.
     return strcmp(d.section, "fix") == 0 &&
-        (strcmp(d.key, "temporal_aa") == 0 || strcmp(d.key, "xess_frame_generation") == 0);
+        (strcmp(d.key, "temporal_aa") == 0 || strcmp(d.key, "xess_frame_generation") == 0 ||
+         strcmp(d.key, "frame_generation") == 0);
 }
 
 std::string rowValue(const MenuRowDef& d) {
     if (runtimeFlatProfile() && strcmp(d.section, "fix") == 0 &&
         strcmp(d.key, "temporal_aa") == 0)
         return Config::get().requestedTemporalMode();
-    return Config::get().getString(dottedOf(d).c_str(), d.shipped);
+    const std::string key = dottedOf(d);
+    return Config::get().getString(key.c_str(), key == kFgSelectorKey ? kFgAbsent : d.shipped);
 }
 
 bool flatDlssSelected() {
@@ -544,10 +548,11 @@ const char* hudAntiAliasingRefusal() {
 }
 
 // fix.xess_frame_generation and fix.xess_generated_frames (the XeSS Frame Generation and XeSS-FG frames rows, flat Performance tab only, 2026-11-12). The page
-// omits both until Anti-aliasing is XeSS-SR, and omits the frames row until Frame generation is on. A copy still on the page dims and refuses a change. The
-// mode is the value the panel shows (shownValue), live; the rows are flat only, so a VR menu never has them.
+// dims the toggle with AA Off and shows the multiplier when temporal AA and Frame generation are on. The gate reads the panel
+// value (shownValue) so it refreshes as soon as the player changes AA.
 bool isXessFgToggleRow(const MenuRowDef& d) {
-    return strcmp(d.section, "fix") == 0 && strcmp(d.key, "xess_frame_generation") == 0;
+    return strcmp(d.section, "fix") == 0 &&
+           (strcmp(d.key, "xess_frame_generation") == 0 || strcmp(d.key, "frame_generation") == 0);
 }
 
 // menu.fps_overlay: a file that still says on or off (a switch until 2026-11) is shown, and stepped from, as compact or off.
@@ -556,7 +561,8 @@ bool isFpsOverlayRow(const MenuRowDef& d) {
 }
 
 bool isXessFgFramesRow(const MenuRowDef& d) {
-    return strcmp(d.section, "fix") == 0 && strcmp(d.key, "xess_generated_frames") == 0;
+    return strcmp(d.section, "fix") == 0 &&
+           (strcmp(d.key, "xess_generated_frames") == 0 || strcmp(d.key, "frame_generation_multiplier") == 0);
 }
 
 // Both read the value the panel shows (g_rows), as flatDlssSelected does, not Config: an F8 change is shown at once but reaches Config only with the reload after
@@ -590,7 +596,7 @@ bool dustAppearanceRowRefused(const MenuRowDef& d) {
     return true;
 }
 
-bool flatAntiAliasingIsXess() { return _stricmp(shownValue("fix", "temporal_aa").c_str(), "xess") == 0; }
+bool flatTemporalAaEnabled() { return temporalModeEnabled(shownValue("fix", "temporal_aa")); }
 
 // fix.dittosr_sharpness, fix.dittosr_frame_weight, fix.dittosr_anti_shimmer and fix.dittosr_sharpen. The performance page
 // omits them until Anti-aliasing is DittoSR. The mode is the value the panel shows, so they appear on the same change
@@ -626,23 +632,41 @@ bool dittoRowRefused(const MenuRowDef& d, const char** why) {
 
 bool xessFgToggleOn() { return boolOf(shownValue("fix", "xess_frame_generation"), false); }
 
-bool xessFgToggleRowDisabled() { return xessFgToggleRowDim(runtimeFlatProfile(), flatAntiAliasingIsXess()); }
+FgChoice shownFrameGenerationChoice() {
+    return frameGenerationChoice(shownValue("fix", "frame_generation"), xessFgToggleOn());
+}
 
-bool xessFgFramesRowDisabled() { return xessFgFramesRowDim(runtimeFlatProfile(), flatAntiAliasingIsXess(), xessFgToggleOn()); }
+bool shownFrameGenerationUsesXess() {
+    return frameGenerationUsesXess(shownFrameGenerationChoice(), fgD3d11SessionBackend().choice);
+}
+
+unsigned shownFrameGenerationMaximum() {
+    const FgChoice shown = shownFrameGenerationChoice();
+    const FgSessionBackend installed = fgD3d11SessionBackend();
+    if (installed.choice != FgChoice::Off && (shown == installed.choice || shown == FgChoice::Auto))
+        return installed.maxGeneratedFrames;
+    return shown == FgChoice::Xess ? xessFgMaxGeneratedFrames() : 0;
+}
+
+bool xessFgToggleRowDisabled() { return xessFgToggleRowDim(runtimeFlatProfile(), flatTemporalAaEnabled()); }
+
+bool xessFgFramesRowDisabled() {
+    return xessFgFramesRowDim(runtimeFlatProfile(), flatTemporalAaEnabled(), shownFrameGenerationChoice() != FgChoice::Off);
+}
 
 // The highlighted dimmed row's hint, and the line a refused change leaves: the AA mode comes first, because turning the toggle on does nothing without it.
 const char* xessFgDimHint(bool framesRow) {
-    if (xessFgToggleRowDisabled()) return "Needs XeSS anti-aliasing: choose XeSS above to use this.";
-    return framesRow ? "Needs XeSS Frame Generation: turn it on above to use this." : "";
+    if (xessFgToggleRowDisabled()) return "Choose a temporal anti-aliasing mode above to use this.";
+    return framesRow ? "Turn frame generation on above to use this." : "";
 }
 
 const char* xessFgRefusal(bool framesRow) {
-    const char* row = framesRow ? "XeSS-FG frames" : "Frame generation";
+    const char* row = framesRow ? "Frame multiplier" : "Frame generation";
     static char text[120];
     if (xessFgToggleRowDisabled())
-        snprintf(text, sizeof(text), "%s is inactive: choose XeSS anti-aliasing above first.", row);
+        snprintf(text, sizeof(text), "%s is inactive: choose a temporal anti-aliasing mode above first.", row);
     else
-        snprintf(text, sizeof(text), "%s is inactive: turn XeSS Frame Generation on above first.", row);
+        snprintf(text, sizeof(text), "%s is inactive: turn frame generation on above first.", row);
     return text;
 }
 
@@ -656,11 +680,15 @@ bool xessFgRowRefused(const MenuRowDef& d, const char** why) {
 
 // The toggle is on but frame generation is not running: either it was never tried this session (it takes effect at the next launch), or it
 // was tried and failed or stopped (xessFgProblem), which a restart alone will not fix. The second wins.
-bool xessFgNeedsRestart() { return xessFgToggleOn() && (!xessFgBridged() || xessFgProblem() != nullptr); }
+bool xessFgNeedsRestart() {
+    return shownFrameGenerationUsesXess() && (!xessFgBridged() || xessFgProblem() != nullptr);
+}
 
 // The toggle is on, but exclusive fullscreen holds frame generation off until the game is windowed again. Not after a
 // fault (xessFgProblem): the plain swap chain can be in exclusive fullscreen too, and windowing it brings nothing back.
-bool xessFgPausedByFullscreen() { return xessFgExclusiveFullscreen() && xessFgToggleOn() && xessFgProblem() == nullptr; }
+bool xessFgPausedByFullscreen() {
+    return xessFgExclusiveFullscreen() && shownFrameGenerationUsesXess() && xessFgProblem() == nullptr;
+}
 
 // advanced.xess_fg_debug_view: the XeSS-FG debug view row of the flat Debug tab.
 // Dimmed while the view cannot act (xessFgDebugViewUnavailable says why, and the highlighted row's hint repeats it). A change is not refused: the
@@ -682,7 +710,7 @@ bool xessFgDebugViewPaused() {
     fgdebug::View view = fgdebug::View::Off;
     fgdebug::parseView(shownValue("advanced", "xess_fg_debug_view").c_str(), &view);   // read as the runtime reads it: unknown text is off
     // As xessFgPausedByFullscreen: with frame generation turned off, windowing the game would not bring the view back either.
-    return xessFgExclusiveFullscreen() && xessFgToggleOn() && view != fgdebug::View::Off;
+    return xessFgExclusiveFullscreen() && shownFrameGenerationUsesXess() && view != fgdebug::View::Off;
 }
 
 const char* xessFgRestartHint() {
@@ -702,13 +730,13 @@ RestartState rowConditionalState(int def) {
     if (!conditionalRestartFor(d.section, d.key)) return RestartState::NotPending;
     RestartInput in;
     in.flatProfile = runtimeFlatProfile();
-    in.aaIsXess = flatAntiAliasingIsXess();
-    in.fgOn = xessFgToggleOn();
+    in.temporalAa = flatTemporalAaEnabled();
+    in.fgOn = shownFrameGenerationUsesXess();
     in.bridged = xessFgBridged();
     in.problemPresent = xessFgProblem() != nullptr;
     for (int i = 0; i < kRowDefCount; ++i) {
         if (strcmp(kMenuRows[i].section, "fix") == 0 && strcmp(kMenuRows[i].key, "temporal_aa") == 0) {
-            in.aaChangedSinceLaunch = g_rows[i].value != g_rows[i].snapshot;
+            in.aaEnabledSinceLaunch = !temporalModeEnabled(g_rows[i].snapshot);
             break;
         }
     }
@@ -1332,7 +1360,9 @@ std::vector<ChoiceItem> choicesOf(const MenuRowDef& d) {
                 else if (c.value == "fsr4") c.label = "FSR4";
             }
             // XeSS-FG frames: an option above what the GPU can generate (xessFgMaxGeneratedFrames, 0 while unknown = all enabled) is disabled.
-            if (isXessFgFramesRow(d)) c.disabled = !xessFgFramesOptionEnabled(atoi(c.value.c_str()), xessFgMaxGeneratedFrames());
+            if (isXessFgFramesRow(d)) {
+                c.disabled = !frameGenerationFramesOptionEnabled(d.key, atoi(c.value.c_str()), shownFrameGenerationMaximum());
+            }
             // DLSS/DLAA on an NVIDIA adapter, FSR 4.1 on an AMD adapter. A disabled choice is skipped by stepping and left
             // out of the choice list. The stored value still displays, so an ini that already names one keeps its label.
             if (temporalAaRow(d) && !edvr::temporalAaChoiceOffered(c.value.c_str(), g_menuGpu)) c.disabled = true;
@@ -1377,6 +1407,8 @@ std::string switchWord(const MenuRowDef& d, const std::string& value) {
 }
 
 std::string displayValue(const MenuRowDef& d, const std::string& v) {
+    if (strcmp(d.section, "fix") == 0 && strcmp(d.key, "frame_generation") == 0 && v == kFgAbsent)
+        return "Legacy XeSS settings";
     if (strcmp(d.section, "fix") == 0 && strcmp(d.key, "temporal_aa") == 0 && _stricmp(v.c_str(), "dlaa") == 0) {
         return "DLAA"; // explicit legacy 1:1 mode, even below HMD Quality 1
     }
@@ -1408,7 +1440,7 @@ std::string displayValue(const MenuRowDef& d, const std::string& v) {
             // A stored value above what the GPU can generate is shown as the clamped one (the file is not rewritten).
             if (isXessFgFramesRow(d)) {
                 char shown[8];
-                snprintf(shown, sizeof(shown), "%d", xessFgFramesShown(atoi(v.c_str()), xessFgMaxGeneratedFrames()));
+                snprintf(shown, sizeof(shown), "%d", frameGenerationFramesShown(d.key, atoi(v.c_str()), shownFrameGenerationMaximum()));
                 for (const ChoiceItem& c : choicesOf(d)) {
                     if (c.value == shown) return c.label;
                 }
@@ -1811,6 +1843,9 @@ void stopWriter() {
 // DLSS preset, DittoSR's rows, and the XeSS Frame Generation rows. Omitted until their parent is the selected value.
 bool menuDependentRowHidden(const MenuRowDef& d) {
     if (strcmp(d.section, "fix") != 0) return false;
+    if (frameGenerationRowHidden(dottedOf(d), shownValue("fix", "frame_generation"))) return true;
+    if (strcmp(d.key, "frame_generation_multiplier") == 0)
+        return aaDependentRowHidden(d.key, shownValue("fix", "temporal_aa").c_str(), shownFrameGenerationChoice() != FgChoice::Off);
     return aaDependentRowHidden(d.key, shownValue("fix", "temporal_aa").c_str(), xessFgToggleOn());
 }
 
@@ -2593,17 +2628,20 @@ void buildFlatStatus(MenuContent& c) {
     in.sceneKnown = flatRuntimeSceneSizes(&in.renderW, &in.renderH, &in.sceneOutW, &in.sceneOutH);
 
     // Frame generation, from the same rule the rows' restart marks follow (menu_restart.h).
+    const bool legacyFg = shownValue("fix", "frame_generation") == kFgAbsent;
+    const char* fgKey = legacyFg ? "xess_frame_generation" : "frame_generation";
     int fgDef = -1;
     for (int i = 0; i < kRowDefCount && fgDef < 0; ++i)
-        if (strcmp(kMenuRows[i].section, "fix") == 0 && strcmp(kMenuRows[i].key, "xess_frame_generation") == 0) fgDef = i;
+        if (strcmp(kMenuRows[i].section, "fix") == 0 && strcmp(kMenuRows[i].key, fgKey) == 0) fgDef = i;
     const RestartState fgState = fgDef >= 0 ? rowConditionalState(fgDef) : RestartState::NotPending;
     const char* fgProblem = xessFgProblem();
     in.fgProblem = fgProblem ? fgProblem : "";
     in.fgExclusiveFullscreen = xessFgExclusiveFullscreen();
-    if (!xessFgToggleOn()) in.fg = FlatFgState::Off;
-    else if (fgState == RestartState::Stopped) in.fg = FlatFgState::Stopped;
-    else if (fgState == RestartState::PendingRestart) in.fg = FlatFgState::NextLaunch;
-    else if (!xessFgBridged()) in.fg = FlatFgState::NeedsXess;
+    if (shownFrameGenerationChoice() == FgChoice::Off) in.fg = FlatFgState::Off;
+    else if (fgDef >= 0 && rowWaiting(fgDef)) in.fg = FlatFgState::NextLaunch;
+    else if (fgState == RestartState::Stopped || (!legacyFg && !xessFgBridged() && fgProblem)) in.fg = FlatFgState::Stopped;
+    else if (!flatTemporalAaEnabled()) in.fg = FlatFgState::NeedsTemporalAa;
+    else if (!legacyFg && !xessFgBridged()) in.fg = FlatFgState::NextLaunch;
     else if (xessFgActiveGeneratedFrames() > 0) {
         in.fg = FlatFgState::On;
         in.fgFactor = 1 + xessFgActiveGeneratedFrames();
@@ -3129,6 +3167,8 @@ void buildContent(MenuContent& c) {
                 snprintf(c.hint, sizeof(c.hint), "%s", stationWindowDistanceHint());
             else if (hi && dim && (xessFramesRow || xessToggleRow))
                 snprintf(c.hint, sizeof(c.hint), "%s", xessFgDimHint(xessFramesRow));
+            else if (hi && xessToggleRow && shownFrameGenerationChoice() == FgChoice::Dlss)
+                snprintf(c.hint, sizeof(c.hint), "DLSS-G unavailable: %s.", dlssFgUnavailableReason(nullptr));
             else if (hi && dim && dittoRow)
                 snprintf(c.hint, sizeof(c.hint), "%s", dittoRowHint());
             else if (hi && dim && xessDebugRow)

@@ -81,14 +81,15 @@ xess; other modes need only the core profile. A plain --verify-only fails when
 the effective ini selects dlss or dlaa and nvngx_dlss.dll is not beside the game
 (NGX then refuses the mode and the log says DLSS is not available on this GPU).
 
-AMD's FSR 4.1 runtime follows the same rules (--fsr4; fix.temporal_aa = fsr4): the
-two signed D3D12 DLLs (amd_fidelityfx_loader_dx12.dll and
-amd_fidelityfx_upscaler_dx12.dll) and AMD-FIDELITYFX-LICENSE.txt, staged into the
+AMD's FidelityFX runtime follows the same rules (--fsr4; fix.temporal_aa = fsr4
+or flat fix.frame_generation = fsr):
+the signed D3D12 loader, upscaler and frame-generation DLLs and
+AMD-FIDELITYFX-LICENSE.txt, staged into the
 build by build.bat from tools/fetch_fsr4.py. A plain install adds the ones the game
-directory lacks and leaves a foreign one alone; --fsr4 installs all three, backing
+directory lacks and leaves a foreign one alone; --fsr4 installs all four, backing
 up a foreign one; --all includes them when built; a plain --verify-only fails when
-the effective ini selects fsr4 and the DLLs are missing or differ from the build.
-The release packages carry the three files, and the launcher installs them as it
+the effective ini selects either AMD mode and the DLLs are missing or differ from the build.
+The release packages carry the four files, and the launcher installs them as it
 installs XeSS's; AMD's DLLs keep AMD's own signature and are never re-signed.
 
 Exit 0 when everything asked for landed and verified, 1 otherwise.
@@ -144,11 +145,12 @@ LEGACY_GRAPHICS_SOURCE = "build/d3d11.dll"
 FLAT_KIND = "edvr-flat"
 PROFILE_FILE = "edup_profile.ini"
 
-# AMD's FSR 4.1 runtime, staged into the build by build.bat from tools/fetch_fsr4.py: the loader the engine
-# calls, the upscaler provider beside it, and AMD's licence. (receipt key, file name), in install order. The
+# AMD's FidelityFX runtime, staged into the build by build.bat from tools/fetch_fsr4.py: the shared loader,
+# upscaler and frame-generation providers, and AMD's licence. (receipt key, file name), in install order. The
 # release packages carry them too (tools/package_native.py), and the launcher installs them as it does XeSS's.
 FSR4_FILES = (("fsr4_loader", "amd_fidelityfx_loader_dx12.dll"),
               ("fsr4_upscaler", "amd_fidelityfx_upscaler_dx12.dll"),
+              ("fsr_fg", "amd_fidelityfx_framegeneration_dx12.dll"),
               ("fsr4_license", "AMD-FIDELITYFX-LICENSE.txt"))
 
 # Backup pruning (see prune_backups, below backup_name): after a good install the newest KEEP_BACKUPS of each
@@ -1954,14 +1956,20 @@ def _ini_selects_xess(target, half):
 
 
 def _selects_fsr4(target, scope):
-    """Whether the settings a scope's game reads select FSR 4.1 (fix.temporal_aa = fsr4, which runs AMD's DLLs
-    from beside the game); see _selects_xess. `fsr` is the D3D11 port compiled into d3d11.dll and needs none."""
+    """Whether a scope selects AMD's upscaler or flat frame generation; see _selects_xess.
+    temporal_aa = fsr is the built-in D3D11 port and needs none of AMD's DLLs."""
     halves = {"both": ("vr", "flat"), "vr": ("vr",), "flat": ("flat",)}[scope]
-    return any(_ini_temporal_mode(target, half) == "fsr4" for half in halves)
+    return (any(_ini_temporal_mode(target, half) == "fsr4" for half in halves) or
+            ("flat" in halves and _ini_fix_mode(target, "flat", "fix.frame_generation") == "fsr"))
 
 
 def _ini_temporal_mode(target, half):
     """Read one half's effective temporal mode, including the flat half's ini fallback."""
+    return _ini_fix_mode(target, half, "fix.temporal_aa")
+
+
+def _ini_fix_mode(target, half, wanted_key):
+    """Read a mode from the effective INI, preserving comment and last-value rules."""
     ini = _effective_ini(target, half)
     if not ini or not os.path.isfile(ini):
         return "off"
@@ -1977,7 +1985,7 @@ def _ini_temporal_mode(target, half):
             elif "=" in line:
                 key, value = line.split("=", 1)
                 key = (section + "." + key if section else key).strip().lower()
-                if key == "fix.temporal_aa":
+                if key == wanted_key:
                     mode = re.split(r"\s[;#]", value, maxsplit=1)[0].strip().lower()
     return mode
 
@@ -2284,8 +2292,8 @@ def standard_native_install(root, target, tag, dry_run=False, verify_only=False,
     for key, name in (xess_names if include_xess else ()):
         if not os.path.isfile(os.path.join(build_dir(root), name)):
             errors.append("missing XeSS source %s" % os.path.join(build_dir(root), name))
-    # AMD's FSR 4.1 runtime, on the XeSS rules, for every scope: the files the game directory lacks are added
-    # when this build has them; --fsr4 installs all three (backing up a foreign one); a plain install leaves a
+    # AMD's FidelityFX runtime, on the XeSS rules, for every scope: the files the game directory lacks are added
+    # when this build has them; --fsr4 installs all four (backing up a foreign one); a plain install leaves a
     # foreign one alone.
     explicit_fsr4 = include_fsr4
     fsr4_active = FSR4_FILES if include_fsr4 else tuple(
@@ -2437,7 +2445,8 @@ def standard_native_install(root, target, tag, dry_run=False, verify_only=False,
                 else:
                     fix = ("this build has no FSR 4 runtime to install either (made without the FSR 4 SDK: "
                            "python tools/fetch_fsr4.py, then build), so fsr4 stays unavailable")
-                print("[edup] %s verify mismatch: the ini selects FSR 4 but its runtime is not verified (%s); %s" %
+                print("[edup] %s verify mismatch: the ini selects FSR 4 upscaling or frame generation "
+                      "but its runtime is not verified (%s); %s" %
                       (scope, ", ".join(missing), fix))
                 ok = False
         for _, ini_target, _, data in ini_pairs:
@@ -2562,8 +2571,8 @@ def standard_native_install(root, target, tag, dry_run=False, verify_only=False,
               ", ".join(name for _, name in fsr4_active))
     elif (not fsr4_active and _selects_fsr4(target, scope) and
           not all(os.path.isfile(os.path.join(target, name)) for _, name in FSR4_FILES)):
-        print("       NOTE     the ini selects FSR 4, the game directory lacks its DLLs, and this build has none to "
-              "install (made without the FSR 4 SDK): fsr4 will refuse at run time")
+        print("       NOTE     the ini selects FSR 4 upscaling or frame generation, the game directory lacks its DLLs, "
+              "and this build has none to install (made without the FSR 4 SDK): the mode will refuse at run time")
     for e in entries:
         if e["key"] in generated_ini:
             print("       derive   %s from gen_installer_rc.flat_ini_bytes() (this compile-only build has no "
@@ -3310,7 +3319,8 @@ def _scope_self_test():
         check(code == 0 and tree(g) == before, "a --dry-run that would add the optional runtimes wrote files")
         check("nvngx_dlss.dll was missing from the game directory" in text
               and "libxess.dll, libxess_fg.dll, libxell.dll, INTEL-XESS-LICENSE.txt, INTEL-XESS-THIRD-PARTY.txt missing" in text
-              and "amd_fidelityfx_loader_dx12.dll, amd_fidelityfx_upscaler_dx12.dll, AMD-FIDELITYFX-LICENSE.txt missing" in text,
+              and ("amd_fidelityfx_loader_dx12.dll, amd_fidelityfx_upscaler_dx12.dll, "
+                   "amd_fidelityfx_framegeneration_dx12.dll, AMD-FIDELITYFX-LICENSE.txt missing") in text,
               "the dry-run plan did not name the missing optional runtimes: %r" % text)
         code, text = run(args_for(g, "--scope", "vr", tag="optmiss"))
         check(code == 0, "--scope vr with no optional runtimes failed: %r" % text)
@@ -3556,8 +3566,8 @@ def _main(argv=None):
     ap.add_argument("--xess", action="store_true",
                     help="also install the XeSS-SR runtime and its notices (either scope)")
     ap.add_argument("--fsr4", action="store_true",
-                    help="also install AMD's FSR 4.1 runtime (the two signed D3D12 DLLs) and its licence "
-                         "(either scope; a developer install, no installer carries them)")
+                    help="also install AMD's FidelityFX loader, upscaler and frame-generation DLLs and its licence "
+                         "(every scope)")
     ap.add_argument("--ini", action="store_true",
                     help="also overwrite the scope's settings files (edup.ini "
                          "for both and vr, edup-flat.ini for both and flat) "
@@ -3720,15 +3730,20 @@ def _main(argv=None):
     if args.xess and not os.path.isfile(xess_source):
         ap.error("--xess requested but %s is missing" % xess_source)
     fsr4_source = os.path.join(build_dir(root), FSR4_FILES[0][1])
-    if args.fsr4 and not os.path.isfile(fsr4_source):
-        ap.error("--fsr4 requested but %s is missing (build with the FSR 4 SDK: python tools/fetch_fsr4.py)" % fsr4_source)
+    include_fsr4 = args.fsr4 or (args.all and os.path.isfile(fsr4_source))
+    if include_fsr4:
+        missing = [os.path.join(build_dir(root), name) for _, name in FSR4_FILES
+                   if not os.path.isfile(os.path.join(build_dir(root), name))]
+        if missing:
+            ap.error("%s requested but %s is missing (build with the FSR 4 SDK: python tools/fetch_fsr4.py)" %
+                     ("--fsr4" if args.fsr4 else "--all FSR 4", ", ".join(missing)))
     if not args.verify_only:
         archive_installed_exe(root, target, args.dry_run)
     return standard_native_install(root, target, tag, args.dry_run,
                                    args.verify_only,
                                    include_dlss=(args.dlss or (args.all and os.path.isfile(dlss_source))),
                                    include_xess=(args.xess or (args.all and os.path.isfile(xess_source))),
-                                   include_fsr4=(args.fsr4 or (args.all and os.path.isfile(fsr4_source))),
+                                   include_fsr4=include_fsr4,
                                    include_ini=args.ini, scope=scope,
                                    keep_backups=args.keep_backups)
 
@@ -4113,15 +4128,21 @@ def _xess_opt_in_self_test():
 
 
 def _fsr4_opt_in_self_test():
-    """AMD's FSR 4.1 runtime on the XeSS rules, in both scopes: a plain install adds the files the game
+    """AMD's FidelityFX runtime on the XeSS rules, in every scope: a plain install adds the files the game
     directory lacks and leaves a foreign one alone; --fsr4 backs a foreign one up; --all includes them when
-    built; verification checks them when requested or when the ini selects fsr4 (and says so when the build
+    built; verification checks them when requested or when the ini selects AMD SR/FG (and says so when the build
     has none); a dry run writes nothing; a receipt with them verifies and restores; --fsr4 with no built
     runtime is refused."""
     import contextlib
     import io
-    names = {key: name for key, name in FSR4_FILES}
+    names = {"fsr4_loader": "amd_fidelityfx_loader_dx12.dll",
+             "fsr4_upscaler": "amd_fidelityfx_upscaler_dx12.dll",
+             "fsr_fg": "amd_fidelityfx_framegeneration_dx12.dll",
+             "fsr4_license": "AMD-FIDELITYFX-LICENSE.txt"}
     loader, upscaler, licence = (names["fsr4_loader"], names["fsr4_upscaler"], names["fsr4_license"])
+    fg = names["fsr_fg"]
+    payload = {loader: b"PINNED-AMD-LOADER", upscaler: b"PINNED-AMD-UPSCALER",
+               fg: b"PINNED-AMD-FG", licence: b"AMD-LICENSE"}
     tmp = tempfile.mkdtemp(prefix="edvr_fsr4_option_test_")
     old_profile_validate = globals()["validate_elite_game"]
     old_probe = globals()["strict_game_running"]
@@ -4131,8 +4152,7 @@ def _fsr4_opt_in_self_test():
         import fetch_openxr_loader
         root = Path(tmp, "repo")
         (root / "build").mkdir(parents=True)
-        for name, data in (("d3d11.dll", b"FLAT-GRAPHICS"), (loader, b"PINNED-AMD-LOADER"),
-                           (upscaler, b"PINNED-AMD-UPSCALER"), (licence, b"AMD-LICENSE")):
+        for name, data in {"d3d11.dll": b"FLAT-GRAPHICS", **payload}.items():
             (root / "build" / name).write_bytes(data)
         globals()["validate_elite_game"] = lambda path: None
         globals()["strict_game_running"] = lambda *a: (True, False)
@@ -4140,7 +4160,7 @@ def _fsr4_opt_in_self_test():
         def run(args):
             out = io.StringIO()
             try:
-                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
                     code = main(args)
             except SystemExit as stop:
                 code = stop.code
@@ -4152,23 +4172,24 @@ def _fsr4_opt_in_self_test():
             (game / GAME_EXE).write_bytes(b"GAME")
             return game
 
-        snapshot = lambda game: sorted((str(p.relative_to(game)), p.read_bytes())
-                                       for p in game.rglob("*") if p.is_file())
+        snapshot = lambda game: sorted((str(p.relative_to(game)), p.read_bytes() if p.is_file() else None)
+                                       for p in game.rglob("*"))
 
         # ---- flat scope: the XeSS test's shape.
         game = new_game("game")
         (game / loader).write_bytes(b"FOREIGN-AMD-LOADER")
         args = ["--root", str(root), "--target", str(game), "--scope", "flat"]
-        before = snapshot(game)
+        before = snapshot(Path(tmp))
         code, text = run(args + ["--dry-run"])
-        assert code == 0 and snapshot(game) == before, "plain FSR 4 dry run wrote files: %r" % text
-        assert upscaler in text and licence in text and "missing from the game directory" in text, \
+        assert code == 0 and snapshot(Path(tmp)) == before, "plain FSR 4 dry run wrote files: %r" % text
+        assert upscaler in text and fg in text and licence in text and "missing from the game directory" in text, \
             "the plan did not name the missing FSR 4 files: %r" % text
         code, text = run(args)
         assert code == 0, "plain flat install failed: %r" % text
         assert (game / loader).read_bytes() == b"FOREIGN-AMD-LOADER", "plain install overwrote a foreign FSR 4 loader"
         assert (game / upscaler).read_bytes() == b"PINNED-AMD-UPSCALER" and \
             (game / licence).read_bytes() == b"AMD-LICENSE", "plain install did not add the missing FSR 4 files"
+        assert (game / fg).read_bytes() == b"PINNED-AMD-FG", "plain install omitted frame generation"
         assert run(args + ["--verify-only"])[0] == 0, "plain verify-only started requiring FSR 4"
         code, text = run(args + ["--fsr4", "--verify-only"])
         assert code == 1, "explicit FSR 4 verify accepted a foreign loader"
@@ -4181,16 +4202,58 @@ def _fsr4_opt_in_self_test():
         (game / "edup-flat.ini").unlink()
         assert restore_native(str(game / "edup_flat_receipt.json")) == 0
         assert (game / loader).read_bytes() == b"FOREIGN-AMD-LOADER" and not (game / upscaler).exists() and \
-            not (game / licence).exists(), "restore did not remove the added files and leave the foreign one"
-        before = snapshot(game)
+            not (game / fg).exists() and not (game / licence).exists(), \
+            "restore did not remove the added files and leave the foreign one"
+        (game / fg).write_bytes(b"FOREIGN-AMD-FG")
+        code, text = run(args)
+        assert code == 0 and (game / fg).read_bytes() == b"FOREIGN-AMD-FG", \
+            "plain install overwrote a foreign frame-generation DLL: %r" % text
+        assert restore_native(str(game / "edup_flat_receipt.json")) == 0
+        before = snapshot(Path(tmp))
         code, text = run(args + ["--fsr4", "--dry-run"])
-        assert code == 0 and snapshot(game) == before, "explicit FSR 4 dry run wrote files: %r" % text
+        assert code == 0 and fg in text and snapshot(Path(tmp)) == before, \
+            "explicit FSR 4 dry run omitted FG or wrote files: %r" % text
         code, text = run(args + ["--fsr4"])
         assert code == 0, "explicit FSR 4 install failed: %r" % text
         assert (game / loader).read_bytes() == b"PINNED-AMD-LOADER"
         assert any(p.read_bytes() == b"FOREIGN-AMD-LOADER" for p in game.glob(loader + ".pre-*.bak")), \
             "explicit FSR 4 install did not back up the foreign loader"
+        assert (game / fg).read_bytes() == b"PINNED-AMD-FG"
+        assert any(p.read_bytes() == b"FOREIGN-AMD-FG" for p in game.glob(fg + ".pre-*.bak")), \
+            "explicit FSR 4 install did not back up the foreign frame-generation DLL"
+        receipt = str(game / "edup_flat_receipt.json")
+        assert {e["key"] for e in verify_native_receipt(receipt, str(game))["files"]} == \
+            {"graphics", "profile", "fsr4_loader", "fsr4_upscaler", "fsr_fg", "fsr4_license"}
+        for bad in (b"STALE-AMD-FG", None):
+            if bad is None:
+                (game / fg).unlink()
+            else:
+                (game / fg).write_bytes(bad)
+            before = snapshot(Path(tmp))
+            code, text = run(args + ["--fsr4", "--verify-only"])
+            assert code == 1 and fg in text and snapshot(Path(tmp)) == before, \
+                "explicit verify accepted missing/stale FG or wrote files: %r" % text
+        (game / fg).write_bytes(b"PINNED-AMD-FG")
         assert run(args + ["--fsr4", "--verify-only"])[0] == 0
+        before = snapshot(Path(tmp))
+        assert run(["--restore-native", receipt, "--dry-run"])[0] == 0
+        assert snapshot(Path(tmp)) == before, "restore dry run wrote files"
+        assert run(["--restore-native", receipt])[0] == 0
+        assert (game / fg).read_bytes() == b"FOREIGN-AMD-FG", "restore lost the foreign frame-generation DLL"
+        assert run(args + ["--fsr4"])[0] == 0
+        # Flat FG can select AMD while another upscaler is active. Use the same effective INI and fallback.
+        (game / "edup-flat.ini").write_bytes(b"[fix]\ntemporal_aa = fsr\nframe_generation = FSR ; selected\n")
+        assert run(args + ["--verify-only"])[0] == 0
+        (game / fg).unlink()
+        code, text = run(args + ["--verify-only"])
+        assert code == 1 and fg in text, "plain verify accepted selected AMD FG without its provider: %r" % text
+        (game / "edup-flat.ini").unlink()
+        (game / "edup.ini").write_bytes(b"[fix]\nframe_generation = fsr\n")
+        assert run(args + ["--verify-only"])[0] == 1, "flat FG verification ignored the shared INI fallback"
+        (game / "edup.ini").unlink()
+        (game / "edup-flat.ini").write_bytes(b"[fix]\ntemporal_aa = fsr\n#frame_generation = fsr\n")
+        assert run(args + ["--verify-only"])[0] == 0, "a commented FG selector required AMD's runtime"
+        (game / fg).write_bytes(b"PINNED-AMD-FG")
         (game / "edup-flat.ini").write_bytes(b"[fix]\ntemporal_aa = fsr4\n")
         assert run(args + ["--verify-only"])[0] == 0, "plain verify rejected a selected fsr4 with its DLLs verified"
         (game / upscaler).write_bytes(b"STALE-AMD-UPSCALER")
@@ -4211,39 +4274,76 @@ def _fsr4_opt_in_self_test():
         for name, data in (("edvr_openxr_runtime.dll", b"RUNTIME"), ("edvr_openxr_graphics.dll", b"GRAPHICS"),
                            ("openxr_loader.dll", b"LOADER"), ("OPENXR-LOADER-LICENSE.txt", b"NOTICE")):
             (root / "build" / name).write_bytes(data)
-        vr = new_game("vr")
-        vr_args = ["--root", str(root), "--target", str(vr), "--scope", "vr"]
-        before = snapshot(vr)
-        code, text = run(vr_args + ["--fsr4", "--dry-run"])
-        assert code == 0 and snapshot(vr) == before, "--scope vr --fsr4 --dry-run wrote files: %r" % text
         saved_graphics_check = openxr_pe.Image, openxr_pe._exports
         try:
-            code, text = run(vr_args + ["--fsr4"])
-            assert code == 0, "--scope vr --fsr4 failed: %r" % text
-            for name, data in ((loader, b"PINNED-AMD-LOADER"), (upscaler, b"PINNED-AMD-UPSCALER"),
-                               (licence, b"AMD-LICENSE")):
-                assert (vr / name).read_bytes() == data, "--scope vr --fsr4 did not install " + name
-            receipt = str(vr / "edup_native_receipt.json")
-            keys = {e["key"] for e in json.loads(Path(receipt).read_text(encoding="utf-8"))["files"]}
-            assert set(names) <= keys and verify_native_receipt(receipt, str(vr))["version"] == 2, \
-                "the FSR 4 files are not in a verifying native receipt: %r" % keys
-            (vr / "edup.ini").write_bytes(b"[fix]\ntemporal_aa = fsr4\n")
-            assert run(vr_args + ["--verify-only"])[0] == 0, "VR verify rejected a selected fsr4 with its DLLs verified"
-            (vr / loader).unlink()
-            code, text = run(vr_args + ["--verify-only"])
-            assert code == 1 and "the ini selects FSR 4" in text, \
-                "VR verify did not fail for a selected fsr4 without its loader: %r" % text
+            for scope in ("vr", "both"):
+                vr = new_game(scope)
+                vr_args = ["--root", str(root), "--target", str(vr), "--scope", scope, "--fsr4"]
+                before = snapshot(Path(tmp))
+                code, text = run(vr_args + ["--dry-run"])
+                assert code == 0 and fg in text and snapshot(Path(tmp)) == before, \
+                    "%s FSR 4 dry run omitted FG or wrote files: %r" % (scope, text)
+                code, text = run(vr_args)
+                assert code == 0, "%s FSR 4 install failed: %r" % (scope, text)
+                for name, data in payload.items():
+                    assert (vr / name).read_bytes() == data, scope + " did not install " + name
+                receipt = str(vr / "edup_native_receipt.json")
+                verified = verify_native_receipt(receipt, str(vr))
+                keys = {e["key"] for e in verified["files"]}
+                assert set(names) <= keys and verified["version"] == 2, \
+                    "FSR 4 files are not in a verifying native receipt: %r" % keys
+                assert run(vr_args + ["--verify-only"])[0] == 0
+                (vr / fg).unlink()
+                code, text = run(vr_args + ["--verify-only"])
+                assert code == 1 and fg in text, "%s verify accepted missing FG: %r" % (scope, text)
+                (vr / "edup.ini").write_bytes(b"[fix]\nframe_generation = fsr\n")
+                code, text = run(vr_args[:-1] + ["--verify-only"])
+                assert code == (0 if scope == "vr" else 1), \
+                    "%s did not respect flat-only AMD FG selection: %r" % (scope, text)
+                (vr / fg).write_bytes(b"PINNED-AMD-FG")
+                (vr / "edup.ini").write_bytes(b"[fix]\ntemporal_aa = fsr4\n")
+                assert run(vr_args[:-1] + ["--verify-only"])[0] == 0
+                (vr / loader).unlink()
+                code, text = run(vr_args[:-1] + ["--verify-only"])
+                assert code == 1 and "the ini selects FSR 4" in text, \
+                    "%s verify accepted a selected fsr4 without its loader: %r" % (scope, text)
+                (vr / loader).write_bytes(b"PINNED-AMD-LOADER")
+                assert run(["--restore-native", receipt])[0] == 0
+                assert not (vr / fg).exists(), scope + " restore left frame generation installed"
         finally:
             openxr_pe.Image, openxr_pe._exports = saved_graphics_check
 
         # ---- --all includes them when built; a build without them installs none, and a selected fsr4 says why.
         every = new_game("all")
         (every / loader).write_bytes(b"FOREIGN-AMD-LOADER")
-        code, text = run(["--root", str(root), "--target", str(every), "--scope", "flat", "--all"])
+        (every / fg).write_bytes(b"FOREIGN-AMD-FG")
+        all_args = ["--root", str(root), "--target", str(every), "--scope", "flat", "--all"]
+        before = snapshot(Path(tmp))
+        code, text = run(all_args + ["--dry-run"])
+        assert code == 0 and fg in text and snapshot(Path(tmp)) == before, "--all dry run omitted FG or wrote files"
+        code, text = run(all_args)
         assert code == 0 and (every / loader).read_bytes() == b"PINNED-AMD-LOADER" and \
             (every / licence).is_file(), "--all did not include the built FSR 4 runtime: %r" % text
         assert any(p.read_bytes() == b"FOREIGN-AMD-LOADER" for p in every.glob(loader + ".pre-*.bak")), \
             "--all did not back up the foreign FSR 4 loader it replaced"
+        assert (every / fg).read_bytes() == b"PINNED-AMD-FG", "--all omitted frame generation"
+        assert any(p.read_bytes() == b"FOREIGN-AMD-FG" for p in every.glob(fg + ".pre-*.bak")), \
+            "--all lost the foreign frame-generation DLL"
+        assert run(all_args + ["--verify-only"])[0] == 0
+        # A selected set with its loader but no FG provider is incomplete, on every explicit route.
+        (root / "build" / fg).unlink()
+        incomplete = new_game("incomplete")
+        partial_args = ["--root", str(root), "--target", str(incomplete), "--scope", "flat"]
+        before = snapshot(Path(tmp))
+        for flag in ("--fsr4", "--all"):
+            for operation in ([], ["--dry-run"], ["--verify-only"]):
+                code, text = run(partial_args + [flag] + operation)
+                assert code == 2 and fg in text and snapshot(Path(tmp)) == before, \
+                    "%s accepted incomplete FSR 4 or wrote files: %r %r" % (flag, code, text)
+        # Without an explicit request, preserve the existing per-file optional installation behavior.
+        assert run(partial_args)[0] == 0 and not (incomplete / fg).exists()
+        assert run(partial_args + ["--verify-only"])[0] == 0
+        (root / "build" / fg).write_bytes(b"PINNED-AMD-FG")
         hidden = [(root / "build" / name, root / "build" / (name + ".away")) for name in names.values()]
         for src, dst in hidden:
             os.rename(src, dst)
@@ -4262,7 +4362,11 @@ def _fsr4_opt_in_self_test():
             assert code == 2 and not (unbuilt / loader).exists(), "--fsr4 with no built runtime was not refused"
             fresh = new_game("unbuilt-all")
             code, text = run(["--root", str(root), "--target", str(fresh), "--scope", "flat", "--all"])
-            assert code == 0 and not (fresh / loader).exists(), "--all failed for a build without FSR 4: %r %r" % (code, text)
+            assert code == 0 and not any((fresh / name).exists() for name in names.values()), \
+                "--all failed for a build without FSR 4: %r %r" % (code, text)
+            before = snapshot(Path(tmp))
+            assert run(["--root", str(root), "--target", str(fresh), "--scope", "flat", "--all", "--verify-only"])[0] == 0
+            assert snapshot(Path(tmp)) == before, "SDK-absent verification wrote files"
         finally:
             for src, dst in hidden:
                 os.rename(dst, src)
@@ -4326,6 +4430,7 @@ def _compile_only_self_test():
                     "INTEL-XESS-LICENSE.txt": b"LICENSE", "INTEL-XESS-THIRD-PARTY.txt": b"THIRD-PARTY",
                     "amd_fidelityfx_loader_dx12.dll": b"COMPILE-AMD-LOADER",
                     "amd_fidelityfx_upscaler_dx12.dll": b"COMPILE-AMD-UPSCALER",
+                    "amd_fidelityfx_framegeneration_dx12.dll": b"COMPILE-AMD-FG",
                     "AMD-FIDELITYFX-LICENSE.txt": b"AMD-LICENSE"}
         for name, data in products.items():
             (cbuild / name).write_bytes(data)
@@ -4377,6 +4482,9 @@ def _compile_only_self_test():
             print("compile-only install did not take the compile-build files: %r %r" % (code, text)); ok = False
         if installed.get("build") != COMPILE_ONLY_MARK:
             print("compile-only install did not mark its receipt: %r" % installed.get("build")); ok = False
+        if (game / "amd_fidelityfx_framegeneration_dx12.dll").read_bytes() != b"COMPILE-AMD-FG" or \
+                "fsr_fg" not in {e["key"] for e in installed.get("files", [])}:
+            print("compile-only install omitted frame generation or its receipt"); ok = False
         if run(args + ["--verify-only"])[0] != 0:
             print("compile-only --verify-only rejected its own install"); ok = False
         # --ini: the compile-only output holds no edup-flat.ini, so the template is derived, in a
