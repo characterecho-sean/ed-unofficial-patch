@@ -334,7 +334,7 @@ static void mayWantTests() {
                                  kUiVsShieldRefract, kHoloTargetSphere, kUiVsLegacyGlass, 0};
     for (size_t i = 0; i < kWeaponPairCount; ++i) vss.push_back(kWeaponPairs[i].vs);
     for (uint64_t h : kHoloFamiliesTake) vss.push_back(h);
-    std::vector<uint64_t> pss = {0, kUiPsOrbitLines, kUiPsSupercruiseBars, kUiPsSpaceDust, kUiPsScopeMark, kUiPsShieldRefract, kUiPsLegacyGlass, 0xEA02FAC2BD6C643Cull, 0xE95634B0F61D218Full};
+    std::vector<uint64_t> pss = {0, kUiPsOrbitLines, kUiPsSupercruiseBars, kUiPsSpaceDust, kUiPsScopeMark, kUiPsShieldRefract, kUiPsLegacyGlass, 0xF98A4172A82672DDull, 0xE6E29EE4A860F7BEull};
     for (size_t i = 0; i < kWeaponPairCount; ++i) pss.push_back(kWeaponPairs[i].ps);
     uint64_t x = 0x2545F4914F6CDD1Dull;
     for (unsigned i = 0; i < 200; ++i) { x ^= x << 13; x ^= x >> 7; x ^= x << 17; pss.push_back(x); vss.push_back(x); }
@@ -428,7 +428,7 @@ static void mayWantTests() {
           "the EDHM normal-space dust VS is on the HDR may-want list");
     check(uiLayerFamilyFor(hdrFacts(0x7F894EB5B6BA82A1ull, 0x095030F27D2C362Aull)) == UiLayerFamily::kNormalSpaceDust,
           "EDHM normal-space dust VS + stock PS classifies as normal-space dust");
-    check(uiLayerFamilyFor(hdrFacts(0x9BFC7FD232328391ull, 0xCB7AF179DF4E6A60ull)) == UiLayerFamily::kSpaceDust,
+    check(uiLayerFamilyFor(hdrFacts(0x72A645B0F8726E57ull, 0xCB7AF179DF4E6A60ull)) == UiLayerFamily::kSpaceDust,
           "stock supercruise dust VS + EDHM PS classifies as supercruise dust");
     check(uiLayerFamilyFor(hdrFacts(0x7F894EB5B6BA82A1ull, kUiPsSpaceDust)) != UiLayerFamily::kNormalSpaceDust,
           "EDHM normal-space dust VS paired with the wrong PS is not normal-space dust");
@@ -436,7 +436,7 @@ static void mayWantTests() {
           "stock supercruise dust VS paired with the normal-space PS is not normal-space dust");
     check(uiLayerFamilyFor(hdrFacts(kVsNormalSpaceDust, 0xCB7AF179DF4E6A60ull)) != UiLayerFamily::kSpaceDust,
           "normal-space dust VS paired with the EDHM supercruise PS is not supercruise dust");
-    check(uiLayerFamilyFor(hdrFacts(0x9BFC7FD232328391ull, kPsNormalSpaceDust)) != UiLayerFamily::kSpaceDust,
+    check(uiLayerFamilyFor(hdrFacts(0x72A645B0F8726E57ull, kPsNormalSpaceDust)) != UiLayerFamily::kSpaceDust,
           "supercruise dust VS paired with the normal-space PS is not supercruise dust");
 }
 
@@ -555,7 +555,7 @@ static void build4WiringTests() {
           "item 6: the (X, 6, 1) shapes go before the flag loads, and scrim keeps its own order (its shape is count >= 100)");
     // Item 6: the hash test goes before the guard.
     check(beforeIn(vscreen, "const uint64_t fssVs = bindingShaderHash(BindSlot::Vs);", "guardedBudget(g_panelCbBudget, [&] {") &&
-              beforeIn(vscreen, "if (fssVs == 0xA888D51024D9798Eull || fssVs == 0xB018D143700AB803ull) guardedBudget(g_panelCbBudget, [&] {", "const uint64_t h = fssVs;"),
+              beforeIn(vscreen, "if (fssVs == 0xF8B8F9BD03EE64A5ull || fssVs == 0x96E5335E27592314ull) guardedBudget(g_panelCbBudget, [&] {", "const uint64_t h = fssVs;"),
           "item 6: the FSS chrome tracker tests the two vertex shader hashes before it sets the guard up");
 
     // Item 1: each callee keeps its own first test, and each call site tests it first.
@@ -654,9 +654,9 @@ static void ruleTests() {
     }
     // The shield's refracting partner (820E/6EAA) is NOT a weapons-fire row and never goes into the weapons layer (it samples the pre-DLSS eye HDR copy at the
     // screen UV); since the shield ripple arc it is the family kShieldRipple, taken into its own displacement layer (shield_ripple_test).
-    check(uiLayerFamilyFor(hdrFacts(0x820E5C131B99361Dull, 0x6EAA86EFE135B2D4ull)) == UiLayerFamily::kShieldRipple,
+    check(uiLayerFamilyFor(hdrFacts(0xBA25E5C3C5001497ull, 0x6EAA86EFE135B2D4ull)) == UiLayerFamily::kShieldRipple,
           "the shield's refracting partner (820E/6EAA) is the shield-ripple family, not weapons fire");
-    check(weaponPairIndex(0x820E5C131B99361Dull, 0x6EAA86EFE135B2D4ull) < 0, "...and not in the weapons-fire pair table");
+    check(weaponPairIndex(0xBA25E5C3C5001497ull, 0x6EAA86EFE135B2D4ull) < 0, "...and not in the weapons-fire pair table");
     check(uiLayerFamilyTakesHdr(UiLayerFamily::kWeaponsFire), "the weapons fire is taken into the HDR layer");
     check(!uiLayerFamilyIsSceneLines(UiLayerFamily::kWeaponsFire), "...and is exempt from the density rule");
     check(std::strcmp(uiLayerFamilyName(UiLayerFamily::kWeaponsFire), "weapons fire") == 0, "the family's name is the log's");
@@ -1005,7 +1005,7 @@ static UiLayerFamily frozenFamilyFor(const UiFamilyFacts& f) {
               : (f.vs == kUiVsSupercruiseBars && f.ps == kUiPsSupercruiseBars) ? UiLayerFamily::kSupercruiseBars
               : (f.vs == kUiVsSpaceDust && f.ps == kUiPsSpaceDust)             ? UiLayerFamily::kSpaceDust
               : (f.vs == kVsNormalSpaceDust && f.ps == kPsNormalSpaceDust)     ? UiLayerFamily::kNormalSpaceDust
-              : (uiHoloGenericHash(f.vs) || (f.vs == kHoloTargetSphere && (f.ps == 0xEA02FAC2BD6C643Cull || f.ps == 0xE95634B0F61D218Full)))
+              : (uiHoloGenericHash(f.vs) || (f.vs == kHoloTargetSphere && (f.ps == 0xF98A4172A82672DDull || f.ps == 0xE6E29EE4A860F7BEull)))
                   ? UiLayerFamily::kHoloGeneric : UiLayerFamily::kNone;
     } else if (f.excluded) {
     } else if (f.panelSized) {
@@ -1088,7 +1088,7 @@ static void censusTests(const char* path, unsigned weaponRows, unsigned partnerR
             check(was.family == UiLayerFamily::kNone && was.decision == UiLayerDecision::kNotUi, "a weapons row was not UI before this arc");
             check(now.family == UiLayerFamily::kWeaponsFire && now.decision == UiLayerDecision::kRedirect, "a weapons row is the family and is redirected into the HDR layer");
             ++changed;
-        } else if (r.vs == 0x820E5C131B99361Dull && r.ps == 0x6EAA86EFE135B2D4ull) {
+        } else if (r.vs == 0xBA25E5C3C5001497ull && r.ps == 0x6EAA86EFE135B2D4ull) {
             // the shield's refraction: not UI before, the shield-ripple family since; redirected (blend over, depth GEQUAL no write, no stencil)
             ++partners;
             check(was.family == UiLayerFamily::kNone && was.decision == UiLayerDecision::kNotUi, "a shield-refraction row was not UI before the shield ripple arc");
@@ -1236,7 +1236,7 @@ static bool wiredSnapshot(const std::string& t) {
     const size_t fn = t.find("static bool watches(uint64_t vs) {");
     if (fn == std::string::npos) return false;
     const size_t end = t.find("default: return false;", fn);
-    for (const char* v : {"case 0x1F17BF54DB6EE407ull:", "case 0x939D01F28D1FEEA8ull:", "case 0x5C1D8EF529324A22ull:"}) {
+    for (const char* v : {"case 0x1F17BF54DB6EE407ull:", "case 0x128798F964672DC3ull:", "case 0xADDFAD4A6ABE2A97ull:"}) {
         const size_t at = t.find(v, fn);
         if (at == std::string::npos || at > end) return false;
     }
@@ -1288,7 +1288,7 @@ static void wiringTests() {
     check(!wiredVscreen(replaced(vscreen, "while (uiLayerCrispToneNext(self)) pureDrawReissue(ReissueCaller::Tonemap, self, kind, count, instances, args);", "")), "control: no loop over the steps trips the pin");
 
     check(wiredSnapshot(snap), "eye_draw_snapshot.h: the next eye dump watches the three weapons-fire vertex shaders (their constant buffers settle W3)");
-    check(!wiredSnapshot(replaced(snap, "case 0x939D01F28D1FEEA8ull: // multicannon rounds\n", "")), "control: an unwatched pair trips the pin");
+    check(!wiredSnapshot(replaced(snap, "case 0x128798F964672DC3ull: // multicannon rounds\n", "")), "control: an unwatched pair trips the pin");
 
     lostPins(layer);
     check(wiredIni(ini), "edup.ini has no weapons fire setting (retired: always on), no second key and no ripple key");
@@ -1346,7 +1346,7 @@ static void flatTests() {
                   flatUiFamilyFor(kUiVsLegacyGlass, kUiPsLegacyGlass, false, true) == UiLayerFamily::kNone && flatUiFamilyFor(kUiVsLegacyGlass, kUiPsLegacyGlass, true, true, false) == UiLayerFamily::kNone,
               "odyssey: the same pair names no family, with or without a map open: the game's own canopy draw is never asked");
         check(flatUiFamilyOf(kUiVsLegacyGlass, kUiPsShieldRefract, true) == UiLayerFamily::kNone && flatUiFamilyOf(kUiVsWeaponBeams, kUiPsLegacyGlass, true) != g &&
-                  flatUiFamilyOf(kUiVsLegacyGlass, 0x3EAF4DB5B3E21089ull, true) == UiLayerFamily::kNone && flatUiFamilyOf(kUiVsLegacyGlass, 0x70F56E2EB7032E1Aull, true) == UiLayerFamily::kNone,
+                  flatUiFamilyOf(kUiVsLegacyGlass, 0x3EAF4DB5B3E21089ull, true) == UiLayerFamily::kNone && flatUiFamilyOf(kUiVsLegacyGlass, 0xF36532A719856B86ull, true) == UiLayerFamily::kNone,
               "...by the exact pair: the canopy vertex shader with another pixel shader (the quality 0-2 canopies) is not the family");
         check(flatUiLayerTakesFamily(g) && uiLayerFamilyTakesHdr(g) && uiLayerFamilyUsesWeaponsLayer(g), "the family is taken by flat, goes to the HDR route and rides the weapons layer");
         for (int q = 0; q < 2; ++q)

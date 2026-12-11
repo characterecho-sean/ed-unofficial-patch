@@ -7,12 +7,15 @@
 // candidate; a candidate whose rasterised samples reach the 96x96 window at the view centre (an occlusion query on a scissored
 // duplicate of the draw that writes nothing) is a ROW. Per frame one 8x8 grid over the same window reads what the temporal pass
 // decided for those pixels: depth, motion, the decision path, the engine-record kind, the coverage mask and the bias mask.
+// In the flat profile a press reads the scene HDR target instead, mono, with each row's change to the centre pixel and no grid (the
+// "flat profile" section below).
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 
 namespace edvr::blend {
 
@@ -62,6 +65,65 @@ inline bool isCandidate(bool writesColour, bool blendEnabled, bool depthWrites) 
 // Coverage: -1 is "not measured" (the query never answered, or could not be made); anything else is the sample count.
 constexpr int64_t kCoverageUnknown = -1;
 inline bool coversWindow(int64_t samples) noexcept { return samples > 0; }
+
+// ---- the flat profile ---------------------------------------------------------------------------------------------------------
+// The flat profile has no eyes: a press reads the scene HDR target, mono. Its texture is R11G11B10_FLOAT (DXGI 26: flat_runtime.h
+// flatRuntimeSceneSizes, "the R11G11B10F target the scene is drawn into"), drawn with the scene depth bound, a view of the same size.
+// A later draw into that size with no depth view is the scene's too: knownW/H is the size a draw with its depth showed (0 before).
+// The bloom chain's smaller R11G11B10_FLOAT targets are not.
+constexpr uint32_t kFlatSceneFormat = 26;
+inline bool isFlatSceneTarget(uint32_t rtFormat, uint32_t rtW, uint32_t rtH, uint32_t dsW, uint32_t dsH, uint32_t knownW,
+                              uint32_t knownH) noexcept {
+    if (rtFormat != kFlatSceneFormat || rtW == 0 || rtH == 0) return false;
+    return (dsW == rtW && dsH == rtH) || (knownW == rtW && knownH == rtH);
+}
+
+// The probe point: the viewport's centre pixel in render-target pixels, floored as windowRect floors it, so it lies in that window.
+// False when the viewport has no area or its centre is off the target.
+inline bool centrePixel(float vpX, float vpY, float vpW, float vpH, uint32_t rtW, uint32_t rtH, uint32_t* x, uint32_t* y) noexcept {
+    if (!x || !y || rtW == 0 || rtH == 0 || !(vpW > 0.0f) || !(vpH > 0.0f)) return false;
+    const int32_t cx = static_cast<int32_t>(std::floor(vpX + vpW * 0.5f));
+    const int32_t cy = static_cast<int32_t>(std::floor(vpY + vpH * 0.5f));
+    if (cx < 0 || cy < 0 || cx >= static_cast<int32_t>(rtW) || cy >= static_cast<int32_t>(rtH)) return false;
+    *x = static_cast<uint32_t>(cx);
+    *y = static_cast<uint32_t>(cy);
+    return true;
+}
+
+// R11G11B10_FLOAT: red bits 0..10 and green 11..21 (6-bit mantissa, 5-bit exponent), blue 22..31 (5-bit mantissa); bias 15, no sign.
+inline float decodeSmallFloat(uint32_t bits, uint32_t mantissaBits) noexcept {
+    const uint32_t m = bits & ((1u << mantissaBits) - 1u);
+    const uint32_t e = (bits >> mantissaBits) & 31u;
+    const float scale = static_cast<float>(1u << mantissaBits);
+    if (e == 0) return std::ldexp(static_cast<float>(m) / scale, -14);
+    if (e == 31) return m ? std::numeric_limits<float>::quiet_NaN() : std::numeric_limits<float>::infinity();
+    return std::ldexp(1.0f + static_cast<float>(m) / scale, static_cast<int>(e) - 15);
+}
+inline void decodeR11G11B10(uint32_t packed, float out[3]) noexcept {
+    out[0] = decodeSmallFloat(packed & 0x7FFu, 6);
+    out[1] = decodeSmallFloat((packed >> 11) & 0x7FFu, 6);
+    out[2] = decodeSmallFloat((packed >> 22) & 0x3FFu, 5);
+}
+
+// One draw's change to the centre pixel: copied before the game's issue and after it.
+struct PixelDelta {
+    bool copied = false;                  // the before-copy was made, so x, y hold the centre pixel
+    bool valid = false;                   // both copies were read back
+    uint32_t x = 0, y = 0;                // in scene-target (render) pixels
+    uint32_t rawBefore = 0, rawAfter = 0; // the packed texels
+    float before[3] = {}, after[3] = {};
+};
+inline bool pixelChanged(const PixelDelta& p) noexcept { return p.valid && p.rawBefore != p.rawAfter; }
+// "at=X,Y px=[r,g,b>r,g,b] dpx=[+dr,+dg,+db]"; "at=X,Y px=? dpx=?" when not read; "at=? px=? dpx=?" when not copied.
+inline int formatPixel(char* out, size_t cap, const PixelDelta& p) noexcept {
+    if (!p.copied) return std::snprintf(out, cap, "at=? px=? dpx=?");
+    if (!p.valid) return std::snprintf(out, cap, "at=%u,%u px=? dpx=?", p.x, p.y);
+    return std::snprintf(out, cap, "at=%u,%u px=[%.4g,%.4g,%.4g>%.4g,%.4g,%.4g] dpx=[%+.4g,%+.4g,%+.4g]", p.x, p.y,
+                         static_cast<double>(p.before[0]), static_cast<double>(p.before[1]), static_cast<double>(p.before[2]),
+                         static_cast<double>(p.after[0]), static_cast<double>(p.after[1]), static_cast<double>(p.after[2]),
+                         static_cast<double>(p.after[0] - p.before[0]), static_cast<double>(p.after[1] - p.before[1]),
+                         static_cast<double>(p.after[2] - p.before[2]));
+}
 
 // ---- names ------------------------------------------------------------------------------------------------------------------
 
@@ -188,12 +250,17 @@ struct Row {
     char engine[12] = {};       // sub | plain: the pool shaders were substituted for this draw
 };
 
+// A row's cov column: the covered pixel count, or ? when the occlusion query gave none.
+inline void formatCoverage(char (&cov)[24], int64_t covered) noexcept {
+    if (covered < 0) std::snprintf(cov, sizeof(cov), "?");
+    else std::snprintf(cov, sizeof(cov), "%lld", static_cast<long long>(covered));
+}
+
 // One row as a log line. The caller prefixes nothing; the text starts "blend probe row:". Returns the length, or -1 if the text
 // did not fit `cap` (the rig pins that a worst-case row fits kLogMessageMax).
 inline int formatRow(char* out, size_t cap, const Row& r) noexcept {
     char cov[24];
-    if (r.covered < 0) std::snprintf(cov, sizeof(cov), "?");
-    else std::snprintf(cov, sizeof(cov), "%lld", static_cast<long long>(r.covered));
+    formatCoverage(cov, r.covered);
     const int n = std::snprintf(out, cap,
         "blend probe row: f=%u gf=%u #%u eye=%d vs=%016llX ps=%016llX %c n=%u inst=%u blend=[%s] depth=[%s] rt=%s %ux%u "
         "cov=%s verdict=%s ui=%s/%s holo=%s mask=%s kf=%s eng=%s",
@@ -204,23 +271,38 @@ inline int formatRow(char* out, size_t cap, const Row& r) noexcept {
     return n;
 }
 
+// One flat row: the VR row's draw columns without its VR routes (verdict, ui, holo, mask, kf, eng), with the centre pixel's change
+// after cov. Starts "blend probe row: profile=flat". -1 if it did not fit.
+inline int formatFlatRow(char* out, size_t cap, const Row& r, const PixelDelta& p) noexcept {
+    char cov[24];
+    formatCoverage(cov, r.covered);
+    char px[200];
+    formatPixel(px, sizeof(px), p);
+    const int n = std::snprintf(out, cap,
+        "blend probe row: profile=flat f=%u gf=%u #%u vs=%016llX ps=%016llX %c n=%u inst=%u blend=[%s] depth=[%s] rt=%s %ux%u "
+        "cov=%s %s",
+        r.slot, r.gameFrame, r.ordinal, static_cast<unsigned long long>(r.vs), static_cast<unsigned long long>(r.ps), r.drawKind,
+        r.count, r.instances, r.blend, r.depth, r.rtFormat, r.rtW, r.rtH, cov, px);
+    if (n < 0 || static_cast<size_t>(n) >= cap) return -1;
+    return n;
+}
+
 // ---- refusals ---------------------------------------------------------------------------------------------------------------------
 
 enum class Refusal : uint8_t {
     kNone = 0,
-    kNotVr,              // the flat profile has no eye passes
     kBusy,               // a capture is already running
     kNoHooks,            // the draw hooks are not live
     kNoEyePass,          // no draw into an eye texture in the captured frames
     kQueriesUnavailable, // occlusion queries could not be made
     kQueriesUnanswered,  // some queries had not answered when the report was written
     kNoGrid,             // the temporal pass staged no grid
+    kNoSceneDraw,        // flat: no draw into the scene HDR target
+    kPixelsUnavailable,  // flat: the centre-pixel staging texture could not be made
     kCount
 };
 inline const char* refusalText(Refusal r) noexcept {
     switch (r) {
-        case Refusal::kNotVr:
-            return "not VR: the probe reads the VR eye passes and the flat profile has none";
         case Refusal::kBusy:
             return "a capture is already running; press again once it has reported";
         case Refusal::kNoHooks:
@@ -236,6 +318,12 @@ inline const char* refusalText(Refusal r) noexcept {
         case Refusal::kNoGrid:
             return "no motion grid: the temporal pass staged none in the captured frames (fix.temporal_aa is off, the upscaler "
                    "path is not the NVIDIA one, or the pass never reached eye 0)";
+        case Refusal::kNoSceneDraw:
+            return "no scene draw seen: not one draw into the scene HDR target (R11G11B10_FLOAT, with the scene depth bound) reached the "
+                   "probe in the captured frames (a menu, a loading screen, or no 3D scene)";
+        case Refusal::kPixelsUnavailable:
+            return "the centre-pixel staging texture could not be made, so no draw's change to the centre pixel was read and every row "
+                   "shows px=?";
         default: return "";
     }
 }
@@ -440,7 +528,12 @@ inline int formatGridSummary(char* out, size_t cap, uint32_t slot, const GridSum
 // no key in the live ini, which install_edup.py leaves alone). The wording is pinned by the rig.
 // iniName is Config::iniName() (a message spells the settings file through it, never as a literal; config_test pins that).
 inline int formatInstallLine(char* out, size_t cap, bool flatProfile, bool bound, const char* key, const char* iniName) noexcept {
-    if (flatProfile) return std::snprintf(out, cap, "blend probe: off; VR only, hotkey.blend_probe does nothing in the flat profile");
+    if (flatProfile) {
+        if (bound) return std::snprintf(out, cap, "blend probe: off; profile=flat; hotkey.blend_probe is bound to %s", key ? key : "");
+        return std::snprintf(out, cap,
+                             "blend probe: off; profile=flat; hotkey.blend_probe is NOT bound -- add \"blend_probe = <a free key>\" under [hotkey] in %s to use it",
+                             iniName ? iniName : "the settings file");
+    }
     if (bound) return std::snprintf(out, cap, "blend probe: off; hotkey.blend_probe is bound to %s", key ? key : "");
     return std::snprintf(out, cap,
                          "blend probe: off; hotkey.blend_probe is NOT bound -- add \"blend_probe = <a free key>\" under [hotkey] in %s to use it",
@@ -457,6 +550,9 @@ struct FrameCounts {
     uint32_t untestedState = 0;         // candidates whose state could not be read or whose replay was declined (UAV, stream output, bad target)
     uint32_t indirect = 0;              // indirect draws seen: not replayable, not tested
     uint32_t unanswered = 0;            // tested draws whose query had not answered
+    // Flat only (eyeDraws is then every draw offered): the scene-target draws, the scene target's size, and the centre-pixel copies.
+    uint32_t sceneDraws = 0, sceneW = 0, sceneH = 0;
+    uint32_t pixelsCopied = 0, pixelsRead = 0, pixelsChanged = 0;
 };
 inline int formatFrameLine(char* out, size_t cap, uint32_t slot, const FrameCounts& c) noexcept {
     return std::snprintf(out, cap,
@@ -469,6 +565,25 @@ inline int formatFrameLine(char* out, size_t cap, uint32_t slot, const FrameCoun
 inline int formatCapturedLine(char* out, size_t cap, uint32_t frames, uint32_t rows, uint32_t grids) noexcept {
     return std::snprintf(out, cap, "blend probe: captured %u frames, %u rows (%u of %u motion grids staged)", frames, rows, grids,
                          frames);
+}
+
+// Flat: the frame line. outW/outH is the output size the flat runtime measured, 0 when it has not.
+inline int formatFlatFrameLine(char* out, size_t cap, uint32_t slot, const FrameCounts& c, uint32_t outW, uint32_t outH) noexcept {
+    char output[48];
+    if (outW && outH) std::snprintf(output, sizeof(output), "output %ux%u", outW, outH);
+    else std::snprintf(output, sizeof(output), "output size not measured");
+    return std::snprintf(out, cap,
+        "blend probe: profile=flat frame f=%u (game frame %u): %u draws seen, %u into the scene target (R11G11B10_FLOAT %ux%u, %s); "
+        "%u candidates (colour-writing and blending or not writing depth), %u tested, %u cover the window, %u changed the centre "
+        "pixel (%u of %u centre-pixel copies read), %u rows listed, truncated %u; not tested: %u over the %u-per-frame cap, %u whose "
+        "state could not be re-issued, %u indirect draws; %u answers missing",
+        slot, c.gameFrame, c.eyeDraws, c.sceneDraws, c.sceneW, c.sceneH, output, c.candidates, c.tested, c.covering,
+        c.pixelsChanged, c.pixelsRead, c.pixelsCopied, c.listed, c.truncated, c.candidateOverflow, kMaxCandidates, c.untestedState,
+        c.indirect, c.unanswered);
+}
+inline int formatFlatCapturedLine(char* out, size_t cap, uint32_t frames, uint32_t rows) noexcept {
+    return std::snprintf(out, cap, "blend probe: profile=flat captured %u frames, %u rows (flat has no motion grid: the grid reads the VR temporal pass)",
+                         frames, rows);
 }
 
 }  // namespace edvr::blend

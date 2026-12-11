@@ -19,7 +19,7 @@ Inputs are the two bins the game-side capture writes on an F10 eye-run
 ledger (src/d3d11/object_probe.cpp:934-937):
 
   * panels_<stamp>.bin  (EDVRPNL1, src/d3d11/eye_panel_snapshot.h:452-506):
-    per holo-panel draw (vs 81216C77F90DEDD6 / ps A2965EC2931A39C8,
+    per holo-panel draw (vs 9A80F437CC6C9D3C / ps A2965EC2931A39C8,
     premultiplied ONE/INV_SRC_ALPHA): rtv_before = central crop of the HDR
     target BEFORE the draw (= F), rtv_after = the same crop AFTER
     (= F*(1-a)+L), ps_t2 = the interface surface the draw samples, plus
@@ -57,7 +57,7 @@ footprint on the rtv crop:
 
   * PREFERRED (route=geometry): the draw is replayed offline. clip position
     = dp4 of the vertex POSITION with vs_b0 rows 4..7 (the ForwardDp4
-    recipe for vs 81216C77F90DEDD6, src/d3d11/flat_projection_recipes.h:93
+    recipe for vs 9A80F437CC6C9D3C, src/d3d11/flat_projection_recipes.h:93
     and flat_projection_math.h:66-78), NDC through the captured viewport,
     triangles rasterized, surface UV interpolated perspective-correctly
     from TEXCOORD0, then a = surface alpha and L = surface rgb at that UV

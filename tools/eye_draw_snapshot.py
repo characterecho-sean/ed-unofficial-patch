@@ -7,7 +7,7 @@ capture exception within the unchanged 64 MiB normal texture budget.
 Each draw preserves VS b0/b1/b2 and PS b2 at the draw, before buffer reuse.
 Solar surface/corona/arc families also retain their VS/PS bytecode and
 bounded unpacked geometry/layout for the first three watched frames.
-For night vision (FCF7BD2896751D96/F786D34B5E118D5E), buffer 1 holds
+For night vision (FCF7BD2896751D96/74FE3DE912E6354D), buffer 1 holds
 PS b1 instead of the unused VS b1: its actual screen/camera constants.
 Version 2 preserves draw start/base and bounded HUD/sprite VB0/VB1/IB
 payloads. Version 3 copies around the draw's base/start and records each
@@ -54,8 +54,8 @@ import math
 
 import dump_io   # tools\dump_io.py: drawstate_/candidates_/menu_ .bin are NAME or NAME.z
 
-MENU_FAMILIES=(0x5DAD41AA66757CE3,0xC4B4B334B26E81A9)
-MENU_SCENES=(0x4435F2E50020E7F3,0xDE545DC8EE4FBB87,0xAACFDCF2FB9AD809,0x61AE8EB05FDC18DD)
+MENU_FAMILIES=(0x5DAD41AA66757CE3,0xB232077D472397FD)
+MENU_SCENES=(0x07A6C49334B64D81,0x01BC4D64051EFDEF,0xB2652AC486875E77,0xFABC4C3582ECC7D8)
 
 
 def read(path):
@@ -212,11 +212,11 @@ def read(path):
         total = 0
         for _ in range(ni):
             e = dict(zip(('draw', 'after', 'x', 'y', 'width', 'height', 'source_width', 'source_height', 'format', 'size'), unpack('<10I')))
-            night = e['draw'] < nd and (draws[e['draw']]['vs'], draws[e['draw']]['ps']) == (0xFCF7BD2896751D96, 0xF786D34B5E118D5E)
+            night = e['draw'] < nd and (draws[e['draw']]['vs'], draws[e['draw']]['ps']) == (0xFCF7BD2896751D96, 0x74FE3DE912E6354D)
             roi_family = version >= 10 and e['draw'] < nd and (
-                (draws[e['draw']]['vs'], draws[e['draw']]['ps']) == (0x025B4B9FF54622ED, 0x46F92DC71BF8DFA5) or
+                (draws[e['draw']]['vs'], draws[e['draw']]['ps']) == (0xD82FF0374080640D, 0x46F92DC71BF8DFA5) or
                 (version >= 14 and (draws[e['draw']]['vs'], draws[e['draw']]['ps']) ==
-                 (0xB10B032BDFD46700, 0xDB899F4BD577F2E5)))
+                 (0x40A7736ED56EF38F, 0xDB899F4BD577F2E5)))
             inputs = version >= 7 and night and 2 <= e['after'] <= 6
             bc4 = inputs and e['format'] == 80
             formats = {10: 8, 26: 4, 28: 4, 29: 4}
@@ -247,7 +247,7 @@ def read(path):
             raise ValueError('Invalid night sampling count')
         for _ in range(count):
             draw, mask, viewports = unpack('<3I')
-            if (draw >= nd or (draws[draw]['vs'],draws[draw]['ps']) != (0xFCF7BD2896751D96,0xF786D34B5E118D5E) or
+            if (draw >= nd or (draws[draw]['vs'],draws[draw]['ps']) != (0xFCF7BD2896751D96,0x74FE3DE912E6354D) or
                     mask > 3 or viewports > 16 or any(n['draw'] == draw for n in night_sampling)):
                 raise ValueError('Invalid night sampling descriptor')
             samplers = [list(unpack('<13I')) for _ in range(2)]
@@ -275,7 +275,7 @@ def read(path):
             if x + width > source_width or y + height > source_height:
                 raise ValueError('Sprite crop outside source')
             if (source_width > 16384 or source_height > 16384 or rt_format not in (10, 26, 27, 28, 29) or
-                    draws[draw]['frame'] != frame or (draws[draw]['vs'], draws[draw]['ps']) != (0xE508648660A352B2, 0x63ABD86359B57D01) or
+                    draws[draw]['frame'] != frame or (draws[draw]['vs'], draws[draw]['ps']) != (0x1A6EE8FA9FE4F7B6, 0x63ABD86359B57D01) or
                     any(s['draw'] == draw for s in sprite_diagnostics)):
                 raise ValueError('Invalid sprite draw association or format')
             ps_b1, srv_id, rt_id, depth_id, ps_b1_whole = unpack('<4QI')
@@ -761,8 +761,8 @@ def read_candidates(unpack,take,draws,effect_images,version=11):
             if issue_status==2 and (issued!=1 or not b0_id or not target_id or not width or not height or not b0_expected):
                 raise ValueError('Issued UI state lacks its bound b0/target payload')
             if issue_status==2 and version>=15 and camera_cb_slot==1 and (
-                    b0_expected < (b0_first+276)*16 or (b0_range and b0_count<276)):
-                raise ValueError('025B issued camera b1 does not cover declared cb1[270..275]')
+                    b0_expected < (b0_first+275)*16 or (b0_range and b0_count<275)):
+                raise ValueError('025B issued camera b1 does not cover declared cb1[269..274]')
             if issue_status!=2 and (b0_size or b0_expected):
                 raise ValueError('Unmatched/refused issued UI state carries b0 bytes')
             issue=dict(status=issue_status,b0_identity=b0_id,camera_cb_identity=b0_id,camera_cb_slot=camera_cb_slot,
@@ -777,16 +777,16 @@ def read_candidates(unpack,take,draws,effect_images,version=11):
         if (draw>=len(draws) or draw in seen or (not render_frame and not menu_family) or draws[draw]['frame']!=ledger_frame or
                 eye not in (-1,0,1) or issued not in (0,1,2) or roi_captured not in (0,1) or roi_complete not in (0,1) or
                 roi_complete and (issued!=1 or roi_captured!=1) or
-                (not menu_family and draws[draw]['vs']!=0x154FB5A453F3D2E9 and
-                 (draws[draw]['vs'],draws[draw]['ps']) not in ((0x025B4B9FF54622ED,0x46F92DC71BF8DFA5),
-                                                               (0xB10B032BDFD46700,0xDB899F4BD577F2E5)))):
+                (not menu_family and draws[draw]['vs']!=0x069ABE1B01341B75 and
+                 (draws[draw]['vs'],draws[draw]['ps']) not in ((0xD82FF0374080640D,0x46F92DC71BF8DFA5),
+                                                               (0x40A7736ED56EF38F,0xDB899F4BD577F2E5)))):
             raise ValueError('Invalid targeted candidate frame association')
         if version>=13:
             expected=(draws[draw]['vs'],draws[draw]['ps'])
             actual=(issue['actual_vs'],issue['actual_ps'])
             if (issue['status']==2 and actual!=expected) or (issue['status']==5 and actual==expected):
                 raise ValueError('Issued UI state shader identity disagrees with the candidate')
-            if version>=15 and issue['camera_cb_slot']!=(1 if menu_family or expected[0]==0x025B4B9FF54622ED else 0):
+            if version>=15 and issue['camera_cb_slot']!=(1 if menu_family or expected[0]==0xD82FF0374080640D else 0):
                 raise ValueError('Issued UI camera constant-buffer slot disagrees with the shader family')
         seen.add(draw);frames.append(dict(draw=draw,ledger_frame=ledger_frame,render_frame=render_frame,eye=eye,
                                           issued=issued,roi_captured=roi_captured,roi_complete=roi_complete,issue=issue))
@@ -811,8 +811,8 @@ def read_candidates(unpack,take,draws,effect_images,version=11):
             item['sample_mode'],item['source_format']=unpack('<2I')
             if item['sample_mode'] not in (0,1,2):
                 raise ValueError('Invalid targeted texture sample mode')
-        ui_family=(draws[item['draw']]['vs'],draws[item['draw']]['ps'])==(0xB10B032BDFD46700,0xDB899F4BD577F2E5) if item['draw'] in seen else False
-        optic_family=(draws[item['draw']]['vs'],draws[item['draw']]['ps'])==(0x025B4B9FF54622ED,0x46F92DC71BF8DFA5) if item['draw'] in seen else False
+        ui_family=(draws[item['draw']]['vs'],draws[item['draw']]['ps'])==(0x40A7736ED56EF38F,0xDB899F4BD577F2E5) if item['draw'] in seen else False
+        optic_family=(draws[item['draw']]['vs'],draws[item['draw']]['ps'])==(0xD82FF0374080640D,0x46F92DC71BF8DFA5) if item['draw'] in seen else False
         if (item['draw'] not in seen or not (ui_family or optic_family) or item['slot'] not in ((0,1,2,3) if ui_family else (1,2,3)) or
                 item['kind'] not in (0,1) or item['bytes']>max_input_bytes):
             raise ValueError('Invalid targeted PS input descriptor')
@@ -885,8 +885,8 @@ def read_candidates(unpack,take,draws,effect_images,version=11):
                 if not item['source_resource'] or not item['source_view']:
                     raise ValueError('Missing refused PS source identity')
             family=(draws[item['draw']]['vs'],draws[item['draw']]['ps']) if item['draw'] in seen else None
-            if (item['draw'] not in seen or family not in ((0x025B4B9FF54622ED,0x46F92DC71BF8DFA5),(0xB10B032BDFD46700,0xDB899F4BD577F2E5)) or
-                    item['slot'] not in ((1,2,3) if family==(0x025B4B9FF54622ED,0x46F92DC71BF8DFA5) else (0,1,2,3)) or
+            if (item['draw'] not in seen or family not in ((0xD82FF0374080640D,0x46F92DC71BF8DFA5),(0x40A7736ED56EF38F,0xDB899F4BD577F2E5)) or
+                    item['slot'] not in ((1,2,3) if family==(0xD82FF0374080640D,0x46F92DC71BF8DFA5) else (0,1,2,3)) or
                     item['kind']!=1 or item['reason'] not in (1,2,3,4) or item['view_dimension'] not in (4,5) or
                     not item['source_width'] or not item['source_height'] or not item['source_mip_levels'] or
                     not item['source_array_size'] or not item['requested_mip_levels'] or not item['slices'] or
@@ -900,14 +900,14 @@ def read_candidates(unpack,take,draws,effect_images,version=11):
     samplers=[]
     for _ in range(sampler_count):
         draw,present=unpack('<2I');size,=unpack('<I')
-        if draw not in seen or (draws[draw]['vs'],draws[draw]['ps']) not in ((0x025B4B9FF54622ED,0x46F92DC71BF8DFA5),(0xB10B032BDFD46700,0xDB899F4BD577F2E5)) or present>1 or size!=52:
+        if draw not in seen or (draws[draw]['vs'],draws[draw]['ps']) not in ((0xD82FF0374080640D,0x46F92DC71BF8DFA5),(0x40A7736ED56EF38F,0xDB899F4BD577F2E5)) or present>1 or size!=52:
             raise ValueError('Invalid targeted sampler descriptor')
         samplers.append(dict(draw=draw,present=present,descriptor=take(size)))
-    optic_rows=[f for f in frames if (draws[f['draw']]['vs'],draws[f['draw']]['ps'])==(0x025B4B9FF54622ED,0x46F92DC71BF8DFA5)]
+    optic_rows=[f for f in frames if (draws[f['draw']]['vs'],draws[f['draw']]['ps'])==(0xD82FF0374080640D,0x46F92DC71BF8DFA5)]
     roi_rows=[f for f in frames if (draws[f['draw']]['vs'],draws[f['draw']]['ps'])==
-        (0x025B4B9FF54622ED,0x46F92DC71BF8DFA5) or
+        (0xD82FF0374080640D,0x46F92DC71BF8DFA5) or
         (version>=14 and (draws[f['draw']]['vs'],draws[f['draw']]['ps'])==
-         (0xB10B032BDFD46700,0xDB899F4BD577F2E5))]
+         (0x40A7736ED56EF38F,0xDB899F4BD577F2E5))]
     if optic_draws!=len(optic_rows):
         raise ValueError('Targeted optic draw count mismatch')
     index_missing=0
@@ -935,9 +935,9 @@ def read_candidates(unpack,take,draws,effect_images,version=11):
         if frame['roi_complete'] and not next(e for e in roi if e['after']==1)['data']:
             roi_payload_missing+=1
     matched_roi=[e for e in effect_images if e['after']<=1 and (
-        (draws[e['draw']]['vs'],draws[e['draw']]['ps'])==(0x025B4B9FF54622ED,0x46F92DC71BF8DFA5) or
+        (draws[e['draw']]['vs'],draws[e['draw']]['ps'])==(0xD82FF0374080640D,0x46F92DC71BF8DFA5) or
         (version>=14 and (draws[e['draw']]['vs'],draws[e['draw']]['ps'])==
-         (0xB10B032BDFD46700,0xDB899F4BD577F2E5)))]
+         (0x40A7736ED56EF38F,0xDB899F4BD577F2E5)))]
     if any(e['draw'] not in {f['draw'] for f in roi_rows if f['roi_captured']} for e in matched_roi) or roi_bytes>8*1024*1024:
         raise ValueError('Unassociated targeted ROI image or budget exceeded')
     if roi_draw!=0xffffffff and not any(f['draw']==roi_draw and f['roi_captured'] for f in optic_rows):
@@ -1233,7 +1233,7 @@ def verify_candidate_capacity_fixture(capture):
     assert len(c['frames'])==1152 and c['optic_draws']==0
     assert sum(row['candidate_count'] for row in c['ui_coverage'])==768
     assert all(row['candidate_count']==16 and row['refused_count']==0 for row in c['ui_coverage'])
-    ui_vs=0xB10B032BDFD46700;ui_ps=0xDB899F4BD577F2E5
+    ui_vs=0x40A7736ED56EF38F;ui_ps=0xDB899F4BD577F2E5
     assert sum((capture['draws'][row['draw']]['vs'],capture['draws'][row['draw']]['ps'])==(ui_vs,ui_ps) for row in c['frames'])==768
 
 
@@ -1321,7 +1321,7 @@ def self_test():
     else:
         raise AssertionError('Optic draw count without candidate rows accepted')
     # F83 v14's centered B10 ROI and length-prefixed issued-state blobs.
-    ui_vs,ui_ps=0xB10B032BDFD46700,0xDB899F4BD577F2E5
+    ui_vs,ui_ps=0x40A7736ED56EF38F,0xDB899F4BD577F2E5
     ui_draw=dict(frame=18192,vs=ui_vs,ps=ui_ps,kind=ord('I'),count=2,start=3,base=4,layout=[],
                  streams=[{},dict(offset=0,stride=48,capture_offset=0,data=bytes(96)),
                           dict(offset=0,stride=2,capture_offset=0,data=struct.pack('<2H',0,1))])
@@ -1359,7 +1359,7 @@ def self_test():
     else:
         raise AssertionError('Off-center B10 ROI accepted')
     def ui_candidate_v15():
-        vsps=((ui_vs,ui_ps,0),(0x025B4B9FF54622ED,0x46F92DC71BF8DFA5,1))
+        vsps=((ui_vs,ui_ps,0),(0xD82FF0374080640D,0x46F92DC71BF8DFA5,1))
         out=struct.pack('<9I',0,0,0,0,0,1179648,1,0,0xffffffff)
         out+=struct.pack('<48I',*([0]*48))+struct.pack('<48I',*([0]*48))
         out+=struct.pack('<16I',589824,589824,*([0]*14))+struct.pack('<I',2)
@@ -1369,8 +1369,8 @@ def self_test():
             draws.append(dict(frame=frame_no,vs=vs,ps=ps,kind=ord('I'),count=2,start=0,base=0,layout=[],
                               streams=[{}, {}, dict(offset=0,stride=2,capture_offset=0,data=struct.pack('<2H',0,1))]))
             frames.append(struct.pack('<3I',i,frame_no,501+i)+struct.pack('<i3I',i,1,0,0))
-            cb=bytes(16 if camera_slot==0 else 276*16)
-            frames.append(struct.pack('<I4Q6I',2,vs,ps,camera_id,target,512,512,26,0,276 if camera_slot else 1,1))
+            cb=bytes(16 if camera_slot==0 else 275*16)
+            frames.append(struct.pack('<I4Q6I',2,vs,ps,camera_id,target,512,512,26,0,275 if camera_slot else 1,1))
             frames.append(struct.pack('<I',camera_slot)+struct.pack('<I',20)+bytes(20)+struct.pack('<2I',1,1))
             frames.append(struct.pack('<I',24)+viewport+struct.pack('<I',16)+scissor)
             frames.append(struct.pack('<2I',len(cb),len(cb))+cb)
@@ -1527,7 +1527,7 @@ def self_test():
         mesh += struct.pack('<2I',4+3*2,len(idx)) + idx + struct.pack('<I',1) + b'PACKEDVERTEXDATAA'.ljust(64,b'\0') + struct.pack('<6I',0,3,1,0,0,0)
         state = struct.pack('<I',7) + struct.pack('<I',264) + bytes(264) + struct.pack('<4f',1,1,1,1) + struct.pack('<I',0xffffffff)
         state += struct.pack('<I',52) + struct.pack('<2i',1,1) + bytes(44) + struct.pack('<I',0) + struct.pack('<I',40) + bytes(40)
-        draw = struct.pack('<4I',2,123,0,0) + struct.pack('<2Q',0xEB5234DB6ADB491D,0x1) + struct.pack('<2I',5,29178)
+        draw = struct.pack('<4I',2,123,0,0) + struct.pack('<2Q',0x2778CA603B194DB9,0x1) + struct.pack('<2I',5,29178)
         body = struct.pack('<4I',2,1,0,0) + mesh + struct.pack('<I',1) + state + struct.pack('<I',1) + draw
         p.write_bytes(h9 + v8_tail + body + struct.pack('<I',0))
         g = read(p)['geometry']
@@ -1545,7 +1545,7 @@ def self_test():
         else:
             raise AssertionError('Dangling geometry mesh reference accepted')
         def night_file(phase=6, size=128, mask=0, reference=0, vs=0xFCF7BD2896751D96):
-            d = struct.pack('<3Q9I',vs,0xF786D34B5E118D5E,3,7,17,ord('X'),6,1,0,16,16,0xffffffff)
+            d = struct.pack('<3Q9I',vs,0x74FE3DE912E6354D,3,7,17,ord('X'),6,1,0,16,16,0xffffffff)
             d += struct.pack('<QII',0,0,0)*4 + struct.pack('<Ii',0,0) + struct.pack('<5I',0,0,0,0,0)*3
             d += struct.pack('<4I',0xffffffff,0xffffffff,0xffffffff,0)
             header = b'EDVRDRW1'+struct.pack('<4I',7,1,0,0)
@@ -1780,7 +1780,7 @@ def main():
         assert night['version'] == 15 and night['failures'] == 0 and len(night['draws']) == 3
         assert len(night['effect_images']) == 14 and night['effect_image_declined'] == 0
         d = night['draws'][0]
-        assert d['vs'] == 0xFCF7BD2896751D96 and d['ps'] == 0xF786D34B5E118D5E
+        assert d['vs'] == 0xFCF7BD2896751D96 and d['ps'] == 0x74FE3DE912E6354D
         assert len(d['buffers'][1]['data']) == 192 and d['buffers'][1]['data'] == d['buffers'][3]['data'], 'Night-vision PS camera/settings were not copied at the draw'
         assert len(night['night_sampling']) == 2
         for eye in range(2):

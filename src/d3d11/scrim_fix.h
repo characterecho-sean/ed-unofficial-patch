@@ -25,8 +25,8 @@
 // session, one with the wash and one without, through
 // tools/diff_draw_census.py. The diff is the whole finding:
 //
-//   ADDED    X n=5760  vs=A888D51024D9798E  samples=[16x16 BC1, 4259x2395]
-//   REMOVED  X n=5760  vs=4EF6DDB075A927FA  samples=[4259x2395]
+//   ADDED    X n=5760  vs=F8B8F9BD03EE64A5  samples=[16x16 BC1, 4259x2395]
+//   REMOVED  X n=5760  vs=E262B84818F23EF6  samples=[4259x2395]
 //
 // The same curved mesh, the same index count, a different vertex shader and
 // ONE EXTRA TEXTURE. When the wash appears the draw gains a sixteen-pixel BC1
@@ -109,7 +109,7 @@ inline bool scrimWashSrv0Declines() {
 }
 
 // Is this eye draw the loader's UI composite carrying the wash? Matched by
-// what it SAMPLES, not by shader hash: A888D51024D9798E is the engine's
+// what it SAMPLES, not by shader hash: F8B8F9BD03EE64A5 is the engine's
 // general world-quad pipeline and matches half the game (the FSS panel work
 // and the loading screen's text quad both learned that the hard way). The
 // discriminator is the pair -- a 16x16 BC1 in slot 0, which nothing else

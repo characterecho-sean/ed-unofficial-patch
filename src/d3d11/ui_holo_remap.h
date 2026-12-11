@@ -20,16 +20,16 @@
 //    addressed sampler folding the blurred scene back on itself; no census line records the mode, so the first
 //    take logs it.
 namespace edvr::ui_holo_remap {
-inline constexpr uint64_t kVs=0x5559BD94B6852E83ull;
+inline constexpr uint64_t kVs=0x8F0406C30FE7F2DCull;
 enum class Kind : uint8_t {kHologramDepth,kFrostedBase};
 struct Program {uint64_t ps;uint32_t bytes;Kind kind;};
 inline constexpr Program kPrograms[]={
-    {0xEA02FAC2BD6C643Cull,7092,Kind::kHologramDepth},
-    {0xE95634B0F61D218Full,11428,Kind::kHologramDepth},
-    {0x0146ABCC53240479ull,2292,Kind::kFrostedBase},
+    {0xF98A4172A82672DDull,7092,Kind::kHologramDepth},
+    {0xE6E29EE4A860F7BEull,11428,Kind::kHologramDepth},
+    {0x72B92CF7CB0182D0ull,2292,Kind::kFrostedBase},
 };
 inline constexpr size_t kProgramCount=sizeof(kPrograms)/sizeof(kPrograms[0]);
-inline constexpr uint64_t kFrostedPs=0x0146ABCC53240479ull;
+inline constexpr uint64_t kFrostedPs=0x72B92CF7CB0182D0ull;
 static_assert(kPrograms[2].ps==kFrostedPs,"frosted base slot");
 inline int index(uint64_t ps) {
     for(size_t i=0;i<kProgramCount;++i)if(kPrograms[i].ps==ps)return static_cast<int>(i);
@@ -71,8 +71,8 @@ inline constexpr Recipe kRecipes[]={
      {0x08000036,0x001000c2,1,0x00004002,0,0,0,0,
       0x8900002d,0x800000c2,0x00155543,0x00100012,1,0x00100e46,1,0x00107e46,1},17,
      0x00100046,"one SV_Position ftoi","exact t1 load"},
-    // mul r0.zw, v2.xxxy, cb1[332].zzzw  then  sample_indexable r1.xyz, r0.zwzz, t0.xyzw, s1
-    {{0x08000038,0x001000c2,0,0x00101406,2,0x00208ea6,1,332},8,
+    // mul r0.zw, v2.xxxy, cb1[331].zzzw (cb1[332] on build 334925)  then  sample_indexable r1.xyz, r0.zwzz, t0.xyzw, s1
+    {{0x08000038,0x001000c2,0,0x00101406,2,0x00208ea6,1,331},8,
      {0x8b000045,0x800000c2,0x00155543,0x00100072,1,0x00100ae6,0,0x00107e46,0,0x00106000,1},11,
      0x00100406,"one SV_Position mul","exact t0 lookup"},
 };

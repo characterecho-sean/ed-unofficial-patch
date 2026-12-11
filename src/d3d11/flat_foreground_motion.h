@@ -3,6 +3,7 @@
 #include "flat_animated_identity_ledger.h"
 #include "flat_foreground_identity_sample.h"
 #include "flat_foreground_receipt.h"
+#include "flat_foreground_ordinal.h"
 #include "flat_foreground_sibling.h"
 #include "flat_foreground_shadow_gpu.h"
 #include "cs_stage_save.h"
@@ -74,6 +75,14 @@ public:
         // The rescues withdrawn at the end of the frame because another draw used the donor record that frame: two parts of one object, not a
         // mesh that moved (AnimatedVertexHistory::rescueHolds). The prior is dropped and the map says no prior, as it did before the rescue.
         uint64_t rescueCancelled=0;
+        // The ordinal pairing (ordinalPrior): draws with two or more priors that were handed the prior the same draw ordinal of their key drew
+        // the frame before, and those with two or more priors whose key's draw count was not steady (this frame, the frame before, and the
+        // history's own count of the key's records), which keep the identity match's decision.
+        uint64_t ordinalPaired=0,ordinalCountChanged=0;
+        // Draws that matched their own history and had a vertex given the prior of a neighbouring ordinal (the loop's snap, ordinal-shifted). Decided
+        // on the GPU and read back with the sibling pass's table, a few frames late. The pass runs on every frame that offers a neighbour's prior
+        // (runSibling), so a 0 while the claw is in view means no snap was taken.
+        uint64_t ordinalShifted=0;
         // The sampled identity readback (flat_foreground_identity_sample.h): the draws sampled, by what the map will have decided for them.
         uint64_t identitySamples=0;
         uint64_t identityBy[kIdentityVerdictCount]={};
@@ -94,6 +103,7 @@ public:
             for(unsigned i=0;i<kHistoryGapCount;++i)missBy[i]+=o.missBy[i];
             acrossOffset+=o.acrossOffset;frames+=o.frames;framesMissing+=o.framesMissing;framesAllMissing+=o.framesAllMissing;
             resetFrames+=o.resetFrames;nearChanges+=o.nearChanges;rescueCancelled+=o.rescueCancelled;identitySamples+=o.identitySamples;
+            ordinalPaired+=o.ordinalPaired;ordinalCountChanged+=o.ordinalCountChanged;ordinalShifted+=o.ordinalShifted;
             for(unsigned i=0;i<kIdentityVerdictCount;++i)identityBy[i]+=o.identityBy[i];
             siblingFrames+=o.siblingFrames;siblingDispatches+=o.siblingDispatches;siblingReads+=o.siblingReads;
             siblingNotReady+=o.siblingNotReady;siblingFailed+=o.siblingFailed;
@@ -146,25 +156,29 @@ public:
             D3D11_MAPPED_SUBRESOURCE m{};
             const HRESULT hr=ctx->Map(s.stage.Get(),0,D3D11_MAP_READ,wait?0u:D3D11_MAP_FLAG_DO_NOT_WAIT,&m);
             if(FAILED(hr) || !m.pData) {
-                if(frame-s.frame>8){s.pending=false;++stats_.siblingNotReady;}
+                if(frame-s.frame>8){s.pending=false;if(!s.countOnly)++stats_.siblingNotReady;}
                 continue;
             }
             const float* fit=static_cast<const float*>(m.pData);
-            for(unsigned d=0;d<s.draws;++d) {
-                const float mode=fit[d*8+2],matched=fit[d*8+6];
-                if(matched!=0)continue;
-                const unsigned outcome=unsigned(mode+.5f);
-                if(outcome>=1 && outcome<=kSiblingOutcomes)++stats_.siblingBy[s.pattern[d]][outcome-1];
+            for(unsigned d=0;d<s.draws;++d)if(fit[d*8+6]!=0 && fit[d*8+7]>0.5f)++stats_.ordinalShifted;
+            // A run that only counted ordinal-shifted (runSibling) files no sibling outcome and no read: its table was not used.
+            if(!s.countOnly) {
+                for(unsigned d=0;d<s.draws;++d) {
+                    const unsigned outcome=unsigned(fit[d*8+2]+.5f);
+                    if(fit[d*8+6]==0 && outcome>=1 && outcome<=kSiblingOutcomes)++stats_.siblingBy[s.pattern[d]][outcome-1];
+                }
+                ++stats_.siblingReads;
             }
             ctx->Unmap(s.stage.Get(),0);
-            s.pending=false;++stats_.siblingReads;
+            s.pending=false;
         }
     }
     // Whether the last prepareH ran the sibling pass for its frame (a rig asks).
     bool siblingRan() const{return siblingFrame_==frame_ && siblingOk_;}
     // FOR THE RIGS ONLY: the donors' records and the fit table of the last frame the pass ran for, read back and waited for. `draws` is the
     // frame's draw count; donors[i] is draw i's record as the first shader wrote it, fit[i] its two float4 (x, y, mode, spread; donor draws,
-    // donor vertices, matched, 0). False when the pass has not run.
+    // donor vertices, matched, and for a matched draw its vertices that took a neighbour's prior). False when the pass has not run, or ran only
+    // to count ordinal-shifted.
     bool readSiblingTables(ID3D11DeviceContext* ctx,std::vector<SiblingDonor>& donors,std::vector<std::array<float,8>>& fit,unsigned& draws) {
         draws=0;donors.clear();fit.clear();
         if(!ctx || !siblingOk_ || !donors_ || !fit_)return false;
@@ -338,6 +352,7 @@ public:
                             auto& prior=d.priors[d.priorCount++];prior.positions=d.capture.previousPositions[i];
                             prior.identity=d.capture.previousIdentity[i];
                             prior.phaseX=old.inputs.phaseX;prior.phaseY=old.inputs.phaseY;
+                            prior.ordinal=old.capture.occurrences;
                         }
                     } else if(!d.oldPositions){d.oldPositions=d.capture.previousPositions[i];d.oldIdentity=d.capture.previousIdentity[i];d.oldInputs=old.inputs;}
                     else if(!equivalent(d.oldInputs,old.inputs)){d.ambiguous=true;fail("foreground-ambiguous-prior-inputs");}
@@ -402,6 +417,25 @@ public:
         if(!initialize(ctx,width,height))return refuse("foreground-map-create");
         if(previousNear_ && previousNear_!=commonNear){out.resetRequired=true;++stats_.nearChanges;}
         previousNear_=commonNear;
+        // The ordinal pairing (ordinalPrior): the key's GPU-identity draw counts are known now the frame's draws are all in. Counted only on a frame
+        // the map draws, so a refused frame adds nothing to ordinal-paired or ordinal-count-changed.
+        for(auto& d:current_) {
+            d.ordinalPrior=0;d.ordinalNeighbours=0;
+            if(!d.inputs.gpuIdentity || d.priorCount<2)continue;
+            const auto sameKey=[&](const Draw& o){return o.inputs.gpuIdentity && historyKeyDiff(d.capture.key,o.capture.key)==0;};
+            unsigned countNow=0,countBefore=0;
+            for(const auto& o:current_)countNow+=sameKey(o)?1u:0u;
+            for(const auto& o:previous_)countBefore+=sameKey(o)?1u:0u;
+            unsigned ordinals[4]{};for(unsigned i=0;i<d.priorCount;++i)ordinals[i]=d.priors[i].ordinal;
+            bool changed=false;
+            const unsigned at=flatForegroundOrdinalPrior(d.priorCount,ordinals,d.capture.occurrences,countNow,countBefore,d.capture.priorRecords,&changed);
+            if(at==kFlatOrdinalNone){if(changed)++stats_.ordinalCountChanged;continue;}
+            ++stats_.ordinalPaired;
+            unsigned next=kFlatOrdinalNone,previous=kFlatOrdinalNone;
+            flatForegroundOrdinalNeighbours(d.priorCount,ordinals,d.capture.occurrences,d.capture.priorRecords,&next,&previous);
+            const auto plusOne=[](unsigned i){return i==kFlatOrdinalNone?0u:i+1;};
+            d.ordinalPrior=plusOne(at);d.ordinalNeighbours=plusOne(next)|(plusOne(previous)<<4);
+        }
         // The sibling pass (flat_foreground_sibling.h): the draws with no history of their own take their siblings' motion. Compute only: the
         // map's state is bound after it, so nothing of it needs undoing but the compute stage, which the pass saves and restores itself.
         const bool siblings=runSibling(ctx,width,height,commonNear,frame);
@@ -473,8 +507,10 @@ private:
     unsigned knownMutations_=0,unknownMutations_=0;
     struct Draw {
         AnimatedVertexHistory::Capture capture;Inputs inputs,oldInputs;
-        struct Prior {Ptr<ID3D11ShaderResourceView> positions,identity;float phaseX=0,phaseY=0;};
+        struct Prior {Ptr<ID3D11ShaderResourceView> positions,identity;float phaseX=0,phaseY=0;unsigned ordinal=~0u;};
         std::array<Prior,4> priors{};unsigned priorCount=0;
+        unsigned ordinalPrior=0;   // the prior the same draw ordinal drew the frame before, its index plus one, 0 none; set by prepareH
+        unsigned ordinalNeighbours=0;   // the priors of the next (bits 0-3) and previous (bits 4-7) ordinal, each index plus one, 0 none
         Ptr<ID3D11ShaderResourceView> oldPositions,oldIdentity;Ptr<ID3D11RasterizerState> raster;
         D3D11_VIEWPORT viewport{};std::array<D3D11_RECT,16> scissors{};UINT scissorCount=0;
         bool identityKnown=false,ambiguous=false;
@@ -492,10 +528,11 @@ private:
         c.expected[0]=d.inputs.identity.slot;c.expected[1]=d.inputs.identity.skeleton;c.expected[2]=d.inputs.identity.allocation;c.expected[3]=d.oldPositions?1u:2u;
         c.provenance[0]=d.inputs.writerToken;
         c.identityMode[0]=d.inputs.gpuIdentity?1u:0u;c.identityMode[1]=d.priorCount;
+        c.identityMode[2]=d.ordinalPrior;c.identityMode[3]=d.ordinalNeighbours;
         for(unsigned i=0;i<d.priorCount;++i){c.priorPhase[i][0]=d.priors[i].phaseX;c.priorPhase[i][1]=d.priors[i].phaseY;}
         return c;
     }
-    struct SiblingSlot {Ptr<ID3D11Buffer> stage;bool pending=false;unsigned frame=0,draws=0;uint8_t pattern[kSiblingDraws]{};};
+    struct SiblingSlot {Ptr<ID3D11Buffer> stage;bool pending=false,countOnly=false;unsigned frame=0,draws=0;uint8_t pattern[kSiblingDraws]{};};
     static bool sameIdentity(const FlatAnimatedIdentityLedger::Identity& a,const FlatAnimatedIdentityLedger::Identity& b) {
         return a.slot==b.slot && a.skeleton==b.skeleton && a.allocation==b.allocation;
     }
@@ -623,7 +660,11 @@ private:
         siblingFrame_=frame;siblingDraws_=n;siblingOk_=false;
         bool receiver=frame<=siblingArmedUntil_;
         for(const auto& d:current_)if(d.inputs.gpuIdentity && d.priorCount==0)receiver=true;
-        if(!receiver)return false;
+        const bool counting=std::any_of(current_.begin(),current_.end(),[](const Draw& d){return d.ordinalNeighbours!=0;});
+        // With no receiver the pass still runs while the ordinal pairing offers a neighbour's prior, to count ordinal-shifted: the map decides the
+        // loop's snap on the GPU, and this pass's table is the one readback of that decision. The table is not bound then (the return is false),
+        // so the map draws as it would without the pass, and the run is not counted as an engaged frame.
+        if(!receiver && !counting)return false;
         if(!createSibling(ctx)){++stats_.siblingFailed;return false;}
         SiblingSlot* slot=nullptr;
         for(SiblingSlot& s:siblingSlots_)if(!s.pending){slot=&s;break;}
@@ -633,6 +674,7 @@ private:
             d.MiscFlags=D3D11_RESOURCE_MISC_BUFFER_STRUCTURED;d.StructureByteStride=16;
             if(FAILED(dev->CreateBuffer(&d,nullptr,&slot->stage)))slot=nullptr;
         }
+        if(!receiver && !slot)return false;
         CsStageSave saved;saved.save(ctx);
         const UINT zero[4]{};ctx->ClearUnorderedAccessViewUint(donorsUav_.Get(),zero);
         ctx->CSSetShader(donorCs_.Get(),nullptr,0);
@@ -641,12 +683,13 @@ private:
         unsigned dispatches=0;
         for(unsigned i=0;i<n;++i) {
             const Draw& d=current_[i];
-            if(d.capture.currentIdentity) {
+            if(receiver && d.capture.currentIdentity) {
                 Ptr<ID3D11Resource> identity;d.capture.currentIdentity->GetResource(&identity);
                 const D3D11_BOX box{0,0,0,16,1,1};
                 if(identity)ctx->CopySubresourceRegion(receivers_.Get(),0,i*16,0,0,identity.Get(),0,&box);
             }
             if(!d.inputs.gpuIdentity || !d.priorCount)continue;
+            if(!receiver && !d.ordinalNeighbours)continue;   // a count-only run needs only the draws that can shift
             Settings c=settingsFor(d,width,height,commonNear);
             c.sibling[1]=i;c.sibling[2]=d.capture.geometry.count;
             ctx->UpdateSubresource(settings_.Get(),0,nullptr,&c,0,0);
@@ -668,7 +711,7 @@ private:
         ctx->Dispatch((n+63)/64,1,1);++dispatches;
         ctx->CSSetUnorderedAccessViews(0,1,&noUav,nullptr);ctx->CSSetShaderResources(0,2,noViews);
         saved.restore(ctx);
-        stats_.siblingDispatches+=dispatches;++stats_.siblingFrames;
+        if(receiver){stats_.siblingDispatches+=dispatches;++stats_.siblingFrames;}
         if(slot) {
             // Each draw filed under what the history gave it: the pattern for a draw with no prior, the draw's own candidates for one the adapter
             // passed none of, and identity-differs for one with priors (it counts only if the GPU found no match).
@@ -678,9 +721,9 @@ private:
             }
             const D3D11_BOX box{0,0,0,n*2*16,1,1};
             ctx->CopySubresourceRegion(slot->stage.Get(),0,0,0,0,fit_.Get(),0,&box);
-            slot->pending=true;slot->frame=frame;slot->draws=n;
+            slot->pending=true;slot->frame=frame;slot->draws=n;slot->countOnly=!receiver;
         }
-        siblingOk_=true;return true;
+        siblingOk_=receiver;return receiver;
     }
     // Section 104's frame counters and examples: the draws this frame submitted and the ones among them that missed, the run of
     // consecutive missing frames, the examples not yet handed over, and the sampled identity readback.

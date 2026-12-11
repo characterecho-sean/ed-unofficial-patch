@@ -47,7 +47,7 @@
   and the UI layer both claim (log 10-13 21:43 and 21:55). NOT proven for the pad. The railing's pair is not known to be in `kFamilies`.
   The adverts, the weapons and the force field have no hash in any doc.
 - **Temporary key:** `hotkey.blend_probe` (section `[hotkey]`, unbound; use a free key, for example F3 (avoid keys the game uses)). Remove it, `src\d3d11\blend_probe*`,
-  `tools\blend_probe_test`, the four small hooks in vscreen.cpp / temporal_pass.cpp / ui_depth / ui_layer, and its build.bat lines when
+  `tools\blend_probe_test`, its hooks in vscreen.cpp (VR and the flat thunks) / temporal_pass.cpp / ui_depth / ui_layer, the flat_profile_keys.h line, and its build.bat lines when
   this arc closes (ship the winning behaviour, propose removing the key, quoted, as AGENTS.md Scope control says).
 - **Cannot be captured on this build:** `advanced.temporal_aa_debug` (the `motion_source`, `ui_layer`, `depth`, `motion` views) and
   `advanced.temporal_aa_diagnostics` were removed by the 2026-10-09 key cull (53e6f047), on main too. The triage's zero-build views do
@@ -135,7 +135,7 @@ per-pixel value because the decision texture has no room for it (a second captur
 Other lines: at install `blend probe: off; hotkey.blend_probe is bound to KEY` or `... is NOT bound -- add "blend_probe = <a free key>" under [hotkey] in edvr.ini to use it` (check it before flying); `armed (trigger ...)`; `collecting 3 frames from game frame N`; per frame
 `blend probe: frame f=N (game frame G): E eye draws seen (...); C candidates ..., T tested, K cover the window, L rows listed, truncated X;
 not tested: ...; M answers missing`; `blend probe: captured 3 frames, R rows (G of 3 motion grids staged)`. Refusals read
-`blend probe: refused (REASON)`: not VR, a capture already running, no eye pass seen, occlusion queries unavailable, some queries
+`blend probe: refused (REASON)`: a capture already running, no eye pass seen, occlusion queries unavailable, some queries
 unanswered, no motion grid (with the pass's reason). Zero rows is therefore never silent: the frame line says whether no eye draw
 arrived (a menu, no VR), none was a candidate, or none reached the window.
 
@@ -171,6 +171,10 @@ arrived (a menu, no VR), none was a candidate, or none reached the window.
   motion dispatch (and releases the 65 MB decision texture once no eye run or capture wants it); ui_depth.cpp `uiDepthDrawProbe` and
   ui_layer.cpp `uiLayerDecisionCount` expose per-draw state read-only. The full build is green with the rig in its gate; nothing was
   installed or flown. The probe is VR only; a flat press is refused with a reason.
+- **2026-11-28, flat port.** The probe now runs in the flat profile (`docs/xess-fg-artifacts-2026-11-28.md`, T2). It lists the
+  scene HDR target's draws at the view centre, mono, in every anti-aliasing mode, with each row's change to the centre pixel
+  (`px=`, `dpx=`) and no grid. Its lines carry `profile=flat`, and its own refusals are `no scene draw seen` and pixels
+  unavailable. VR is unchanged. Built, not flown.
 
 ## Design, 2026-10-16: engine motion for the shield strike
 

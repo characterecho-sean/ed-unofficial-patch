@@ -122,7 +122,7 @@ struct D {
     bool oneOne = false;      // the bound blend is ONE / ONE (read by the module only for the jet's add)
     bool trigger = false;     // this draw is the bloom trigger (not a star pass)
 };
-constexpr uint64_t kOtherVs = 0x9BFC7FD232328391ull, kOtherPs = 0xDBF1725726018F52ull;   // 9BFC7FD2: the draw after the arcs that no pair names
+constexpr uint64_t kOtherVs = 0x72A645B0F8726E57ull, kOtherPs = 0xDBF1725726018F52ull;   // 9BFC7FD2: the draw after the arcs that no pair names
 constexpr uint64_t kBlurFirstPs = 0x30F73C5E4A94DB52ull;
 
 D pre(bool cand = true) { return {kFlatStarPreVs, 0, cand}; }

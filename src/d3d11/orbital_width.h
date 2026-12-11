@@ -1,9 +1,9 @@
 // fix.ui_quality -- the orbit lines' width (docs/ui-layer-2026-09-23.md, "2026-10-06: the orbit lines").
 //
-// The orange orbits and cyan rings Elite draws in supercruise are scene geometry (vs C7FA0C0F5DD49180, a strip of
+// The orange orbits and cyan rings Elite draws in supercruise are scene geometry (vs 922068CF3AB866A7, a strip of
 // 8194 vertices, a handful of instances), made in the scene's render target and upscaled with the world. The vertex
 // shader takes each instance's half-width in PIXELS of the target it thinks it fills (2.0 for an orbit, 1.5 for a
-// ring: vertex buffer 1, the fourth float) and turns it into clip space with cb1[332].zw = 1/W, 1/H, so the strip is
+// ring: vertex buffer 1, the fourth float) and turns it into clip space with cb1[331].zw = 1/W, 1/H, so the strip is
 // 2 x w pixels wide at the render size whatever the upscaler does after. At HMD Quality 0.5 that is 4 px of a 2016
 // wide target, about 5.4 px of the 4032 wide output -- beside a HUD whose panels the engine patch (ui_panel_scale.h)
 // now makes at the target's density, which is f = W_render / (W_output x target) times their game size: the lines
@@ -11,7 +11,7 @@
 // the lines are the one interface element that is scene geometry, so they follow the same factor.
 //
 // THE MECHANISM, the same family as ui_holo_remap.h's pixel-shader edit: the game's own bytecode, admitted by size and
-// FNV hash, with ONE instruction changed -- the literal 2 of `mul r0.zw, cb1[332].zzzw, l(0,0,2,2)` becomes a read of
+// FNV hash, with ONE instruction changed -- the literal 2 of `mul r0.zw, cb1[331].zzzw, l(0,0,2,2)` becomes a read of
 // a private vertex-shader constant buffer (b13, which the game's shader does not declare) holding 2 x f. The patched
 // copy is made once from the bytes the game created the shader with, bound for the game's own draw of that shader
 // and put back at once after it (the binding shadow never told: it keeps describing the game's shader). At f = 1 the
@@ -49,7 +49,7 @@
 namespace edvr {
 namespace orbital_width {
 
-inline constexpr uint64_t kVs = 0xC7FA0C0F5DD49180ull;  // the game's orbit-line vertex shader (2412 bytes)
+inline constexpr uint64_t kVs = 0x922068CF3AB866A7ull;  // the game's orbit-line vertex shader (2412 bytes)
 inline constexpr uint64_t kPs = 0x6EEF165A350DA30Full;  // and its pixel shader: shapes the alpha, unchanged here
 inline constexpr uint32_t kInstanceStride = 60;         // vertex buffer 1: 15 floats an instance, the half-width the fourth
 inline constexpr uint32_t kSlot = 13;                    // the private vertex-shader constant buffer: the game's shader declares none above CB1

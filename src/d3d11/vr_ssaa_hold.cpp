@@ -6,7 +6,7 @@
 #include "ui_panel_scale.h"  // uiPanelScaleEarlyHooks: the setter and getter hooks, installed at DLL load
 
 #include "../common/elite_graphics_folder.h"       // the Options\Graphics folder under %LOCALAPPDATA%
-#include "../common/game_build.h"                  // gameRva, gamePinMatches: build 334925's addresses, or an unknown build's by signature
+#include "../common/game_build.h"                  // gameRva, gamePinMatches: build 337337's addresses, or an unknown build's by signature
 #include "../common/log.h"
 #include "../common/native_render_settings.h"      // edvrQueryNativeRenderSizing: the runtime's live VR session (eye sizes valid)
 #include "../common/runtime_profile.h"             // runtimeFlatProfile, runtimeFeaturesAllowed
@@ -27,18 +27,18 @@ void edvrGraphicsEnsureInitialised();
 namespace edvr {
 namespace {
 
-// Build 334925's addresses (RVAs). The wrapper calls the fxcfg loader with the loader's object in r8; the slot holds the wrapper.
-constexpr uint32_t kLoaderSlotRva = 0x52EB4F8;
-constexpr uint32_t kWrapperRva = 0x2864CE0;
-constexpr uint32_t kLoaderRva = 0x2857FB0;
+// Build 337337's addresses (RVAs). The wrapper calls the fxcfg loader with the loader's object in r8; the slot holds the wrapper.
+constexpr uint32_t kLoaderSlotRva = 0x539DBC8;
+constexpr uint32_t kWrapperRva = 0x28AA910;
+constexpr uint32_t kLoaderRva = 0x289D330;
 // The field witnesses (issue 124, docs\design-game-update-signatures-2026-10-25.md, 2026-10-25 round 2): instructions of the game that
 // carry, in bytes the signature does not mask, the displacements the hold writes. On an unknown build each must be found, or the hold
-// stands down; on build 334925 they are where they are.
-constexpr uint32_t kSetterCtxRva = 0x2878D40;         // the setter: mov rax,[rcx+0x18] -- this+0x18 is the render context
-constexpr uint32_t kSetterSsStoreRva = 0x2878D5D;     // the setter: movss [rax+0x3564],xmm0 -- the context's Supersampling field
-constexpr uint32_t kLoaderFloatStoreRva = 0x285813F;  // the loader: movss [rsi+rcx*4+0x124],xmm0, rcx = 3*entry -- entry 2 is +0x13C
-constexpr uint32_t kLoaderSsNameRva = 0x28580F0;      // the loader: lea rcx,[rip+d32], the name of entry 2 (d32 masked: checked below)
-constexpr uint32_t kSsNameRva = 0x52EEB60;            // that name, a string the resolver finds by its content
+// stands down; on build 337337 they are where they are.
+constexpr uint32_t kSetterCtxRva = 0x28BE970;         // the setter: mov rax,[rcx+0x18] -- this+0x18 is the render context
+constexpr uint32_t kSetterSsStoreRva = 0x28BE98D;     // the setter: movss [rax+0x3564],xmm0 -- the context's Supersampling field
+constexpr uint32_t kLoaderFloatStoreRva = 0x289D4BF;  // the loader: movss [rsi+rcx*4+0x124],xmm0, rcx = 3*entry -- entry 2 is +0x13C
+constexpr uint32_t kLoaderSsNameRva = 0x289D470;      // the loader: lea rcx,[rip+d32], the name of entry 2 (d32 masked: checked below)
+constexpr uint32_t kSsNameRva = 0x53A1230;            // that name, a string the resolver finds by its content
 constexpr uint32_t kHoldRvas[8] = {kLoaderSlotRva, kWrapperRva, kLoaderRva, kSetterCtxRva, kSetterSsStoreRva, kLoaderFloatStoreRva,
                                    kLoaderSsNameRva, kSsNameRva};  // every address the hold needs (gameRvasFound)
 constexpr size_t kHoldRvaCount = sizeof(kHoldRvas) / sizeof(kHoldRvas[0]);
@@ -46,7 +46,7 @@ constexpr uint32_t kSsFieldOff = 0x13C;     // the loader object's SS field (a s
 constexpr uintptr_t kCtxSsOff = 0x3564;     // the render context's Supersampling field, the one every sizing consumer reads
 constexpr uint32_t kNoneBits = 0xFFFFFFFFu;  // "no value yet" in the float-bits atomics below
 // The wrapper's bytes: sub rsp,0x28; mov rcx,r8; call rel32 (the loader); mov al,1; add rsp,0x28; ret.
-constexpr uint8_t kWrapperBytes[19] = {0x48, 0x83, 0xEC, 0x28, 0x49, 0x8B, 0xC8, 0xE8, 0xC4, 0x32, 0xFF, 0xFF,
+constexpr uint8_t kWrapperBytes[19] = {0x48, 0x83, 0xEC, 0x28, 0x49, 0x8B, 0xC8, 0xE8, 0x14, 0x2A, 0xFF, 0xFF,
                                        0xB0, 0x01, 0x48, 0x83, 0xC4, 0x28, 0xC3};
 
 using WrapperFn = bool (*)(void*, void*, void*);
@@ -114,7 +114,7 @@ bool writeFloatGuarded(uintptr_t at, float v) {
 
 bool readFloatGuarded(uintptr_t at, float* out) { return readGame(reinterpret_cast<const uint8_t*>(at), out, sizeof(float)); }
 
-// The game build: its PE header readable, and the slot, the wrapper, the loader and the field witnesses found (gameRva: build 334925's
+// The game build: its PE header readable, and the slot, the wrapper, the loader and the field witnesses found (gameRva: build 337337's
 // own addresses; an unknown build's by signature).
 bool buildChecked(char* why, size_t whyLen) {
     if (!gameBuildIdentity(nullptr, nullptr)) {
@@ -123,7 +123,7 @@ bool buildChecked(char* why, size_t whyLen) {
     }
     uint32_t missing = 0;
     if (!gameRvasFound(kHoldRvas, kHoldRvaCount, &missing)) {
-        std::snprintf(why, whyLen, "%s, and 0x%X in build 334925 was not found by signature", gameBuildText(), missing);
+        std::snprintf(why, whyLen, "%s, and 0x%X in build 337337 was not found by signature", gameBuildText(), missing);
         return false;
     }
     return true;
@@ -252,13 +252,13 @@ void afterLoader(uintptr_t obj) {
 
 }  // namespace
 
-// For vr_ssaa_gate.cpp's build check: whether gameRva finds every address the hold needs (always on build 334925); the first it does
+// For vr_ssaa_gate.cpp's build check: whether gameRva finds every address the hold needs (always on build 337337); the first it does
 // not in *firstMissing.
 bool vrSsaaHoldFound(uint32_t* firstMissing) { return gameRvasFound(kHoldRvas, kHoldRvaCount, firstMissing); }
 
 namespace {
 
-// The install: the build gate, the loader's slot, the setter and getter hooks. Every path leaves g_slotState at 1 or 2. Build 334925 and
+// The install: the build gate, the loader's slot, the setter and getter hooks. Every path leaves g_slotState at 1 or 2. Build 337337 and
 // a process that is not the game: from DllMain. An unknown build: once, after the signature resolve (vrSsaaHoldInstallAfterResolve).
 void installHold() {
     const uint8_t* base = reinterpret_cast<const uint8_t*>(GetModuleHandleW(nullptr));
@@ -273,7 +273,7 @@ void installHold() {
     }
     if (!gameBuildKnown() && !loaderEntryNamed(base)) {
         std::snprintf(g_slotWhy, sizeof(g_slotWhy), "%s: the loader's entry 2 (the Supersampling field at +0x13C) is not named by the string "
-                      "0x%X in build 334925 found by signature", gameBuildText(), kSsNameRva);
+                      "0x%X in build 337337 found by signature", gameBuildText(), kSsNameRva);
         g_slotState.store(2, std::memory_order_release);
         return;
     }
@@ -287,7 +287,7 @@ void installHold() {
     // this compare is what proves its target).
     uint8_t got[sizeof(kWrapperBytes)] = {};
     if (!readGame(base + wrapperAt, got, sizeof(got)) || !gamePinMatches(kWrapperRva, got, kWrapperBytes, sizeof(got))) {
-        std::snprintf(g_slotWhy, sizeof(g_slotWhy), "the wrapper at 0x%X is not build 334925's", static_cast<unsigned>(wrapperAt));
+        std::snprintf(g_slotWhy, sizeof(g_slotWhy), "the wrapper at 0x%X is not build 337337's", static_cast<unsigned>(wrapperAt));
         g_slotState.store(2, std::memory_order_release);
         return;
     }
@@ -350,7 +350,7 @@ void vrSsaaHoldReport() {
     vrSsaaHoldInstallAfterResolve();  // an unknown build: installs it now if the resolver's thread has not yet (a no-op otherwise)
     if (g_slotState.load(std::memory_order_acquire) == 1) {
         if (!gameBuildKnown())
-            Log::get().note("vr ssaa gate: the hold's loader wrapper 0x%X, its slot 0x%X and the loader 0x%X (in build 334925) were "
+            Log::get().note("vr ssaa gate: the hold's loader wrapper 0x%X, its slot 0x%X and the loader 0x%X (in build 337337) were "
                             "found by signature on %s at 0x%llX, 0x%llX and 0x%llX",
                             kWrapperRva, kLoaderSlotRva, kLoaderRva, gameBuildText(),
                             static_cast<unsigned long long>(gameRva(kWrapperRva)),
@@ -358,7 +358,7 @@ void vrSsaaHoldReport() {
                             static_cast<unsigned long long>(gameRva(kLoaderRva)));
         if (g_setterIn && gameBuildKnown())
             Log::get().note("vr ssaa gate: hold installed at DLL load: loader wrapper 0x%X (slot 0x%X) and the Supersampling setter, "
-                            "build 334925 checked",
+                            "build 337337 checked",
                             kWrapperRva, kLoaderSlotRva);
         else if (g_setterIn)
             Log::get().note("vr ssaa gate: hold installed after the signature resolve (an unknown build keeps it out of DllMain): "
@@ -483,7 +483,7 @@ void vrSsaaHoldProfileChanged() {
 
 // The copy's source block, for the instrument only (log): W copies 0x160 bytes of the active preset entry, [[ctx+0x33C8]+0x230] +
 // index*0x178 + 0x14 (index [obj+0x258], count [obj+0x228]), to ctx+0x3428, and a small header of the object (+0x30, +0x58..+0x80) to
-// ctx+0x33D0.. (read from 0x281E650..0x281C32B, build 334925). Nothing in it is proven to hold the 3D mode; this logs which dwords change
+// ctx+0x33D0.. (read from 0x2864310..0x2861FEB, build 337337). Nothing in it is proven to hold the 3D mode; this logs which dwords change
 // between copies, so a 3D-on apply shows the mode field if it is there. Never written.
 constexpr uintptr_t kCtxSettingsObjOff = 0x33C8;
 constexpr uint32_t kBlockBytes = 0x160, kHeadFrom = 0x30, kHeadBytes = 0x54;  // object +0x30 .. +0x84
@@ -598,7 +598,7 @@ void vrSsaaHoldAfterCopy(uintptr_t ctx) {
         if (haveCopied) std::snprintf(copiedText, sizeof(copiedText), "%.4f", static_cast<double>(copied));
         char modeText[24] = "unreadable";
         if (modeKnown) std::snprintf(modeText, sizeof(modeText), "%u%s", blockMode, modeRose ? " (rose from 0)" : "");
-        Log::get().note("vr ssaa gate: copy call %u (W 0x281E650), frame %u: profile %s, block 3D mode %s, hold %d (VR profile %d, arriving "
+        Log::get().note("vr ssaa gate: copy call %u (W 0x2864310), frame %u: profile %s, block 3D mode %s, hold %d (VR profile %d, arriving "
                         "%d), VR live %d; copied %s, %s; ctx 0x%llX",
                         call, vrSsaaGateFrame(), runtimeProfileName(), modeText, allowed ? 1 : 0, profileAllows ? 1 : 0, arriving ? 1 : 0,
                         live ? 1 : 0, copiedText,
@@ -615,7 +615,7 @@ void vrSsaaHoldAfterCopy(uintptr_t ctx) {
     if (wrote == 1 && (!g_copyHeld.load(std::memory_order_acquire) || bits != g_copyBits.load(std::memory_order_acquire))) {
         g_copyHeld.store(true, std::memory_order_release);
         g_copyBits.store(bits, std::memory_order_release);
-        Log::get().note("vr ssaa gate: holding Supersampling at 1.0 after the settings copy (W 0x281E650): copied %s, held 1.0, "
+        Log::get().note("vr ssaa gate: holding Supersampling at 1.0 after the settings copy (W 0x2864310): copied %s, held 1.0, "
                         "VR live 1",
                         haveCopied ? "(see the copy call line)" : "unknown");
     }

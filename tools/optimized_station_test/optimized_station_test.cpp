@@ -23,7 +23,7 @@
 #include <memory>
 #include <random>
 #include <thread>
-#include <vector>   // the build-334925 PE identity constants (store hook gate)
+#include <vector>   // the build-337337 PE identity constants (store hook gate)
 
 #include <cmath>
 #include <limits>
@@ -881,20 +881,20 @@ int main(int argc, char** argv) {
         check(fresh.empty && fresh.probes == 1, "v14.20 table: a slot of an earlier epoch is free");
     }
     {
-        // The store hook's install decision (issue 124 pilot): the PE header readable, the store's address (the constant on build 334925, the
+        // The store hook's install decision (issue 124 pilot): the PE header readable, the store's address (the constant on build 337337, the
         // signature match on an unknown build, 0 when none was found), the prologue read there, and the pin compare (game_build.h).
         const uint8_t pin[16] = {0x40, 0x55, 0x53, 0x56, 0x57, 0x41, 0x56, 0x41, 0x57, 0x48, 0x8D, 0xAC, 0x24, 0x68, 0xFE, 0xFF};
-        check(std::memcmp(pin, se::kStorePrologue, 16) == 0, "v14.20 store hook: the pin is build 334925's sixteen bytes");
-        check(se::storeInstallDecision(true, 0x4314C60u, pin, true) == se::StoreInstall::kInstall,
-              "v14.20 store hook: build 334925's store with its pin installs the detour");
+        check(std::memcmp(pin, se::kStorePrologue, 16) == 0, "v14.20 store hook: the pin is build 337337's sixteen bytes");
+        check(se::storeInstallDecision(true, 0x439F860u, pin, true) == se::StoreInstall::kInstall,
+              "v14.20 store hook: build 337337's store with its pin installs the detour");
         check(se::storeInstallDecision(true, 0x4314D00u, pin, true) == se::StoreInstall::kInstall,
               "issue 124 store hook: an unknown build's store found by signature, its pin matching, installs the detour");
         check(se::storeInstallDecision(true, 0, pin, true) == se::StoreInstall::kNotFound,
               "issue 124 store hook: an unknown build whose store was not found by signature is refused");
-        check(se::storeInstallDecision(false, 0x4314C60u, pin, true) == se::StoreInstall::kUnreadable &&
-              se::storeInstallDecision(true, 0x4314C60u, nullptr, false) == se::StoreInstall::kUnreadable,
+        check(se::storeInstallDecision(false, 0x439F860u, pin, true) == se::StoreInstall::kUnreadable &&
+              se::storeInstallDecision(true, 0x439F860u, nullptr, false) == se::StoreInstall::kUnreadable,
               "v14.20 store hook: an unreadable PE header or prologue is refused");
-        check(se::storeInstallDecision(true, 0x4314C60u, pin, false) == se::StoreInstall::kWrongPrologue,
+        check(se::storeInstallDecision(true, 0x439F860u, pin, false) == se::StoreInstall::kWrongPrologue,
               "v14.20 store hook: a prologue that does not match the pin is refused");
     }
     {
@@ -2865,6 +2865,7 @@ int main(int argc, char** argv) {
         for (int t = 0; t < 8; ++t) {
             threads.emplace_back([&, t] {
                 uint64_t x = 88172645463325252ull + static_cast<uint64_t>(t);
+                uint32_t iter = 0;
                 while (!stop.load(std::memory_order_relaxed)) {
                     x ^= x << 13;
                     x ^= x >> 7;
@@ -2876,17 +2877,29 @@ int main(int argc, char** argv) {
                     uint32_t flags = 0;
                     char got[64];
                     if (cache.find(node, 3, &cls, &flags, got)) {
-                        hits.fetch_add(1);
-                        if (std::strcmp(got, want) != 0) bad.fetch_add(1);
+                        hits.fetch_add(1, std::memory_order_relaxed);
+                        if (std::strcmp(got, want) != 0) bad.fetch_add(1, std::memory_order_relaxed);
                     } else {
                         cache.put(node, 3, se::NameClass::kOther, 0, want);
                     }
+                    if ((++iter & 255u) == 0u) std::this_thread::yield();
                 }
             });
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(400));
-        stop.store(true);
+        const auto start = std::chrono::steady_clock::now();
+        const auto minRun = start + std::chrono::milliseconds(150);
+        const auto maxRun = start + std::chrono::seconds(5);
+        while (std::chrono::steady_clock::now() < maxRun &&
+               (std::chrono::steady_clock::now() < minRun || hits.load(std::memory_order_relaxed) < 64)) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        stop.store(true, std::memory_order_relaxed);
         for (auto& th : threads) th.join();
+        if (bad.load() != 0 || hits.load() == 0) {
+            std::printf("  node cache threads counters: bad=%llu hits=%llu\n",
+                        static_cast<unsigned long long>(bad.load()),
+                        static_cast<unsigned long long>(hits.load()));
+        }
         check(bad.load() == 0 && hits.load() > 0, "v14.31 node cache, threads: eight threads inserting and reading never see a torn or foreign name");
     }
     {
@@ -2906,8 +2919,11 @@ int main(int argc, char** argv) {
         for (int t = 0; t < 2; ++t) {
             threads.emplace_back([&, t] {
                 const char* mine = t == 0 ? nameA : nameB;
+                uint32_t iter = 0;
                 while (!stop.load(std::memory_order_relaxed)) {
                     if (cache.put(node, 3, se::NameClass::kOther, 0, mine)) puts.fetch_add(1, std::memory_order_relaxed);
+                    // Yield periodically so oversubscribed CI runners do not starve readers behind two writers holding kBusy.
+                    if ((++iter & 63u) == 0u) std::this_thread::yield();
                 }
             });
         }
@@ -2930,10 +2946,26 @@ int main(int argc, char** argv) {
                 }
             });
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(600));
-        stop.store(true);
+        const auto start = std::chrono::steady_clock::now();
+        const auto minRun = start + std::chrono::milliseconds(150);
+        const auto maxRun = start + std::chrono::seconds(5);
+        while (std::chrono::steady_clock::now() < maxRun &&
+               (std::chrono::steady_clock::now() < minRun ||
+                hits.load(std::memory_order_relaxed) < 64 ||
+                puts.load(std::memory_order_relaxed) < 64)) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        stop.store(true, std::memory_order_relaxed);
         for (auto& th : threads) th.join();
-        check(torn.load() == 0 && hits.load() > 0 && puts.load() > 0, "node cache seqlock, threads: two writers rewriting one node and four readers never see a name that mixes the two");
+        if (torn.load() != 0 || hits.load() == 0 || puts.load() == 0) {
+            std::printf("  node cache seqlock counters: torn=%llu hits=%llu misses=%llu puts=%llu\n",
+                        static_cast<unsigned long long>(torn.load()),
+                        static_cast<unsigned long long>(hits.load()),
+                        static_cast<unsigned long long>(misses.load()),
+                        static_cast<unsigned long long>(puts.load()));
+        }
+        check(torn.load() == 0, "node cache seqlock, threads: two writers rewriting one node and four readers never see a name that mixes the two");
+        check(hits.load() > 0 && puts.load() > 0, "node cache seqlock, threads: concurrent readers and writers both make progress");
         // after the writers stop the entry is whole and readable
         se::NameClass cls = se::NameClass::kNone;
         uint32_t flags = 0;
@@ -4149,21 +4181,21 @@ int main(int argc, char** argv) {
                   "concourse pane: an entry with a count still matches only that count");
             check(cc::paneTripleIndex(fam, 2, cc::kPaneFamilyVs, cc::kPaneFamilyPs, 192) == 0 && cc::paneTripleIndex(fam, 2, cc::kPaneFamilyVs, 0x2222222222222222ull, 36) == -1,
                   "concourse pane: the family's slot is its place in the list, and a vertex shader with another pixel shader is not it");
-            check(cc::kPaneFamilyVs == 0x98397963AAEC45D3ull && cc::kPaneFamilyPs == 0x66B08F89E4926C01ull && cc::kBayIndexCount == 36 && cc::kPlumePs == 0x3B0B38CD96F53BC1ull &&
+            check(cc::kPaneFamilyVs == 0xB38FE3C0DB06E947ull && cc::kPaneFamilyPs == 0x66B08F89E4926C01ull && cc::kBayIndexCount == 36 && cc::kPlumePs == 0xA51D9F0C69EEEBCFull &&
                       cc::kTwinPs == 0x34A1475B2C790DFAull,
                   "concourse pane: the family, the bay count and the withheld pixel shaders are flight 1's");
             cc::PaneTriple pe;
-            check(cc::parsePaneEntry("98397963AAEC45D3/66B08F89E4926C01", 33, &pe) && pe.vs == cc::kPaneFamilyVs && pe.ps == cc::kPaneFamilyPs && pe.n == 0,
+            check(cc::parsePaneEntry("B38FE3C0DB06E947/66B08F89E4926C01", 33, &pe) && pe.vs == cc::kPaneFamilyVs && pe.ps == cc::kPaneFamilyPs && pe.n == 0,
                   "concourse pane list: VS/PS is accepted and means any index count");
-            const char* withCount = "98397963AAEC45D3/66B08F89E4926C01/36";
+            const char* withCount = "B38FE3C0DB06E947/66B08F89E4926C01/36";
             check(cc::parsePaneEntry(withCount, std::strlen(withCount), &pe) && pe.n == 36, "concourse pane list: VS/PS/N still reads its count");
-            const char* trailing = "98397963AAEC45D3/66B08F89E4926C01/";
-            check(!cc::parsePaneEntry(trailing, std::strlen(trailing), &pe) && !cc::parsePaneEntry("98397963AAEC45D3/66B08F89E4926C0", 32, &pe) &&
-                      !cc::parsePaneEntry("98397963AAEC45D3/66B08F89E4926C01x", 34, &pe),
+            const char* trailing = "B38FE3C0DB06E947/66B08F89E4926C01/";
+            check(!cc::parsePaneEntry(trailing, std::strlen(trailing), &pe) && !cc::parsePaneEntry("B38FE3C0DB06E947/66B08F89E4926C0", 32, &pe) &&
+                      !cc::parsePaneEntry("B38FE3C0DB06E947/66B08F89E4926C01x", 34, &pe),
                   "concourse pane list: a trailing slash, a short hash or a trailing letter after VS/PS is refused");
             cc::PaneTriple two[cc::kPaneListCap];
             size_t bad2 = 9;
-            const size_t n2 = cc::parsePaneList("98397963AAEC45D3/66B08F89E4926C01,98397963AAEC45D3/66B08F89E4926C01/36,98397963AAEC45D3/66B08F89E4926C01", two, cc::kPaneListCap, &bad2);
+            const size_t n2 = cc::parsePaneList("B38FE3C0DB06E947/66B08F89E4926C01,B38FE3C0DB06E947/66B08F89E4926C01/36,B38FE3C0DB06E947/66B08F89E4926C01", two, cc::kPaneListCap, &bad2);
             check(n2 == 2 && bad2 == 0 && two[0].n == 0 && two[1].n == 36, "concourse pane list: VS/PS and VS/PS/36 are different entries, a repeat of one is dropped");
         }
 
@@ -4753,7 +4785,7 @@ int main(int argc, char** argv) {
                 }
                 {
                     check(cc::concourseAllowName("Root", nullptr) && cc::concourseAllowName("Perturbator", nullptr) && !cc::concourseAllowName("Floor07", nullptr), "the keep list: the bar's tables are on it, and the station's floors are not");
-                    const uint64_t cone = 0x2519C9050946D545ull, sun = 0x7CECABDE34FFBE9Eull, lastLight = 0x37649F54AD53319Cull;
+                    const uint64_t cone = 0xAB7D6E15743E6F8Cull, sun = 0x7CECABDE34FFBE9Eull, lastLight = 0x37649F54AD53319Cull;
                     check(cc::lightTestShaderAt(0) == 0 && cc::lightTestShaderAt(1) == cone && cc::lightTestShaderAt(cc::kLightTestSteps - 1) == cc::kLightTestAllLights && cc::lightTestShaderAt(cc::kLightTestSteps) == 0, "the light test: step 0 leaves nothing out, and each step after it one");
                     check(cc::lightTestLeavesOut(cone, cone) && !cc::lightTestLeavesOut(cone, sun) && !cc::lightTestLeavesOut(0, 0), "the light test: one step leaves out its own shader and nothing else, and step 0 nothing");
                     check(cc::lightTestLeavesOut(cc::kLightTestAllLights, sun) && cc::lightTestLeavesOut(cc::kLightTestAllLights, lastLight) && !cc::lightTestLeavesOut(cc::kLightTestAllLights, cone), "the light test: the last step leaves out every light and only those");
@@ -4982,11 +5014,11 @@ int main(int argc, char** argv) {
                     // H57: the frames at 5 m, so the sky, stars and sunlight are drawn; the room's cut at 50 m, as the near plane was.
                     check(cc::kBakeNearDefaultM == 5.0f && cc::kBakeRoomCutM == 50.0f && cc::kBakeNearMinM <= cc::kBakeNearDefaultM, "bake: frames at 5 m, the room cut at 50 m");
                     bool people = cc::bakePeopleVs(cc::kBakeHairPrepassVs);
-                    for (uint64_t vs : {0x8B589D25B2A0ADDCull, 0x7B0DC42D383F694Cull, 0x114AF608F86D9ED8ull, 0xD99AFDC250D19A3Full, 0x61AE8EB05FDC18DDull, 0xA6A39338C06E03A1ull,
-                                        0x01DA82F8D0EA0C99ull})
+                    for (uint64_t vs : {0x67AE6A496923EFE7ull, 0xB959D660CFF69FDFull, 0x9431170286419DBAull, 0x3A1F9455F5460BC6ull, 0xFABC4C3582ECC7D8ull, 0x2046C2F60892FFB1ull,
+                                        0xBE0937494FCBFB31ull})
                         people = people && cc::bakePeopleVs(vs);
                     check(people, "bake: the people's families are left out (the NPC's body and skin, the hair and its prepass, the suit)");
-                    check(!cc::bakePeopleVs(0) && !cc::bakePeopleVs(0xEB5234DB6ADB491Dull) && !cc::bakePeopleVs(0x66DE2CADB1F4AE6Bull) && !cc::bakePeopleVs(0x98397963AAEC45D3ull) &&
+                    check(!cc::bakePeopleVs(0) && !cc::bakePeopleVs(0x2778CA603B194DB9ull) && !cc::bakePeopleVs(0xA89938EF767C26BEull) && !cc::bakePeopleVs(0xB38FE3C0DB06E947ull) &&
                               !cc::bakePeopleVs(0x7E38A6AA1269C901ull) && !cc::bakePeopleVs(0x8BD7C37ABCEE7E45ull),
                           "bake: the station's moving records, a hull, the glass and the sun are not people");
                     check(!cc::bakePlanFor(T::kUnknown).run &&
@@ -5280,17 +5312,17 @@ int main(int argc, char** argv) {
             check(missed, "concourse withheld: near-miss hashes are not found");
             check(cc::withheldPsIndex(0) == -1 && cc::withheldVsIndex(0) == -1, "concourse withheld: no shader (hash 0) is not found");
             check(cc::withheldPsIndex(cc::kPaneFamilyPs) == -1 && cc::withheldVsIndex(cc::kPaneFamilyVs) == -1, "concourse withheld: the glass family is not withheld");
-            check(!cc::farLimitedPs(0x2519C9050946D545ull) && cc::farLimitedPs(0x92FF8499ED345759ull), "concourse far-limited: the glow quads, and no longer the cones");
+            check(!cc::farLimitedPs(0xAB7D6E15743E6F8Cull) && cc::farLimitedPs(0x92FF8499ED345759ull), "concourse far-limited: the glow quads, and no longer the cones");
             {
-                const int coneAt = cc::withheldPsIndex(0x2519C9050946D545ull);
+                const int coneAt = cc::withheldPsIndex(0xAB7D6E15743E6F8Cull);
                 check(coneAt >= 0 && cc::kWithheldPs[coneAt].washToo && !cc::kWithheldPs[coneAt].sealedToo && std::strcmp(cc::kWithheldPs[coneAt].name, "light cones") == 0,
                       "concourse withheld: the light cones go with the cull and stay off while the windows show the bake, and a sealed hangar keeps its own");
             }
             const auto sealedPs = [](uint64_t h) { const int i = cc::withheldPsIndex(h); return i >= 0 && cc::kWithheldPs[i].sealedToo; };
             const auto sealedVs = [](uint64_t h) { const int i = cc::withheldVsIndex(h); return i >= 0 && cc::kWithheldVs[i].sealedToo; };
-            check(sealedPs(0xA75C1DB6562B8CA7ull) && sealedPs(0x3B0B38CD96F53BC1ull) && sealedPs(0x43E5E6EB67AC751Bull) && sealedPs(0xDD371C57C9093BB8ull) && sealedVs(0x26FC402B1274EE7Bull),
+            check(sealedPs(0xA75C1DB6562B8CA7ull) && sealedPs(0xA51D9F0C69EEEBCFull) && sealedPs(0xE36CA776858F585Dull) && sealedPs(0xDD371C57C9093BB8ull) && sealedVs(0x1B7E16923ECBAB2Full),
                   "concourse sealed: lasers, plumes, the planet and the ship ribbon also go in a sealed hangar");
-            check(!sealedPs(0xD56F859BE4781431ull) && !sealedPs(0x41152F82C6E8BE1Full) && !sealedPs(0x2BAE3742FEB916D9ull) && !sealedPs(0x3789CA2062E196FBull) && !sealedPs(0xE54F2A902E5631F6ull) &&
+            check(!sealedPs(0xCFABD28247E7DA9Eull) && !sealedPs(0xA06033D8A3015744ull) && !sealedPs(0x785E3419173BCDBDull) && !sealedPs(0xA80A924286B9BEB2ull) && !sealedPs(0x40E82D7E4A32D1FFull) &&
                       !sealedPs(0x89B662E266E5D73Eull),
                   "concourse sealed: flares, the scatter, the particles and the engine glow stay in a sealed hangar");
             uint8_t glowT10[cc::kPaneTexSize * cc::kPaneTexSize * 4] = {};
@@ -5298,11 +5330,11 @@ int main(int argc, char** argv) {
             check(glowT10[0] == 255 && glowT10[3] == 255 && glowT10[sizeof(glowT10) - 1] == 255, "concourse glow: a white, fully rough material");
             check(!cc::farLimitedPs(0) && !cc::farLimitedPs(cc::kPaneFamilyPs) && !cc::farLimitedPs(0x06332CA168B6DA63ull), "concourse far-limited: nothing else (no shader, the glass, the stars)");
             check(cc::withheldPsIndex(0x92FF8499ED345759ull) == -1, "concourse far-limited: not also withheld, or the room's would go");
-            const uint64_t keep[] = {0x88DCF1164C640EC3ull, 0x494506A6ull, 0x1C506222ull, 0x359BF8FFull, 0xF8FA801Full, 0x68DDDEF0ull, 0xF7A6E916ull, 0xE904D334ull};
+            const uint64_t keep[] = {0x69791899DF4B9F7Eull, 0x494506A6ull, 0x1C506222ull, 0x359BF8FFull, 0xF8FA801Full, 0x68DDDEF0ull, 0xF7A6E916ull, 0xE904D334ull};
             bool kept = true;
             for (uint64_t h : keep) kept = kept && cc::withheldPsIndex(h) == -1 && cc::withheldVsIndex(h) == -1;
             check(kept, "concourse withheld: the player's laser, the room's glows, the sky, the stars and the dust are not withheld");
-            check(cc::withheldPsIndex(0x43E5E6EB67AC751Bull) == 13 && cc::withheldVsIndex(0xACE405F428C17EF6ull) == 5, "concourse withheld: the planet surface (ps) and the terrain patch (vs) are named");
+            check(cc::withheldPsIndex(0xE36CA776858F585Dull) == 13 && cc::withheldVsIndex(0xC57D51F9B5CAC21Full) == 5, "concourse withheld: the planet surface (ps) and the terrain patch (vs) are named");
         }
 
         // The largest reading wins: one mesh drawn at two places must not flip its side from frame to frame.

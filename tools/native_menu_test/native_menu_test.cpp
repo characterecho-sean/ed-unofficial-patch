@@ -198,7 +198,7 @@ int wmain(int argc, wchar_t** argv) {
         dbg.tabCount = 1;
         std::snprintf(dbg.tabs[0], sizeof(dbg.tabs[0]), "Debug");
         dbg.lineCount = 1;
-        std::snprintf(dbg.lines[0].left, sizeof(dbg.lines[0].left), "For bug reports. Both are off unless you turn them on.");
+        std::snprintf(dbg.lines[0].left, sizeof(dbg.lines[0].left), "For bug reports. All are off unless you turn them on.");
         dbg.lines[0].style = edvr::kMenuHeading;
         std::strcpy(dbg.footer, "keys");
         int hx0 = 0, hy0 = 0, hx1 = 0, hy1 = 0;
@@ -423,7 +423,7 @@ int wmain(int argc, wchar_t** argv) {
                                                                     "HUD quality", "Graphics wrapper", "Keyboard", "Elite settings", "Restart pending", "Last write"};
             edvr::FlatStatusInput in;
             in.version = "v1.2.3-123-gabcdef0";
-            in.gameBuild = "334925";
+            in.gameBuild = "337337";
             in.outW = 3840;
             in.outH = 2160;
             in.refreshHz = 144.0f;

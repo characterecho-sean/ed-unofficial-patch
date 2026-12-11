@@ -322,7 +322,7 @@ void caseDeclines() {
     {
         Variant v; v.noMatrix = true;
         const std::string r = reason(v);
-        check(!r.empty() && has(r, "matrix"), "K3.f a shader with no multiplies against cb1[270..272] is declined");
+        check(!r.empty() && has(r, "matrix"), "K3.f a shader with no multiplies against cb1[269..271] is declined");
     }
     {
         // token surgery on the plain shape
@@ -369,7 +369,7 @@ void caseDeclines() {
                 if ((w[at] & 0x7ffu) != kMul || isDeclaration(w[at] & 0x7ffu)) continue;
                 const Instr in = parseInstr(w, at);
                 if (in.operand.size() != 3 || typeOf(w[in.operand[2]]) != kTypeCb || in.operandLen[2] != 3 || w[in.operand[2] + 1] != 1) continue;
-                if (w[in.operand[2] + 2] < 270 || w[in.operand[2] + 2] > 272) continue;
+                if (w[in.operand[2] + 2] < 269 || w[in.operand[2] + 2] > 271) continue;
                 if (!first) first = at;
                 w[indexWordAt(w, in.operand[1])] = fresh;
             }
@@ -447,18 +447,18 @@ std::vector<BYTE> readFile(const std::string& path) {
 void caseCorpus(ID3D11Device* dev, ID3D11DeviceContext* ctx, const std::string& dir) {
     struct Pair { const char* vs; const char* ps; std::vector<std::pair<unsigned, float>> material; bool useMaterial; uint32_t skinRegister = ~0u; };
     const Pair pairs[] = {
-        {"vs_D99AFDC250D19A3F", "ps_E86271E464CCDC1D", {}, false},
-        {"vs_61AE8EB05FDC18DD", "ps_451A82D4DD1BA254", {}, false},
-        {"vs_114AF608F86D9ED8", "ps_A17504A2627767F2", {{23, 1000.0f}}, true},   // cb2[5].w: the discard threshold
-        {"vs_7B0DC42D383F694C", "ps_0DF03E64DF9DBEF1", {{23, 1000.0f}}, true},
-        {"vs_8B589D25B2A0ADDC", "ps_7268762D11A610F2", {}, true},                // an all-zero b2 turns the alpha test off
+        {"vs_3A1F9455F5460BC6", "ps_BDEC75BB5FD84820", {}, false},
+        {"vs_FABC4C3582ECC7D8", "ps_46B412B3CF0A542B", {}, false},
+        {"vs_9431170286419DBA", "ps_249A9F129BD0A4E9", {{23, 1000.0f}}, true},   // cb2[5].w: the discard threshold
+        {"vs_B959D660CFF69FDF", "ps_634A942BBE49F2BD", {{23, 1000.0f}}, true},
+        {"vs_67AE6A496923EFE7", "ps_A63F538442BEB4F0", {}, true},                // an all-zero b2 turns the alpha test off
         // the hair's forward pass (2026-11-01): E travels in v8 (kFamilies skinRegister; its pixel shader reads SV_IsFrontFace at v7). Its two
         // discards are a dissolve test (cb2[2].y) and a checkerboard alpha test against cb2[0].y / cb2[0].z: a threshold of -1000 keeps every pixel
-        {"vs_A6A39338C06E03A1", "ps_1AE6AB9A94C0456E", {{1, -1000.0f}, {2, -1000.0f}}, true, 8},
+        {"vs_2046C2F60892FFB1", "ps_4757660E153ACDE9", {{1, -1000.0f}, {2, -1000.0f}}, true, 8},
         // the commander's suit and helmet (2026-11-05): cb2[13].w is the discard threshold, as cb2[5].w is 114A's
-        {"vs_01DA82F8D0EA0C99", "ps_2C3ADCD2FCD47298", {{55, 1000.0f}}, true},
+        {"vs_BE0937494FCBFB31", "ps_6F6C07795D7C8ACC", {{55, 1000.0f}}, true},
         // an NPC's eyes (2026-11-05): the discard is t11's alpha against max(v2.w, cb2[4].x), so a cb2[4].x of -1000 leaves v2.w to decide
-        {"vs_33A5025C48FC8259", "ps_7AA0441EE0E88667", {{16, -1000.0f}}, true},
+        {"vs_DB14AF2F2F33D220", "ps_98B178C1002F5CBC", {{16, -1000.0f}}, true},
     };
     unsigned present = 0;
     for (const Pair& p : pairs) {

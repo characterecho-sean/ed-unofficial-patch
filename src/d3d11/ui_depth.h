@@ -142,7 +142,7 @@ int uiDepthEyeOfTarget(const void* res, uint32_t w, uint32_t h, uint32_t fmt);
 // classifier would register at the same draw.
 int uiDepthEyeOfTargetReadOnly(const void* res);
 // ...and a third: is this vertex shader on the interface pass's exclude list
-// (the null-output mesh B018D143700AB803 that samples a stale surface
+// (the null-output mesh 96E5335E27592314 that samples a stale surface
 // binding)? A draw this pass will never treat
 // as interface is not the layer's either.
 bool uiDepthIsExcluded(uint64_t vsHash);

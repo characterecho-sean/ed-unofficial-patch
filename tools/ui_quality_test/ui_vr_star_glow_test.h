@@ -159,7 +159,7 @@ Ev ringE(int h) { return drawE(h, kFlatStarRingVs, kFlatStarRingPs); }
 Ev arcsE(int h) { return drawE(h, kFlatStarArcsVs, kFlatStarArcsPs); }
 Ev jetAddE(int h, bool oneOne = true) { return drawE(h, kFlatStarJetAddVs, kFlatStarJetAddPs, oneOne); }
 Ev flareE(int h) { return drawE(h, kFlatStarFlareVs, kFlatStarFlarePs); }
-Ev otherE(int h) { return drawE(h, 0x9BFC7FD232328391ull, 0xDBF1725726018F52ull); }   // a draw into H that no pair names
+Ev otherE(int h) { return drawE(h, 0x72A645B0F8726E57ull, 0xDBF1725726018F52ull); }   // a draw into H that no pair names
 Ev readE(int h, uint64_t ps) { return {Ev::kRead, h, 0xDFED8E1C9E191BECull, ps, true, true}; }
 
 // The module's per-draw sequence (vr_star_glow.cpp classify and bindFirstLevel), on the header's pieces alone.

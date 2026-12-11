@@ -1,9 +1,9 @@
 #pragma once
-// The frosted base under every station-menu panel: PS 0146ABCC53240479, the game's own 2292 bytes
+// The frosted base under every station-menu panel: PS 72B92CF7CB0182D0, the game's own 2292 bytes
 // (fixtures/), drawn on the rig's adapter through the production Cache, Binding and Params.
 //
 // The defect (flight 2026-09-30 07:18, build 1cc64235): the base looks up a blurred copy of the scene at
-// SV_Position * cb1[332].zw, the game's own position-to-UV scale for its eye target. Taken into the layer,
+// SV_Position * cb1[331].zw, the game's own position-to-UV scale for its eye target. Taken into the layer,
 // SV_Position runs over the LAYER's pixels (4032x3898 for the game's 2620x2533), the lookup runs past 1.0 by
 // the layer's scale, and a mirror-addressed sampler (Sean's word; the mode is logged at the first take) shows
 // the blurred scene folded back on itself.
@@ -24,7 +24,7 @@ constexpr unsigned kGw=96,kGh=72;   // the rig's default game target
 // The float chain plus the sampler's 8-bit bilinear weights stay under 2e-5; a jitter of the sign that is
 // wrong moves the reading by 4e-3 and a wrong scale by 0.1.
 constexpr double kTol=5e-5;
-constexpr const char* kFixture="tools/ui_holo_test/fixtures/ps_0146ABCC53240479.dxbc";
+constexpr const char* kFixture="tools/ui_holo_test/fixtures/ps_72B92CF7CB0182D0.dxbc";
 
 struct Scene {unsigned gw,gh,lw,lh;float jx,jy;D3D11_VIEWPORT vp;D3D11_RECT sc;D3D11_TEXTURE_ADDRESS_MODE mode;};
 struct Mapped {D3D11_VIEWPORT vp;D3D11_RECT sc;float cx,cy;};
@@ -43,10 +43,11 @@ inline std::vector<float> rampValues(unsigned n) {
     return v;
 }
 // cb1: the lookup branch on, the 0.6 the tone curve applies first undone, and the game's own position-to-UV
-// scale for its eye target (cb1[332].zw = 1/size). Every other row stays zero.
+// scale for its eye target (cb1[331].zw = 1/size; cb1[332] on game build 334925, before the 337337 b1 row cut).
+// Every other row stays zero.
 inline std::vector<float> gameConstants(unsigned gw,unsigned gh) {
-    std::vector<float> v(333*4,0.f);v[49*4]=1.f;v[90*4+2]=static_cast<float>(1.0/0.6);
-    v[332*4+2]=1.f/gw;v[332*4+3]=1.f/gh;return v;
+    std::vector<float> v(332*4,0.f);v[49*4]=1.f;v[90*4+2]=static_cast<float>(1.0/0.6);
+    v[331*4+2]=1.f/gw;v[331*4+3]=1.f/gh;return v;
 }
 // cb2: the tone path as the identity. Exposure 1, the rational branch with numerator x and denominator 1, gamma
 // 1 through the log/exp pair, saturation 1, output gamma 2.2 undone, alpha 1, no light from t3.
@@ -187,7 +188,7 @@ inline void structure(const std::vector<BYTE>& stock,const std::vector<BYTE>& ho
     throws(broken,Kind::kFrostedBase,"the edit refuses a program whose lookup is not the one it expects");
 }
 inline void slots(ID3D11Device* d,ID3D11DeviceContext* c) {
-    const char* names[3]={"EA02FAC2BD6C643C","E95634B0F61D218F","0146ABCC53240479"};
+    const char* names[3]={"F98A4172A82672DD","E6E29EE4A860F7BE","72B92CF7CB0182D0"};
     std::vector<BYTE> code[3];ComPtr<ID3D11PixelShader> stock[3],prepared[3];
     for(int i=0;i<3;++i){code[i]=bytes((std::string("tools/ui_holo_test/fixtures/ps_")+names[i]+".dxbc").c_str());check(!code[i].empty(),"fixture readable");
         ck(d->CreatePixelShader(code[i].data(),code[i].size(),nullptr,&stock[i]));}
@@ -222,7 +223,7 @@ inline void wiring() {
     check(text.substr(need,prep-need).find("f.crispHdr")!=std::string::npos,"needsRemap is told whether the draw is an HDR take");
 }
 inline void run(ID3D11Device* d,ID3D11DeviceContext* c) {
-    const auto stockBytes=bytes(kFixture),hologramBytes=bytes("tools/ui_holo_test/fixtures/ps_EA02FAC2BD6C643C.dxbc");
+    const auto stockBytes=bytes(kFixture),hologramBytes=bytes("tools/ui_holo_test/fixtures/ps_F98A4172A82672DD.dxbc");
     check(stockBytes.size()==2292&&edvrHash(stockBytes)==kFrostedPs,"the saved frosted PS is the game's 2292 bytes");
     structure(stockBytes,hologramBytes);slots(d,c);wiring();
     const Pipe pipe=makePipe(d,c);

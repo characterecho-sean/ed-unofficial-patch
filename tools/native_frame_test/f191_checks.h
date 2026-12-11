@@ -175,8 +175,8 @@ inline void run191(Check&& check) {
         check(std::strcmp(buf, "reticle key (F191): 11 -> 12 (type 1001)") == 0, "F191: a later change names both keys");
         f191::formatKeyChange(buf, sizeof(buf), f191::kNoKey, 10u);
         check(std::strstr(buf, "10 (type 1001)") != nullptr && std::strstr(buf, "->") == nullptr, "F191: the first call on key 10 says the assumption held, not a change");
-        check(f191::kReticleMarkerType == f87::kIndicatorTypeInteractable && f87::indicatorTypeOfCaller(0x1AB67D0) == f191::kReticleMarkerType &&
-                  f87::indicatorTypeOfCaller(0x1AAE649) == f191::kReticleMarkerType && f87::indicatorTypeOfCaller(0x1AA977D) != f191::kReticleMarkerType,
+        check(f191::kReticleMarkerType == f87::kIndicatorTypeInteractable && f87::indicatorTypeOfCaller(0x1AF4DB0) == f191::kReticleMarkerType &&
+                  f87::indicatorTypeOfCaller(0x1AECC29) == f191::kReticleMarkerType && f87::indicatorTypeOfCaller(0x1AE7D5D) != f191::kReticleMarkerType,
               "F191: the type the tracker follows is the one F92c names (1001: the other interactables' owner), not the focus indicator's 1000");
     }
 

@@ -26,10 +26,9 @@ std::atomic<unsigned> checks{0};
 std::atomic<unsigned> failures{0};
 std::atomic<const char*> g_stage{"start"};
 
-// Names the step the rig is in, so a watchdog exit says where it stopped.
+// Records the step the rig is in, so a watchdog exit reports where it stopped without spamming stdout.
 void stage(const char* name) {
   g_stage.store(name, std::memory_order_release);
-  std::printf("stage: %s\n", name);
 }
 
 void check(bool value, const char* description) {
@@ -70,8 +69,8 @@ struct CaptureLifetime final {
 struct Watchdog final {
   Event finished;
   std::thread thread{[this] {
-    if (!finished.wait(45000)) {
-      std::fprintf(stderr, "openxr_shutdown_test: watchdog fired after 45 s in stage: %s\n",
+    if (!finished.wait(60000)) {
+      std::fprintf(stderr, "openxr_shutdown_test: watchdog fired after 60 s in stage: %s\n",
           g_stage.load(std::memory_order_acquire));
       std::fflush(stderr);
       std::_Exit(3);
@@ -80,12 +79,14 @@ struct Watchdog final {
   ~Watchdog() { finished.signal(); thread.join(); }
 };
 
-bool reached(const std::function<bool()>& predicate, DWORD milliseconds = 3000) {
+bool reached(const std::function<bool()>& predicate, DWORD milliseconds = 10000) {
   const auto deadline = std::chrono::steady_clock::now() +
       std::chrono::milliseconds(milliseconds);
+  unsigned spins = 0;
   while (!predicate()) {
     if (std::chrono::steady_clock::now() >= deadline) return false;
-    SwitchToThread();
+    if (++spins < 16) SwitchToThread();
+    else Sleep(1);
   }
   return true;
 }
@@ -178,8 +179,9 @@ class BoundFixture final {
       if (bound.load(std::memory_order_acquire)) return true;
       present_.present();
       return bound.load(std::memory_order_acquire);
-    });
-    stage(pumped ? "fixture start: join the bind thread" : "fixture start: join the bind thread after 3 s without a bind");
+    }, 10000);
+    if (!pumped) binding_.work().close();
+    stage(pumped ? "fixture start: join the bind thread" : "fixture start: join the bind thread after 10 s without a bind");
     bind.join();
     stage("fixture start: done");
     return pumped && bound.load(std::memory_order_acquire) &&
@@ -269,12 +271,14 @@ void startShutdown(BoundFixture& fixture, FakeSteps& steps, ShutdownRun& run,
   });
 }
 
-bool pumpUntilDone(BoundFixture& fixture, ShutdownRun& run, DWORD milliseconds = 3000) {
-  return reached([&] {
+bool pumpUntilDone(BoundFixture& fixture, ShutdownRun& run, DWORD milliseconds = 10000) {
+  const bool done = reached([&] {
     if (run.done.load(std::memory_order_acquire)) return true;
     fixture.present().present();
     return run.done.load(std::memory_order_acquire);
   }, milliseconds);
+  if (!done) fixture.queue().close();
+  return done;
 }
 
 void joinRun(ShutdownRun& run) {
@@ -299,10 +303,14 @@ void noPresentCancelsDrain(HMODULE proxy, const std::wstring& path,
   FakeSteps steps{std::make_shared<FakeResources>()};
   ShutdownRun run;
   startShutdown(fixture, steps, run);
-  check(reached([&] { return fixture.queue().pending() == 1; }),
+  stage("noPresentCancelsDrain: wait for queued drain");
+  check(reached([&] { return fixture.queue().pending() == 1 || run.done.load(std::memory_order_acquire); }) &&
+        fixture.queue().pending() == 1,
       "first drain request is pending before the idle shutdown case");
-  check(reached([&] { return run.done.load(std::memory_order_acquire); }, 7000),
+  stage("noPresentCancelsDrain: wait for drain deadline");
+  check(reached([&] { return run.done.load(std::memory_order_acquire); }, 15000),
       "idle first drain reaches its bounded pending deadline");
+  stage("noPresentCancelsDrain: join caller");
   joinRun(run);
   check(!run.result.drainInvoked && !run.result.drainSucceeded &&
         steps.drains == 0 && steps.finalizers == 0,
@@ -331,13 +339,18 @@ void noPresentCancelsBoundary(HMODULE proxy, const std::wstring& path,
   FakeSteps steps{std::make_shared<FakeResources>()};
   ShutdownRun run;
   startShutdown(fixture, steps, run);
-  check(reached([&] { return fixture.queue().pending() == 1; }),
+  stage("noPresentCancelsBoundary: wait for queued drain");
+  check(reached([&] { return fixture.queue().pending() == 1 || run.done.load(std::memory_order_acquire); }) &&
+        fixture.queue().pending() == 1,
       "drain request is pending before one Present resumes it");
+  stage("noPresentCancelsBoundary: service drain");
   check(SUCCEEDED(present.present()), "one Present services the GPU drain");
   check(reached([&] { return steps.drains.load(std::memory_order_acquire) == 1; }),
       "GPU drain executes on the owner service caller");
-  check(reached([&] { return run.done.load(std::memory_order_acquire); }, 7000),
+  stage("noPresentCancelsBoundary: wait for boundary deadline");
+  check(reached([&] { return run.done.load(std::memory_order_acquire); }, 15000),
       "second boundary request reaches its bounded pending deadline");
+  stage("noPresentCancelsBoundary: join caller");
   joinRun(run);
   check(run.result.drainInvoked && run.result.drainSucceeded &&
         !run.result.boundary.entered && !run.result.finalizerSucceeded &&

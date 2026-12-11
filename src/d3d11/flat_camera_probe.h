@@ -6,9 +6,9 @@ namespace edvr {
 // F10 diagnostic budget only. These pairs receive no rendering or camera admission.
 struct FlatCameraProbeKey { uint64_t vs, ps; };
 inline constexpr FlatCameraProbeKey kFlatCameraProbePairs[] = {
-    {0x88DCF1164C640EC3ull, 0x494506A63091DF8Cull}, // qualified laser rifle
-    {0x025B4B9FF54622EDull, 0x46F92DC71BF8DFA5ull}, // new weapon/tool material
-    {0x9AEC596A2B036EA6ull, 0x3789CA2062E196FBull}, // new effect
+    {0x69791899DF4B9F7Eull, 0x494506A63091DF8Cull}, // qualified laser rifle
+    {0xD82FF0374080640Dull, 0x46F92DC71BF8DFA5ull}, // new weapon/tool material
+    {0x479789D0AA4876DFull, 0xA80A924286B9BEB2ull}, // new effect
 };
 inline constexpr size_t kFlatCameraProbePairCount =
     sizeof(kFlatCameraProbePairs) / sizeof(kFlatCameraProbePairs[0]);

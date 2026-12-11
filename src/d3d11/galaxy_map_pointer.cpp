@@ -26,22 +26,22 @@ namespace {
 
 using namespace mappointer;
 
-// Build 334925's addresses, each resolved through src\common\game_build.h (gameRva) so an unknown build finds them by signature or the pointer stands
+// Build 337337's addresses, each resolved through src\common\game_build.h (gameRva) so an unknown build finds them by signature or the pointer stands
 // down. kProjectRva is the projector's world-to-viewport function (vtable +0x18): uint64 f(void* k, const float* in, int idx, float* out). The hover
 // calls it through `call rbx` and returns to kPointerReturnRva (inside GalaxyMapVisualisation); the stars' calls go through the same function from
 // elsewhere. kCursorRva is the mouse cursor's per-frame update, rcx = the cursor object. kSystemPointerReturnRva is the same call in the System Map's per-frame step (docs/build-334925.md):
 // the same K and the same pointer block's +0x30, and its answer goes to the map's hover and select, which compare it in viewport x, y with each body projected through K. Optional: a build
 // where it is not found keeps the Galaxy Map's pointer, and the System Map stays as the game made it.
-constexpr uint32_t kProjectRva = 0x28948F0;
-constexpr uint32_t kPointerReturnRva = 0x3B91EE9;
-constexpr uint32_t kSystemPointerReturnRva = 0x3AF92A7;
-constexpr uint32_t kCursorRva = 0x474A740;
+constexpr uint32_t kProjectRva = 0x28DA290;
+constexpr uint32_t kPointerReturnRva = 0x3C1AFE9;
+constexpr uint32_t kSystemPointerReturnRva = 0x3B7E507;
+constexpr uint32_t kCursorRva = 0x47E8B20;
 constexpr uint32_t kRvas[] = {kProjectRva, kPointerReturnRva, kCursorRva};
 constexpr uint32_t kSystemRvas[] = {kSystemPointerReturnRva};
 constexpr uint8_t kProjectPrologue[10] = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x57, 0x48, 0x83, 0xEC, 0x40};
 constexpr uint8_t kCursorPrologue[12] = {0x40, 0x55, 0x56, 0x57, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57};
 constexpr uint8_t kPointerReturn[4] = {0x84, 0xC0, 0x0F, 0x84};   // at the return address: test al, al; jz rel32 (the rel32 itself is not pinned)
-constexpr uint8_t kSystemPointerReturn[12] = {0x48, 0x8B, 0x7C, 0x24, 0x70, 0x48, 0x8B, 0x8E, 0x10, 0x04, 0x00, 0x00};   // at the return address: mov rdi, [rsp+0x70]; mov rcx, [rsi+0x410] (the map's store)
+constexpr uint8_t kSystemPointerReturn[12] = {0x48, 0x8B, 0x7C, 0x24, 0x70, 0x48, 0x8B, 0x8E, 0x18, 0x04, 0x00, 0x00};   // at the return address: mov rdi, [rsp+0x70]; mov rcx, [rsi+0x418] (the map's store; +0x410 on build 334925)
 // The cursor object's scene object is the pointer at +0x10; its position is three floats at +0x40 of that, in the UI frame (the arrow's drawn position).
 constexpr uintptr_t kCursorSceneOffset = 0x10;
 constexpr uintptr_t kScenePositionOffset = 0x40;

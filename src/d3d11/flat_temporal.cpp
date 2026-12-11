@@ -507,11 +507,11 @@ void printCb(const Target& t, uint32_t slot, const FlatCbExemplar& cb) {
                     static_cast<unsigned long long>(cb.drawEpoch),
                     cb.writeSeq, cb.drawSeq,
                     static_cast<unsigned long long>(cb.shader));
-    // The known VR scene block has view rows at float 932. Printing them is
+    // The known VR scene block has view rows at float 928 (932 on build 334925). Printing them is
     // evidence to compare, not permission to assume flat uses the same block.
-    if (cb.copied >= (932 + 12) * sizeof(float)) {
+    if (cb.copied >= (928 + 12) * sizeof(float)) {
         float row[12];
-        std::memcpy(row, cb.bytes + 932 * sizeof(float), sizeof(row));
+        std::memcpy(row, cb.bytes + 928 * sizeof(float), sizeof(row));
         Log::get().note("flat discover CB VS b%u candidate f932 rows: %.5g %.5g %.5g %.5g | %.5g %.5g %.5g %.5g | %.5g %.5g %.5g %.5g",
                         slot, row[0], row[1], row[2], row[3], row[4], row[5], row[6], row[7],
                         row[8], row[9], row[10], row[11]);
@@ -578,7 +578,7 @@ void printContracts(uint64_t frame, bool details) {
         std::memcpy(rows, r.camera, sizeof(rows));
         for (uint32_t row = 0; row < 6; ++row)
             Log::get().note("flat discover contract camera frame=%llu index=%u row=%u %.9g %.9g %.9g %.9g; exact captured CPU bytes, consumption unproved",
-                static_cast<unsigned long long>(frame), i, 270 + row,
+                static_cast<unsigned long long>(frame), i, 269 + row,
                 rows[row][0], rows[row][1], rows[row][2], rows[row][3]);
     }
 }
@@ -1280,8 +1280,8 @@ void flatTemporalUnmap(ID3D11Resource* res) {
         std::memcpy(cb.bytes, cb.mapped, cb.copied);
         projectionHashes(cb);
         cb.cameraValid = flatCaptureCameraRows(cb.camera, cb.mapped, cb.width);
-        cb.viewportValid = flatComputeCopyRow(cb.viewportRow, cb.mapped, cb.width, 281);
-        cb.targetSizeValid = flatComputeCopyRow(cb.targetSizeRow, cb.mapped, cb.width, 332);
+        cb.viewportValid = flatComputeCopyRow(cb.viewportRow, cb.mapped, cb.width, 280);
+        cb.targetSizeValid = flatComputeCopyRow(cb.targetSizeRow, cb.mapped, cb.width, 331);
         cb.cameraHash = cb.cameraValid ? flatCameraHash(cb.camera) : 0;
         cb.mapped = nullptr; cb.writeSeq = ++g.serial; ++cb.writes;
         cb.writeEpoch = g.epoch;
@@ -1302,8 +1302,8 @@ void flatTemporalUpdate(ID3D11Resource* dst, const void* data, const D3D11_BOX* 
         std::memcpy(cb->bytes, data, cb->copied);
         projectionHashes(*cb);
         cb->cameraValid = flatCaptureCameraRows(cb->camera, data, width);
-        cb->viewportValid = flatComputeCopyRow(cb->viewportRow, data, width, 281);
-        cb->targetSizeValid = flatComputeCopyRow(cb->targetSizeRow, data, width, 332);
+        cb->viewportValid = flatComputeCopyRow(cb->viewportRow, data, width, 280);
+        cb->targetSizeValid = flatComputeCopyRow(cb->targetSizeRow, data, width, 331);
         cb->cameraHash = cb->cameraValid ? flatCameraHash(cb->camera) : 0;
         cb->mapped = nullptr;
         cb->writeSeq = ++g.serial; ++cb->writes;
@@ -1316,10 +1316,10 @@ bool flatTemporalCopyConstants(ID3D11Buffer* buffer, uint32_t offset, uint32_t b
     const Cb* cb = findCb(buffer);
     if (!cb || !out || cb->writeEpoch != g.epoch || cb->writeSeq > g.serial) return false;
     width = cb->width; epoch = cb->writeEpoch; sequence = cb->writeSeq;
-    if (offset == 281u*16u && bytes == 16 && cb->viewportValid) {
+    if (offset == 280u*16u && bytes == 16 && cb->viewportValid) {
         std::memcpy(out, cb->viewportRow, 16); return true;
     }
-    if (offset == 332u*16u && bytes == 16 && cb->targetSizeValid) {
+    if (offset == 331u*16u && bytes == 16 && cb->targetSizeValid) {
         std::memcpy(out, cb->targetSizeRow, 16); return true;
     }
     if (offset > cb->copied || bytes > cb->copied - offset) return false;

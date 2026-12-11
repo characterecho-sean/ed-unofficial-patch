@@ -17,7 +17,7 @@ inline unsigned occurrences(const std::vector<uint32_t>& t,const uint32_t* seq,s
     unsigned count=0;for(size_t i=0;i+n<=t.size();++i)if(std::equal(seq,seq+n,t.begin()+i)){at=i;++count;}return count;
 }
 // The stock token index of the relief pair (max, then mul) and of dcl_temps in each program, from fxc /dumpbin of the
-// dumped originals: EA02FAC2's max r1.x at 146, E95634B0's max r1.w at 389; dcl_temps at 79 in both.
+// dumped originals: F98A4172's max r1.x at 146, E6E29EE4's max r1.w at 389; dcl_temps at 79 in both.
 inline constexpr size_t kStockAt[2]={146,389},kTempsAt=79;
 
 inline void pins(int program01,const std::vector<BYTE>& stockBytes,const std::vector<BYTE>& patchedBytes){
@@ -44,7 +44,7 @@ inline void pins(int program01,const std::vector<BYTE>& stockBytes,const std::ve
     check(twiceRefused,"relief control: two relief pairs refuse the remap");
 }
 inline void frostedPins(){
-    auto source=bytes("tools/ui_holo_test/fixtures/ps_0146ABCC53240479.dxbc");check(!source.empty(),"frosted fixture readable");
+    auto source=bytes("tools/ui_holo_test/fixtures/ps_72B92CF7CB0182D0.dxbc");check(!source.empty(),"frosted fixture readable");
     std::vector<BYTE> out;std::string why;check(patch(source.data(),source.size(),edvrHash(source),out,why),why.c_str());
     const auto t=program(out);const uint32_t dcl[]={0x04000059,0x00208e46,13,1},edited[]={0x0020800a,13,1};size_t at=0;
     check(occurrences(t,dcl,4,at)==1,"relief pin: the frosted base keeps a one-register b13");
@@ -107,7 +107,7 @@ inline void gradientCases(ID3D11Device* d,ID3D11DeviceContext* c,ID3D11PixelShad
     auto picture=texture(d,64,64,ramp,true);auto t4=picture.Get();c->PSSetShaderResources(4,1,&t4);
     auto depth64=texture(d,64,64,std::vector<float>(64*64*4,3.f),true),depth128=texture(d,128,128,std::vector<float>(128*128*4,3.f),true);
     for(float z:{1.25f,.5f}){
-        std::vector<float> b1(280*4,0),b2(23*4,0);b1[279*4+2]=1;b1[120*4+2]=z;
+        std::vector<float> b1(279*4,0),b2(23*4,0);b1[278*4+2]=1;b1[120*4+2]=z;
         b2[20*4+3]=1;b2[21*4]=1e6f;b2[21*4+1]=1;b2[21*4+2]=.1f;b2[21*4+3]=1;b2[13*4]=1;b2[13*4+1]=1;b2[19*4+1]=1;   // no cap, radius 1, alpha scale .1; cb2[22] all 0
         auto cb1=cb(d,b1),cb2=cb(d,b2);ID3D11Buffer* both[]={cb1.Get(),cb2.Get()};c->PSSetConstantBuffers(1,2,both);
         Params game{1,1,0,0};game.relief=reliefRadius(game,z);
@@ -131,6 +131,6 @@ inline void gradientCases(ID3D11Device* d,ID3D11DeviceContext* c,ID3D11PixelShad
 inline void run(ID3D11Device* d,ID3D11DeviceContext* c,int program01,ID3D11PixelShader* stock,ID3D11PixelShader* repaired,ID3D11Buffer* constants,const std::vector<BYTE>& stockBytes){
     std::vector<BYTE> patched;std::string why;check(patch(stockBytes.data(),stockBytes.size(),edvrHash(stockBytes),patched,why),why.c_str());
     pins(program01,stockBytes,patched);
-    gradientCases(d,c,stock,repaired,constants,program01==0?"EA02":"E956");
+    gradientCases(d,c,stock,repaired,constants,program01==0?"F98A":"E6E2");
 }
 } // namespace reliefCases

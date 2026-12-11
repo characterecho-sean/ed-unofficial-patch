@@ -1,6 +1,6 @@
 // The replacement vertex shader for the SOLAR FLARE billboards.
 //
-// Written against the disassembly of the game's own vs 6041FD2D3D0164E1,
+// Written against the disassembly of the game's own vs 06DFDD62A0DF8791,
 // dumped 2026-08-29 and field-confirmed the same evening: with that hash in
 // census_skip the prominences erupting off star surfaces disappear, and
 // nothing else does.
@@ -8,16 +8,16 @@
 // It is the SAME BUG as the geyser plume -- the billboard basis built once
 // per draw from the camera's own up and forward:
 //
-//     right = normalize(cross(cb1[278], cb1[279]))
-//     up    = normalize(cross(cb1[279], right))
+//     right = normalize(cross(cb1[277], cb1[278]))
+//     up    = normalize(cross(cb1[278], right))
 //
 // so every quad in the draw is parallel to the screen plane instead of
 // facing the viewer. In a headset that couples the flare to the head: it
 // rolls when you roll, and because each quad's normal points along the view
 // axis rather than at your eye, a flare off to one side is foreshortened by
 // its eccentricity -- and that foreshortening changes as you look around.
-// See docs/particle-billboards.md; cb1[278] is cameraUp and cb1[279]
-// cameraForward, corroborated by cb1[279]'s second use as the depth term.
+// See docs/particle-billboards.md; cb1[277] is cameraUp and cb1[278]
+// cameraForward, corroborated by cb1[278]'s second use as the depth term.
 //
 // WHY THIS IS A SECOND FILE AND NOT A SECOND HASH
 //
@@ -58,7 +58,7 @@ namespace edvr {
 
 constexpr const char kFlareWorldVS[] = R"HLSL(
 cbuffer CB0 : register(b0) { float4 cb0[12]; };
-cbuffer CB1 : register(b1) { float4 cb1[280]; };
+cbuffer CB1 : register(b1) { float4 cb1[279]; };
 // Ours: the viewer's position in the same space the particle positions end
 // up in, and the world's up axis. pCam.w is a flag -- zero means the solve
 // was not available this draw and the original camera-plane basis is used,
@@ -93,8 +93,8 @@ VSOut main(VSIn i) {
     VSOut o = (VSOut)0;
     float4 r0, r1, r2, r3, r4, r5, r6, r7;
 
-    r0.xyz = i.v0.xyz * cb1[222].z;
-    r1.xy  = i.v2.xy * cb1[222].z;
+    r0.xyz = i.v0.xyz * cb1[221].z;
+    r1.xy  = i.v2.xy * cb1[221].z;
     o.o2.y = max(abs(r1.y), abs(r1.x));
 
     uint packed = asuint(i.v8);
@@ -111,13 +111,13 @@ VSOut main(VSIn i) {
     // The game's own is perpendicular to the camera's forward, which is the
     // whole artifact. Ours is perpendicular to the direction from the viewer
     // to THIS particle, which is what facing the viewer means.
-    float3 faceAxis = cb1[279].xyz;
+    float3 faceAxis = cb1[278].xyz;
     if (pCam.w > 0.5) {
         float3 toCam = r2.xyz - pCam.xyz;
         float lenToCam = length(toCam);
         if (lenToCam > 1e-4) faceAxis = toCam / lenToCam;
     }
-    float3 basisUp = (pCam.w > 0.5) ? pUp.xyz : cb1[278].xyz;
+    float3 basisUp = (pCam.w > 0.5) ? pUp.xyz : cb1[277].xyz;
 
     // The cross, guarded for real. The game never needed a guard here: its
     // two vectors are the camera's own up and forward, which cannot be
@@ -168,7 +168,7 @@ VSOut main(VSIn i) {
         [branch] if (mode == 1 || mode == 2) {
             r6.xyz = cross(r2.xyz, r5.xyz);
             r0.xyz = r6.xyz * rsqrt(dot(r6.xyz, r6.xyz));
-            r4.xyz = cross(r0.xyz, cb1[279].xyz);
+            r4.xyz = cross(r0.xyz, cb1[278].xyz);
             r3.xyz = r5.xyz;
             r0.w = 0.0;
         } else {
@@ -214,14 +214,14 @@ VSOut main(VSIn i) {
     r0.xyz = r0.xyz * r1.x + r2.xyz;
     r0.xyz = r3.xyz * r1.y + r0.xyz;
 
-    r1 = r0.y * cb1[271];
-    r1 = r0.x * cb1[270] + r1;
-    r1 = r0.z * cb1[272] + r1;
-    r1 = r1 + cb1[273];
+    r1 = r0.y * cb1[270];
+    r1 = r0.x * cb1[269] + r1;
+    r1 = r0.z * cb1[271] + r1;
+    r1 = r1 + cb1[272];
 
     // ---- the remaining outputs, verbatim ----
     o.o3.xyz = i.v4.xxx * i.v9.xyz;
-    o.o2.x   = dot(r0.xyz, cb1[279].xyz);
+    o.o2.x   = dot(r0.xyz, cb1[278].xyz);
     o.o0.xyz = r1.xyw;
     o.o0.w   = i.v3.y * 255.0;
     o.o1.z   = i.v5.w;

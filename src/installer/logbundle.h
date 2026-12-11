@@ -128,9 +128,9 @@ std::string hostPathFor(const std::wstring& windowsPath);
 // Puts `utf8` on the clipboard as text.
 bool copyTextToClipboard(HWND owner, const std::string& utf8, std::string* error);
 
-// Wine only: opens `folder` in the host's file manager through the Linux package
+// Opens an existing folder through Windows Explorer, the Linux package
 // supervisor, or winebrowser.exe for a standalone EXE. False on a failed handoff.
-bool showFolderOnHost(const std::wstring& folder);
+bool openFolderInFileManager(HWND owner, const std::wstring& folder);
 
 // A zip of `files`, stored (not deflated): logs are small, every tool opens a
 // stored zip, and this way the installer carries no compression library.

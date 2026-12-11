@@ -82,11 +82,11 @@ constexpr uint64_t kFlightHudPs = 0x8DEF46452FA459F5ull;
 // coverage untouched. The per-family commentary moved to the header with
 // the constants.
 // The two interface composites drawn through the interface projection: the
-// menu's and the loader's panel (vs A888D51024D9798E, ps 9107E72CB016CC02)
-// and the loader's curved screen (vs 4EF6DDB075A927FA, ps 85565E9261812E2F).
-constexpr uint64_t kPanelVs  = 0xA888D51024D9798Eull;
+// menu's and the loader's panel (vs F8B8F9BD03EE64A5, ps 9107E72CB016CC02)
+// and the loader's curved screen (vs E262B84818F23EF6, ps 85565E9261812E2F).
+constexpr uint64_t kPanelVs  = 0xF8B8F9BD03EE64A5ull;
 constexpr uint64_t kPanelPs  = 0x9107E72CB016CC02ull;
-constexpr uint64_t kScreenVs = 0x4EF6DDB075A927FAull;
+constexpr uint64_t kScreenVs = 0xE262B84818F23EF6ull;
 constexpr uint64_t kScreenPs = 0x85565E9261812E2Full;
 // Comms-panel gamma variant: same t0/s0 UV sample and unchanged alpha.
 constexpr uint64_t kScreenGammaPs = 0x8ADB2A81A45E8A4Bull;
@@ -119,18 +119,18 @@ constexpr uint64_t kPanelPsCheap  = 0xF2F872B191F656D5ull;
 // (kSpriteDepthHlsl). Earlier suppression tests disputed target ownership;
 // the 15:20 ledger now places both sprite records at the target, and its
 // marked pixels have the exact forced depth from that vertex shader.
-constexpr uint64_t kHudSprite = 0xE508648660A352B2ull;
+constexpr uint64_t kHudSprite = 0x1A6EE8FA9FE4F7B6ull;
 constexpr uint64_t kSpritePs  = 0x63ABD86359B57D01ull;
 // The cockpit holo panels' pixel shader, for the reactive mask's coverage:
 // it samples the interface surface at t2 through s1 at TEXCOORD8 (its own
 // disassembly, 2026-09-08 -- the same shape as the menu panel's, which
 // takes t1 through s1 at TEXCOORD6).
 constexpr uint64_t kHoloPanelPs = kHoloLitPs;
-constexpr uint64_t kRingVs=0xB12F7A618E1BDE98ull, kRingPs=0x42AC0CACC9CDF72Bull;
-constexpr uint64_t kOrbitalVs=0xC7FA0C0F5DD49180ull, kOrbitalPs=0x6EEF165A350DA30Full;
+constexpr uint64_t kRingVs=0x2943865EDBA6E60Dull, kRingPs=0xD3DFF7ED9AD76FB3ull;
+constexpr uint64_t kOrbitalVs=0x922068CF3AB866A7ull, kOrbitalPs=0x6EEF165A350DA30Full;
 static_assert(kOrbitalVs==orbital_width::kVs && kOrbitalPs==orbital_width::kPs,"the orbit-line shader the module scales is the one this twin follows");
 // THE DRIVES' SMOKE (fix.temporal_aa_smoke, 2026-09-09): the trail a ship
-// leaves is a ribbon of fifty translucent quads -- vs 5E417E9DF2E7F9E6, ps
+// leaves is a ribbon of fifty translucent quads -- vs 3424B5F5874AD629, ps
 // BD801F2FB02522EB, additive, a 1024x512 streak scrolled twice and a
 // soft-particle fade against the depth resolve -- with no depth of their
 // own, so the temporal pass carried it at the sky's distance while the
@@ -139,7 +139,7 @@ static_assert(kOrbitalVs==orbital_width::kVs && kOrbitalPs==orbital_width::kPs,"
 // heat haze was withheld (the census of 13:03, the dump of 14:56). Through
 // the coverage pass the flight HUD uses, the smoke's dense core writes its
 // own depth for the pass (kSmokeDepthHlsl) and the pass keeps it in place.
-constexpr uint64_t kSmokeVs = 0x5E417E9DF2E7F9E6ull;
+constexpr uint64_t kSmokeVs = 0x3424B5F5874AD629ull;
 constexpr uint64_t kSmokePs = 0xBD801F2FB02522EBull;
 bool g_smokeOn = true;
 Microsoft::WRL::ComPtr<ID3D11PixelShader> g_smokeCoronaShader;
@@ -148,7 +148,7 @@ bool g_smokeCoronaCompileTried=false;
 // nothing; the interface surface in its slot 0 is a leftover binding, and
 // the surface rule took it for a composite on the loading screen
 // (2026-09-07). Never treated.
-constexpr uint64_t kNullPsMesh = 0xB018D143700AB803ull;
+constexpr uint64_t kNullPsMesh = 0x96E5335E27592314ull;
 
 constexpr uint32_t kMaxSurfaces = 64;      // a session showed thirteen
 constexpr uint32_t kMaxHashes = 16;
@@ -403,7 +403,7 @@ uint32_t g_variantLoggedCount = 0;
 // coverage down to one 8-bit alpha step, including their antialiased edges.
 // Sprite/target-marker and hologram thresholds remain separate.
 
-// Unlike the screen composite, sprite VS E508648660A352B2 explicitly
+// Unlike the screen composite, sprite VS 1A6EE8FA9FE4F7B6 explicitly
 // writes clip Z = abs(clip W) (instructions 83..85). Its raster depth is
 // therefore 1 for every visible sprite, not its physical depth. Recover
 // the scene encoding from SV_Position.w (the interpolated clip W on

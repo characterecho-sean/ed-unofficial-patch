@@ -1,7 +1,7 @@
 // The shield-strike refraction ripple, drawn after the upscale (docs/dlss-blur-elements-2026-10-14.md, "Design, 2026-10-16: the shield refraction after the
 // upscale" and its "Built" entry). Pure facts and rules, shared by the layer (ui_layer.cpp), the draw hook (vscreen.cpp) and the rig (tools/shield_ripple_test).
 //
-//   THE DRAW. vs 820E5C131B99361D / ps 6EAA86EFE135B2D4 (exact pair), one draw an eye-frame (2880 indices, one instance, one bubble: the last wins), into the
+//   THE DRAW. vs BA25E5C3C5001497 / ps 6EAA86EFE135B2D4 (exact pair), one draw an eye-frame (2880 indices, one instance, one bubble: the last wins), into the
 //   lit HDR eye target, blend SRC_ALPHA / INV_SRC_ALPHA over, depth GEQUAL with no write, stencil off. The pixel shader sums n = (0,0,1) plus, for each of
 //   cb2[7].w hits, the t1 normal (x2-1, faded by saturate(0.5 * x1.x), weighted by saturate(dot(normalize(hitpos), v1))), and samples t0 -- the pre-DLSS eye HDR
 //   copy -- at uv_jit + normalize(n).xy * cb2[0].x, where uv_jit = (v0.x / v0.z * 0.5 + 0.5, 1 - (v0.y / v0.z * 0.5 + 0.5)) and v0 is the JITTERED clip position
@@ -24,7 +24,7 @@
 
 namespace edvr {
 
-constexpr uint64_t kUiVsShieldRefract = 0x820E5C131B99361Dull;
+constexpr uint64_t kUiVsShieldRefract = 0xBA25E5C3C5001497ull;
 constexpr uint64_t kUiPsShieldRefract = 0x6EAA86EFE135B2D4ull;
 inline bool shieldRefractPair(uint64_t vs, uint64_t ps) { return vs == kUiVsShieldRefract && ps == kUiPsShieldRefract; }
 // vscreen.cpp reads the pixel shader's hash for this vertex shader (the pair is the key).

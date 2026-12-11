@@ -67,7 +67,7 @@ struct Gpu {
 };
 
 void testDecisions() {
-    check(fr::kCompVs == 0x953C8123AD8DC13Bull && fr::kCompPs == 0xA473A867BDDBC342ull && fr::kDownVs == 0xDEF19B035D5EDEDCull && fr::kDownPs == 0x831DF02EBA8AE814ull,
+    check(fr::kCompVs == 0x953C8123AD8DC13Bull && fr::kCompPs == 0x7D42770E56151593ull && fr::kDownVs == 0xDEF19B035D5EDEDCull && fr::kDownPs == 0x831DF02EBA8AE814ull,
           "the reveal composite and the downsample are named by the whole 64-bit hashes of both shaders");
     int T121 = 0, other = 0, layer = 0;
     int idx = -1;

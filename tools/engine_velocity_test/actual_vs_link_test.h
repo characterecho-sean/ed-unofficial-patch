@@ -102,11 +102,11 @@ inline bool run(ID3D11Device* dev, ID3D11DeviceContext* ctx,
         FAILED(dev->CreateShaderResourceView(pool.Get(), nullptr, &poolView))) {
         check(false, "actual DE54 pool creates"); return false;
     }
-    float scene[276][4]{};
-    scene[270][0] = 1;
-    scene[271][1] = 1;
-    scene[273][2] = 0.5f;
-    scene[273][3] = 1;
+    float scene[275][4]{};
+    scene[269][0] = 1;
+    scene[270][1] = 1;
+    scene[272][2] = 0.5f;
+    scene[272][3] = 1;
     bd = {};
     bd.ByteWidth = sizeof(scene);
     bd.Usage = D3D11_USAGE_DEFAULT;

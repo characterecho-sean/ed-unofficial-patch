@@ -449,7 +449,7 @@ void tickWindow(State* s) {
 }
 
 // ---- the eye draw's readback ---------------------------------------------------------------------------------------
-// VS constant buffer slot 1 -> a 64-byte staging copy of rows 270..273 -> Map. One stall per call, at most eight calls a
+// VS constant buffer slot 1 -> a 64-byte staging copy of rows 269..272 -> Map. One stall per call, at most eight calls a
 // session (and, for an episode's join, the first draw of each kind of depth: at most four a frame, ten frames a session).
 // The census's own D3D calls step past the hooks (FlatComputeInternalScope). With wantRows false it only says which buffer
 // is bound at slot 1, where it starts and how big it is (the join's signatures after the first of a depth): no copy, no stall.
@@ -467,7 +467,7 @@ bool readEyeRows(State* s, ID3D11DeviceContext* ctx, float rows[16], uint64_t* b
     *firstOut = first;
     *bytesOut = bd.ByteWidth;
     if (!wantRows) return true;
-    const uint32_t offset = (first + 270u) * 16u;
+    const uint32_t offset = (first + 269u) * 16u;   // rows 269..272 (270..273 on build 334925)
     if (bd.ByteWidth < offset + 64u) { *why = "b1-too-small"; return false; }
     if (!s->staging) {
         ComPtr<ID3D11Device> device;
@@ -525,7 +525,7 @@ int8_t depthWriteOf(ID3D11DeviceContext* ctx) {
 }
 
 // The facts of a signature's first draw: whether it writes depth and which constant buffer is at VS slot 1 (its size), and for the first signature of a depth the
-// rows 270..273 as well (one stall). The census's own state reads and copy step past the hooks.
+// rows 269..272 as well (one stall). The census's own state reads and copy step past the hooks.
 void readJoinFacts(State* s, ID3D11DeviceContext* ctx, VrCensusJoinRow* row, bool wantRows) {
     FlatComputeInternalScope internal;   // the hooks step aside for the join's state reads, copy, Map and Unmap
     row->depthWrite = depthWriteOf(ctx);
@@ -680,7 +680,7 @@ void vrCameraCensusEyeDraw(ID3D11DeviceContext* ctx, uint32_t eye) {
     double measX = 0, measY = 0;
     bool measured = false;
     if (read) {
-        float six[6][4] = {};   // rows 270..275 in flatCameraMeasureRowShift's shape; 274 and 275 are unused by it
+        float six[6][4] = {};   // rows 269..274 in flatCameraMeasureRowShift's shape; 273 and 274 are unused by it
         std::memcpy(six, rows, sizeof(rows));
         measured = flatCameraMeasureRowShift(six, measX, measY);
     }

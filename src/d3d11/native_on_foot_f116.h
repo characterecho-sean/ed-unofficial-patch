@@ -8,16 +8,16 @@
 // eye, in front of a screen farther away. Flat Elite does not hide its HUD at a terminal either (the pilot), but there the elements sit at the screen's edges.
 //
 // THE HIDE. The terminal's screen is the F105 pair (world_screen_coverage.h); F108's census counts its pixels per eye every frame a screen is drawn. While the
-// screen covers more than kHideOver of an eye's render pixels (the larger of the two eyes) for kHideFrames frames in a row, the HRC submit hook (+0x1A16F10,
+// screen covers more than kHideOver of an eye's render pixels (the larger of the two eyes) for kHideFrames frames in a row, the HRC submit hook (+0x1A52EB0,
 // the function that submits the on-foot HUD's meshes) returns 0 without calling the game's function, which is what the game's own gate does when it answers no
 // (nothing before that gate has a side effect). The HUD comes back after kShowFrames frames in a row under kShowUnder. Only the HUD meshes: the panel cursor
-// (its own quad, VS 4EF6DDB075A927FA), the screen and its prompts are other draws. Limits: terminals drawn by the F105 pair only, and only while an external
+// (its own quad, VS E262B84818F23EF6), the screen and its prompts are other draws. Limits: terminals drawn by the F105 pair only, and only while an external
 // upscaler runs (F105 marks the screen only then); with neither, the footprint is 0 and the HUD is never hidden.
 //
 // THE GAME'S HIDE COUNTERS (read and logged only). The game decides whether to submit the HUD's meshes by one virtual call on the HUD controller at
-// [HRC+0x1D0]: its slot +0x80 (+0x1A8F950) is "visible (slot +0x78) AND the hide counter [controller+0x380] is zero AND not an HMD (modes 3 and 4)". The
+// [HRC+0x1D0]: its slot +0x80 (+0x1ACDFB0) is "visible (slot +0x78) AND the hide counter [controller+0x380] is zero AND not an HMD (modes 3 and 4)". The
 // controller pushes and pops that counter (slots +0x60, +0x58) and a sibling at +0x384 (slots +0x70, +0x68; slot +0x88 reads it for another component).
-// EDVR's creation patch (+0x1A16F48, 0x80 -> 0x78) asks slot +0x78 alone, so it drops the counter with the HMD test. Whether the game pushes it at a terminal is
+// EDVR's creation patch (+0x1A52EE8, 0x80 -> 0x78) asks slot +0x78 alone, so it drops the counter with the HMD test. Whether the game pushes it at a terminal is
 // not known: the hook reads both counters and the frame thread logs every rise, with the footprint at the time; the HUD's behaviour does not depend on them.
 // Every address is pinned against build 334925 (verified offline with capstone on that exe, and at run time by the bytes below), and per call the
 // controller's vtable must be the verified one before its counters are read.
@@ -151,10 +151,10 @@ constexpr uint32_t kControllerOff = 0x1D0;      // [HRC+0x1D0], the object the g
 constexpr uint32_t kHideOff = 0x380;            // the hide counter the HUD meshes' test reads
 constexpr uint32_t kSiblingOff = 0x384;         // the sibling counter (slot +0x88's)
 static_assert(kSiblingOff == kHideOff + 4, "the two counters are read as one eight-byte block");
-constexpr uintptr_t kVtableRva = 0x520D958;
+constexpr uintptr_t kVtableRva = 0x52BEC88;
 constexpr uint32_t kSlotPop = 0x58, kSlotPush = 0x60, kSlotSiblingPop = 0x68, kSlotSiblingPush = 0x70, kSlotVisible = 0x78, kSlotTest = 0x80;
-constexpr uintptr_t kPopRva = 0x1A912E0, kPushRva = 0x1A4A9F0, kSiblingPopRva = 0x1A917B0, kSiblingPushRva = 0x1A4AC10, kVisibleRva = 0x1A8F9D0,
-                    kTestRva = 0x1A8F950;
+constexpr uintptr_t kPopRva = 0x1ACF940, kPushRva = 0x1A87BB0, kSiblingPopRva = 0x1ACFE10, kSiblingPushRva = 0x1A87DD0, kVisibleRva = 0x1ACE030,
+                    kTestRva = 0x1ACDFB0;
 constexpr size_t kSlotCount = 6;
 constexpr uint32_t kSlots[kSlotCount] = {kSlotPop, kSlotPush, kSlotSiblingPop, kSlotSiblingPush, kSlotVisible, kSlotTest};
 constexpr uintptr_t kSlotTargets[kSlotCount] = {kPopRva, kPushRva, kSiblingPopRva, kSiblingPushRva, kVisibleRva, kTestRva};
@@ -169,7 +169,7 @@ constexpr uint8_t kTestPin[28] = {0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B
 constexpr size_t kTestPinCounterAt = 21;   // the cmp's displacement inside kTestPin
 // The gate's call site in the HRC function: mov rcx, [rcx+0x1D0]; xor edx, edx; mov r12, r8; mov rax, [rcx]; call qword ptr [rax+disp32]. The displacement
 // byte that follows is 0x80 (the game's) or 0x78 (EDVR's creation patch), so it is not pinned here.
-constexpr uintptr_t kGateSiteRva = 0x1A16F37;
+constexpr uintptr_t kGateSiteRva = 0x1A52ED7;
 constexpr uint8_t kGateSitePin[17] = {0x48, 0x8B, 0x89, 0xD0, 0x01, 0x00, 0x00, 0x33, 0xD2, 0x4D, 0x8B, 0xE0, 0x48, 0x8B, 0x01, 0xFF, 0x90};
 
 constexpr uint32_t pinDword(const uint8_t* p, size_t at) noexcept {

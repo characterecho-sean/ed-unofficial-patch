@@ -27,7 +27,7 @@ void projectionRuntimeTests(ID3D11Device* device, ID3D11DeviceContext* base) {
     check(SUCCEEDED(base->QueryInterface(IID_PPV_ARGS(ctx.GetAddressOf()))), "runtime Context1 available");
     if (!ctx) return;
     {
-        float camera[320][4]{};camera[270][0]=camera[271][1]=1;camera[272][3]=-1;camera[273][2]=.025f;
+        float camera[320][4]{};camera[269][0]=camera[270][1]=1;camera[271][3]=-1;camera[272][2]=.025f;
         D3D11_BUFFER_DESC cameraDesc{};cameraDesc.ByteWidth=sizeof(camera);cameraDesc.BindFlags=D3D11_BIND_CONSTANT_BUFFER;
         D3D11_SUBRESOURCE_DATA data{};data.pSysMem=camera;ComPtr<ID3D11Buffer> cameraBuffer;
         check(SUCCEEDED(device->CreateBuffer(&cameraDesc,&data,&cameraBuffer)),"foreground live phase CB");
@@ -42,7 +42,7 @@ void projectionRuntimeTests(ID3D11Device* device, ID3D11DeviceContext* base) {
         check(actualCamera.Get()==cameraBuffer.Get() && cameraFirst==0 && cameraCount>=274 && cameraCount<=4096 && cameraCount%16==0,
             "foreground fixture uses actual aligned Context1 range");
         FlatProjectionRuntimeRequest phaseRequest{};phaseRequest.stage=FlatProjectionStage::Vertex;phaseRequest.slot=1;phaseRequest.original=cameraBuffer.Get();phaseRequest.firstConstant=cameraFirst;phaseRequest.constantCount=cameraCount;phaseRequest.patchCount=1;
-        phaseRequest.patches[0]={FlatProjectionPatchLayout::ForwardColumns,270*16,{}};
+        phaseRequest.patches[0]={FlatProjectionPatchLayout::ForwardColumns,269*16,{}};
         FlatProjectionJitter jitter{};check(flatProjectionJitter(.25f,-.125f,3840,2160,jitter),"foreground centered nonzero phase fixture");
         check(phaseRuntime.preflight(&phaseRequest,1,jitter,1),"foreground private phase preflight");
         const auto* plan=phaseRuntime.prepare(&phaseRequest,1,jitter,1);check(plan!=nullptr,"foreground private phase upload");
@@ -732,7 +732,7 @@ void projectionSnapshotTests(ID3D11Device* device, ID3D11DeviceContext* base) {
         check(SUCCEEDED(device->CreateBuffer(&bd,&data,cb.GetAddressOf()))&&
               SUCCEEDED(device->CreateBuffer(&bd,&data,unknown.GetAddressOf())),"snapshot WARP buffers created");
         if(cb&&unknown){
-            constexpr uint32_t offset=270*16, cameraBytes=96;
+            constexpr uint32_t offset=269*16, cameraBytes=96;
             std::memset(payload,0xa5,sizeof(payload));
             auto absent=snapshots->snapshotTrackedConstants(cb.Get(),offset,cameraBytes,payload,true);
             check(!absent.metadata.tracked&&!absent.copied&&payload[0]==0xa5,
@@ -764,7 +764,7 @@ void projectionSnapshotTests(ID3D11Device* device, ID3D11DeviceContext* base) {
             const auto status=[&](ID3D11Buffer* buffer,const FlatProjectionTrackedSnapshot& observed,
                                   uint32_t width,uint32_t first,uint32_t span,uint64_t frame,uint32_t sequence){
                 lightaudit::Cb result{};result.buffer=reinterpret_cast<uintptr_t>(buffer);result.rangeKnown=1;
-                result.width=width;result.first=first;result.count=span;result.row=270;
+                result.width=width;result.first=first;result.count=span;result.row=269;
                 result.before=stamp(observed.metadata);result.after=result.before;
                 lightaudit::finish(result,observed.copied,cameraBytes,frame,sequence);
                 return result;

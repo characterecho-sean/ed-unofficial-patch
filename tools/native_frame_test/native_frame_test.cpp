@@ -867,7 +867,7 @@ int wmain(int argc, wchar_t** argv) {
         // is not a scene geometry one), the trust threshold (compared and under 1 px), the icon offset e, the correction landing the marker at
         // ndc_P + e, the census's angles, and the key census's sentinel check.
         {
-            const uint64_t eb = 0xEB5234DB6ADB491Dull, de = 0xDE545DC8EE4FBB87ull, b4 = 0x5B4D8E894EEDA8B4ull, fp = 0x7B0DC42D383F694Cull;
+            const uint64_t eb = 0x2778CA603B194DB9ull, de = 0x01BC4D64051EFDEFull, b4 = 0x28D1B2FD91879AA8ull, fp = 0xB959D660CFF69FDFull;   // eb, de, b4, fp: build 337337 (EB5234DB6ADB491D, DE545DC8EE4FBB87, 5B4D8E894EEDA8B4, 7B0DC42D383F694C on 334925; draw_record_tag.h is remapped)
             check(dt::sceneRefWhy(eb, 0x1234, true) == dt::kSceneOk && dt::sceneRefWhy(de, 0x1234, true) == dt::kSceneOk &&
                       dt::sceneRefWhy(b4, 0x1234, true) == dt::kSceneOk && dt::sceneRefWhy(fp, dt::kFpBodyPs, true) == dt::kSceneFpBodyPs &&
                       dt::sceneRefWhy(eb, dt::kFpBodyPs, true) == dt::kSceneFpBodyPs && dt::sceneRefWhy(eb, 0x1234, false) == dt::kSceneNotSceneDepth &&
@@ -4938,9 +4938,9 @@ int wmain(int argc, wchar_t** argv) {
                     site[0] ^= 1;
                     const bool foreignChangeRefused = !nf::patchBytesMatch(site, nf::kWeaponUiBranchAfter, nf::kWeaponUiVerifyLen) &&
                                                       !nf::patchBytesMatch(site, nf::kWeaponUiBranchBefore, nf::kWeaponUiVerifyLen);
-                    const uint8_t originalCall[8] = {0xE8,0x6B,0x55,0x6C,0x01,0x80,0x7F,0x28};
+                    const uint8_t originalCall[8] = {0xE8,0x0B,0x95,0x6E,0x01,0x80,0x7F,0x28};
                     uint8_t hookedCall[8] = {};
-                    const uintptr_t callAddress = 0x1AB1960u;
+                    const uintptr_t callAddress = 0x1AEFF40u;
                     const uintptr_t stubAddress = callAddress + 5 + 0x123456;
                     const bool callBuild = nf::weaponUiBuildGetterCall(originalCall, callAddress, stubAddress, hookedCall);
                     uint8_t foreignCall[8]; std::memcpy(foreignCall, hookedCall, sizeof(foreignCall)); foreignCall[2] ^= 1;

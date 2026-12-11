@@ -1,16 +1,16 @@
 // The particle billboards' constants shadow, pure: what the Unmap tee copies out of the game's mapped
-// scene constant buffer (cb1, 5376 bytes), and when the learned target is let go.
+// scene constant buffer (cb1, 5360 bytes), and when the learned target is let go.
 //
 // WHY THIS IS NOT A WHOLE-BLOCK MEMCPY (docs/particle-billboards.md, 2026-10-16). The Unmap tee reads the
 // mapped pointer the game just wrote, and Elite writes this buffer 60+ times a frame. Mapped dynamic
 // constant-buffer memory can be write-combined (uncached for CPU reads): DXVK's is, measured in issue 65
 // (docs/issue-65-proton-cb-shadows-2026-10-02.md), and a native AMD driver is suspected. The fix reads
-// 10 rows of the block. Copying all 5376 bytes to feed them was the cost.
+// 10 rows of the block. Copying all 5360 bytes to feed them was the cost.
 //
 // The rows read, and by whom (particle_fix.cpp):
-//   solveCamera  rows 270..273: the clip rows the viewer position is solved from
-//   shapeOk      rows 278, 279: the camera's up and forward, both required unit length
-// so the copy is rows 270..279, byte offsets 4320..4480 (160 bytes). The shadow array keeps the block's
+//   solveCamera  rows 269..272: the clip rows the viewer position is solved from
+//   shapeOk      rows 277, 278: the camera's up and forward, both required unit length
+// so the copy is rows 269..278, byte offsets 4304..4464 (160 bytes). The shadow array keeps the block's
 // own layout, so every reader indexes it exactly as before; the bytes outside the range are never read
 // and are not kept. `size` is still the MAPPED size, because both readers gate on it.
 #pragma once
@@ -23,12 +23,12 @@ namespace particlecap {
 
 constexpr uint32_t kMaxShadow = 8192;      // the largest block this ever accepts
 constexpr uint32_t kMinBlock = 64;         // the smallest
-constexpr uint32_t kFirstRow = 270;
-constexpr uint32_t kLastRow = 279;         // inclusive
+constexpr uint32_t kFirstRow = 269;
+constexpr uint32_t kLastRow = 278;         // inclusive
 constexpr uint32_t kRangeBegin = kFirstRow * 16;
 constexpr uint32_t kRangeEnd = (kLastRow + 1) * 16;
 constexpr uint32_t kRangeBytes = kRangeEnd - kRangeBegin;
-static_assert(kRangeBytes == 160, "rows 270..279");
+static_assert(kRangeBytes == 160, "rows 269..278");
 
 // Frames with no plume or flare draw before the learned target is let go. Elite draws a plume or flare
 // through the whole of a geyser field or a star approach, so a session near smoke never retires; one far

@@ -11,7 +11,7 @@ import dump_io   # tools\dump_io.py: the eye dump's .bin files are NAME or NAME.
 
 MAGIC = b"EDVRPNL1"
 CAP = 768 * 1024 * 1024
-VS, PS = 0x81216C77F90DEDD6, 0xA2965EC2931A39C8
+VS, PS = 0x9A80F437CC6C9D3C, 0xA2965EC2931A39C8
 
 
 class PanelSnapshotError(ValueError):

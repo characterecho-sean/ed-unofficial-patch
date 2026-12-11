@@ -49,8 +49,8 @@ inline int flatReplayQueryRejectTests() {
         FlatQueryReject r;
         r.codes[0] = 5; r.codes[1] = 4; r.count = 2; r.active = 3;
         char text[640];
-        flatQueryRejectFormatEvent(text, sizeof(text), 3, 104910, "dlss", 0x7B0DC42D383F694Cull, 0x0DF03E64DF9DBEF1ull, 3840, 2160, r);
-        expect(std::strcmp(text, "flat replay query rejected 3/8: frame=104910 mode=dlss VS=7B0DC42D383F694C PS=0DF03E64DF9DBEF1 target=3840x2160 "
+        flatQueryRejectFormatEvent(text, sizeof(text), 3, 104910, "dlss", 0xB959D660CFF69FDFull, 0x634A942BBE49F2BDull, 3840, 2160, r);
+        expect(std::strcmp(text, "flat replay query rejected 3/8: frame=104910 mode=dlss VS=B959D660CFF69FDF PS=634A942BBE49F2BD target=3840x2160 "
                                  "queries=OCCLUSION_PREDICATE#5(predicate)+PIPELINE_STATISTICS#4 open-brackets=3") == 0,
                "the event line: ordinal of 8, frame, mode, VS, PS, target size, the query kinds (predicate marked) and the open brackets");
         FlatQueryReject lone;

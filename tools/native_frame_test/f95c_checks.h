@@ -1,7 +1,7 @@
 // F95c checks (native on-foot VR), run95c below. Header only, run by native_frame_test.
 //
 // F95c: the head parts take the game's shadow-only class (2) for the length of the local avatar's visibility call (native_on_foot_f95c.h). These checks run the
-// visibility job's admission as read on the 334925 exe (0x3DA5D75..0x3DA5E18: a part's mask is the OR of the bits of the views its class admits) over every
+// visibility job's admission as read on the 334925 exe (0x3E2F1D5..0x3E2F278: a part's mask is the OR of the bits of the views its class admits) over every
 // flags value of the view's low 20 bits, and over a context shaped like the F3 census's (two eye views, shadow views, a shadow-ish view class 2 does not take):
 // the head never reaches a main view, the guard the fade hook applies removes nothing from a swapped mask unless two views share a bit, and the fade hook's
 // action follows the ticket.
@@ -35,7 +35,7 @@ inline void run95c(Check&& check) {
     bool mainNever = true, shadowExact = true, classOne = true, classThree = true, mainOnlyNone = true;
     for (uint32_t lo = 0; lo <= 0xFFFFu; ++lo) {
         for (uint32_t hi = 0; hi < 2; ++hi) {
-            const uint32_t f = lo | (hi << 19);   // bit 19: the view-group bit the job tests at the AMC level (0x3DA5A0C)
+            const uint32_t f = lo | (hi << 19);   // bit 19: the view-group bit the job tests at the AMC level (0x3E2EE6C)
             const f95c::ViewKind k = f95c::viewKind(f);
             for (int32_t c = 0; c <= 7; ++c)
                 if (f95c::admits(f95c::shadowClass(c), f) && k == f95c::ViewKind::Main) mainNever = false;
@@ -47,7 +47,7 @@ inline void run95c(Check&& check) {
     }
     check(mainNever, "F95c: no class the swap writes admits a main view (131072 flags values, classes 0-7)");
     check(shadowExact, "F95c: a visible head part through the call takes exactly the views F95c counts as shadow views");
-    check(classOne && classThree, "F95c: class 1 takes every view; class 3 takes exactly the main views (the job's !0x2856680)");
+    check(classOne && classThree, "F95c: class 1 takes every view; class 3 takes exactly the main views (the job's !0x289BA00)");
     check(mainOnlyNone, "F95c: a main-only head part takes no view through the call");
     check(f95c::viewKind(0) == f95c::ViewKind::Main && f95c::viewKind(0x80000) == f95c::ViewKind::Main && f95c::viewKind(0x10) == f95c::ViewKind::Shadow &&
               f95c::viewKind(0x20) == f95c::ViewKind::Shadow && f95c::viewKind(0x1000) == f95c::ViewKind::Shadow && f95c::viewKind(0x40) == f95c::ViewKind::Other &&

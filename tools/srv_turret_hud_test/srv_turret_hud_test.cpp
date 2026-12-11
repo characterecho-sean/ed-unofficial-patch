@@ -5,7 +5,7 @@
 // hologram sphere 5559BD94 with either of its pixel shaders; the flight HUD's vectors B7790CBF are not a family); there is one geometry shader for each distinct vertex-shader OUTPUT
 // SIGNATURE (kSignatures, eleven). The families are in two GROUPS, each with its own key: the weapon panels (the four hologram pairs) and the radar (the other seven). Each stand-in has the game's output signature, element for element (read from the fxc disassembly of the dumps' bytecode, the `__USER_...` semantics
 // included; reflection compares the two) and the same clip rows (o.x = dp4(cb0[4], r0), o.y = dp4(cb0[5], r0), o.w = dp4(cb0[7], r0)), and the pixel stand-ins read what the game's
-// pixel shaders read (some also SV_POSITION.xy). The reticle's sprite (vs E508648660A352B2), at about 500 m, is not one of them, nor are the 5334-index shells (at gigametres) or the
+// pixel shaders read (some also SV_POSITION.xy). The reticle's sprite (vs 1A6EE8FA9FE4F7B6), at about 500 m, is not one of them, nor are the 5334-index shells (at gigametres) or the
 // glare sprite (a constant clip w of 1).
 //
 //   THE MOVE (srv_turret_math.h anchoredMove, which the shader is held to): the shader reconstructs a vertex's eye-space position from its clip position and the eye's tangents, translates
@@ -377,12 +377,12 @@ static void addQuad(std::vector<Vtx>& v, float x0, float x1, float y0, float y1,
 
 static st::Constants g_constants[2];
 
-// The game's view constants at the vertex stage's slot 1, as the Scorpion hologram's draw has them: 280 registers, rows 277 to 279 the camera's right, up and forward in world axes. render() binds
+// The game's view constants at the vertex stage's slot 1, as the Scorpion hologram's draw has them: 279 registers, rows 276 to 278 the camera's right, up and forward in world axes. render() binds
 // it for every draw; the production binding takes it for signature H only. g_sceneFirst > 0 binds it with that first constant (a ranged binding, as the 11.1 interface allows), the rows
 // then counted from it.
 static float g_axes[3][3] = {};   // zeros unless a case gives the camera's vectors: with none the lighting position does not move, and the pictures compare as for the other signatures
 static UINT g_sceneFirst = 0;
-static constexpr UINT kSceneRangeConstants = 288;   // a multiple of 16 that holds the 280 registers
+static constexpr UINT kSceneRangeConstants = 288;   // a multiple of 16 that holds the 279 registers
 static ComPtr<ID3D11Buffer> sceneBuffer() {
     std::vector<float> cb((size_t(g_sceneFirst) + kSceneRangeConstants) * 4, 0.0f);
     for (UINT a = 0; a < 3; ++a)
@@ -430,7 +430,7 @@ struct DrawOpts {
     D3D11_RECT scissorRect{0, 0, 0, 0};
     bool openScissor = false;    // the production Scissor opens it around the issue (experimental.srv_turret_hud_scissor at open) and gives the game's back
     ID3D11Buffer* clipCb = nullptr;   // gunner sheet: the draw's VS b0, bound at GS b1 for the local-space test
-    ID3D11Buffer* camCb = nullptr;    // gunner sheet: the draw's VS b1, bound at GS b2 (row 275 is the rebase origin)
+    ID3D11Buffer* camCb = nullptr;    // gunner sheet: the draw's VS b1, bound at GS b2 (row 274 is the rebase origin)
 };
 // One frame of `verts` through the stand-in pair and, when gs is given, the production binding with `params` (null gs: the plain shader alone).
 static Frame render(const std::vector<Vtx>& verts, const Cam& cam, ID3D11GeometryShader* gs, const st::TurretParams& params, UINT w = 256, UINT h = 256, const DrawOpts& o = DrawOpts{}) {
@@ -870,11 +870,11 @@ static void mathCases() {
             check(!st::gunnerParamsFor(e, gunner), "a gunner move of 0 leaves the panel as the game placed it");
             check(st::gunnerSignature(st::kGunnerCardsVs, 'X', 288) == st::kGunnerCardsSignature && st::gunnerSignature(st::kGunnerSheetVs, 'I', 2016) == st::kGunnerSheetSignature &&
                       st::gunnerSignature(st::kGunnerCardsVs, 'X', 360) < 0 && st::gunnerSignature(st::kGunnerSheetVs, 'X', 360) < 0 && st::gunnerSignature(st::kGunnerSheetVs, 'X', 6) < 0 &&
-                      st::gunnerSignature(0xE508648660A352B2ull, 'X', 6) < 0,
+                      st::gunnerSignature(0x1A6EE8FA9FE4F7B6ull, 'X', 6) < 0,
                   "only the 288-index cards and the 2016-index sheet are the gunner panel; the Escape menu, the small quad and the reticle are not");
             check(st::gunnerSignature(st::kGunnerSheetAltVs, 'X', 2016) == st::kGunnerSheetAltSignature && st::gunnerSignature(st::kGunnerSheetAltVs, 'I', 2016) == st::kGunnerSheetAltSignature &&
                       st::gunnerSignature(st::kGunnerSheetAltVs, 'X', 6) < 0 && st::gunnerSignature(st::kGunnerSheetAltVs, 'X', 360) < 0 && st::gunnerSignature(st::kGunnerSheetAltVs, 'X', 288) < 0 &&
-                      st::gunnerSignature(st::kGunnerSheetAltVs, 'D', 2016) < 0 && st::gunnerSignature(st::kGunnerSheetAltVs, 'X', 2017) < 0 && st::kGunnerSheetAltVs == 0xA888D51024D9798Eull &&
+                      st::gunnerSignature(st::kGunnerSheetAltVs, 'D', 2016) < 0 && st::gunnerSignature(st::kGunnerSheetAltVs, 'X', 2017) < 0 && st::kGunnerSheetAltVs == 0xF8B8F9BD03EE64A5ull &&
                       st::isGunnerSheetSignature(st::kGunnerSheetSignature) && st::isGunnerSheetSignature(st::kGunnerSheetAltSignature) && !st::isGunnerSheetSignature(st::kGunnerCardsSignature) && !st::isGunnerSheetSignature(-1),
                   "with Disable GUI effects off the sheet is vs A888D510 at 2016 indices of kind I or X and nothing else of that menu panel shader (its 6-index quads, the 360 and 288 counts, a plain draw) is the gunner panel");
         }
@@ -940,12 +940,12 @@ static void mathCases() {
         uint32_t sig;
     };
     const Pair pairs[11] = {
-        {0x1989E6D3B405FDE0ull, 0xEAB8A1C95A13FFBEull, "1989E6D3", 0},         {0x2CECEC3065EF0D4Aull, 0xA4D03619D631B186ull, "2CECEC30", 1},
-        {0xDF3503CD07F9B10Cull, 0x8C08EB252B0F6095ull, "DF3503CD", 2},         {0x44DDCDEBAEA137D8ull, 0xCB53257EFE8B1696ull, "44DDCDEB", 3},
+        {0x1989E6D3B405FDE0ull, 0xEAB8A1C95A13FFBEull, "1989E6D3", 0},         {0x0465548F9DE478A3ull, 0x59A23EE4E4F29063ull, "2CECEC30", 1},
+        {0xDF3503CD07F9B10Cull, 0x8C08EB252B0F6095ull, "DF3503CD", 2},         {0x44DDCDEBAEA137D8ull, 0x1DDFB30B70E72A50ull, "44DDCDEB", 3},
         {0x9B34C331902DC1EDull, 0x3B3433E4FEBBC37Bull, "9B34C331", 4},         {0x9611A454527F7FEBull, 0x1E1C49DC51C0E509ull, "9611A454", 5},
-        {0xB932058F26B76691ull, 0x65861AC394D51526ull, "B932058F", 6},         {0x5559BD94B6852E83ull, 0xEA02FAC2BD6C643Cull, "5559BD94.EA02FAC2", 7},
-        {0x5559BD94B6852E83ull, 0xE95634B0F61D218Full, "5559BD94.E95634B0", 7},
-        {0x81216C77F90DEDD6ull, 0xA2965EC2931A39C8ull, "81216C77.A2965EC2", 9},  {0x81216C77F90DEDD6ull, 0xB4786E0A0B199285ull, "81216C77.B4786E0A", 9},
+        {0xB932058F26B76691ull, 0x65861AC394D51526ull, "B932058F", 6},         {0x8F0406C30FE7F2DCull, 0xF98A4172A82672DDull, "5559BD94.EA02FAC2", 7},
+        {0x8F0406C30FE7F2DCull, 0xE6E29EE4A860F7BEull, "5559BD94.E95634B0", 7},
+        {0x9A80F437CC6C9D3Cull, 0xA2965EC2931A39C8ull, "81216C77.A2965EC2", 9},  {0x9A80F437CC6C9D3Cull, 0xB4786E0A0B199285ull, "81216C77.B4786E0A", 9},
     };
     bool pairsOk = true, crossOk = true;
     for (uint32_t i = 0; i < 11; ++i) {
@@ -958,10 +958,10 @@ static void mathCases() {
     check(crossOk && st::familyOf(pairs[7].vs, pairs[8].ps) == 8 && st::familyOf(pairs[8].vs, pairs[7].ps) == 7 && st::familyOf(pairs[9].vs, pairs[10].ps) == 10 &&
               st::familyOf(pairs[10].vs, pairs[9].ps) == 9 && st::familyOf(pairs[9].vs, pairs[0].ps) == -1 && st::familyOf(pairs[0].vs, pairs[9].ps) == -1 && st::familyOf(0, 0) == -1,
           "a draw is a family's only when BOTH shaders of the pair match (a vertex shader with another family's pixel shader is none; the sphere's two pixel shaders are two families, and the Disable-GUI-effects-off panels' two)");
-    check(st::familyOf(0xE508648660A352B2ull, 0x63ABD86359B57D01ull) == -1 && !st::isFamilyVs(0xE508648660A352B2ull),
-          "the reticle's sprite (vs E508648660A352B2, ps 63ABD86359B57D01) is not a family: it is at about 500 m and is left alone");
-    check(!st::isFamilyVs(0xB12F7A618E1BDE98ull) && !st::isFamilyVs(0x203DF51758AADC4Dull) && !st::isFamilyVs(0x94D5C556DFD6D705ull) && st::familyOf(0xB12F7A618E1BDE98ull, 0x42AC0CACC9CDF72Bull) == -1 &&
-              st::familyOf(0x94D5C556DFD6D705ull, 0x912477AEF6958379ull) == -1,
+    check(st::familyOf(0x1A6EE8FA9FE4F7B6ull, 0x63ABD86359B57D01ull) == -1 && !st::isFamilyVs(0x1A6EE8FA9FE4F7B6ull),
+          "the reticle's sprite (vs 1A6EE8FA9FE4F7B6, ps 63ABD86359B57D01) is not a family: it is at about 500 m and is left alone");
+    check(!st::isFamilyVs(0x2943865EDBA6E60Dull) && !st::isFamilyVs(0xB83C108DD3EECC4Bull) && !st::isFamilyVs(0x65A104DD004F56B8ull) && st::familyOf(0x2943865EDBA6E60Dull, 0xD3DFF7ED9AD76FB3ull) == -1 &&
+              st::familyOf(0x65A104DD004F56B8ull, 0x912477AEF6958379ull) == -1,
           "the excluded families (the 5334-index shells B12F7A61 and 203DF517 at gigametres, the glare sprite 94D5C556 with a constant clip w of 1) are not in the table");
     {   // the flight HUD's vectors (vs B7790CBFC6554097, ps 8DEF46452FA459F5; clip w -658 to +3029 m in the flight of 9fdad3a1) are no family, no signature, and no name in the tables
         bool gone = st::familyOf(0xB7790CBFC6554097ull, 0x8DEF46452FA459F5ull) == -1 && !st::isFamilyVs(0xB7790CBFC6554097ull);
@@ -979,8 +979,8 @@ static void mathCases() {
             radar += g == st::Group::kRadar ? 1 : 0;
             ok = ok && ((i < 2 || i >= 9) == (g == st::Group::kPanels)) && !std::strcmp(st::kFamilies[i].name, pairs[i].name);
         }
-        ok = ok && panels == 4 && radar == 7 && st::kGroupCount == 2 && st::kFamilies[0].vs == 0x1989E6D3B405FDE0ull && st::kFamilies[1].vs == 0x2CECEC3065EF0D4Aull &&
-             st::kFamilies[9].vs == 0x81216C77F90DEDD6ull && st::kFamilies[10].vs == 0x81216C77F90DEDD6ull;
+        ok = ok && panels == 4 && radar == 7 && st::kGroupCount == 2 && st::kFamilies[0].vs == 0x1989E6D3B405FDE0ull && st::kFamilies[1].vs == 0x0465548F9DE478A3ull &&
+             st::kFamilies[9].vs == 0x9A80F437CC6C9D3Cull && st::kFamilies[10].vs == 0x9A80F437CC6C9D3Cull;
         check(ok, "every family has a group: 1989E6D3, 2CECEC30 and the two 81216C77 pairs are the panels, the other seven (DF3503CD, 44DDCDEB, 9B34C331, 9611A454, B932058F and the sphere's two) the radar");
     }
     {   // the stream-output records: every family's equals its signature's
@@ -2052,7 +2052,7 @@ static void slotCameraCases() {
     kept = kept && ra == 0x1234560000ull && rb == 0;
     check(kept, "...and one outside them (just before, just past, another object's, null) is kept");
     // the radar-slot test over a fake memory: slot 0x000, manager 0x1000, lists 0x1200, component array 0x1400, component 0x1800, link 0x2000, descriptor 0x2400
-    const uintptr_t slotVt = 0x1454FB7F8ull, linkVt = 0x145511F18ull;
+    const uintptr_t slotVt = 0x1455B17F8ull, linkVt = 0x1455C9500ull;
     const auto build = [&](FakeMemory& m) {
         m.put<uint64_t>(0x0, slotVt);
         m.put<uint32_t>(st::kSlotIndexAt, 1);
@@ -2083,12 +2083,12 @@ static void slotCameraCases() {
         st::RadarSlot hit;
         return test(m, hit) == want;
     };
-    check(miss([](FakeMemory& m) { m.put<uint64_t>(0x0, 0x1454FB800ull); }, 0), "...not with another slot vtable");
+    check(miss([](FakeMemory& m) { m.put<uint64_t>(0x0, 0x1455B1800ull); }, 0), "...not with another slot vtable");
     check(miss([](FakeMemory& m) { m.put<uint64_t>(0x1000 + st::kManagerCountAt, 1); }, 0), "...not with its index past the manager's lists");
     check(miss([](FakeMemory& m) { m.put<uint64_t>(st::kSlotManagerAt, 0); }, 0), "...not without a manager");
     check(miss([](FakeMemory& m) { m.put<uint64_t>(0x1200 + 1 * st::kManagerEntryBytes + st::kEntryCountAt, 65); }, 0), "...not with more than 64 components at its index");
     check(miss([](FakeMemory& m) { m.put<uint64_t>(0x1800 + st::kComponentLinkAt, 0); }, 0), "...not when the component has no link");
-    check(miss([](FakeMemory& m) { m.put<uint64_t>(0x2000, 0x145511DE8ull); }, 0), "...not when the link's vtable is not the radar interface's");
+    check(miss([](FakeMemory& m) { m.put<uint64_t>(0x2000, 0x1455C93D0ull); }, 0), "...not when the link's vtable is not the radar interface's");
     check(miss([](FakeMemory& m) { m.put<uint64_t>(0x1000 + st::kManagerListsAt, 0x10); }, -1), "...and a read that fails is a fault (-1), not an answer");
     check(miss([](FakeMemory& m) { m.put<uint32_t>(0x2400 + st::kDescModeAt, st::kRadarModeTerrain); m.put<uint32_t>(st::kSlotListAt, 0); }, 1), "...and the terrain host's slot in list A is the radar's too");
     // the direction rule
@@ -2764,7 +2764,7 @@ static void sheetRender(ID3D11GeometryShader* twin, const float pts[3][3], bool 
     clipRows[6 * 4 + 3] = 0.2f;
     clipRows[7 * 4 + 2] = -1.0f;
     const auto clipBuf = makeBuffer(UINT(clipRows.size() * sizeof(float)), D3D11_BIND_CONSTANT_BUFFER, clipRows.data());
-    const std::vector<float> camRows(276 * 4, 0.0f);
+    const std::vector<float> camRows(275 * 4, 0.0f);
     const auto camBuf = makeBuffer(UINT(camRows.size() * sizeof(float)), D3D11_BIND_CONSTANT_BUFFER, camRows.data());
     std::vector<Vtx> v;
     for (int i = 0; i < 3; ++i) v.push_back(vtxOf(Pt{pts[i][0], pts[i][1], -pts[i][2], 0.5f * -pts[i][2] + 0.2f}, 0, 0));
@@ -3092,7 +3092,7 @@ int main(int argc, char** argv) {
                 clipRows[6 * 4 + 3] = 0.2f;
                 clipRows[7 * 4 + 2] = -1.0f;
                 auto clipBuf = makeBuffer(UINT(clipRows.size() * sizeof(float)), D3D11_BIND_CONSTANT_BUFFER, clipRows.data());
-                std::vector<float> camRows(276 * 4, 0.0f);
+                std::vector<float> camRows(275 * 4, 0.0f);
                 auto camBuf = makeBuffer(UINT(camRows.size() * sizeof(float)), D3D11_BIND_CONSTANT_BUFFER, camRows.data());
                 auto offScreen = [&](float x, float y) {
                     Pt p = at(x, y, 1.0f);
@@ -3174,11 +3174,11 @@ int main(int argc, char** argv) {
         };
         // The Scorpion hologram's lighting position (signature H only): the same move cases, which include its case (o).
         const Mutant sceneMutants[] = {
-            {"the lighting position not moved", "o.v.l += g[277].xyz * d.x + g[278].xyz * d.y + g[279].xyz * d.z;", ""},
+            {"the lighting position not moved", "o.v.l += g[276].xyz * d.x + g[277].xyz * d.y + g[278].xyz * d.z;", ""},
             {"the lighting position's sign", "o.v.l += ", "o.v.l -= "},
-            {"the right and forward vectors swapped", "g[277].xyz * d.x + g[278].xyz * d.y + g[279].xyz * d.z", "g[279].xyz * d.x + g[278].xyz * d.y + g[277].xyz * d.z"},
-            {"the up vector dropped", " + g[278].xyz * d.y", ""},
-            {"the lighting position moved by the translation alone", "g[277].xyz * d.x + g[278].xyz * d.y + g[279].xyz * d.z", "g[277].xyz * tr.x + g[278].xyz * tr.y + g[279].xyz * tr.z"},
+            {"the right and forward vectors swapped", "g[276].xyz * d.x + g[277].xyz * d.y + g[278].xyz * d.z", "g[278].xyz * d.x + g[277].xyz * d.y + g[276].xyz * d.z"},
+            {"the up vector dropped", " + g[277].xyz * d.y", ""},
+            {"the lighting position moved by the translation alone", "g[276].xyz * d.x + g[277].xyz * d.y + g[278].xyz * d.z", "g[276].xyz * tr.x + g[277].xyz * tr.y + g[278].xyz * tr.z"},
         };
         {   // every family's mutants below, compiled ahead on every core (precompile)
             std::vector<std::string> sources;

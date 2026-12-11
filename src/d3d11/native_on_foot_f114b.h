@@ -3,14 +3,14 @@
 //
 // F111's flight showed the game in the 2D mode with the window's uv following the mouse, and the sprite the panel's uv-to-point (panel vtable +0x188)
 // places moving against it in the pick's camera frame. This instrument splits that chain where each transform enters (build 334925, read by capstone):
-//   the panel's pick mesh is refreshed (0x45412E0) from its owner's mesh data through the owner's vtable +0x10 (0x4526E40), which returns the owner's
+//   the panel's pick mesh is refreshed (0x45CECA0) from its owner's mesh data through the owner's vtable +0x10 (0x45B4460), which returns the owner's
 //   world transform (+0x740 rows, +0x750, +0x760, +0x770 position) in the camera's frame: out rows +0x10/+0x20/+0x30, position +0x40, scale +0x50,
 //   each owner axis dotted with the camera's axes. From the owner's rows and that output the camera's own world rows follow, without calling the
 //   camera getter. So a sprite moving with the uv can be followed through: uv -> the owner's local axes (the mesh data) -> the world (the owner's
 //   rows) -> the pick's camera (its rows) and, beside it, -> the eye's view (the HRC submit's view rows): the stage whose axes turn is named.
 // It also reads the click path (the three UI_Mouse_Button actions the controller binds at +0x60/+0x68/+0x70, their state bytes +0x24 now and +0x34
 // before, the live byte +0x171 that lets the update queue them into the sink at +0x168), the mode object at +0x188 (its vtable and its +0x40 getter,
-// decoded when it is a plain accessor) and the gated note byte (exe+0x603CDB8) with the counter at +0x1B4.
+// decoded when it is a plain accessor) and the gated note byte (exe+0x6103ABB) with the counter at +0x1B4.
 #pragma once
 
 #include "native_on_foot_f111.h"   // Corr, kMoveEps
@@ -23,8 +23,8 @@ namespace edvr {
 namespace nofoot {
 namespace f114b {
 
-// ---- the build's addresses (334925) ----
-constexpr uintptr_t kOwnerXformRva = 0x4526E40, kOwnerXformSlotRva = 0x55DBA20;   // the pick mesh owner's vtable +0x10 (its vtable at 0x55DBA10)
+// ---- the build's addresses (337337) ----
+constexpr uintptr_t kOwnerXformRva = 0x45B4460, kOwnerXformSlotRva = 0x5693FD0;   // the pick mesh owner's vtable +0x10 (its vtable at 0x5693FC0)
 // mov [rsp+8],rbx; push rdi; sub rsp,0x60; movaps [rsp+0x50],xmm6; mov rbx,rcx; mov rcx,[rcx+0x20]; mov rdi,rdx
 constexpr uint8_t kOwnerXformPrologue[25] = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x57, 0x48, 0x83, 0xEC, 0x60, 0x0F, 0x29, 0x74, 0x24, 0x50, 0x48, 0x8B,
                                              0xD9, 0x48, 0x8B, 0x49, 0x20, 0x48, 0x8B, 0xFA};
@@ -35,7 +35,7 @@ constexpr uint32_t kOffMeshList = 0x460;             // the panel's pick mesh li
 constexpr uint32_t kOffButtons = 0x60, kButtons = 3; // the controller's three button actions (UI_Mouse_Button0..2)
 constexpr uint32_t kOffButtonNow = 0x24, kOffButtonBefore = 0x34;
 constexpr uint32_t kOffLive = 0x171, kOffInit = 0x170, kOffSink = 0x168, kOffMode = 0x188, kModeGetter = 0x40;
-constexpr uintptr_t kNoteByteRva = 0x603CDB8;        // the byte that gates the 2D branch's "%s %.5f %.5f" note (and the +0x1B4 count)
+constexpr uintptr_t kNoteByteRva = 0x6103ABB;        // the byte that gates the 2D branch's "%s %.5f %.5f" note (and the +0x1B4 count)
 
 // ---- 3x3 algebra on row-major float[9] ----
 inline double det3(const double m[9]) noexcept {
@@ -368,7 +368,7 @@ inline Getter decodeModeGetter(const uint8_t* code, size_t n, int32_t* value) no
     return Getter::kUnknown;
 }
 
-// A button's transition this cycle, from its state bytes (now, before): 1 down, 2 up, 0 none (the update's own rule at 0x454F770).
+// A button's transition this cycle, from its state bytes (now, before): 1 down, 2 up, 0 none (the update's own rule at 0x45DD3B0).
 inline int buttonEdge(uint8_t now, uint8_t before) noexcept {
     if (now && !before) return 1;
     if (!now && before) return 2;

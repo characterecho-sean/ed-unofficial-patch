@@ -49,28 +49,28 @@ inline void run152(Check&& check) {
         check(std::strcmp(f152::originText(f152::kOriginEngine), "the engine shadow") == 0 && std::strcmp(f152::originText(f152::kOriginOwn), "the own shadow") == 0 &&
                   std::strcmp(f152::originText(f152::kOriginNone), "none") == 0 && f152::kOriginCount == 3,
               "F152: the sources are named: the engine shadow, the own shadow, none");
-        // the rows are 96 bytes at byte 4320 of the scene constants
-        check(f152::kRowsOffset == 4320u && f152::kRowsBytes == 96u && f152::kRowsFirst == 270u && f152::kRowCount == 6u, "F152: the rows are 270..275, 96 bytes at byte 4320");
+        // the rows are 96 bytes at byte 4304 of the scene constants (337337; 4320 on 334925)
+        check(f152::kRowsOffset == 4304u && f152::kRowsBytes == 96u && f152::kRowsFirst == 269u && f152::kRowCount == 6u, "F152: the rows are 269..274, 96 bytes at byte 4304");
     }
     // ---- 2. a ranged UpdateSubresource into the rows ------------------------------------------------------------------------------------------------------------------------------
     {
         float rows[6][4] = {};
         uint8_t buf[512];
         for (size_t i = 0; i < sizeof(buf); ++i) buf[i] = static_cast<uint8_t>(i & 0xFF);
-        check(!f152::overlayRange(rows, buf, 0, 100) && !f152::overlayRange(rows, buf, 5000, 5100) && !f152::overlayRange(rows, buf, 4400 + 16, 4400) && !f152::overlayRange(rows, nullptr, 4320, 4336),
-              "F152: a range outside rows 270..275, an empty one and no data change nothing");
+        check(!f152::overlayRange(rows, buf, 0, 100) && !f152::overlayRange(rows, buf, 5000, 5100) && !f152::overlayRange(rows, buf, 4384 + 16, 4384) && !f152::overlayRange(rows, nullptr, 4304, 4320),
+              "F152: a range outside rows 269..274, an empty one and no data change nothing");
         std::memset(rows, 0, sizeof(rows));
-        check(f152::overlayRange(rows, buf, 4320, 4336) && reinterpret_cast<const uint8_t*>(rows)[0] == 0 && reinterpret_cast<const uint8_t*>(rows)[15] == 15 &&
+        check(f152::overlayRange(rows, buf, 4304, 4320) && reinterpret_cast<const uint8_t*>(rows)[0] == 0 && reinterpret_cast<const uint8_t*>(rows)[15] == 15 &&
                   reinterpret_cast<const uint8_t*>(rows)[16] == 0,
-              "F152: a range that is exactly row 270 lands in row 270 and no other");
+              "F152: a range that is exactly row 269 lands in row 269 and no other");
         std::memset(rows, 0, sizeof(rows));
-        check(f152::overlayRange(rows, buf, 4300, 4340) && reinterpret_cast<const uint8_t*>(rows)[0] == 20 && reinterpret_cast<const uint8_t*>(rows)[19] == 39 &&
+        check(f152::overlayRange(rows, buf, 4284, 4324) && reinterpret_cast<const uint8_t*>(rows)[0] == 20 && reinterpret_cast<const uint8_t*>(rows)[19] == 39 &&
                   reinterpret_cast<const uint8_t*>(rows)[20] == 0,
-              "F152: a range that starts before the rows lands from its 21st byte: rows 270's first 20 bytes only");
+              "F152: a range that starts before the rows lands from its 21st byte: rows 269's first 20 bytes only");
         std::memset(rows, 0, sizeof(rows));
-        check(f152::overlayRange(rows, buf, 4400, 4500) && reinterpret_cast<const uint8_t*>(rows)[80] == 0 && reinterpret_cast<const uint8_t*>(rows)[95] == 15 &&
+        check(f152::overlayRange(rows, buf, 4384, 4484) && reinterpret_cast<const uint8_t*>(rows)[80] == 0 && reinterpret_cast<const uint8_t*>(rows)[95] == 15 &&
                   reinterpret_cast<const uint8_t*>(rows)[79] == 0,
-              "F152: a range that runs past the rows lands up to their end only (rows 275's last 16 bytes: bytes 4400..4415)");
+              "F152: a range that runs past the rows lands up to their end only (rows 274's last 16 bytes: bytes 4384..4399)");
     }
 }
 

@@ -8,7 +8,8 @@ void verifyRingOpacity(ID3D11Device* dev,ID3D11DeviceContext* ctx,const char* pa
     auto vc=compile("cbuffer C:register(b0){float4 nr;float4 pb;}struct O{float4 n:TEXCOORD1;float4 p:TEXCOORD2;float3 t:TEXCOORD3;float2 uv:TEXCOORD4;float4 pos:SV_Position;};O main(uint id:SV_VertexID){O o;float2 v=float2((id<<1)&2,id&2);o.pos=float4(v*float2(2,-2)+float2(-1,1),.5,1);o.n=nr;o.p=pb;o.t=float3(1,0,0);o.uv=.5;return o;}","vs_5_0");
     ComPtr<ID3D11VertexShader> vs;hr(dev->CreateVertexShader(vc->GetBufferPointer(),vc->GetBufferSize(),nullptr,&vs));
     auto buffer=[&](UINT n,const void* p){D3D11_BUFFER_DESC d{};d.ByteWidth=n;d.BindFlags=D3D11_BIND_CONSTANT_BUFFER;D3D11_SUBRESOURCE_DATA init{p,0,0};ComPtr<ID3D11Buffer> b;hr(dev->CreateBuffer(&d,&init,&b));return b;};
-    float scene[294*4]{};scene[137*4]=100;scene[137*4+1]=1000;scene[141*4+3]=.5f;scene[291*4+1]=1;scene[90*4+1]=1;
+    // b1 at the build 337337 rows (the original declares 293 and reads row 290; 294 and 291 on 334925): a 337337 ring pixel shader.
+    float scene[293*4]{};scene[137*4]=100;scene[137*4+1]=1000;scene[141*4+3]=.5f;scene[290*4+1]=1;scene[90*4+1]=1;
     float material[28]={200000,2000000,-.5f,20,200000,.5f,.5f,.025f,150000,800000,.3f,50,1,.1f,5,1,5,.2f,5,30,.000006f,1.75f,35,50,.25f,0,0,0};
     auto cb1=buffer(sizeof(scene),scene),cb2=buffer(sizeof(material),material);float params[8]={0,1,0,500,0,-1e7f,0,.5f};auto cb0=buffer(sizeof(params),params);
     D3D11_TEXTURE2D_DESC td{};td.Width=td.Height=1;td.MipLevels=td.ArraySize=td.SampleDesc.Count=1;td.Format=DXGI_FORMAT_R32G32B32A32_FLOAT;td.BindFlags=D3D11_BIND_SHADER_RESOURCE;

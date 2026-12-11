@@ -22,7 +22,7 @@ inline void complete(Sample& s) {
     s.donorCount=2;
     for(unsigned i=0;i<2;++i){auto& d=s.donors[i];d.frame=s.frame;d.q=11+i;
         d.depthSurface.known=d.depthSurface.bindingMatches=1;d.b1=6000+i;d.depth=s.depth;d.current=d.supported=d.rangeMatches=1;
-        d.original=s.original[0];d.original.row=270;d.original.bytes=kCameraBytes;d.original.first=i*16;
+        d.original=s.original[0];d.original.row=269;d.original.bytes=kCameraBytes;d.original.first=i*16;
         d.original.width=65536;d.original.count=4096;d.original.buffer=d.b1;
         for(unsigned b=0;b<kCameraBytes;++b)d.camera[b]=d.original.payload[b]=static_cast<unsigned char>(b+i);
     }

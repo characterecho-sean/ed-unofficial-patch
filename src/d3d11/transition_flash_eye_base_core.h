@@ -7,7 +7,7 @@
 // process.
 //
 // The mechanism (flights 050558 and 095137): the camera driver
-// FUN_142845730 copies a 4x4 "mailbox" at ship+0x3330..+0x336F into a local
+// FUN_14288AAB0 copies a 4x4 "mailbox" at ship+0x3330..+0x336F into a local
 // before composing the eye views and (mode != 1) resets it to the identity
 // constant below right after. The HMDCamera tick that refills it is absent on
 // the frame after a camera switch (the camera is deactivated one frame and
@@ -24,7 +24,7 @@ namespace tfeb {
 
 // ---------------------------------------------------------------------------
 // The reset value ship+0x3330..+0x336F is set to on every (mode != 1) call:
-// rows 0-2 from the identity constant at VA 0x1450CB0D0 (verified against
+// rows 0-2 from the identity constant at VA 0x145179BC0 (verified against
 // analysis\EliteDangerous64.exe's own bytes -- canonical 0x3F800000/
 // 0x00000000, not some other bit pattern that merely prints as 1/0), row 3
 // (the translation) zeroed by the two qword stores at +0x3360/+0x3368.
@@ -82,13 +82,13 @@ inline ModeSwitchEdge classifyModeSwitchEdge(int32_t gameMode, bool unrefilled,
 }
 
 // ---------------------------------------------------------------------------
-// The scene constant buffer the render tap reads: 5376 bytes, cb1[275] (floats
-// [1100..1102]) the eye origin. On the bad frame it lands on the head pose
+// The scene constant buffer the render tap reads: 5360 bytes, cb1[274] (floats
+// [1096..1098]) the eye origin (5376 bytes and cb1[275] on build 334925). On the bad frame it lands on the head pose
 // alone -- within a metre of the frame origin -- while every ordinary eye
 // origin is hundreds of metres to kilometres out in a ship's frame.
-inline constexpr uint32_t kSceneCBBytes = 5376;
-inline constexpr int kSceneCBOriginFloat = 1100;
-inline constexpr float kHeadOnlyRadius2 = 1.0f;   // |row 275|^2 under this = head-only (1 m)
+inline constexpr uint32_t kSceneCBBytes = 5360;
+inline constexpr int kSceneCBOriginFloat = 1096;
+inline constexpr float kHeadOnlyRadius2 = 1.0f;   // |row 274|^2 under this = head-only (1 m)
 
 inline bool isHeadOnlyEye(const float origin[3]) noexcept {
     const float r2 = origin[0] * origin[0] + origin[1] * origin[1] + origin[2] * origin[2];

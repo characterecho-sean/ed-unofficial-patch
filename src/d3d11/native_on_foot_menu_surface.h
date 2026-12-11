@@ -4,7 +4,7 @@
 #include <cmath>
 
 namespace edvr::nofoot::menu_input {
-constexpr uint32_t kSurfaceModelVtableRva=0x55999C0;
+constexpr uint32_t kSurfaceModelVtableRva=0x5651EA8;
 struct SurfaceBindings {
     uint64_t ownerVtable=0,fullVtable=0,ownerFunction=0,modelVtable=0;bool knownLayout=false;
     bool ready() const noexcept{return knownLayout&&ownerVtable&&fullVtable&&ownerFunction&&modelVtable;}

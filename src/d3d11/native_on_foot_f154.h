@@ -2,8 +2,8 @@
 // placement hook and the owner transform hook use. Journal: the arc doc, 2026-10-28, F154 and F155.
 //
 // The F120 flight (log edvr_gfx_20261025_134757) read the pick mesh turning about twice the head's turn in the pick camera's frame. Static RE of build 334925
-// (analysis\decomp\verify_20261028_onfoot_panel_pick_frame.txt) puts the cause in the screen-space owner's transform function (exe+0x47299F0, the pick mesh owner's
-// vtable +0x10): after it puts the owner's world transform S into the pick camera C2's frame (the same out block as the upright owner exe+0x4526E40, rows
+// (analysis\decomp\verify_20261028_onfoot_panel_pick_frame.txt) puts the cause in the screen-space owner's transform function (exe+0x47C7B30, the pick mesh owner's
+// vtable +0x10): after it puts the owner's world transform S into the pick camera C2's frame (the same out block as the upright owner exe+0x45B4460, rows
 // +0x10/+0x20/+0x30, position q' at +0x40, scale at +0x50) it multiplies q'.x, q'.y and the scale by rho = tan(0.5 fov_C1) / tan(0.5 fov_UI), about -1.95 in VR (the
 // headset's fov against the UI's) and 1 in flat. The pick mesh is the drawn panel magnified by rho about the point (0, 0, q'.z): a point p0 of the drawn panel
 // becomes P = (rho p0.x, rho p0.y, q'.z + rho (p0.z - q'.z)). The game puts its cursor sprite (controller +0x140) on that mesh, so on a screen-space panel the sprite
@@ -11,7 +11,7 @@
 // (log edvr_gfx_20261028_115855) settled it: this "drawn" placement held the written point on the panel (k +1.15 / +1.16 over 26 judged seconds; the game's own point
 // turned -1.94 / -2.02 against the head; mirrored +2.26).
 //
-// F155 ships it. A placement on a screen-space panel (the owner's vtable +0x10 is exe+0x47299F0, its list is not empty, the first entry's flag is set) writes the drawn
+// F155 ships it. A placement on a screen-space panel (the owner's vtable +0x10 is exe+0x47C7B30, its list is not empty, the first entry's flag is set) writes the drawn
 // point from the lever the owner transform hook read; with no fresh lever for the owner, a rho under 0.05 in size, a value that is not a number or a failed write it hides
 // the sprite instead, with F122's hidden position, rather than leave the game's inverted place; a panel that is not screen-space keeps the game's own place, which is
 // right there; the flat profile writes nothing. The signed turn instrument stays: per mouse-still run, how much of the turn a point held on the panel would make the
@@ -31,15 +31,15 @@ namespace edvr {
 namespace nofoot {
 namespace f154 {
 
-// ---- the build's addresses (334925) ----
-// The hooked function is the screen-space pick mesh owner's transform (exe+0x47299F0): mov r11,rsp; mov [r11+0x18],rbx; push rdi; sub rsp,0x140; ... Its slot is the
-// owner's vtable (exe+0x5607E58) +0x10. The first two instructions are 3 + 4 bytes: whole instructions covering the 5-byte patch. The hook's install checks the 16
+// ---- the build's addresses (337337) ----
+// The hooked function is the screen-space pick mesh owner's transform (exe+0x47C7B30): mov r11,rsp; mov [r11+0x18],rbx; push rdi; sub rsp,0x140; ... Its slot is the
+// owner's vtable (exe+0x56C1DA0) +0x10. The first two instructions are 3 + 4 bytes: whole instructions covering the 5-byte patch. The hook's install checks the 16
 // prologue bytes, the slot and the identity: an armed hook is the pin.
-constexpr uintptr_t kOwnerRva = 0x47299F0, kOwnerSlotRva = 0x5607E68;
+constexpr uintptr_t kOwnerRva = 0x47C7B30, kOwnerSlotRva = 0x56C1DB0;
 constexpr uint8_t kOwnerPrologue[16] = {0x4C, 0x8B, 0xDC, 0x49, 0x89, 0x5B, 0x18, 0x57, 0x48, 0x81, 0xEC, 0x40, 0x01, 0x00, 0x00, 0x41};
 constexpr size_t kOwnerStolen = 7;
 constexpr uint32_t kOffOwnerCount = 0x1B0;           // owner +0x1B0: a qword count (the function leaves when it is 0)
-constexpr uint32_t kOffOwnerArray = 0x1B8;           // owner +0x1B8: an array of pointers; [array] is the first entry S (rdx in 0x47299F0)
+constexpr uint32_t kOffOwnerArray = 0x1B8;           // owner +0x1B8: an array of pointers; [array] is the first entry S (rdx in 0x47C7B30)
 constexpr uint32_t kOffScreenFlag = 0x1C0;           // the entry's byte at +0x1C0: set = the screen-space branch (the camera-frame scaling)
 constexpr uint32_t kOffEntryScale = 0xE0;            // the entry S (owner +0x1B8, first pointer): its world transform's scale (float)
 constexpr uint32_t kOffOutPos = 0x40, kOffOutScale = 0x50;   // the output block (rdx): the position q' (three floats) and the scale (float)

@@ -1,0 +1,401 @@
+﻿== unit 0x57A830 -> 0x57D070 len 4218 (delta 0x2840); sites 0x57B560 -> 0x57DDA0
+  +0xD30  same: cmp qword ptr [rsi + rax*8 + 0x3a8], 0 <== SITE
+== unit 0x59231F -> 0x594B3F len 552 (delta 0x2820); sites 0x592350 -> 0x594B70
+  +0x2F  same: lea rcx, [r8 + 0x20] <== SITE
+== unit 0x77771C -> 0x77A4FC len 116 (delta 0x2DE0); sites 0x777777 -> 0x77A557
+  +0x5B  same: mov qword ptr [rbx + 0xb0], rdi <== SITE
+== unit 0x7EFF43 -> 0x7F2D23 len 210 (delta 0x2DE0); sites 0x7F0000 -> 0x7F2DE0
+  +0xBB  same: mov r8, qword ptr [rsp + 0x28] <== SITE
+== unit 0xFBFE00 -> 0xFEA6C0 len 52 (delta 0x2A8C0); sites 0xFBFE20 -> 0xFEA6E0
+  +0xC  old: add rcx, 0x230                                | new: add rcx, 0x260
+  +0x1D  old: mov rcx, qword ptr [rbx + 0x1b0]              | new: mov rcx, qword ptr [rbx + 0x1e0] <== SITE
+== unit 0x11FA5B1 -> 0x1225D31 len 1152 (delta 0x2B780); sites 0x11FA9E5 -> 0x1226165
+  +0x434  same: call qword ptr [rax + 0xe8] <== SITE
+== unit 0x18FF1E0 -> 0x193A560 len 416 (delta 0x3B380); sites 0x18FF1E0, 0x18FF1E6 -> 0x193A560, 0x193A566
+  +0x0  same: push rbx <== SITE
+  +0x6  same: addss xmm1, dword ptr [rcx] <== SITE
+== unit 0x1999190 -> 0x19D5390 len 4599 (delta 0x3C200); sites 0x1999190, 0x19992AD, 0x19992C9, 0x1999A11 -> 0x19D5390, 0x19D54AD, 0x19D54C9, 0x19D5C11
+  +0x0  same: mov rax, rsp <== SITE
+  +0x11D  same: mov rcx, qword ptr [rsi + 0x188] <== SITE
+  +0x139  same: mov rcx, qword ptr [rsi + 0x180] <== SITE
+  +0x881  same: mov rcx, qword ptr [rsi + 0x88] <== SITE
+  +0xB89  old: mov rax, qword ptr [rax + 0x260]              | new: mov rax, qword ptr [rax + 0x278]
+  +0xC25  old: mov rax, qword ptr [rax + 0x260]              | new: mov rax, qword ptr [rax + 0x278]
+  +0xCC2  old: mov rax, qword ptr [rax + 0x260]              | new: mov rax, qword ptr [rax + 0x278]
+  +0xE06  old: mov dword ptr [rsp + 0x68], 0x48              | new: mov dword ptr [rsp + 0x68], 0x49
+  +0xE6A  old: mov dword ptr [rsp + 0x68], 0x49              | new: mov dword ptr [rsp + 0x68], 0x4a
+  +0xEEC  old: mov dword ptr [rsp + 0x68], 0x4f              | new: mov dword ptr [rsp + 0x68], 0x50
+== unit 0x19B40B0 -> 0x19EE5C0 len 293 (delta 0x3A510); sites 0x19B4116 -> 0x19EE626
+  +0x62  same: mov eax, 0xb0 <== SITE
+== unit 0x19DCC00 -> 0x1A18480 len 3539 (delta 0x3B880); sites 0x19DCC00 -> 0x1A18480
+  +0x0  same: mov qword ptr [rsp + 8], rbx <== SITE
+== unit 0x1A17320 -> 0x1A532C0 len 2615 (delta 0x3BFA0); sites 0x1A17320, 0x1A17BE0, 0x1A17BE4, 0x1A17BE5, 0x1A17BE8 -> 0x1A532C0, 0x1A53B80, 0x1A53B84, 0x1A53B85, 0x1A53B88
+  +0x0  same: push rbp <== SITE
+  +0x8C0  same: mov rcx, qword ptr [rsi + 0x60] <== SITE
+  +0x8C4  same: call 0x144351920 <== SITE
+== unit 0x1A38A80 -> 0x1A75550 len 458 (delta 0x3CAD0); sites 0x1A38AD3 -> 0x1A755A3
+  +0x53  same: je 0x141a38aff <== SITE
+== unit 0x1A8F9D0 -> 0x1ACE030 len 224 (delta 0x3E660); sites 0x1A8F9D0 -> 0x1ACE030
+  +0x0  same: mov qword ptr [rsp + 8], rbx <== SITE
+== unit 0x1A9E0F3 -> 0x1ADC6D3 len 510 (delta 0x3E5E0); sites 0x1A9E13D, 0x1A9E259, 0x1A9E27A, 0x1A9E27D -> 0x1ADC71D, 0x1ADC839, 0x1ADC85A, 0x1ADC85D
+  +0x4A  same: call 0x141a43230 <== SITE
+  +0x166  same: mov qword ptr [rsp + 0x30], rdx <== SITE
+  +0x187  same: call qword ptr [rax + 0x50] <== SITE
+  +0x18A  same: test rbx, rbx <== SITE
+== unit 0x1A9E44A -> 0x1ADCA2A len 1156 (delta 0x3E5E0); sites 0x1A9E74D -> 0x1ADCD2D
+  +0x303  same: cmp byte ptr [rbp + 0x170], r13b <== SITE
+== unit 0x1A9EB50 -> 0x1ADD130 len 364 (delta 0x3E5E0); sites 0x1A9EB50 -> 0x1ADD130
+  +0x0  same: mov rax, rsp <== SITE
+== unit 0x1A9EF09 -> 0x1ADD4E9 len 454 (delta 0x3E5E0); sites 0x1A9F097, 0x1A9F0B1 -> 0x1ADD677, 0x1ADD691
+  +0x18E  same: mulss xmm1, dword ptr [rdi + 0x780] <== SITE
+  +0x1A8  same: mulss xmm0, dword ptr [rdi + 0x79c] <== SITE
+== unit 0x1AA4A9E -> 0x1AE307E len 421 (delta 0x3E5E0); sites 0x1AA4AD8 -> 0x1AE30B8
+  +0x3A  same: call 0x141a43230 <== SITE
+== unit 0x1AA4C5C -> 0x1AE323C len 312 (delta 0x3E5E0); sites 0x1AA4D63, 0x1AA4D66 -> 0x1AE3343, 0x1AE3346
+  +0x107  same: call qword ptr [rax + 0x50] <== SITE
+  +0x10A  same: mov byte ptr [rsi + 8], 1 <== SITE
+== unit 0x1AA53D0 -> 0x1AE39B0 len 210 (delta 0x3E5E0); sites 0x1AA53D0 -> 0x1AE39B0
+  +0x0  same: mov qword ptr [rsp + 0x18], rbx <== SITE
+== unit 0x1AA9D58 -> 0x1AE8338 len 619 (delta 0x3E5E0); sites 0x1AA9D7B, 0x1AA9DA7, 0x1AA9DC1, 0x1AA9DC9, 0x1AA9DD2, 0x1AA9DE1, 0x1AA9DE4, 0x1AA9F67 -> 0x1AE835B, 0x1AE8387, 0x1AE83A1, 0x1AE83A9, 0x1AE83B2, 0x1AE83C1, 0x1AE83C4, 0x1AE8547
+  +0x23  same: mov rax, qword ptr [rbx + 0x50] <== SITE
+  +0x4F  same: call r8 <== SITE
+  +0x69  same: mov qword ptr [rsp + 0x30], rdx <== SITE
+  +0x71  same: mov edx, dword ptr [rbx + 0x2d8] <== SITE
+  +0x7A  same: movss dword ptr [rsp + 0x28], xmm0 <== SITE
+  +0x89  same: call qword ptr [rax + 0x50] <== SITE
+  +0x8C  same: lea rdx, [rbp + 0x38] <== SITE
+  +0x20F  same: lea rcx, [rsp + 0x48] <== SITE
+== unit 0x1AAE460 -> 0x1AECA40 len 3285 (delta 0x3E5E0); sites 0x1AAE635, 0x1AAE644, 0x1AAE649 -> 0x1AECC15, 0x1AECC24, 0x1AECC29
+  +0x1D5  same: mov edx, 0x3e9 <== SITE
+  +0x1E4  same: call 0x141aa9830 <== SITE
+  +0x1E9  same: mov r15, qword ptr [r13 + 0x88] <== SITE
+== unit 0x1AB5B30 -> 0x1AF4110 len 273 (delta 0x3E5E0); sites 0x1AB5B30, 0x1AB5B91 -> 0x1AF4110, 0x1AF4171
+  +0x0  same: push rbx <== SITE
+  +0x61  same: cmp byte ptr [rip + 0x44c166a], 0 <== SITE
+== unit 0x1CA8DD0 -> 0x1CE6650 len 358 (delta 0x3D880); sites 0x1CA8DD0 -> 0x1CE6650
+  +0x0  same: push rbp <== SITE
+  +0x1E  old: movss xmm0, dword ptr [rbp + 0x4c4]           | new: movss xmm0, dword ptr [rbp + 0x4cc]
+  +0x26  old: lea rcx, [rbp + 0x4b8]                        | new: lea rcx, [rbp + 0x4c0]
+  +0x2D  old: movss dword ptr [rbp + 0x4c0], xmm0           | new: movss dword ptr [rbp + 0x4c8], xmm0
+  +0x39  old: movss dword ptr [rbp + 0x4c4], xmm0           | new: movss dword ptr [rbp + 0x4cc], xmm0
+  +0xC5  old: mov eax, dword ptr [rbp + 0x4c4]              | new: mov eax, dword ptr [rbp + 0x4cc]
+  +0xED  old: mov eax, dword ptr [rbp + 0x4c4]              | new: mov eax, dword ptr [rbp + 0x4cc]
+== unit 0x1D7F140 -> 0x1DBD640 len 331 (delta 0x3E500); sites 0x1D7F140 -> 0x1DBD640
+  +0x0  same: mov qword ptr [rsp + 0x18], rbx <== SITE
+== unit 0x1F344E0 -> 0x1F758D0 len 849 (delta 0x413F0); sites 0x1F344E0 -> 0x1F758D0
+  +0x0  same: mov qword ptr [rsp + 0x10], rbx <== SITE
+  +0xE  old: sub rsp, 0x350                                | new: sub rsp, 0x330
+  +0x1F  old: mov qword ptr [rsp + 0x348], rax              | new: mov qword ptr [rsp + 0x328], rax
+  +0x329  old: mov rcx, qword ptr [rsp + 0x348]              | new: mov rcx, qword ptr [rsp + 0x328]
+  +0x339  old: lea r11, [rsp + 0x350]                        | new: lea r11, [rsp + 0x330]
+== unit 0x280F7C0 -> 0x2855680 len 86 (delta 0x45EC0); sites 0x280F800 -> 0x28556C0
+  +0x40  same: mov rcx, rbx <== SITE
+== unit 0x284F0D0 -> 0x2894450 len 8580 (delta 0x45380); sites 0x284F0D0 -> 0x2894450
+  +0x0  same: push rbp <== SITE
+  +0x2BC  old: mov ecx, dword ptr [rdx + rax*4 + 0x2851224]  | new: mov ecx, dword ptr [rdx + rax*4 + 0x28965a4]
+  +0x2154  old: lodsd eax, dword ptr [rsi]                    | new: sub eax, 0xb2028947
+  +0x2155  old: test byte ptr [rdx], al  | new: (no instruction at this offset: stream desynced)
+  +0x2158  old: xor dh, ah  | new: (no instruction at this offset: stream desynced)
+  +0x215A  old: test byte ptr [rdx], al  | new: (no instruction at this offset: stream desynced)
+  +0x215C  old: sub al, 0xf6                                  | new: lodsb al, byte ptr [rsi]
+  +0x215E  old: test byte ptr [rdx], al  | new: (no instruction at this offset: stream desynced)
+  +0x2160  old: cmp edi, eax                                  | new: mov ebx, 0x4402894b
+  +0x2162  old: test byte ptr [rdx], al  | new: (no instruction at this offset: stream desynced)
+== unit 0x287AAE0 -> 0x28C0710 len 1386 (delta 0x45C30); sites 0x287AAE0, 0x287AEC4 -> 0x28C0710, 0x28C0AF4
+  +0x0  same: mov qword ptr [rsp + 8], rbx <== SITE
+  +0x3E4  same: movss xmm0, dword ptr [rip + 0x360acc0] <== SITE
+== unit 0x2889940 -> 0x28CF320 len 6114 (delta 0x459E0); sites 0x2889940, 0x2889F95 -> 0x28CF320, 0x28CF975
+  +0x0  same: mov rax, rsp <== SITE
+  +0x655  same: mov eax, dword ptr [rip + 0x35fbbf9] <== SITE
+== unit 0x288C760 -> 0x28D2150 len 935 (delta 0x459F0); sites 0x288C760 -> 0x28D2150
+  +0x0  same: mov rax, rsp <== SITE
+== unit 0x288CEB0 -> 0x28D28A0 len 166 (delta 0x459F0); sites 0x288CEB0 -> 0x28D28A0
+  +0x0  same: push rbp <== SITE
+== unit 0x2890920 -> 0x28D62C0 len 1586 (delta 0x459A0); sites 0x2890920 -> 0x28D62C0
+  +0x0  same: mov qword ptr [rsp + 8], rcx <== SITE
+  +0x483  old: mov rax, qword ptr [rax + 0x3e0]              | new: mov rax, qword ptr [rax + 0x3d8]
+  +0x499  old: mov rax, qword ptr [rax + 0x3e0]              | new: mov rax, qword ptr [rax + 0x3d8]
+  +0x4AF  old: mov rax, qword ptr [rax + 0x3e0]              | new: mov rax, qword ptr [rax + 0x3d8]
+  +0x4C5  old: mov rax, qword ptr [rax + 0x3e0]              | new: mov rax, qword ptr [rax + 0x3d8]
+== unit 0x2FFFD00 -> 0x30532C0 len 11905 (delta 0x535C0); sites 0x3000000, 0x3000065, 0x3000100, 0x3000862, 0x3001062 -> 0x30535C0, 0x3053625, 0x30536C0, 0x3053E22, 0x3054622
+  +0x300  same: cmp r9, 0x10 <== SITE
+  +0x365  same: lea edx, [r8 - 0x41] <== SITE
+  +0x3FF  same: add r10d, ecx <== SITE
+  +0xB60  same: movsx ecx, cl <== SITE
+  +0x1361  same: lea eax, [r8 + 0x20] <== SITE
+== unit 0x36BF3C0 -> 0x372CBC0 len 79 (delta 0x6D800); sites 0x36BF3C0, 0x36BF3D0 -> 0x372CBC0, 0x372CBD0
+  +0x0  same: push rbp <== SITE
+  +0x6  old: lea rbp, [rsp - 0x6f0]                        | new: lea rbp, [rsp - 0x700]
+  +0xE  old: sub rsp, 0x7f0                                | new: sub rsp, 0x800 <== SITE
+  +0x45  old: movups xmm1, xmmword ptr [rcx + 0x310]        | new: movups xmm1, xmmword ptr [rcx + 0x320]
+== unit 0x383DF40 -> 0x38BFCA0 len 2031 (delta 0x81D60); sites 0x383DF40 -> 0x38BFCA0
+  +0x0  same: mov qword ptr [rsp + 0x10], rbx <== SITE
+== unit 0x3D9CA90 -> 0x3E25EF0 len 1783 (delta 0x89460); sites 0x3D9CA90 -> 0x3E25EF0
+  +0x0  same: mov qword ptr [rsp + 0x18], rbx <== SITE
+  +0x32  old: mov dword ptr [rcx + 0x19ca0], eax            | new: mov dword ptr [rcx + 0x19cb0], eax
+  +0x6D  old: mov qword ptr [rbp + 0x388], rax              | new: mov qword ptr [rbp + 0x390], rax
+  +0x9E  old: movzx r8d, byte ptr [rdx + rbp + 0x1814]      | new: movzx r8d, byte ptr [rdx + rbp + 0x1824]
+  +0xB5  old: mov rax, qword ptr [rdx + rbp + 0x11b0]       | new: mov rax, qword ptr [rdx + rbp + 0x11c0]
+  +0xC9  old: mov byte ptr [rdx + rbp + 0x1814], cl         | new: mov byte ptr [rdx + rbp + 0x1824], cl
+  +0xDF  old: mov byte ptr [rdx + rbp + 0x11b8], r12b       | new: mov byte ptr [rdx + rbp + 0x11c8], r12b
+  +0x116  old: cmp dword ptr [rcx + rbp + 0x1820], eax       | new: cmp dword ptr [rcx + rbp + 0x1830], eax
+  +0x11F  old: mov dword ptr [rcx + rbp + 0x1820], eax       | new: mov dword ptr [rcx + rbp + 0x1830], eax
+  +0x126  old: mov rax, qword ptr [rcx + rbp + 0x11b0]       | new: mov rax, qword ptr [rcx + rbp + 0x11c0]
+  +0x13D  old: mov byte ptr [rcx + rbp + 0x11b8], r12b       | new: mov byte ptr [rcx + rbp + 0x11c8], r12b
+  +0x290  old: mov dword ptr [rbp + rcx*8 + 0x170d4], eax    | new: mov dword ptr [rbp + rcx*8 + 0x170e4], eax
+  +0x297  old: mov rax, qword ptr [rbp + rcx*8 + 0x170b0]    | new: mov rax, qword ptr [rbp + rcx*8 + 0x170c0]
+  +0x2AF  old: mov byte ptr [rbp + rcx*8 + 0x170b8], r12b    | new: mov byte ptr [rbp + rcx*8 + 0x170c8], r12b
+  +0x2B9  old: mov dword ptr [rbp + rcx*8 + 0x170d8], eax    | new: mov dword ptr [rbp + rcx*8 + 0x170e8], eax
+  +0x2C0  old: mov rax, qword ptr [rbp + rcx*8 + 0x170b0]    | new: mov rax, qword ptr [rbp + rcx*8 + 0x170c0]
+  +0x2D8  old: mov byte ptr [rbp + rcx*8 + 0x170b8], r12b    | new: mov byte ptr [rbp + rcx*8 + 0x170c8], r12b
+  +0x305  old: mov rcx, qword ptr [rbp + 0x328]              | new: mov rcx, qword ptr [rbp + 0x330]
+  +0x318  old: mov r9d, dword ptr [rdi + 4]                  | new: mov r8d, dword ptr [rdi + 4]
+  +0x31C  old: movsxd rcx, ebx                               | new: movsxd r9, ebx
+  +0x31F  old: lea r8, [rcx + rcx*2]                         | new: lea rcx, [r9 + r9*2 + 0x327c]
+  +0x323  old: cmp r9d, dword ptr [rbp + r8*8 + 0x193d0]  | new: (no instruction at this offset: stream desynced)
+  +0x32B  old: je 0x143d9ce18  | new: (no instruction at this offset: stream desynced)
+  +0x32D  old: cmp r9d, dword ptr [rax + 0x10]  | new: (no instruction at this offset: stream desynced)
+  +0x331  old: jae 0x143d9cddc  | new: (no instruction at this offset: stream desynced)
+  +0x333  old: mov rax, qword ptr [rax + 8]  | new: (no instruction at this offset: stream desynced)
+  +0x337  old: lea rdx, [r9 + r9*4]  | new: (no instruction at this offset: stream desynced)
+  +0x33B  old: add rdx, rdx  | new: (no instruction at this offset: stream desynced)
+  +0x33E  old: cmp qword ptr [rax + rdx*8 + 0x40], 0  | new: (no instruction at this offset: stream desynced)
+  +0x344  old: jne 0x143d9cddc  | new: (no instruction at this offset: stream desynced)
+  +0x346  old: movzx eax, r12b  | new: (no instruction at this offset: stream desynced)
+  +0x34A  old: jmp 0x143d9cdde  | new: (no instruction at this offset: stream desynced)
+  +0x34C  old: xor al, al  | new: (no instruction at this offset: stream desynced)
+  +0x34E  old: cmp r9d, dword ptr [rbp + r8*8 + 0x193d0]  | new: (no instruction at this offset: stream desynced)
+  +0x356  old: je 0x143d9ce18  | new: (no instruction at this offset: stream desynced)
+  +0x358  old: mov byte ptr [rbp + r8*8 + 0x193d4], al  | new: (no instruction at this offset: stream desynced)
+  +0x360  old: mov rax, qword ptr [rbp + r8*8 + 0x193c0]  | new: (no instruction at this offset: stream desynced)
+  +0x368  old: mov dword ptr [rbp + r8*8 + 0x193d0], r9d  | new: (no instruction at this offset: stream desynced)
+  +0x370  old: test rax, rax  | new: (no instruction at this offset: stream desynced)
+  +0x373  old: je 0x143d9ce10  | new: (no instruction at this offset: stream desynced)
+  +0x375  old: mov rax, qword ptr [rax + 0x18b18]  | new: (no instruction at this offset: stream desynced)
+  +0x37C  old: or qword ptr [rax], 0x10  | new: (no instruction at this offset: stream desynced)
+  +0x380  old: mov byte ptr [rbp + r8*8 + 0x193c8], r12b     | new: or qword ptr [rax], 0x10
+  +0x388  old: inc rbx  | new: (no instruction at this offset: stream desynced)
+  +0x38B  old: add rdi, 8  | new: (no instruction at this offset: stream desynced)
+  +0x38F  old: cmp rbx, 0x36                                 | new: add rdi, 8
+  +0x393  old: jb 0x143d9cd8c                                | new: cmp rbx, 0x36
+  +0x399  old: movss xmm2, dword ptr [rip + 0x1044887]  | new: (no instruction at this offset: stream desynced)
+  +0x3A1  old: lea rdi, [r13 + 0x28d4]  | new: (no instruction at this offset: stream desynced)
+  +0x3A8  old: movss xmm4, dword ptr [rip + 0x104481c]  | new: (no instruction at this offset: stream desynced)
+  +0x3B0  old: mov rdx, rdi  | new: (no instruction at this offset: stream desynced)
+  +0x3B3  old: xor r8d, r8d  | new: (no instruction at this offset: stream desynced)
+  +0x3B6  old: xorps xmm3, xmm3  | new: (no instruction at this offset: stream desynced)
+  +0x3B9  old: cmp byte ptr [rdx], 0  | new: (no instruction at this offset: stream desynced)
+  +0x3BC  old: je 0x143d9ceac  | new: (no instruction at this offset: stream desynced)
+  +0x3BE  old: movss xmm1, dword ptr [rdx + 4]  | new: (no instruction at this offset: stream desynced)
+  +0x3C3  old: movsxd rax, r8d  | new: (no instruction at this offset: stream desynced)
+  +0x3C6  old: lea rcx, [rax + rax*2]  | new: (no instruction at this offset: stream desynced)
+  +0x3CA  old: ucomiss xmm1, dword ptr [rbp + rcx*8 + 0x198e | new: lea rcx, [rax + rax*2]
+  +0x3D2  old: jp 0x143d9ce66  | new: (no instruction at this offset: stream desynced)
+  +0x3D4  old: je 0x143d9ceac  | new: (no instruction at this offset: stream desynced)
+  +0x3D6  old: ucomiss xmm2, xmm1                            | new: jp 0x143e262ca
+  +0x3D9  old: jp 0x143d9ce72  | new: (no instruction at this offset: stream desynced)
+  +0x3DB  old: jne 0x143d9ce72  | new: (no instruction at this offset: stream desynced)
+  +0x3DD  old: movaps xmm0, xmm2                             | new: jp 0x143e262d6
+  +0x3E0  old: jmp 0x143d9ce83  | new: (no instruction at this offset: stream desynced)
+  +0x3E2  old: comiss xmm3, xmm1  | new: (no instruction at this offset: stream desynced)
+  +0x3E5  old: jbe 0x143d9ce7c  | new: (no instruction at this offset: stream desynced)
+  +0x3E7  old: movaps xmm0, xmm3  | new: (no instruction at this offset: stream desynced)
+  +0x3EA  old: jmp 0x143d9ce83  | new: (no instruction at this offset: stream desynced)
+  +0x3EC  old: movaps xmm0, xmm4  | new: (no instruction at this offset: stream desynced)
+  +0x3EF  old: minss xmm0, xmm1  | new: (no instruction at this offset: stream desynced)
+  +0x3F3  old: mov rax, qword ptr [rbp + rcx*8 + 0x198d0]    | new: minss xmm0, xmm1
+  +0x3FB  old: movss dword ptr [rbp + rcx*8 + 0x198e4], xmm0  | new: (no instruction at this offset: stream desynced)
+  +0x404  old: test rax, rax  | new: (no instruction at this offset: stream desynced)
+  +0x407  old: je 0x143d9cea4  | new: (no instruction at this offset: stream desynced)
+  +0x409  old: mov rax, qword ptr [rax + 0x18b18]  | new: (no instruction at this offset: stream desynced)
+  +0x410  old: or qword ptr [rax], 0x20  | new: (no instruction at this offset: stream desynced)
+  +0x414  old: mov byte ptr [rbp + rcx*8 + 0x198d8], r12b    | new: or qword ptr [rax], 0x20
+  +0x41C  old: inc r8  | new: (no instruction at this offset: stream desynced)
+  +0x41F  old: add rdx, 8  | new: (no instruction at this offset: stream desynced)
+  +0x423  old: cmp r8, 4                                     | new: add rdx, 8
+  +0x427  old: jb 0x143d9ce49                                | new: cmp r8, 4
+  +0x429  old: lea rbx, [r13 + 0x28f8]  | new: (no instruction at this offset: stream desynced)
+  +0x430  old: xor r15d, r15d  | new: (no instruction at this offset: stream desynced)
+  +0x433  old: mov r13, rbx  | new: (no instruction at this offset: stream desynced)
+  +0x436  old: cmp byte ptr [r13], 0  | new: (no instruction at this offset: stream desynced)
+  +0x43B  old: je 0x143d9d06b  | new: (no instruction at this offset: stream desynced)
+  +0x441  old: mov r8, qword ptr [rbp + 0x328]  | new: (no instruction at this offset: stream desynced)
+  +0x448  old: xor edx, edx  | new: (no instruction at this offset: stream desynced)
+  +0x44A  old: imul eax, r15d, 0x1001  | new: (no instruction at this offset: stream desynced)
+  +0x451  old: mov ecx, eax  | new: (no instruction at this offset: stream desynced)
+  +0x453  old: shr ecx, 0x16  | new: (no instruction at this offset: stream desynced)
+  +0x456  old: xor ecx, eax  | new: (no instruction at this offset: stream desynced)
+  +0x458  old: imul eax, ecx, 0x11  | new: (no instruction at this offset: stream desynced)
+  +0x45B  old: mov ecx, eax  | new: (no instruction at this offset: stream desynced)
+  +0x45D  old: shr ecx, 9  | new: (no instruction at this offset: stream desynced)
+  +0x460  old: xor ecx, eax  | new: (no instruction at this offset: stream desynced)
+  +0x462  old: imul eax, ecx, 0x401  | new: (no instruction at this offset: stream desynced)
+  +0x468  old: mov ecx, eax  | new: (no instruction at this offset: stream desynced)
+  +0x46A  old: shr ecx, 2  | new: (no instruction at this offset: stream desynced)
+  +0x46D  old: xor ecx, eax  | new: (no instruction at this offset: stream desynced)
+  +0x46F  old: imul eax, ecx, 0x81  | new: (no instruction at this offset: stream desynced)
+  +0x475  old: mov ecx, eax  | new: (no instruction at this offset: stream desynced)
+  +0x477  old: shr rax, 0xc  | new: (no instruction at this offset: stream desynced)
+  +0x47B  old: xor rax, rcx                                  | new: shr rax, 0xc
+  +0x47E  old: div qword ptr [r8 + 0x140]  | new: (no instruction at this offset: stream desynced)
+  +0x485  old: mov rax, qword ptr [r8 + 0x138]  | new: (no instruction at this offset: stream desynced)
+  +0x48C  old: lea rcx, [rax + rdx*8]  | new: (no instruction at this offset: stream desynced)
+  +0x490  old: mov rax, qword ptr [rax + rdx*8]              | new: lea rcx, [rax + rdx*8]
+  +0x494  old: cmp rax, rcx                                  | new: mov rax, qword ptr [rax + rdx*8]
+  +0x497  old: je 0x143d9cf3e  | new: (no instruction at this offset: stream desynced)
+  +0x499  old: nop dword ptr [rax]  | new: (no instruction at this offset: stream desynced)
+  +0x4B8  old: mov rax, qword ptr [rbp + 0x19cd0]            | new: mov rax, qword ptr [rbp + 0x19ce0]
+  +0x555  old: lea rcx, [rbp + 0x19cd0]                      | new: lea rcx, [rbp + 0x19ce0]
+  +0x5D1  old: lea rcx, [rbp + 0x19cd0]                      | new: lea rcx, [rbp + 0x19ce0]
+  +0x5EC  old: test byte ptr [rbp + 0x321], 0x40             | new: test byte ptr [rbp + 0x329], 0x40
+  +0x5FC  old: test byte ptr [rbp + 0x320], 0x11             | new: test byte ptr [rbp + 0x328], 0x11
+  +0x610  old: call qword ptr [rax + 0x180]                  | new: call qword ptr [rax + 0x178]
+== unit 0x3DA4A00 -> 0x3E2DE60 len 31 (delta 0x89460); sites 0x3DA4A00 -> 0x3E2DE60
+  +0x0  same: mov rax, rsp <== SITE
+  +0xF  old: test byte ptr [rcx + 0x323], 4                | new: test byte ptr [rcx + 0x32b], 2
+== unit 0x3DA4C71 -> 0x3E2E0D1 len 637 (delta 0x89460); sites 0x3DA4E62 -> 0x3E2E2C2
+  +0x2B  old: mov edx, dword ptr [rbx + 0x19e30]            | new: mov edx, dword ptr [rbx + 0x19e40]
+  +0x1F1  same: jmp 0x143da4e6c <== SITE
+== unit 0x3DA58A0 -> 0x3E2ED00 len 123 (delta 0x89460); sites 0x3DA58A0 -> 0x3E2ED00
+  +0x0  same: mov qword ptr [rsp + 0x10], rdx <== SITE
+  +0x10  old: and byte ptr [rcx + 0x323], 0xfb              | new: and byte ptr [rcx + 0x32b], 0xfd
+  +0x17  old: lea rax, [rcx + 0x17a8]                       | new: lea rax, [rcx + 0x17b8]
+  +0x69  old: and byte ptr [rdi + 0x322], 0xfe              | new: and byte ptr [rdi + 0x32a], 0xfe
+== unit 0x3DA595C -> 0x3E2EDBC len 1346 (delta 0x89460); sites 0x3DA5A0C, 0x3DA5D75, 0x3DA5D9A, 0x3DA5DDD, 0x3DA5DE7, 0x3DA5E18 -> 0x3E2EE6C, 0x3E2F1D5, 0x3E2F1FA, 0x3E2F23D, 0x3E2F247, 0x3E2F278
+  +0xA0  old: movzx eax, byte ptr [rdi + 0x320]             | new: movzx eax, byte ptr [rdi + 0x328]
+  +0xB0  same: shr esi, 0x13 <== SITE
+  +0xF6  old: test byte ptr [rdi + 0x321], 0x10             | new: test byte ptr [rdi + 0x329], 0x10
+  +0x12B  old: test byte ptr [rdi + 0x322], 0x10             | new: test byte ptr [rdi + 0x32a], 0x10
+  +0x140  old: cmp qword ptr [rdi + 0x370], 0                | new: cmp qword ptr [rdi + 0x378], 0
+  +0x1C6  old: and byte ptr [rdi + 0x322], 0xfe              | new: and byte ptr [rdi + 0x32a], 0xfe
+  +0x1CD  old: or byte ptr [rdi + 0x322], bl                 | new: or byte ptr [rdi + 0x32a], bl
+  +0x300  old: test byte ptr [rdi + 0x320], 0x20             | new: test byte ptr [rdi + 0x328], 0x20
+  +0x30D  old: cmp byte ptr [rdi + 0x530], 0                 | new: cmp byte ptr [rdi + 0x540], 0
+  +0x327  old: cmp byte ptr [rdi + 0x660], 0                 | new: cmp byte ptr [rdi + 0x670], 0
+  +0x334  old: cmp byte ptr [rdi + 0x5d0], 0                 | new: cmp byte ptr [rdi + 0x5e0], 0
+  +0x340  old: cmp byte ptr [rdi + 0x3a0], 0                 | new: cmp byte ptr [rdi + 0x3a8], 0
+  +0x35A  old: cmp byte ptr [rdi + 0x498], 0                 | new: cmp byte ptr [rdi + 0x4a8], 0
+  +0x367  old: movzx eax, byte ptr [rdi + 0x4c0]             | new: movzx eax, byte ptr [rdi + 0x4d0]
+  +0x37A  old: movss xmm0, dword ptr [rdi + 0x4c4]           | new: movss xmm0, dword ptr [rdi + 0x4d4]
+  +0x398  old: comiss xmm7, dword ptr [rdi + 0x4c4]          | new: comiss xmm7, dword ptr [rdi + 0x4d4]
+  +0x3A7  old: cmp byte ptr [rdi + 0x498], 0                 | new: cmp byte ptr [rdi + 0x4a8], 0
+  +0x3B5  old: movzx eax, byte ptr [rdi + 0x4c0]             | new: movzx eax, byte ptr [rdi + 0x4d0]
+  +0x3C4  old: movss xmm0, dword ptr [rdi + 0x4c4]           | new: movss xmm0, dword ptr [rdi + 0x4d4]
+  +0x3D5  old: comiss xmm7, dword ptr [rdi + 0x4c4]          | new: comiss xmm7, dword ptr [rdi + 0x4d4]
+  +0x3E9  old: movzx ecx, byte ptr [rdi + 0x4c0]             | new: movzx ecx, byte ptr [rdi + 0x4d0]
+  +0x419  old: lea rbx, [rdi + 0x11b0]                       | new: lea rbx, [rdi + 0x11c0] <== SITE
+  +0x43E  same: mov ecx, dword ptr [rbx + 0x670] <== SITE
+  +0x481  same: test dword ptr [rbp + 0x688], 0x1030 <== SITE
+  +0x48B  same: je 0x143da5e24 <== SITE
+  +0x48D  old: or byte ptr [rdi + 0x323], 4                  | new: or byte ptr [rdi + 0x32b], 2
+  +0x4BC  same: or qword ptr [r14 + rbx], rax <== SITE
+== unit 0x3DDCAC0 -> 0x3E65FE0 len 2684 (delta 0x89520); sites 0x3DDCAC0 -> 0x3E65FE0
+  +0x0  same: mov rax, rsp <== SITE
+  +0x21  old: mov rax, qword ptr [rcx + 0x19cc8]            | new: mov rax, qword ptr [rcx + 0x19cd8]
+  +0x2C  old: mov rbx, qword ptr [rcx + 0x1178]             | new: mov rbx, qword ptr [rcx + 0x1188]
+  +0xB6  old: mov qword ptr [rbp + 0x338], rcx              | new: mov qword ptr [rbp + 0x340], rcx
+  +0xDD  old: mov edi, dword ptr [rax + rbp + 0x1818]       | new: mov edi, dword ptr [rax + rbp + 0x1828]
+  +0xE4  old: lea r14, [rax + rbp + 0x11b0]                 | new: lea r14, [rax + rbp + 0x11c0]
+  +0x118  old: mov rcx, qword ptr [rbp + 0x328]              | new: mov rcx, qword ptr [rbp + 0x330]
+  +0x150  old: mov rax, qword ptr [rbp + 0x19cd0]            | new: mov rax, qword ptr [rbp + 0x19ce0]
+  +0x179  old: lea rcx, [rbp + 0x19cd0]                      | new: lea rcx, [rbp + 0x19ce0]
+  +0x228  old: cmp byte ptr [rbp + 0x530], 0                 | new: cmp byte ptr [rbp + 0x540], 0
+  +0x237  old: cmp byte ptr [rbp + 0x498], 0                 | new: cmp byte ptr [rbp + 0x4a8], 0
+  +0x25C  old: cmp byte ptr [rbp + 0x3a0], 0                 | new: cmp byte ptr [rbp + 0x3a8], 0
+  +0x2E4  old: mov rax, qword ptr [rbp + 0x19cd0]            | new: mov rax, qword ptr [rbp + 0x19ce0]
+  +0x313  old: lea rcx, [rbp + 0x19cd0]                      | new: lea rcx, [rbp + 0x19ce0]
+  +0x337  old: movzx eax, byte ptr [rbp + 0x320]             | new: movzx eax, byte ptr [rbp + 0x328]
+  +0x344  old: mov rdx, qword ptr [rbp + 0x490]              | new: mov rdx, qword ptr [rbp + 0x4a0]
+  +0x35D  old: mov rcx, qword ptr [rbp + 0x448]              | new: mov rcx, qword ptr [rbp + 0x458]
+  +0x4BA  old: mov rsi, qword ptr [rax + rbp + 0x17c0]       | new: mov rsi, qword ptr [rax + rbp + 0x17d0]
+  +0x4FB  old: movzx eax, byte ptr [r8 + rax + 0x3ddd518]    | new: movzx eax, byte ptr [r8 + rax + 0x3e66a38]
+  +0x504  old: mov ecx, dword ptr [r8 + rax*4 + 0x3ddd510]   | new: mov ecx, dword ptr [r8 + rax*4 + 0x3e66a30]
+  +0x511  old: movzx edx, byte ptr [rbp + 0x321]             | new: movzx edx, byte ptr [rbp + 0x329]
+  +0x528  old: mov rdx, qword ptr [rbp + 0x340]              | new: mov rdx, qword ptr [rbp + 0x348]
+  +0x581  old: lea rdx, [rbp + 0x3a8]                        | new: lea rdx, [rbp + 0x3b0]
+  +0x590  old: mov rcx, qword ptr [rbp + 0x390]              | new: mov rcx, qword ptr [rbp + 0x398]
+  +0x5C4  old: movzx eax, byte ptr [rbp + 0x320]             | new: movzx eax, byte ptr [rbp + 0x328]
+  +0x5D5  old: mov rdx, qword ptr [rbp + 0x490]              | new: mov rdx, qword ptr [rbp + 0x4a0]
+  +0x5F2  old: mov rcx, qword ptr [rbp + 0x448]              | new: mov rcx, qword ptr [rbp + 0x458]
+  +0x626  old: mov rdx, qword ptr [rbp + 0x480]              | new: mov rdx, qword ptr [rbp + 0x490]
+  +0x63B  old: cmp qword ptr [rbp + 0x488], 0                | new: cmp qword ptr [rbp + 0x498], 0
+  +0x676  old: mov r10d, dword ptr [rbp + 0x478]             | new: mov r10d, dword ptr [rbp + 0x488]
+  +0x68D  old: mov rcx, qword ptr [rbp + 0x470]              | new: mov rcx, qword ptr [rbp + 0x480]
+  +0x6BD  old: mov rax, qword ptr [rbp + 0x468]              | new: mov rax, qword ptr [rbp + 0x478]
+  +0x6C6  old: mov rax, qword ptr [rbp + 0x460]              | new: mov rax, qword ptr [rbp + 0x470]
+  +0x6D7  old: mov rcx, qword ptr [rbp + 0x480]              | new: mov rcx, qword ptr [rbp + 0x490]
+  +0x6F1  old: mov rdx, qword ptr [rbp + 0x480]              | new: mov rdx, qword ptr [rbp + 0x490]
+  +0x700  old: mov rdx, qword ptr [rbp + 0x488]              | new: mov rdx, qword ptr [rbp + 0x498]
+  +0x70F  old: mov rcx, qword ptr [rbp + 0x448]              | new: mov rcx, qword ptr [rbp + 0x458]
+  +0x725  old: mov rdx, qword ptr [rbp + 0x538]              | new: mov rdx, qword ptr [rbp + 0x548]
+  +0x763  old: mov rcx, qword ptr [rbp + 0x538]              | new: mov rcx, qword ptr [rbp + 0x548]
+  +0x774  old: mov rax, qword ptr [rbp + 0x528]              | new: mov rax, qword ptr [rbp + 0x538]
+  +0x78F  old: mov rdx, qword ptr [rbp + 0x538]              | new: mov rdx, qword ptr [rbp + 0x548]
+  +0x79E  old: lea rdx, [rbp + 0x540]                        | new: lea rdx, [rbp + 0x550]
+  +0x7AD  old: lea rdx, [rbp + 0xc20]                        | new: lea rdx, [rbp + 0xc30]
+  +0x7BC  old: mov rcx, qword ptr [rbp + 0x520]              | new: mov rcx, qword ptr [rbp + 0x530]
+  +0x7F0  old: mov rax, qword ptr [rbp + 0x328]              | new: mov rax, qword ptr [rbp + 0x330]
+  +0x809  old: mov r10d, dword ptr [rbp + 0x334]             | new: mov r10d, dword ptr [rbp + 0x33c]
+  +0x838  old: lea rcx, [rbp + 0x170b8]                      | new: lea rcx, [rbp + 0x170c8]
+  +0x89F  old: mov rax, qword ptr [rbp + 0x19cd0]            | new: mov rax, qword ptr [rbp + 0x19ce0]
+  +0x8C8  old: lea rcx, [rbp + 0x19cd0]                      | new: lea rcx, [rbp + 0x19ce0]
+  +0x8E0  old: mov r8, qword ptr [rbp + 0x328]               | new: mov r8, qword ptr [rbp + 0x330]
+  +0x98A  old: mov rax, qword ptr [rbp + 0x19cd0]            | new: mov rax, qword ptr [rbp + 0x19ce0]
+  +0x9B1  old: lea rcx, [rbp + 0x19cd0]                      | new: lea rcx, [rbp + 0x19ce0]
+  +0x9D9  old: mov rax, qword ptr [rbp + 0x19cd0]            | new: mov rax, qword ptr [rbp + 0x19ce0]
+  +0xA00  old: lea rcx, [rbp + 0x19cd0]                      | new: lea rcx, [rbp + 0x19ce0]
+  +0xA50  old: ror edi, 1                                    | new: int1 
+  +0xA52  old: fld qword ptr [rbx]  | new: (no instruction at this offset: stream desynced)
+  +0xA54  old: fmulp st(7)  | new: (no instruction at this offset: stream desynced)
+  +0xA56  old: fld qword ptr [rbx]  | new: (no instruction at this offset: stream desynced)
+  +0xA58  old: add byte ptr [rcx], al  | new: (no instruction at this offset: stream desynced)
+  +0xA5A  old: add byte ptr [rcx], al  | new: (no instruction at this offset: stream desynced)
+  +0xA5C  old: add byte ptr [rax], al  | new: (no instruction at this offset: stream desynced)
+  +0xA5E  old: add byte ptr [rcx], al  | new: (no instruction at this offset: stream desynced)
+  +0xA60  old: add dword ptr [rcx], eax  | new: (no instruction at this offset: stream desynced)
+  +0xA62  old: add byte ptr [rax], al  | new: (no instruction at this offset: stream desynced)
+  +0xA64  old: add byte ptr [rcx], al  | new: (no instruction at this offset: stream desynced)
+  +0xA66  old: add dword ptr [rcx], eax  | new: (no instruction at this offset: stream desynced)
+  +0xA68  old: add byte ptr [rax], al  | new: (no instruction at this offset: stream desynced)
+  +0xA6A  old: add byte ptr [rax], al  | new: (no instruction at this offset: stream desynced)
+  +0xA6C  old: add byte ptr [rax], al  | new: (no instruction at this offset: stream desynced)
+  +0xA6E  old: add byte ptr [rax], al  | new: (no instruction at this offset: stream desynced)
+  +0xA70  old: add byte ptr [rax], al  | new: (no instruction at this offset: stream desynced)
+  +0xA72  old: add dword ptr [rcx], eax  | new: (no instruction at this offset: stream desynced)
+  +0xA74  old: add dword ptr [rcx], eax  | new: (no instruction at this offset: stream desynced)
+  +0xA76  old: add dword ptr [rax], eax  | new: (no instruction at this offset: stream desynced)
+  +0xA78  old: add dword ptr [rax], eax  | new: (no instruction at this offset: stream desynced)
+  +0xA7A  old: add byte ptr [rax], al  | new: (no instruction at this offset: stream desynced)
+== unit 0x430EF00 -> 0x4399B00 len 854 (delta 0x8AC00); sites 0x430EFE0 -> 0x4399BE0
+  +0xDD  same: mov eax, dword ptr [rip + 0x1c443b9] <== SITE
+== unit 0x4311C00 -> 0x439C820 len 553 (delta 0x8AC20); sites 0x4311CA0, 0x4311DEC -> 0x439C8C0, 0x439CA0C
+  +0x9C  same: jne 0x144311f6f <== SITE
+  +0x1EC  same: call 0x14288d1c0 <== SITE
+== unit 0x431DCA7 -> 0x43A88A7 len 206 (delta 0x8AC00); sites 0x431DCE0 -> 0x43A88E0
+  +0xC  old: lea rdx, [rdi + 0x350]                        | new: lea rdx, [rdi + 0x378]
+  +0x1B  old: cmp al, byte ptr [rdi + 0x3d2]                | new: cmp al, byte ptr [rdi + 0x3f2]
+  +0x39  same: jne 0x14431dceb <== SITE
+  +0x90  old: movss xmm0, dword ptr [rdi + 0x46c]           | new: movss xmm0, dword ptr [rdi + 0x48c]
+== unit 0x431DECA -> 0x43A8ACA len 49 (delta 0x8AC00); sites 0x431DECA -> 0x43A8ACA
+  +0x0  old: mov rax, qword ptr [rdi + 0x348]              | new: mov rax, qword ptr [rdi + 0x370] <== SITE
+== unit 0x4322FD0 -> 0x43ADBD0 len 492 (delta 0x8AC00); sites 0x4323040 -> 0x43ADC40
+  +0x6C  same: lea r8, [rsp + 0x40] <== SITE
+== unit 0x43265F0 -> 0x43B11F0 len 21 (delta 0x8AC00); sites 0x43265F0 -> 0x43B11F0
+  +0x0  old: mov rax, qword ptr [rcx + 0x2f0]              | new: mov rax, qword ptr [rcx + 0x318] <== SITE
+== unit 0x4327EC0 -> 0x43B2AC0 len 29 (delta 0x8AC00); sites 0x4327EC0 -> 0x43B2AC0
+  +0x0  old: cmp dword ptr [rcx + 0x328], 4                | new: cmp dword ptr [rcx + 0x350], 4 <== SITE
+  +0x9  old: mov rax, qword ptr [rcx + 0x2f0]              | new: mov rax, qword ptr [rcx + 0x318]
+== unit 0x43280C0 -> 0x43B2CC0 len 42 (delta 0x8AC00); sites 0x43280C0 -> 0x43B2CC0
+  +0x0  old: cmp dword ptr [rcx + 0x328], 4                | new: cmp dword ptr [rcx + 0x350], 4 <== SITE
+  +0x11  old: mov rax, qword ptr [rcx + 0x2f0]              | new: mov rax, qword ptr [rcx + 0x318]
+== unit 0x43FFDA0 -> 0x448AD40 len 3516 (delta 0x8AFA0); sites 0x4400000 -> 0x448AFA0
+  +0x5B  old: mov ecx, dword ptr [rdx + rax*4 + 0x4400b40]  | new: mov ecx, dword ptr [rdx + rax*4 + 0x448bae0]
+  +0x25F  same: mov qword ptr [rsi + 0x360], rbx <== SITE
+  +0xDA0  old: or edi, esi                                   | new: stosd dword ptr [rdi], eax
+== unit 0x454F520 -> 0x45DD160 len 169 (delta 0x8DC40); sites 0x454F520 -> 0x45DD160
+  +0x0  same: push rsi <== SITE
+== unit 0x4DB49F0 -> 0x4E5DA80 len 44 (delta 0xA9090); sites 0x4DB4A00 -> 0x4E5DA90
+  +0xD  same: mov rax, qword ptr [rip + 0x1291a2c] <== SITE
+== not same-length (need a hand look)
+  0x59B250 len 2359 -> 2367 at 0x59C63B | gap-interpolated; 24B at T: 15 differ
+  0x42B71F0 len 787 -> 798 at 0x4341D6C | gap-same-size; 24B at T: 3 differ

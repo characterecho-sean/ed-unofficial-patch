@@ -812,7 +812,7 @@ template<bool SkipNoClaims> inline void invalidateDictionaryImpl(uintptr_t dicti
     }catch(...){fail();}
 }
 inline void invalidateDictionary(uintptr_t dictionary) noexcept {invalidateDictionaryImpl<true>(dictionary);}
-// 43513A0: full eight-item nodes splice at the HEAD, preserving a nonempty
+// 43DC000: full eight-item nodes splice at the HEAD, preserving a nonempty
 // destination tail; partial nodes fill the
 // destination tail, then shift any remainder within their original node.
 // Claims are staged before ALL source slots/overwritten destinations clear.

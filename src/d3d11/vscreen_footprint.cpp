@@ -52,12 +52,12 @@ constexpr double kPersistDelta = 0.002;      // a relative change in the stored 
 
 // The staging buffer's layout: the four sources, packed.
 constexpr uint32_t kOffModel = 0, kBytesModel = 48;     // cb0 rows 9..11: three float4
-constexpr uint32_t kOffClip = 48, kBytesClip = 64;      // cb1 rows 270..273: four float4 (the clip matrix's columns)
+constexpr uint32_t kOffClip = 48, kBytesClip = 64;      // cb1 rows 269..272: four float4 (the clip matrix's columns)
 constexpr uint32_t kOffVerts = 112, kBytesVerts = 80;   // the quad's four vertices, 20 bytes each: float3 position, float2 UV
 constexpr uint32_t kOffSize = 192, kBytesSize = 8;      // the per-instance SIZE float2
 constexpr uint32_t kStagingBytes = 256;
 constexpr uint32_t kVertexStride = 20, kSizeStride = 8;
-constexpr uint32_t kModelRowFirst = 9, kClipRowFirst = 270;   // composite-vs.asm: dp4 cb0[9..11], mul cb1[270..273]
+constexpr uint32_t kModelRowFirst = 9, kClipRowFirst = 269;   // composite-vs.asm: dp4 cb0[9..11], mul cb1[269..272] (270..273 on build 334925)
 
 enum SkipWhy : uint32_t {
     kSkipCb0, kSkipCb1, kSkipCbSmall, kSkipVb0, kSkipVbSmall, kSkipSize, kSkipDevice, kSkipMap, kSkipCorners, kSkipImplausible,

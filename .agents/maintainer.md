@@ -35,9 +35,12 @@ repository. External contributors in a fork use
     checks. It merges only by merge commit.
   - Only the maintainer can update `main` or create, move or delete `v*` tags.
   - Nobody can force-push or delete either branch.
-- **Maintainer work: branch, commit, merge into `development`, push.** The
-  maintainer's admin bypass skips the pull request. The full local build is
-  the validation, and no CI runs on the push.
+- **Maintainer work: branch, commit, merge into `development`, push, clean
+  up.** Name new work branches `<type>/<area>/<slug>` per
+  [CONTRIBUTING.md](../CONTRIBUTING.md). The maintainer's admin bypass skips
+  the pull request. The full local build is the validation, and no CI runs on
+  the push. Once the push lands on `origin/development`, remove the worktree
+  and delete the merged branch per [build-and-tools.md](build-and-tools.md).
 - **Merge with `git merge --no-ff -F <file> <branch>`** (never fast-forward or
   squash a work branch). This keeps one commit per branch on `git log
   --first-parent`, enables `git bisect start --first-parent` (each step can
@@ -59,9 +62,11 @@ repository. External contributors in a fork use
   of `development`, with the same `--first-parent` history, and always equals
   the latest published release, which is what the site and wiki deploy from.
 - **Hotfix while `development` holds unreleased work:** branch
-  `codex/release-X.Y.Z` from the last release tag; release.yml builds every
-  push to it. Fix there, release from it as below (tag on that branch, promote
-  `main` to the tag), then merge the branch into `development` with `--no-ff`.
+  `codex/release-X.Y.Z` from the last release tag (the existing workflow-bound
+  release exception; ordinary work branches use `<type>/<area>/<slug>`);
+  release.yml builds every push to it. Fix there, release from it as below (tag
+  on that branch, promote `main` to the tag), then merge the branch into
+  `development` with `--no-ff`.
 - **Checking a branch flight log from `development`:** the log records the
   branch commit, not the merge commit, so pass `--expect-build <branch
   commit>` instead of `HEAD`.

@@ -291,7 +291,7 @@ inline bool pose(Read read, void* context, uintptr_t state, float out[16]) noexc
 inline uintptr_t rva(uintptr_t address, uintptr_t base, uintptr_t imageSize) noexcept {
     return address >= base && address - base < imageSize ? address - base : 0;
 }
-// The game addresses the decoder compares with (issue 124, src\common\game_build.h): kGameRvas holds them as build 334925's RVAs, a
+// The game addresses the decoder compares with (issue 124, src\common\game_build.h): kGameRvas holds them as build 337337's RVAs, a
 // Game in the running image, absolute. The glue (flat_stationary_camera_capture.cpp) fills each with base + gameRva(its RVA) once, a
 // rig with base + the RVA; a pure header does not resolve. 0 is an address the resolver did not find, and found() false: the capture
 // does not arm.
@@ -302,12 +302,12 @@ enum GameAddress : unsigned {
     kGameAddresses = kPlacedProviders + 16
 };
 constexpr uint32_t kGameRvas[kGameAddresses] = {
-    0x5189070, 0x5189078, 0x5189370, 0x5189A18, 0x5189A90,
-    0x8BEA20, 0x108BE80, 0x5294E0, 0x108BA2C, 0x518CF88, 0x518CF18,
-    0x51275F8,0x489C994, 0x5127968,0x1F2410,
-    0x530E500,0x5294E0, 0x53584E8,0x30BBBC0,
-    0x5375518,0xF83630, 0x553B830,0x5CB2F0,
-    0x553DAC8,0x3CBC010, 0x553DF60,0xF8E0A0
+    0x5239630, 0x5239638, 0x5239930, 0x5239FD8, 0x523A050,
+    0x8C1900, 0x10B6E20, 0x52A5C0, 0x10B69CC, 0x523D548, 0x523D4D8,
+    0x51D62D8,0x494A214, 0x51D6648,0x1F3AF0,
+    0x53C0D30,0x52A5C0, 0x540C068,0x311BBE0,
+    0x5429F68,0xFADEE0, 0x55F3458,0x5CD9F0,
+    0x55F56F0,0x3D45470, 0x55F5B80,0xFB7AE0
 };
 struct Game {
     uintptr_t at[kGameAddresses] = {};

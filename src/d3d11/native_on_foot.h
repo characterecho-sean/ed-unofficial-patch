@@ -1,7 +1,7 @@
 #pragma once
 // Native on-foot VR, flight F0 (docs\design-native-onfoot-vr-2026-10-13.md; the decisions are native_on_foot_core.h).
 //
-// THE HOOK (VR profile only). A CodeHook on the game's render-mode setter (EliteDangerous64.exe+0x2874920, build 334925), installed
+// THE HOOK (VR profile only). A CodeHook on the game's render-mode setter (EliteDangerous64.exe+0x28BA540, build 337337), installed
 // by the first frame boundary of the VR profile (F190: a session that starts flat waits, and installs on the first VR frame after a live
 // switch, taking the game's mode from Settings.xml because the setter call for the switch has already passed). It is installed whether or
 // not fix.native_on_foot is on, so every natural mode request is logged. An
@@ -20,7 +20,7 @@
 // never substitutes under gate, so the flag is not set by it.
 //
 // THE METHOD (F2, TEMPORARY A/B). fix.native_on_foot_method, swap or gate, default gate, live. swap: the setter substitutes (F0). gate: no
-// substitution; while the key is on and a game session is live EDVR holds the byte at EliteDangerous64.exe+0x5E85B8A at 0, so the game's own
+// substitution; while the key is on and a game session is live EDVR holds the byte at EliteDangerous64.exe+0x5F4AE26 at 0, so the game's own
 // requester asks for HMD. Goes away when the arc picks one.
 //
 // THE BODY (F2). While the flag is set, nativeOnFootHooksBody(...) runs the avatar hooks' fade and head-part code (native_on_foot_hooks.h) for the local avatar, once a
@@ -376,7 +376,7 @@ inline std::atomic<uint32_t> g_nativeLastEffective{0};
 
 // F44 (TEMPORARY instrument, fix.native_on_foot_marker_probe, default off; draw_record_tag.h): measure only. The marker post tags each world
 // marker's t' (low mantissa bits); the Map/Unmap tees find the tagged record in the HUD's t33 pool; the draw tee (F46: the on-foot HUD draws,
-// the marker composite B10B032BDFD46700 and the world pool draws only) names the marker composite draw that reads it and each eye's world view,
+// the marker composite 40A7736ED56EF38F and the world pool draws only) names the marker composite draw that reads it and each eye's world view,
 // read back from GPU copies, and sets the marker's NDC against P's per eye. Nothing drawn changes. The frame thread publishes the key
 // (readKey); every tee asks nativeOnFootMarkerProbeLive() first: two relaxed loads.
 inline std::atomic<bool> g_nativeOnFootMarkerProbeKey{false};
@@ -408,15 +408,14 @@ inline bool nativeOnFootTeeFast(uint64_t vs) {
 // 'D' Draw and 'I' DrawIndexed with one instance from 0, 'Y' and 'Z' the indirect ones, whose instance range is not readable here).
 // F67d: and the draw's own range (the vertex or index count per instance, the first vertex or index, the base vertex), for the icon mesh; 0 count for
 // the indirect ones.
-void nativeOnFootMarkerProbeMap(ID3D11Resource* resource, void* data, int mapType,
-                                bool bufferDescKnown = false, uint32_t bufferBytes = 0, uint32_t bufferStride = 0);
+void nativeOnFootMarkerProbeMap(ID3D11Resource* resource, void* data, int mapType);
 void nativeOnFootMarkerProbeUnmap(const ID3D11Resource* resource);
 void nativeOnFootMarkerProbeDraw(ID3D11DeviceContext* ctx, uint32_t instances, uint32_t startInstance, char kind, uint32_t count = 0, uint32_t start = 0,
                                  int32_t base = 0);
 // F47: the game's UpdateSubresource of a buffer (owner context, before the real call): the marker composite's b0 CPU shadow takes the write.
 // `boxed` with [left, right) the byte range the data covers; otherwise the whole buffer from data.
 void nativeOnFootMarkerProbeUpdate(const ID3D11Resource* resource, const void* data, bool boxed, uint32_t left, uint32_t right);
-// F152: a Copy into a buffer on the owner context (CopyResource, CopySubresourceRegion, CopyStructureCount): a scene constants buffer whose rows 270..275 native on foot shadows
+// F152: a Copy into a buffer on the owner context (CopyResource, CopySubresourceRegion, CopyStructureCount): a scene constants buffer whose rows 269..274 native on foot shadows
 // loses them until its next Map and Unmap.
 void nativeOnFootCb1Copied(const ID3D11Resource* resource);
 // vScreen's shutdown: the staging buffers (and F47's private constant buffers).

@@ -22,8 +22,8 @@
 namespace edvr {
 namespace {
 
-// Where the viewpoint lives in the game's memory: the game's 5376-byte scene
-// constant buffer, the camera origin at float 1100. Build-specific -- the engine
+// Where the viewpoint lives in the game's memory: the game's 5360-byte scene
+// constant buffer, the camera origin at float 1096 (5376 and 1100 on build 334925). Build-specific -- the engine
 // fix arms only for the game build it was made for -- so these are the engine
 // fix's own constants (they used to be two ini keys, removed 2026-10-14: nobody
 // had a reason to move them, and a wrong pair only switched the hold off).
@@ -87,7 +87,7 @@ void glitchFrameNoteEngineFix(bool armed) {
 // glitchFrameObserve, so "armed" means the tap can deliver. It reaches the
 // engine module only when the buffer is observed (size nonzero and the position
 // offset inside it -- install below), Map nominates that buffer by size
-// (kBufferBytes == the engine's 5376-byte scene CB), and the position passes the
+// (kBufferBytes == the engine's 5360-byte scene CB), and the position passes the
 // finite check per fill. This answers the static part.
 bool glitchFrameEngineTapAvailable(char* why, size_t whySize) {
     State* s = g_state;

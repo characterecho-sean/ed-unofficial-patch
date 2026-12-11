@@ -1,5 +1,5 @@
 // The VR Galaxy Map's replacement shaders (src\d3d11\galaxy_map_vs.h) on a WARP device with the D3D debug layer, through stream output:
-//   G1 the icons' transcription (C31238331D8AC3D4, and 12382D2EA45E9632 with its b2 uv) against the formula in that header, on every class of record: the UI frame's, the
+//   G1 the icons' transcription (9B1195D037242B7A, and F576B509683F05FC with its b2 uv) against the formula in that header, on every class of record: the UI frame's, the
 //      quads flat on the galactic plane, the identity quaternion, and the map's records that face along the ray; both position encodings and a bone-indexed record
 //   G2 every map quad fixed in the world: the same record with the eye turned (0.5 rad of yaw, 0.2 rad of pitch about the eye's position) or moved 0.5 units sideways gives the same world position at
 //      every corner, for a facing icon, a label, an identity-quaternion triangle spanned by b, and a ring
@@ -143,7 +143,7 @@ static_assert(sizeof(Rec) == 336 && sizeof(Bone) == 48, "the structured buffers'
 using Vert = std::array<uint32_t, 14>;                      // v0 (2), v1 (4), v2 (4), v3 (4)
 struct Consts {
     float cb0[12][4] = {};
-    float cb1[279][4] = {};
+    float cb1[278][4] = {};   // the game's b1 rows 0..277 on build 337337 (each row from 222 up one lower than on 334925)
     float cb2[2][4] = {};
     float cb10[6][4] = {};   // MapCam: R, U, F (w 0), mapPos (w 1 when the eyes are valid), the two eyes' offsets
 };
@@ -251,7 +251,7 @@ inline std::vector<float> run(Rig& rig, const Prog& prog, ID3D11InputLayout* il,
     return runRaw(rig, prog, il, sc.verts.data(), static_cast<UINT>(sc.verts.size()), sizeof(Vert), sc.recs, sc.bones, sc.c);
 }
 
-// The rings' vertex (94EA991C3A03DBD9): TEXCOORD0 (4), POSITION0 (3), POSITION2 (4), TEXCOORD3 (4), POSITION4 (4), all float.
+// The rings' vertex (1C3DBDA36EC6E5C0): TEXCOORD0 (4), POSITION0 (3), POSITION2 (4), TEXCOORD3 (4), POSITION4 (4), all float.
 struct RingVert { float v0[4]; float v1[3]; float v2[4]; float v3[4]; float v4[4]; };
 static_assert(sizeof(RingVert) == 76, "the rings' vertex stride");
 struct RingScene {
@@ -367,7 +367,7 @@ inline Ref reference(int mode, const Scene& sc, size_t i, const V3* camOverride 
     float s;
     std::memcpy(&s, &rec.a[1], 4);
     const V3 W{rec.p[0], rec.p[1], rec.p[2]};
-    const V3 cam = camOverride ? *camOverride : V3{c.cb1[275][0], c.cb1[275][1], c.cb1[275][2]};   // the eye, in double when a test holds a position float32 cannot
+    const V3 cam = camOverride ? *camOverride : V3{c.cb1[274][0], c.cb1[274][1], c.cb1[274][2]};   // the eye, in double when a test holds a position float32 cannot
     const Q q = readQ(rec);
     if (mode == 2) {
         const V3 center = W - (s < 0 ? V3{0, 0, 0} : cam);
@@ -381,20 +381,20 @@ inline Ref reference(int mode, const Scene& sc, size_t i, const V3* camOverride 
     V3 pp;
     const bool world = dot(W, W) > 1e6;
     const V3 pcf{dp4(c.cb0[9], center), dp4(c.cb0[10], center), dp4(c.cb0[11], center)};
-    const V3 r277{c.cb1[277][0], c.cb1[277][1], c.cb1[277][2]}, r278{c.cb1[278][0], c.cb1[278][1], c.cb1[278][2]};
+    const V3 r276{c.cb1[276][0], c.cb1[276][1], c.cb1[276][2]}, r277{c.cb1[277][0], c.cb1[277][1], c.cb1[277][2]};
     V3 F{0, 0, 0}, R{0, 0, 0}, U{0, 0, 0};
     double sx = 1.0, sy = 1.0;
     if (world) {
-        const V3 Fe = normalize({c.cb1[270][3], c.cb1[271][3], c.cb1[272][3]});
-        const V3 Rx{c.cb1[270][0], c.cb1[271][0], c.cb1[272][0]}, Ry{c.cb1[270][1], c.cb1[271][1], c.cb1[272][1]};
+        const V3 Fe = normalize({c.cb1[269][3], c.cb1[270][3], c.cb1[271][3]});
+        const V3 Rx{c.cb1[269][0], c.cb1[270][0], c.cb1[271][0]}, Ry{c.cb1[269][1], c.cb1[270][1], c.cb1[271][1]};
         const V3 Re = normalize(Rx - Fe * dot(Rx, Fe)), Ue = normalize(Ry - Fe * dot(Ry, Fe));
         const V3 mr{c.cb10[0][0], c.cb10[0][1], c.cb10[0][2]}, mu{c.cb10[1][0], c.cb10[1][1], c.cb10[1][2]}, mf{c.cb10[2][0], c.cb10[2][1], c.cb10[2][2]};
         R = {dp3(c.cb0[9], mr), dp3(c.cb0[10], mr), dp3(c.cb0[11], mr)};   // MapCam's axes through cb0[9..11] with w = 0: the same for the icon (mode 0) and the label (mode 1)
         U = {dp3(c.cb0[9], mu), dp3(c.cb0[10], mu), dp3(c.cb0[11], mu)};
         F = {dp3(c.cb0[9], mf), dp3(c.cb0[10], mf), dp3(c.cb0[11], mf)};
         (void)Fe;
-        sx = dot(r277, Re) < 0 ? -1.0 : 1.0;
-        sy = dot(r278, Ue) < 0 ? -1.0 : 1.0;
+        sx = dot(r276, Re) < 0 ? -1.0 : 1.0;
+        sy = dot(r277, Ue) < 0 ? -1.0 : 1.0;
     }
     if (o.faces) {
         pp = pcf + (R * -v.x + U * v.y - F * v.z) * s;
@@ -402,9 +402,9 @@ inline Ref reference(int mode, const Scene& sc, size_t i, const V3* camOverride 
         const V3 p = rotate(q, v) * s + center;
         pp = {dp4(c.cb0[9], p), dp4(c.cb0[10], p), dp4(c.cb0[11], p)};
     }
-    if (world) pp = pp + R * (bx * sx * std::sqrt(dot(r277, r277))) + U * (by * sy * std::sqrt(dot(r278, r278)));
-    else pp = pp + r277 * bx + r278 * by;
-    for (int r = 0; r < 4; ++r) o.pos[r] = pp.x * c.cb1[270][r] + pp.y * c.cb1[271][r] + pp.z * c.cb1[272][r] + c.cb1[273][r];
+    if (world) pp = pp + R * (bx * sx * std::sqrt(dot(r276, r276))) + U * (by * sy * std::sqrt(dot(r277, r277)));
+    else pp = pp + r276 * bx + r277 * by;
+    for (int r = 0; r < 4; ++r) o.pos[r] = pp.x * c.cb1[269][r] + pp.y * c.cb1[270][r] + pp.z * c.cb1[271][r] + c.cb1[272][r];
     return o;
 }
 
@@ -418,7 +418,7 @@ struct Gen {
     Q randomQ() { Q q{u(-1, 1), u(-1, 1), u(-1, 1), u(-1, 1)}; const double l = std::sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w); return {q.x / l, q.y / l, q.z / l, q.w / l}; }
 };
 inline void setRow(float (&row)[4], double a, double b, double c, double d) { row[0] = (float)a; row[1] = (float)b; row[2] = (float)c; row[3] = (float)d; }
-// A well-conditioned eye: affine rows 9..11 of b0 (a rotation with an offset, or the identity), the projection in rows 270..273 of b1 from the axes R, U, F.
+// A well-conditioned eye: affine rows 9..11 of b0 (a rotation with an offset, or the identity), the projection in rows 269..272 of b1 from the axes R, U, F.
 inline void setEye(Gen& g, Consts& c, V3 R, V3 U, V3 F, bool identityWorld) {
     if (identityWorld) {
         setRow(c.cb0[9], 1, 0, 0, 0); setRow(c.cb0[10], 0, 1, 0, 0); setRow(c.cb0[11], 0, 0, 1, 0);
@@ -428,13 +428,13 @@ inline void setEye(Gen& g, Consts& c, V3 R, V3 U, V3 F, bool identityWorld) {
         setRow(c.cb0[9], a.x, a.y, a.z, g.u(-2, 2)); setRow(c.cb0[10], b.x, b.y, b.z, g.u(-2, 2)); setRow(c.cb0[11], d.x, d.y, d.z, g.u(-2, 2));
     }
     const double fx = 0.94, fy = 0.94, za = 1.0, zb = -0.1;
-    setRow(c.cb1[270], fx * R.x, fy * U.x, za * F.x, F.x);
-    setRow(c.cb1[271], fx * R.y, fy * U.y, za * F.y, F.y);
-    setRow(c.cb1[272], fx * R.z, fy * U.z, za * F.z, F.z);
-    setRow(c.cb1[273], 0, 0, zb, 0);
+    setRow(c.cb1[269], fx * R.x, fy * U.x, za * F.x, F.x);
+    setRow(c.cb1[270], fx * R.y, fy * U.y, za * F.y, F.y);
+    setRow(c.cb1[271], fx * R.z, fy * U.z, za * F.z, F.z);
+    setRow(c.cb1[272], 0, 0, zb, 0);
     for (int i = 0; i < 4; ++i) for (int j = 0; j < 4; ++j) c.cb0[4 + i][j] = (float)g.u(-1.5, 1.5);   // the arrow's own clip rows
+    setRow(c.cb1[276], g.u(-0.02, 0.02), g.u(-0.02, 0.02), g.u(-0.02, 0.02), 0);
     setRow(c.cb1[277], g.u(-0.02, 0.02), g.u(-0.02, 0.02), g.u(-0.02, 0.02), 0);
-    setRow(c.cb1[278], g.u(-0.02, 0.02), g.u(-0.02, 0.02), g.u(-0.02, 0.02), 0);
     setRow(c.cb2[0], 0, 0, 0, 0);
     setRow(c.cb2[1], g.u(0.2, 1.5), g.u(0.2, 1.5), g.u(-0.5, 0.5), g.u(-0.5, 0.5));
     // MapCam's axes from a random map camera (a pitched camera, now and then top-down)
@@ -518,7 +518,7 @@ inline Scene makeScene(Gen& g, Cls cls, int n, bool encoding64, bool skinned, bo
 // The eye origin is a constant, so a scene's records must sit near it: put every record within 40 units of one point.
 inline void gather(Gen& g, Scene& sc, V3 centre) {
     for (Rec& r : sc.recs) { r.p[0] = (float)(centre.x + g.u(-40, 40)); r.p[1] = (float)(centre.y + g.u(-40, 40)); r.p[2] = (float)(centre.z + g.u(-40, 40)); }
-    setRow(sc.c.cb1[275], centre.x + g.u(-3, 3), centre.y + g.u(-3, 3), centre.z + g.u(-3, 3), 0);
+    setRow(sc.c.cb1[274], centre.x + g.u(-3, 3), centre.y + g.u(-3, 3), centre.z + g.u(-3, 3), 0);
 }
 
 struct Diff { double worst = 0; double mag = 0; size_t at = 0; int faces = 0; };
@@ -611,8 +611,8 @@ inline bool mat4Inv(const double m[4][4], double inv[4][4]) {
     for (int r = 0; r < 4; ++r) for (int c = 0; c < 4; ++c) inv[r][c] = a[r][c + 4];
     return true;
 }
-// The constants of a clean eye at E looking with axes `fr`: the clip rows in b0 [4..7] (the rings'), the identity frame in b0 [9..11], the projection in b1 [270..273] (the icons'),
-// the eye origin at b1 [275], rows 277 and 278 the eye's right and up scaled by lx and ly (negative values negate them), the exponent factor 1 and the uv scale 1, the axes `ax` in b10.
+// The constants of a clean eye at E looking with axes `fr`: the clip rows in b0 [4..7] (the rings'), the identity frame in b0 [9..11], the projection in b1 [269..272] (the icons'),
+// the eye origin at b1 [274], rows 276 and 277 the eye's right and up scaled by lx and ly (negative values negate them), the exponent factor 1 and the uv scale 1, the axes `ax` in b10.
 inline Consts cleanEye(const Frame& fr, V3 E, const CamAxes& ax, double lx, double ly) {
     Consts c{};
     const double fx = 0.94, fy = 0.94, za = 1.0, zb = -0.1;
@@ -621,13 +621,13 @@ inline Consts cleanEye(const Frame& fr, V3 E, const CamAxes& ax, double lx, doub
     setRow(c.cb0[6], za * fr.F.x, za * fr.F.y, za * fr.F.z, -za * dot(fr.F, E) + zb);
     setRow(c.cb0[7], fr.F.x, fr.F.y, fr.F.z, -dot(fr.F, E));
     setRow(c.cb0[9], 1, 0, 0, 0); setRow(c.cb0[10], 0, 1, 0, 0); setRow(c.cb0[11], 0, 0, 1, 0);
-    setRow(c.cb1[270], fx * fr.R.x, fy * fr.U.x, za * fr.F.x, fr.F.x);
-    setRow(c.cb1[271], fx * fr.R.y, fy * fr.U.y, za * fr.F.y, fr.F.y);
-    setRow(c.cb1[272], fx * fr.R.z, fy * fr.U.z, za * fr.F.z, fr.F.z);
-    setRow(c.cb1[273], 0, 0, zb, 0);
-    setRow(c.cb1[275], E.x, E.y, E.z, 0);
-    setRow(c.cb1[277], fr.R.x * lx, fr.R.y * lx, fr.R.z * lx, 0);
-    setRow(c.cb1[278], fr.U.x * ly, fr.U.y * ly, fr.U.z * ly, 0);
+    setRow(c.cb1[269], fx * fr.R.x, fy * fr.U.x, za * fr.F.x, fr.F.x);
+    setRow(c.cb1[270], fx * fr.R.y, fy * fr.U.y, za * fr.F.y, fr.F.y);
+    setRow(c.cb1[271], fx * fr.R.z, fy * fr.U.z, za * fr.F.z, fr.F.z);
+    setRow(c.cb1[272], 0, 0, zb, 0);
+    setRow(c.cb1[274], E.x, E.y, E.z, 0);
+    setRow(c.cb1[276], fr.R.x * lx, fr.R.y * lx, fr.R.z * lx, 0);
+    setRow(c.cb1[277], fr.U.x * ly, fr.U.y * ly, fr.U.z * ly, 0);
     setRow(c.cb2[0], 1, 0, 0, 0);
     setRow(c.cb2[1], 1, 1, 0, 0);
     setRow(c.cb10[0], ax.R.x, ax.R.y, ax.R.z, 0);
@@ -635,10 +635,10 @@ inline Consts cleanEye(const Frame& fr, V3 E, const CamAxes& ax, double lx, doub
     setRow(c.cb10[2], ax.F.x, ax.F.y, ax.F.z, 0);
     return c;
 }
-// clip = M (position, 1): the icons' M from b1 [270..273] and the rings' from b0 [4..7].
+// clip = M (position, 1): the icons' M from b1 [269..272] and the rings' from b0 [4..7].
 inline bool iconUndo(const Consts& c, const float* clip, V3& pos) {
     double m[4][4], inv[4][4];
-    for (int r = 0; r < 4; ++r) { for (int j = 0; j < 3; ++j) m[r][j] = c.cb1[270 + j][r]; m[r][3] = c.cb1[273][r]; }
+    for (int r = 0; r < 4; ++r) { for (int j = 0; j < 3; ++j) m[r][j] = c.cb1[269 + j][r]; m[r][3] = c.cb1[272][r]; }
     if (!mat4Inv(m, inv)) return false;
     const double x[4] = {clip[0], clip[1], clip[2], clip[3]};
     double h[4];
@@ -688,15 +688,15 @@ inline Scene iconScene(const Consts& c, Q q, V3 center, float s, const std::vect
     return sc;
 }
 inline V3 iconDecodedB(const Vert& v) { return {decodeB(v[8] & 0xFFFFu), decodeB(v[8] >> 16), 0}; }
-// The game's own maths for an icon vertex in the identity frame: rotate(q, v) * s + center + cb1[277] * b.x + cb1[278] * b.y, through the projection.
+// The game's own maths for an icon vertex in the identity frame: rotate(q, v) * s + center + cb1[276] * b.x + cb1[277] * b.y, through the projection.
 inline void gameIconClip(const Scene& sc, size_t i, double out[4]) {
     const Vert& vert = sc.verts[i];
     const Rec& rec = sc.recs[vert[0]];
     float s; std::memcpy(&s, &rec.a[1], 4);
-    const V3 center = V3{rec.p[0], rec.p[1], rec.p[2]} - V3{sc.c.cb1[275][0], sc.c.cb1[275][1], sc.c.cb1[275][2]};
+    const V3 center = V3{rec.p[0], rec.p[1], rec.p[2]} - V3{sc.c.cb1[274][0], sc.c.cb1[274][1], sc.c.cb1[274][2]};
     const V3 b = iconDecodedB(vert);
-    const V3 pp = rotate(readQ(rec), refVertex(vert)) * s + center + V3{sc.c.cb1[277][0], sc.c.cb1[277][1], sc.c.cb1[277][2]} * b.x + V3{sc.c.cb1[278][0], sc.c.cb1[278][1], sc.c.cb1[278][2]} * b.y;
-    for (int r = 0; r < 4; ++r) out[r] = pp.x * sc.c.cb1[270][r] + pp.y * sc.c.cb1[271][r] + pp.z * sc.c.cb1[272][r] + sc.c.cb1[273][r];
+    const V3 pp = rotate(readQ(rec), refVertex(vert)) * s + center + V3{sc.c.cb1[276][0], sc.c.cb1[276][1], sc.c.cb1[276][2]} * b.x + V3{sc.c.cb1[277][0], sc.c.cb1[277][1], sc.c.cb1[277][2]} * b.y;
+    for (int r = 0; r < 4; ++r) out[r] = pp.x * sc.c.cb1[269][r] + pp.y * sc.c.cb1[270][r] + pp.z * sc.c.cb1[271][r] + sc.c.cb1[272][r];
 }
 inline Q mapCameraQ() {   // the CPU's record quaternion facing the head-free map camera: rotate(q, ex) = -R, rotate(q, ey) = U, rotate(q, ez) = -F
     const V3 R{1, 0, 0}, U{0, 0.70710678, 0.70710678}, F{0, -0.70710678, 0.70710678};
@@ -797,7 +797,7 @@ inline std::vector<V3> worldCorners(Rig& rig, const Prog& prog, ID3D11InputLayou
     const std::vector<float> out = run(rig, prog, il, sc);
     std::vector<V3> pos;
     bool ok = allFinite(out);
-    const V3 E{cc.cb1[275][0], cc.cb1[275][1], cc.cb1[275][2]};
+    const V3 E{cc.cb1[274][0], cc.cb1[274][1], cc.cb1[274][2]};
     for (size_t i = 0; i < corners.size(); ++i) {
         V3 p{};
         ok = iconUndo(cc, &out[i * prog.outFloats + prog.posAt], p) && ok;
@@ -866,7 +866,7 @@ inline void runSquareOn(Rig& rig, const WorldProgs& w) {
             check(worst < 3e-3, label);
         }
     }
-    // (c) the b span of an identity-quaternion triangle and (d) the ring: level, and the game's maths with rows 277 and 278 equal to the eye's axes (MapCam holding the eye's frame); (e) the same with both rows negated
+    // (c) the b span of an identity-quaternion triangle and (d) the ring: level, and the game's maths with rows 276 and 277 equal to the eye's axes (MapCam holding the eye's frame); (e) the same with both rows negated
     const V3 ray{7, -20, 15};
     const Frame frg = frameAlong(ray, V3{0, 1, 0});
     for (int neg = 0; neg < 2; ++neg) {
@@ -885,7 +885,7 @@ inline void runSquareOn(Rig& rig, const WorldProgs& w) {
         }
         const double top = std::fabs(ndcY(&out[1 * w.icon->outFloats + w.icon->posAt]) - ndcY(&out[3 * w.icon->outFloats + w.icon->posAt]));
         char label[220];
-        std::snprintf(label, sizeof label, "G3.b span%s: within %.2e of the game's maths, top edge level to %.2e in NDC", neg ? " with rows 277 and 278 negated" : "", worst, top);
+        std::snprintf(label, sizeof label, "G3.b span%s: within %.2e of the game's maths, top edge level to %.2e in NDC", neg ? " with rows 276 and 277 negated" : "", worst, top);
         std::printf("%s\n", label);
         check(worst < 2e-3 && top < 1e-4, label);
 
@@ -895,11 +895,11 @@ inline void runSquareOn(Rig& rig, const WorldProgs& w) {
         double rworst = 0;
         for (size_t i = 0; i < rs.verts.size(); ++i) {
             const V3 v1{rs.verts[i].v1[0], rs.verts[i].v1[1], rs.verts[i].v1[2]};
-            const V3 p = v1 + V3{ccr.cb1[277][0], ccr.cb1[277][1], ccr.cb1[277][2]} * rs.verts[i].v0[2] + V3{ccr.cb1[278][0], ccr.cb1[278][1], ccr.cb1[278][2]} * rs.verts[i].v0[3];
+            const V3 p = v1 + V3{ccr.cb1[276][0], ccr.cb1[276][1], ccr.cb1[276][2]} * rs.verts[i].v0[2] + V3{ccr.cb1[277][0], ccr.cb1[277][1], ccr.cb1[277][2]} * rs.verts[i].v0[3];
             for (int k = 0; k < 4; ++k) rworst = std::fmax(rworst, std::fabs(ro[i * w.ring->outFloats + w.ring->posAt + k] - dp4(ccr.cb0[4 + k], p)));
         }
         const double rtop = std::fabs(ndcY(&ro[1 * w.ring->outFloats + w.ring->posAt]) - ndcY(&ro[3 * w.ring->outFloats + w.ring->posAt]));
-        std::snprintf(label, sizeof label, "G3.ring%s: within %.2e of the game's maths, top edge level to %.2e in NDC", neg ? " with rows 277 and 278 negated" : "", rworst, rtop);
+        std::snprintf(label, sizeof label, "G3.ring%s: within %.2e of the game's maths, top edge level to %.2e in NDC", neg ? " with rows 276 and 277 negated" : "", rworst, rtop);
         std::printf("%s\n", label);
         check(rworst < 2e-3 && rtop < 1e-4, label);
     }
@@ -987,7 +987,7 @@ inline void runSharedAxes(Rig& rig, const WorldProgs& w) {
     }
 }
 
-// G4: the ring's transcription against its formula, every output, random instances and eyes (rows 277 and 278 near the eye's right and up with random signs and sizes).
+// G4: the ring's transcription against its formula, every output, random instances and eyes (rows 276 and 277 near the eye's right and up with random signs and sizes).
 inline void runRingTests(Rig& rig, const WorldProgs& w) {
     Gen g;
     double worst = 0, mag = 0;
@@ -1023,10 +1023,10 @@ inline void runRingTests(Rig& rig, const WorldProgs& w) {
             const V3 Rx{cc.cb0[4][0], cc.cb0[4][1], cc.cb0[4][2]}, Ry{cc.cb0[5][0], cc.cb0[5][1], cc.cb0[5][2]};
             const V3 Re = normalize(Rx - Fe * dot(Rx, Fe)), Ue = normalize(Ry - Fe * dot(Ry, Fe));
             const V3 R = ax.R, U = ax.U;   // no ray: MapCam's axes as they are
-            const V3 r277{cc.cb1[277][0], cc.cb1[277][1], cc.cb1[277][2]}, r278{cc.cb1[278][0], cc.cb1[278][1], cc.cb1[278][2]};
-            const double sx = dot(r277, Re) < 0 ? -1.0 : 1.0, sy = dot(r278, Ue) < 0 ? -1.0 : 1.0;
+            const V3 r276{cc.cb1[276][0], cc.cb1[276][1], cc.cb1[276][2]}, r277{cc.cb1[277][0], cc.cb1[277][1], cc.cb1[277][2]};
+            const double sx = dot(r276, Re) < 0 ? -1.0 : 1.0, sy = dot(r277, Ue) < 0 ? -1.0 : 1.0;
             const double bx = static_cast<double>(r.v0[2]) * r.v3[2], by = static_cast<double>(r.v0[3]) * r.v3[2];
-            const V3 pos = v1 + R * (bx * sx * std::sqrt(dot(r277, r277))) + U * (by * sy * std::sqrt(dot(r278, r278)));
+            const V3 pos = v1 + R * (bx * sx * std::sqrt(dot(r276, r276))) + U * (by * sy * std::sqrt(dot(r277, r277)));
             double ref[20];
             ref[0] = r.v1[0]; ref[1] = r.v1[1]; ref[2] = r.v1[2]; ref[3] = r.v3[2];
             for (int k = 0; k < 3; ++k) ref[4 + k] = std::exp2(std::log2(static_cast<double>(r.v4[k])) * cc.cb2[0][0]);
@@ -1080,7 +1080,7 @@ inline void runArrowTests(Rig& rig, const Prog& arrow, ID3D11InputLayout* il) {
             const double length = std::sqrt(double(r.p[0]) * r.p[0] + double(r.p[1]) * r.p[1] + double(r.p[2]) * r.p[2]);
             for (int c = 0; c < 4; ++c) {
                 const float* row = sc.c.cb0[4 + c];
-                const double eyeTerm = row[0] * sc.c.cb1[275][0] + row[1] * sc.c.cb1[275][1] + row[2] * sc.c.cb1[275][2];
+                const double eyeTerm = row[0] * sc.c.cb1[274][0] + row[1] * sc.c.cb1[274][1] + row[2] * sc.c.cb1[274][2];
                 const double want = s < 0.0f ? -eyeTerm * length / D : 0.0;
                 worst = (std::max)(worst, std::fabs(static_cast<double>(atDepth[i * stride + pos + c]) - atInfinity[i * stride + pos + c] - want));
             }
@@ -1119,7 +1119,7 @@ inline void runArrowTests(Rig& rig, const Prog& arrow, ID3D11InputLayout* il) {
                 const Rec& r = sc.recs[sc.verts[i][0]];
                 float s; std::memcpy(&s, &r.a[1], 4);
                 double e[3], wf[3], delta[3] = {0.0, 0.0, 0.0};
-                for (int k = 0; k < 3; ++k) { e[k] = sc.c.cb1[275][k]; wf[k] = double(r.p[k]) - F[k]; }
+                for (int k = 0; k < 3; ++k) { e[k] = sc.c.cb1[274][k]; wf[k] = double(r.p[k]) - F[k]; }
                 if (s < 0.0f) {
                     const double length = std::sqrt(wf[0] * wf[0] + wf[1] * wf[1] + wf[2] * wf[2]);
                     for (int k = 0; k < 3; ++k) delta[k] = (wf[k] + (F[k] - e[k]) * length * inverse) - double(r.p[k]);   // against the base centre W
@@ -1244,8 +1244,8 @@ inline void runProbeTest(Rig& rig, const std::vector<uint8_t>& vsCode, const std
     // the probe: one record, its tip at a pixel of a layer of `size` pixels, the mask at t0
     Consts c{};
     setRow(c.cb0[4], 1, 0, 0, 0); setRow(c.cb0[5], 0, 1, 0, 0); setRow(c.cb0[6], 0, 0, 1, 0); setRow(c.cb0[7], 0, 0, 0, 1);
-    setRow(c.cb1[275], 0.5, 0.25, 0, 0);
-    ComPtr<ID3D11Buffer> cb0 = makeBuf(rig, c.cb0, 8 * 16, D3D11_BIND_CONSTANT_BUFFER), cb1 = makeBuf(rig, c.cb1, 276 * 16, D3D11_BIND_CONSTANT_BUFFER);
+    setRow(c.cb1[274], 0.5, 0.25, 0, 0);
+    ComPtr<ID3D11Buffer> cb0 = makeBuf(rig, c.cb0, 8 * 16, D3D11_BIND_CONSTANT_BUFFER), cb1 = makeBuf(rig, c.cb1, 275 * 16, D3D11_BIND_CONSTANT_BUFFER);
     // p00: the projection's x and y scale in the clip rows; forward: the w row is the view's forward (w = z = 0.5) rather than (0, 0, 0, 1). Either way the tip lands at (px, py)
     // and the probe's vertex shader hands the pixel shader p00 as its NDC per tan.
     auto probe = [&](ID3D11RenderTargetView* target, UINT size, ID3D11ShaderResourceView* maskView, float scale, int px, int py, bool& done, float p00 = 1.0f, bool forward = false) -> UINT64 {
@@ -1454,10 +1454,10 @@ inline void runProbeTest(Rig& rig, const std::vector<uint8_t>& vsCode, const std
 
 
 // ---- G7: the icons point down at the grid -------------------------------------------------------------------------------------
-// The NDC of a point (relative to the eye) under the icons' projection, b1 [270..273].
+// The NDC of a point (relative to the eye) under the icons' projection, b1 [269..272].
 inline void projectNdc(const Consts& c, V3 p, double out[2]) {
     double clip[4];
-    for (int r = 0; r < 4; ++r) clip[r] = p.x * c.cb1[270][r] + p.y * c.cb1[271][r] + p.z * c.cb1[272][r] + c.cb1[273][r];
+    for (int r = 0; r < 4; ++r) clip[r] = p.x * c.cb1[269][r] + p.y * c.cb1[270][r] + p.z * c.cb1[271][r] + c.cb1[272][r];
     out[0] = clip[0] / clip[3];
     out[1] = clip[1] / clip[3];
 }
@@ -2021,7 +2021,7 @@ inline void runReticuleTests(Rig& rig, const Prog& reticule, ID3D11InputLayout* 
         for (int sy = -1; sy <= 1; sy += 2) quad.push_back({{static_cast<double>(sx), static_cast<double>(sy), 0.0}, 0.3 * sx, 0.2 * sy});
     Scene sc = iconScene(cc, mapCameraQ(), V3{1.6, -1.7, 3.3}, 0.88f, quad);
     const float* W = sc.recs[0].p;
-    const float* eye = sc.c.cb1[275];
+    const float* eye = sc.c.cb1[274];
     const float cameraAt[3] = {eye[0] - 0.03f, eye[1] + 0.02f, eye[2] - 0.01f};
     const float radius = 0.4f;
     auto runWith = [&](const float (&table)[edvr::kMapBodyRows][4]) {
@@ -2050,7 +2050,7 @@ inline void runReticuleTests(Rig& rig, const Prog& reticule, ID3D11InputLayout* 
     double add[4] = {0, 0, 0, 0};
     for (int r = 0; r < 3; ++r) {
         const double pp = off[0] * sc.c.cb0[9 + r][0] + off[1] * sc.c.cb0[9 + r][1] + off[2] * sc.c.cb0[9 + r][2];
-        for (int c = 0; c < 4; ++c) add[c] += pp * sc.c.cb1[270 + r][c];
+        for (int c = 0; c < 4; ++c) add[c] += pp * sc.c.cb1[269 + r][c];
     }
     double worstGame = 0.0, worstLift = 0.0, worstUv = 0.0;
     const size_t stride = static_cast<size_t>(reticule.outFloats), pos = static_cast<size_t>(reticule.posAt), uv = static_cast<size_t>(reticule.uvAt);
@@ -2076,7 +2076,7 @@ inline int runAll() {
     const std::vector<uint8_t> icon = compile(edvr::kMapIconFacingVS, "vs_5_0"), iconUv = compile(edvr::kMapIconUvFacingVS, "vs_5_0"), arrow = compile(edvr::kMapArrowDepthVS, "vs_5_0");
     check(!edvr::mapui::isPanelVs(edvr::mapui::kVsHoverHalo) && edvr::mapui::isPanelVs(edvr::mapui::kVsPanelA) && edvr::mapui::isPanelVs(edvr::mapui::kVsPanelC) &&
               edvr::mapui::panelIndex(edvr::mapui::kVsHoverHalo) == -1 && edvr::mapui::panelIndex(edvr::mapui::kVsPanelC) == 1,
-          "G9: B10B032BDFD46700 (the hover halo) is not in the mask set; C4B4B3 and 5DAD41 are");
+          "G9: 40A7736ED56EF38F (the hover halo) is not in the mask set; C4B4B3 and 5DAD41 are");
     const std::vector<uint8_t> probeVs = compile(edvr::kMapProbeVS, "vs_5_0"), probePs = compile(edvr::kMapProbePS, "ps_5_0"), probeStickyPs = compile(edvr::kMapProbeStickyPS, "ps_5_0");
     const std::vector<uint8_t> ring = compile(edvr::kMapRingVS, "vs_5_0");
     const Prog pIcon = makeProg(rig, icon), pIconUv = makeProg(rig, iconUv), pArrow = makeProg(rig, arrow);

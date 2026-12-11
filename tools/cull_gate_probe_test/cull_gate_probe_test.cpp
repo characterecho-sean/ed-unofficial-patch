@@ -2,7 +2,7 @@
 // three relay observers with synthetic engine memory laid out exactly as the
 // decompiles read it -- a render context with three views, a record, its
 // pose context with instance entries, models and sub-items, the traversal's
-// gate context, and the draw-item builder's frame around its FUN_1442B6BE0
+// gate context, and the draw-item builder's frame around its FUN_1443417A0
 // call -- and a stand-in for the engine's plane test, then writes the file
 // tools/cull_gate_probe.py --verify-fixture checks. No hooks, no game.
 #include "../../src/d3d11/cull_gate_probe.h"
@@ -26,7 +26,7 @@ void check(bool ok, const char* what) {
 template <typename T> void put(std::vector<uint8_t>& block, size_t off, const T& v) { std::memcpy(block.data() + off, &v, sizeof(T)); }
 uintptr_t addr(const std::vector<uint8_t>& block) { return reinterpret_cast<uintptr_t>(block.data()); }
 
-// The stand-in for FUN_1404F4F10: view 0 inside (1), view 1 outside (-1),
+// The stand-in for FUN_1404F6030: view 0 inside (1), view 1 outside (-1),
 // view 2 straddling (0) -- keyed by the view's own bit index (+0x578).
 uint64_t __fastcall fakeFrustum(uintptr_t view, const float* point, const float* interval) {
     uint32_t bit = 0;
@@ -138,33 +138,33 @@ int main(int argc, char** argv) {
     const uintptr_t view0 = addr(ctx) + 0x40, view1 = view0 + 0x6A0;
     // An address that faults: reserved, never committed.
     void* hole = VirtualAlloc(nullptr, 4096, MEM_RESERVE, PAGE_NOACCESS);
-    // The builder's frame around its FUN_1442B6BE0 call, as its machine code
-    // lays it out (cull_gate_probe.h kFrame*): param_1 is the builder's
-    // rbp+0x70, six pointers, with the builder's own locals below it.
+    // The builder's frame around its FUN_1443417A0 call, as its machine code
+    // lays it out on build 337337 (cull_gate_probe.h kFrame*): param_1 is the
+    // builder's rbp+0x90, a block of pointers, with the builder's own locals below it.
     std::vector<uint8_t> frameBlock(0x400, 0);
     const size_t itemsOff = 0x200;
     const uintptr_t items = addr(frameBlock) + itemsOff;
     auto builderFrame = [&](uintptr_t entry, const std::vector<uint8_t>& model, uintptr_t sub, uintptr_t view,
                             uintptr_t poseAt) {
-        put<uint64_t>(frameBlock, itemsOff + 0x00, items - 0x20);   // [0] the world centre
-        put<uint64_t>(frameBlock, itemsOff + 0x08, items - 0x10);   // [1] the model's +0x10 copy
+        put<uint64_t>(frameBlock, itemsOff + 0x00, items - 0x30);   // [0] the world centre
+        put<uint64_t>(frameBlock, itemsOff + 0x08, items - 0x20);   // [1] the model's +0x10 copy
         put<uint64_t>(frameBlock, itemsOff + 0x10, poseAt);         // [2] the pose context
-        put<uint64_t>(frameBlock, itemsOff + 0x18, items - 0xC0);   // [3] -> *(model+0x40)
-        put<uint64_t>(frameBlock, itemsOff + 0x20, items + 0xD0);   // [4] the LOD table copy
+        put<uint64_t>(frameBlock, itemsOff + 0x18, items - 0xD8);   // [3] -> *(model+0x40)
+        put<uint64_t>(frameBlock, itemsOff + 0x20, items + 0xE0);   // [4] the LOD table copy
         put<uint64_t>(frameBlock, itemsOff + 0x28, addr(ctx));      // [5] the render context
-        put<uint64_t>(frameBlock, itemsOff - 0x140, view);          // local_4c8: param_3
-        put<uint64_t>(frameBlock, itemsOff - 0xD8, poseAt);         // rbp-0x68: the builder's param_1
-        put<uint64_t>(frameBlock, itemsOff - 0xB8, addr(ctx));      // rbp-0x48: the render context
-        put<uint64_t>(frameBlock, itemsOff - 0xC8, entry);          // rbp-0x58: the entry
-        put<uint64_t>(frameBlock, itemsOff - 0xB0, addr(model));    // rbp-0x40: the model
-        put<uint64_t>(frameBlock, itemsOff - 0xE0, sub);            // rbp-0x70: the sub-item
+        put<uint64_t>(frameBlock, itemsOff - 0x160, view);          // rsp+0x30: param_3
+        put<uint64_t>(frameBlock, itemsOff - 0xF8, poseAt);         // rbp-0x68: the builder's param_1
+        put<uint64_t>(frameBlock, itemsOff - 0xD0, addr(ctx));      // rbp-0x40: the render context
+        put<uint64_t>(frameBlock, itemsOff - 0xE0, entry);          // rbp-0x50: the entry
+        put<uint64_t>(frameBlock, itemsOff - 0xC8, addr(model));    // rbp-0x38: the model
+        put<uint64_t>(frameBlock, itemsOff - 0x100, sub);           // rbp-0x70: the sub-item
         uint64_t cell = 0;
         std::memcpy(&cell, model.data() + 0x40, 8);
-        put<uint64_t>(frameBlock, itemsOff - 0xC0, cell);           // local_448
+        put<uint64_t>(frameBlock, itemsOff - 0xD8, cell);           // rbp-0x48
         const float centre[4] = {11.f, 22.f, 33.f, 1.f};
-        std::memcpy(frameBlock.data() + itemsOff - 0x20, centre, 16);
-        std::memcpy(frameBlock.data() + itemsOff - 0x10, model.data() + 0x10, 16);
-        std::memcpy(frameBlock.data() + itemsOff + 0xD0, assetA.data(), 0x80);   // the builder's table copy
+        std::memcpy(frameBlock.data() + itemsOff - 0x30, centre, 16);
+        std::memcpy(frameBlock.data() + itemsOff - 0x20, model.data() + 0x10, 16);
+        std::memcpy(frameBlock.data() + itemsOff + 0xE0, assetA.data(), 0x80);   // the builder's table copy
     };
     const uintptr_t entry0 = addr(entries);
     const uintptr_t sub0 = reinterpret_cast<uintptr_t>(subs.data());
@@ -187,13 +187,13 @@ int main(int argc, char** argv) {
     const uint32_t row0 = probe.noteBuilder(addr(pose), addr(ctx), 0b111ull, addr(record) + 0x210);
     const uint32_t row1 = probe.noteBuilder(addr(pose) + 8, addr(ctx), 0b001ull, addr(record) + 0x210);   // pose disagrees with rec+0x290
     check(row0 == 0 && row1 == 1, "the builder observer returns the rows it kept");
-    // FUN_1442B6BE0's calls inside builder row 0 (entry 0, sub-items 0..2).
+    // FUN_1443417A0's calls inside builder row 0 (entry 0, sub-items 0..2).
     builderFrame(entry0, model0, sub0 + 32, view0, addr(pose));
     probe.notePart(items, addr(passOut), view0, row0, true);          // P1: verified, passed in view 0
     builderFrame(entry0, model0, sub0 + 64, view1, addr(pose));
     probe.notePart(items, addr(rejectOut), view1, row0, true);        // P2: verified, rejected in view 1
     builderFrame(entry0, model0, sub0, view0, addr(pose));
-    put<uint64_t>(frameBlock, itemsOff + 0x18, items - 0xB8);         // param_1[3] off by 8: not the builder's frame
+    put<uint64_t>(frameBlock, itemsOff + 0x18, items - 0xD0);         // param_1[3] off by 8: not the builder's frame
     probe.notePart(items, addr(passOut), view0, row0, true);          // P3: verdict kept, identity unverified
     builderFrame(entry0, model0, sub0, view0, addr(pose));
     probe.notePart(items, addr(passOut), view0, row0, false);         // P4: another caller

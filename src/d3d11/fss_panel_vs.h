@@ -1,8 +1,8 @@
 // The replacement vertex shaders for the FSS panel composite pair.
 //
 // Written against the disassemblies of the game's own vs
-// B018D143700AB803 (the position-only depth prepass) and vs
-// A888D51024D9798E (the textured pass) -- dumped 2026-08-25, kept at
+// 96E5335E27592314 (the position-only depth prepass) and vs
+// F8B8F9BD03EE64A5 (the textured pass) -- dumped 2026-08-25, kept at
 // docs/shaders/fss-panel-vs.asm -- and written as MECHANICAL TRANSCRIPTIONS of
 // them, the particle billboard's discipline (particle_vs.h): register for
 // register, swizzle for swizzle, feeding a pixel shader we do not
@@ -11,7 +11,7 @@
 //
 // ONE thing is changed in each, and it is the feature -- in CLIP SPACE,
 // which the first field flight taught the hard way. v1 scaled the world
-// position, assuming cb1[275] was the eye; it is Elite's world-rebase
+// position, assuming cb1[274] was the eye; it is Elite's world-rebase
 // origin, near the camera but not at it, and scaling toward a point that
 // is not the projection centre translates the quad on screen (the screen
 // slid up and left, 2026-08-25). v2 scales where the geometry is exact by
@@ -44,7 +44,7 @@ namespace edvr {
 // string so the two transcriptions cannot drift on a struct layout.
 constexpr const char kFssPanelCommon[] = R"HLSL(
 cbuffer CB0 : register(b0) { float4 cb0[12]; };
-cbuffer CB1 : register(b1) { float4 cb1[276]; };
+cbuffer CB1 : register(b1) { float4 cb1[275]; };
 cbuffer CB2 : register(b2) { float4 cb2[8]; };
 
 struct EdvrInst {          // t33, stride 336; only the head is read
@@ -154,7 +154,7 @@ void edvrBlendBones(uint boneBase, uint idxPacked, uint wtPacked,
 }
 )HLSL";
 
-// --- B018D143700AB803: the depth prepass, position only ---------------------
+// --- 96E5335E27592314: the depth prepass, position only ---------------------
 constexpr const char kFssPanelPrepassVS[] = R"HLSL(
 struct VSIn {
     uint2 inst : INSTANCEANDMODELDATAINDEX0;
@@ -173,7 +173,7 @@ float4 main(VSIn i) : SV_POSITION {
         p = float3(dot(m0, p4), dot(m1, p4), dot(m2, p4));
     }
 
-    float3 camRel = inst.pos - cb1[275].xyz;
+    float3 camRel = inst.pos - cb1[274].xyz;
     float4 q = edvrDecodeQuat(inst.quatXY, inst.quatZW);
     float3 world = edvrQuatRotate(q, p) * inst.scale + camRel;
 
@@ -189,7 +189,7 @@ float4 main(VSIn i) : SV_POSITION {
 }
 )HLSL";
 
-// --- A888D51024D9798E: the textured pass ------------------------------------
+// --- F8B8F9BD03EE64A5: the textured pass ------------------------------------
 //
 // Outputs, in the game's own signature order. o1 is the lighting normal
 // with a per-vertex flip riding bit 31 of pva.z; o2/o3 are position and
@@ -273,7 +273,7 @@ VSOut main(VSIn i) {
     // one place this transcription simplifies, verified by tracing every
     // swizzle (t' lands as .zxy, n' as .yzx, and o3/o1 read them back in
     // .wxz/.zxy order, restoring both).
-    float3 camRel = inst.pos - cb1[275].xyz;
+    float3 camRel = inst.pos - cb1[274].xyz;
     float4 q = edvrDecodeQuat(inst.quatXY, inst.quatZW);
     float3 world = edvrQuatRotate(q, p) * inst.scale + camRel;
     float3 wt = edvrQuatRotate(q, t);

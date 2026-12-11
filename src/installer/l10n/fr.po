@@ -13,7 +13,7 @@ msgstr ""
 "X-Crowdin-File: /src/installer/l10n/launcher.pot\n"
 "X-Crowdin-File-ID: 8\n"
 "Language-Team: French\n"
-"PO-Revision-Date: 2026-12-02 23:07\n"
+"PO-Revision-Date: 2026-12-09 19:46\n"
 
 msgid "Setup"
 msgstr "Installation"
@@ -767,4 +767,19 @@ msgstr "%s est actif sur le système hôte. Cette session Wine/Proton n'a pas pu
 
 msgid "The Wine/Proton OpenXR bridge is configured. Access to its Linux runtime could not be verified."
 msgstr "La passerelle OpenXR de Wine/Proton est configurée. L'accès à son moteur Linux n'a pas pu être vérifié."
+
+msgid "Open settings folder"
+msgstr ""
+
+msgid "Could not open the settings folder. You can open this path in your file manager:"
+msgstr ""
+
+msgid "Other product"
+msgstr ""
+
+msgid "looks newer; check which folder your launcher starts"
+msgstr ""
+
+msgid "also sits in Products\\"
+msgstr ""
 

@@ -60,7 +60,7 @@ public:
     void finish(){objectRecordWriterProbe.finish();kinematicEvalProbe.finish();}
     // A fixture runs on a machine whose executable is not Elite's: publish the
     // identity the record writer used (the resolver's, gameBuildIdentity; the
-    // rig's stand-in reports build 334925), so the reader checks the fixture
+    // rig's stand-in reports build 337337), so the reader checks the fixture
     // the way it checks a real capture.
     void useExpectedExecutableIdentityForTest(){testIdentityOverride_=true;}
 

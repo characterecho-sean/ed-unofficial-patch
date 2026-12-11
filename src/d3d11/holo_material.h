@@ -8,7 +8,7 @@ constexpr uint64_t kHoloLitPs = 0xA2965EC2931A39C8ull;
 constexpr uint64_t kHoloUnlitPs = 0xB4786E0A0B199285ull;
 
 // THE SAME PANELS WITH ELITE'S "DISABLE GUI EFFECTS" ON. The cockpit's side and
-// centre panels are drawn with this pair instead of vs 81216C77F90DEDD6 and
+// centre panels are drawn with this pair instead of vs 9A80F437CC6C9D3C and
 // the two materials above (docs/ui-layer-2026-09-23.md, "2026-10-01: Disable
 // GUI effects"). Disassembled from the dump of 2026-10-01 (D3DDisassemble,
 // tools/dxbc_disasm.py):

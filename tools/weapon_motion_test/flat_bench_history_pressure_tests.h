@@ -632,10 +632,11 @@ inline std::vector<FlatHistoryPressureResult> flatBenchHistoryPressureTests(
             AnimatedVertexHistory::Capture next;
             check(history.capture(ctx,issue,3,1,0,0,0,1001,next,false,true) && next.occurrences==k && next.priorRecords==pieces &&
                   next.candidateCount==4,"the frame after has nine prior records and hands each draw a window of four");
-            const unsigned firstOfWindow=(std::min)(k>0?k-1:0u,pieces-4);
-            check(next.previousPositions[k-firstOfWindow]==first[k].currentPositions &&
-                  next.previousIdentity[k-firstOfWindow]==first[k].currentIdentity,
+            check(next.previousPositions[0]==first[k].currentPositions && next.previousIdentity[0]==first[k].currentIdentity,
                   "the window holds the draw's own previous record at its own ordinal");
+            check(next.previousPositions[1]==first[(k+1)%pieces].currentPositions && next.previousPositions[2]==first[(k+pieces-1)%pieces].currentPositions &&
+                  next.previousPositions[3]==first[(k+2)%pieces].currentPositions,
+                  "the window then holds the next, the previous and the second next ordinal, round the records (the last sees the first)");
             result.priorCandidates=next.candidateCount;
             ++result.captures;
         }

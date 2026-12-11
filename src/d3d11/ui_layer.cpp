@@ -138,6 +138,7 @@ bool g_rippleNoted = false;
 bool g_temporal = false;   // a temporal mode is on (the layer's door exists)
 constexpr bool g_jitterAsShipped = true;  // the eye jitter is always as shipped
 bool g_stoodDown = false;
+bool g_eyeStoodDown = false;      // F30: the eye check stood the layer down (re-armed on the next native mode edge)
 bool g_crispStoodDown = false;  // the HDR HUD path alone (a failure of its own); the LDR take stays
 std::string g_keyText = "?";
 bool g_keyNoted = false;
@@ -206,10 +207,12 @@ void flatBackOff(const char* what, const char* why) {
     if (runtimeFlatProfile() && std::strcmp(what, "the HDR HUD path") == 0) flatUiTrailReport();
 }
 
-// VR's HDR HUD path and the sharp weapons layer (both profiles) back off on timers of their own, each re-armed at the frame boundary
-// (uiLayerFrameBoundary) and by a live change of fix.ui_quality. The flat layer's single timer above is unchanged.
-uint64_t g_crispBackOffUntilMs = 0, g_weaponsBackOffUntilMs = 0;
-uint32_t g_crispBackOffNo = 0, g_weaponsBackOffNo = 0;   // the session's back-off count when each began (the re-arm line quotes it)
+// VR's HDR HUD path, the sharp weapons layer, the VR layer itself, and the shield ripple back off on timers of their own,
+// each re-armed at the frame boundary (uiLayerFrameBoundary) and by a live change of fix.ui_quality.
+// The flat layer's single timer above is unchanged.
+uint64_t g_crispBackOffUntilMs = 0, g_weaponsBackOffUntilMs = 0, g_layerBackOffUntilMs = 0, g_rippleBackOffUntilMs = 0;
+uint32_t g_crispBackOffNo = 0, g_weaponsBackOffNo = 0, g_layerBackOffNo = 0, g_rippleBackOffNo = 0;   // the session's back-off count when each began (the re-arm line quotes it)
+bool g_ripplePermanent = false;   // true only for a permanent device-capability refusal (no R32G32_FLOAT filtering)
 // The HUD-layer lost-content instrument (noteHudLost, VR only): up to kHudLostLines lines an episode, a new episode at each re-arm of the HDR HUD path, and
 // no more than kHudLostEpisodes episodes a session (so a path that never recovers cannot fill the log).
 constexpr uint32_t kHudLostLines = 24, kHudLostEpisodes = 4;
@@ -276,14 +279,27 @@ struct RippleShared {
 };
 RippleShared g_rip;
 
-void rippleStandDown(const char* why) {
+void rippleStandDown(const char* why, bool permanent = false) {
     if (g_rippleStoodDown) return;
     g_rippleStoodDown = true;
     ++g_rip.standDowns;
     refreshLive();
-    Log::get().note("shield ripple: stands down for the rest of the session -- %s. The game's 820E draw stays in the scene as it always was (the rest of the "
-                    "layer is unaffected). It stays down until the game is restarted.",
-                    why ? why : "a refusal");
+    if (permanent) {
+        g_ripplePermanent = true;
+        g_rippleBackOffUntilMs = 0;
+        Log::get().note("shield ripple: stands down for this device -- %s. The game's 820E draw stays in the scene as it always was (the rest of the "
+                        "layer is unaffected).",
+                        why ? why : "a refusal");
+        return;
+    }
+    const uint64_t now = backOffNowMs();
+    const uint64_t ms = backOffAdvance(now);
+    g_rippleBackOffUntilMs = now + ms;
+    g_rippleBackOffNo = g_flatBackOffs;
+    Log::get().note("shield ripple: stands down for %llu s (back-off %u this session) -- %s. The game's 820E draw stays in the scene as it always was (the rest of the "
+                    "layer is unaffected). It re-arms by itself after the back-off, and a failure in a row backs off longer (2 s, 4, 8, 16, then 30 s); "
+                    "turning fix.ui_quality off and on re-arms it at once.",
+                    static_cast<unsigned long long>(ms / 1000), g_flatBackOffs, why ? why : "a refusal");
 }
 
 void standDown(const char* why) {
@@ -297,18 +313,34 @@ void standDown(const char* why) {
                         "back whichever of the two is still ED-UP's (the saved original references are retained "
                         "until then) and lifts the suppression. The layer itself stays stood down for the "
                         "session.", why ? why : "a restoration fault");
-        g_flatBackOffUntilMs = 0;  // untrusted shader state: the flat profile does not re-arm from this one either
+        g_flatBackOffUntilMs = 0;  // untrusted shader state: never re-arms on a timer
+        g_layerBackOffUntilMs = 0;
+        return;
+    }
+    if (g_eyeStoodDown) {
+        // F30: swapped-eye stand-down stays down until a native render-mode edge or fix.ui_quality toggle.
+        g_layerBackOffUntilMs = 0;
+        Log::get().note(
+            "ui quality: the layer stands down until the next native render-mode change -- %s. The UI goes into "
+            "the game's frame as before (and gets the UI depth and reactive mask again); the "
+            "panels stay as they are. Turning fix.ui_quality off and on re-arms it at once.",
+            why ? why : "a refusal");
         return;
     }
     if (runtimeFlatProfile()) {
         flatBackOff("the layer", why);
         return;
     }
+    const uint64_t now = backOffNowMs();
+    const uint64_t ms = backOffAdvance(now);
+    g_layerBackOffUntilMs = now + ms;
+    g_layerBackOffNo = g_flatBackOffs;
     Log::get().note(
-        "ui quality: the layer stands down for the rest of the session -- %s. The UI goes into "
+        "ui quality: the layer stands down for %llu s (back-off %u this session) -- %s. The UI goes into "
         "the game's frame as before (and gets the UI depth and reactive mask again); the "
-        "panels stay as they are. Turning fix.ui_quality off and on re-arms it.",
-        why ? why : "a refusal");
+        "panels stay as they are. It re-arms by itself after the back-off, and a failure in a row backs off longer "
+        "(2 s, 4, 8, 16, then 30 s); turning fix.ui_quality off and on re-arms it at once.",
+        static_cast<unsigned long long>(ms / 1000), g_flatBackOffs, why ? why : "a refusal");
 }
 
 // ------------------------------------------------- the flat profile's mono adapter (flat_ui_layer.cpp)
@@ -377,6 +409,8 @@ struct Eye {
     uint64_t seq = 0;            // the frame whose draws it holds
     uint32_t draws = 0;          // redirected into it for that frame
     uint64_t compositedSeq = 0;  // the last frame the door composited (or tried)
+    Ptr<ID3D11ShaderResourceView> smoothedSrv;  // the HUD AA pass's output that frame's composite read; null: the layer itself
+    uint64_t smoothedSeq = 0;                   // the frame smoothedSrv is for
     const void* target = nullptr;  // the game's target those draws left (identity)
     // The frame whose 2D screen draw the VR world route re-issued into this layer (End of the re-issue): the eye
     // is the layer's alone that frame, and a draw the game left in its own eye image after it is lost (counted).
@@ -1979,6 +2013,8 @@ bool releaseLayers() {
         e.tex.Reset();
         e.rtv.Reset();
         e.srv.Reset();
+        e.smoothedSrv.Reset();
+        e.smoothedSeq = 0;
         e.w = e.h = e.basisW = e.basisH = 0;
         e.seq = 0;
         e.draws = 0;
@@ -3853,6 +3889,9 @@ ID3D11Texture2D* compositeInner(Eye& e, uint32_t eye, ID3D11Texture2D* frame,
         }
     }
     const bool smoothed = appliedAa != HudAaMode::kOff;
+    // XeSS-FG's UI texture (uiLayerFlatUiTexture) reads the same smoothed layer as this composite.
+    e.smoothedSrv = smoothed ? layerSrv : nullptr;
+    e.smoothedSeq = e.seq;
     const bool useHdrAlpha = canUseHdrAlpha && !smoothed;
     ID3D11ShaderResourceView* nullSrv[4] = {};
     ID3D11UnorderedAccessView* nullUav = nullptr;
@@ -4713,8 +4752,8 @@ void logTotals(double seconds) {
     // draws -- the ones it turned away never reach a decision above.
     {
         std::string census;
-        static const char* const kProbeName[2] = {"menu panel composite (vs A888D51024D9798E)",
-                                                  "loading screen composite (vs 4EF6DDB075A927FA)"};
+        static const char* const kProbeName[2] = {"menu panel composite (vs F8B8F9BD03EE64A5)",
+                                                  "loading screen composite (vs E262B84818F23EF6)"};
         const UiLayerFamily kProbeFamily[2] = {UiLayerFamily::kPanel, UiLayerFamily::kLoader};
         for (int k = 0; k < 2; ++k) {
             uint64_t total = 0;
@@ -4843,12 +4882,20 @@ void uiLayerConfigure(Config& cfg) {
     const bool changed = !g_keyNoted || text != g_keyText || target != g_target ||
                          temporal != g_temporal;
     // A live change of the key re-arms a stood-down layer, every half of it
-    // (the LDR take's, the HDR HUD path's and the weapons layer's, with the back-offs they were waiting out): the player asked.
+    // (the LDR take's, the HDR HUD path's, the weapons layer's and a transient shield ripple stand-down,
+    // with the back-offs they were waiting out): the player asked.
     if (g_keyNoted && (text != g_keyText || target != g_target)) {
         g_stoodDown = false;
+        g_eyeStoodDown = false;
         g_crispStoodDown = false;
         g_weaponsStoodDown = false;
-        g_crispBackOffUntilMs = g_weaponsBackOffUntilMs = 0;
+        g_flatBackOffUntilMs = g_crispBackOffUntilMs = g_weaponsBackOffUntilMs = g_layerBackOffUntilMs = 0;
+        if (!g_ripplePermanent) {
+            g_rippleStoodDown = false;
+            g_rippleBackOffUntilMs = 0;
+            if (g_rip.check == 3) g_rip.check = 0;
+            if (!g_rip.cs) g_rip.csTried = false;
+        }
         for (Eye& e : g_eye) { e.hdrMissStreak = 0; e.wMissStreak = 0; }
     }
     g_keyText = text;
@@ -6159,7 +6206,7 @@ bool rippleBuildShared(ID3D11DeviceContext* ctx, uint32_t tw, uint32_t th) {
     if (g_rip.rampW != tw || g_rip.rampH != th || !g_rip.rampTex) {
         UINT support = 0;
         if (FAILED(dev->CheckFormatSupport(DXGI_FORMAT_R32G32_FLOAT, &support)) || !(support & D3D11_FORMAT_SUPPORT_SHADER_SAMPLE)) {
-            rippleStandDown("this GPU does not filter R32G32_FLOAT, which the UV ramp needs");
+            rippleStandDown("this GPU does not filter R32G32_FLOAT, which the UV ramp needs", /*permanent=*/true);
             return false;
         }
         std::vector<float> texels(static_cast<size_t>(tw) * th * 2);
@@ -8069,7 +8116,6 @@ static void frameGenRecordDoor(Eye& e, uint64_t sequence, bool rippleApplied) {
 uint32_t g_eyeEdgeSeen = 0;             // nativeOnFootEdges() at the last composite
 uint32_t g_eyeSinceRearm = 1u << 30;    // composites since the last re-arm (huge: none in force)
 uint32_t g_eyeSwapStreak = 0;           // consecutive swapped composites (F30: at every composite, re-arm or not)
-bool g_eyeStoodDown = false;            // F30: the eye check stood the layer down (the frame boundary re-arms it on the next native mode edge)
 uint32_t g_eyeRearmSeen = 0;            // F30: g_nativeModeEdges at the last frame boundary
 constexpr uint32_t kEyeRearmWindow = 2000, kEyeSwapPersist = 30;
 ID3D11Texture2D* uiLayerComposite(uint64_t sequence, uint32_t eye, ID3D11Texture2D* frame,
@@ -8300,8 +8346,10 @@ void uiLayerFrameBoundary(ID3D11DeviceContext* ctx) {
                         "again from the next frame behind a proven tonemap.",
                         g_flatBackOffs);
     }
-    // VR's HDR HUD path and the weapons layer (both profiles) lift their back-offs here, one line each. Nothing is read unless a timer is set.
-    if ((g_crispBackOffUntilMs || g_weaponsBackOffUntilMs) && !detail::g_uiLayerIssueBlocked) {
+    // VR's HDR HUD path, the weapons layer (both profiles), the VR layer itself, and the shield ripple lift their
+    // back-offs here, one line each. Nothing is read unless a timer is set.
+    if ((g_crispBackOffUntilMs || g_weaponsBackOffUntilMs || g_layerBackOffUntilMs || g_rippleBackOffUntilMs) &&
+        !detail::g_uiLayerIssueBlocked) {
         const uint64_t now = backOffNowMs();
         if (g_crispBackOffUntilMs && now >= g_crispBackOffUntilMs) {
             g_crispBackOffUntilMs = 0;
@@ -8319,6 +8367,22 @@ void uiLayerFrameBoundary(ID3D11DeviceContext* ctx) {
             refreshLive();
             Log::get().note("sharp weapons: re-armed after its back-off (back-off %u this session); the weapons fire is taken "
                             "again from the next frame.", g_weaponsBackOffNo);
+        }
+        if (g_layerBackOffUntilMs && now >= g_layerBackOffUntilMs && !g_eyeStoodDown) {
+            g_layerBackOffUntilMs = 0;
+            g_stoodDown = false;
+            refreshLive();
+            Log::get().note("ui quality: the layer re-armed after its back-off (back-off %u this session); the UI is taken "
+                            "again from the next frame.", g_layerBackOffNo);
+        }
+        if (g_rippleBackOffUntilMs && now >= g_rippleBackOffUntilMs && !g_ripplePermanent) {
+            g_rippleBackOffUntilMs = 0;
+            g_rippleStoodDown = false;
+            if (g_rip.check == 3) g_rip.check = 0;
+            if (!g_rip.cs) g_rip.csTried = false;
+            refreshLive();
+            Log::get().note("shield ripple: re-armed after its back-off (back-off %u this session); the 820E draw is taken "
+                            "again from the next frame.", g_rippleBackOffNo);
         }
     }
     // F30: the eye check's stand-down is re-armed on the next native render-mode edge (the setter's count), logged. A stand-down by
@@ -8431,6 +8495,88 @@ void uiLayerFlatSetDraw(uint64_t frame, float jx, float jy, uint32_t renderW, ui
 }
 
 void uiLayerFlatSetEdgeSmoothing(HudAaMode mode) { g_flatEdge.ask = mode; }
+
+// ---- XeSS-FG's UI texture (uiLayerFlatUiTexture): kUiTextureBytecode, built from fixed_shader_source.h's kUiTextureCsHlsl ----
+namespace {
+struct UiTextureShader {
+    ID3D11Device* device = nullptr;   // the objects' device; not owned (they hold it)
+    Ptr<ID3D11ComputeShader> cs;
+    Ptr<ID3D11Buffer> cb;
+    bool failed = false;
+};
+// Driver objects are released by releaseDeviceObjects (device change, shutdown), never under loader lock.
+UiTextureShader& uiTexture() { static UiTextureShader* p = new UiTextureShader; return *p; }
+
+bool uiTextureReady(ID3D11DeviceContext* ctx, ID3D11Device* dev) {
+    UiTextureShader& t = uiTexture();
+    if (t.device != dev) {
+        t = UiTextureShader{};
+        t.device = dev;
+    }
+    if (t.cs && t.cb) return true;
+    if (t.failed) return false;
+    t.cs.Attach(shaderSwapCreateCs(ctx, kUiTextureBytecode, sizeof(kUiTextureBytecode), "ui_texture_cs", "xess-fg: UI texture"));
+    D3D11_BUFFER_DESC bd{};
+    bd.ByteWidth = 32;
+    bd.Usage = D3D11_USAGE_DEFAULT;
+    bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+    const bool ok = t.cs && SUCCEEDED(dev->CreateBuffer(&bd, nullptr, &t.cb));
+    if (!ok) Log::get().note("xess-fg: the UI texture shader failed; the UI texture stays empty");
+    t.failed = !ok;
+    return ok;
+}
+}  // namespace
+
+bool uiLayerFlatUiTexture(ID3D11DeviceContext* ctx, uint64_t frame, ID3D11UnorderedAccessView* out, uint32_t w, uint32_t h) {
+    Eye& e = g_eye[0];
+    if (!ctx || !out || !w || !h || !e.srv || e.seq != frame || !e.draws || e.compositedSeq != frame) return false;
+    Ptr<ID3D11Device> dev;
+    ctx->GetDevice(&dev);
+    if (!dev || !uiTextureReady(ctx, dev.Get())) return false;
+    // The layer's alpha may still be waiting in the HDR half (the composite read it there): bring it into the layer first.
+    if (e.coveragePending && !materializeDeferredCoverage(ctx, e, 0, e.seq)) return false;
+    const bool useMult = e.mSrv && e.mSeq == frame;
+    struct {
+        float layerSize[2];
+        uint32_t outSize[2];
+        uint32_t useMult, pad[3];
+    } p = {{static_cast<float>(e.w), static_cast<float>(e.h)}, {w, h}, useMult ? 1u : 0u, {0, 0, 0}};
+    static_assert(sizeof(p) == 32, "the UI texture's constants");
+    ctx->UpdateSubresource(uiTexture().cb.Get(), 0, nullptr, &p, 0, 0);
+
+    ID3D11ComputeShader* savedCs = nullptr;
+    ID3D11ShaderResourceView* savedSrv[2] = {};
+    ID3D11UnorderedAccessView* savedUav = nullptr;
+    ID3D11Buffer* savedCb = nullptr;
+    ctx->CSGetShader(&savedCs, nullptr, nullptr);
+    ctx->CSGetShaderResources(0, 2, savedSrv);
+    ctx->CSGetUnorderedAccessViews(0, 1, &savedUav);
+    ctx->CSGetConstantBuffers(0, 1, &savedCb);
+
+    ID3D11ShaderResourceView* layer = e.smoothedSrv && e.smoothedSeq == frame ? e.smoothedSrv.Get() : e.srv.Get();
+    ID3D11ShaderResourceView* srvs[2] = {layer, useMult ? e.mSrv.Get() : nullptr};
+    ID3D11Buffer* cb = uiTexture().cb.Get();
+    ctx->CSSetShader(uiTexture().cs.Get(), nullptr, 0);
+    ctx->CSSetConstantBuffers(0, 1, &cb);
+    ctx->CSSetShaderResources(0, 2, srvs);
+    ctx->CSSetUnorderedAccessViews(0, 1, &out, nullptr);
+    ctx->Dispatch((w + 31) / 32, (h + 7) / 8, 1);
+
+    ID3D11ShaderResourceView* nullSrv[2] = {};
+    ID3D11UnorderedAccessView* nullUav = nullptr;
+    ctx->CSSetShaderResources(0, 2, nullSrv);
+    ctx->CSSetUnorderedAccessViews(0, 1, &nullUav, nullptr);
+    ctx->CSSetShader(savedCs, nullptr, 0);
+    ctx->CSSetShaderResources(0, 2, savedSrv);
+    ctx->CSSetUnorderedAccessViews(0, 1, &savedUav, nullptr);
+    ctx->CSSetConstantBuffers(0, 1, &savedCb);
+    if (savedCs) savedCs->Release();
+    for (auto* s : savedSrv)
+        if (s) s->Release();
+    if (savedUav) savedUav->Release();
+    if (savedCb) savedCb->Release();
+    return true;
+}
 UiLayerEdgeSmoothingResult uiLayerFlatEdgeSmoothingResult() { return g_flatEdge.result; }
 
 int uiLayerLastDecision() { return g_lastDecision; }
@@ -8494,6 +8640,7 @@ void releaseDeviceObjects() {
         s.inUse = false;
     }
     g_routeHead = g_routeTail = 0;
+    uiTexture() = UiTextureShader{};   // XeSS-FG's UI texture shader and constants
     for (uint32_t i = 0; i < g_blendCount; ++i) g_blends[i] = BlendEntry{};
     g_blendCount = 0;
     if (g_srcVs) {
@@ -8592,6 +8739,11 @@ void uiLayerDeviceReset() {
     g_draw = Draw{};
     g_crispSave = CrispToneSave{};
     g_dsvMemo = DsvResolveMemo{};  // the old device's views are gone; nothing resolved through them is kept
+    g_rippleStoodDown = false;
+    g_ripplePermanent = false;
+    g_rippleBackOffUntilMs = 0;
+    g_rip.check = 0;
+    refreshLive();
     detail::g_uiLayerRedirecting = false;
     detail::g_uiLayerWatching = false;
 }

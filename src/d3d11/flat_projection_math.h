@@ -45,7 +45,7 @@ inline bool flatProjectionJitter(float pixelX, float pixelY, uint32_t width,
     return true;
 }
 
-// Scene b1[270..273]: output clip vector is the input-weighted sum of rows.
+// Scene b1[269..272]: output clip vector is the input-weighted sum of rows.
 inline bool flatJitterForwardColumns(float (&rows)[4][4], const FlatProjectionJitter& jitter) {
     using namespace flat_projection_detail;
     if (!finite(jitter) || !finite(rows)) return false;

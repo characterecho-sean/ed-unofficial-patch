@@ -27,12 +27,12 @@ namespace {
 
 namespace st = srv_turret;
 
-constexpr uintptr_t kSetterRva = 0x38563A0;            // the schematic's placement setter: interface slot +0x28 (vtable 0x5511F18, entry 0x5511F40); RCX = obj+0x58, RDX = P
-constexpr uintptr_t kObjectVtableRva = 0x5511DE8;      // *(obj + 0x00), written by its constructor 0x383DF40
-constexpr uintptr_t kInterfaceVtableRva = 0x5511F18;   // *(obj + 0x58), the interface the setter is called through
-constexpr uint32_t kStamp = 0x6ADA8048u, kImageSize = 0x640C000u;   // build 334925's PE TimeDateStamp and SizeOfImage
+constexpr uintptr_t kSetterRva = 0x38D3F30;            // the schematic's placement setter: interface slot +0x28 (vtable 0x55C9500, entry 0x55C9528); RCX = obj+0x58, RDX = P
+constexpr uintptr_t kObjectVtableRva = 0x55C93D0;      // *(obj + 0x00), written by its constructor 0x38BFCA0
+constexpr uintptr_t kInterfaceVtableRva = 0x55C9500;   // *(obj + 0x58), the interface the setter is called through
+constexpr uint32_t kStamp = 0x6B18149Du, kImageSize = 0x64DC000u;   // build 337337's PE TimeDateStamp and SizeOfImage
 constexpr uintptr_t kInterfaceAt = 0x58;
-// The anchor component at obj+0x140 and its world 4x4 getter, vtable slot +0x20: 0x3843530 (the region box) calls it as `mov rcx,[iface+0E8h]; mov rax,[rcx]; call [rax+20h]` and reads 16
+// The anchor component at obj+0x140 and its world 4x4 getter, vtable slot +0x20: 0x38C5410 (the region box) calls it as `mov rcx,[iface+0E8h]; mov rax,[rcx]; call [rax+20h]` and reads 16
 // floats at RAX (rows x, y, z, translation; row-vector convention, so the placement's translation t lands at t * A3x3 + A.t).
 constexpr uintptr_t kAnchorAt = 0x140, kAnchorWorldSlot = 0x20;
 // `sub rsp,48h; movups xmm0,[rdx]; movups [rcx+1528h],xmm0; movups xmm1,[rdx+10h]`, read from EliteDangerous64-334925.exe through its section table. Boundaries 4, 7, 14, 18:
@@ -40,14 +40,14 @@ constexpr uintptr_t kAnchorAt = 0x140, kAnchorWorldSlot = 0x20;
 constexpr size_t kSetterPrologueBytes = 18;
 constexpr uint8_t kSetterPrologue[kSetterPrologueBytes] = {0x48, 0x83, 0xEC, 0x48, 0x0F, 0x10, 0x02, 0x0F, 0x11, 0x81, 0x28, 0x15, 0x00, 0x00, 0x0F, 0x10, 0x4A, 0x10};
 constexpr uint32_t kSlots = 4;   // schematics whose placement may hold an offset of ours at once (one is expected: the Scorpion's)
-// THE SLOT CAMERA (camera mode; srv_radar_anchor.h): the schematic slot's update, RCX = the slot, RDX = the camera (its only caller is 0x36BF330), and the slot's vtable (both slot
+// THE SLOT CAMERA (camera mode; srv_radar_anchor.h): the schematic slot's update, RCX = the slot, RDX = the camera (its only caller is 0x372CB30), and the slot's vtable (both slot
 // constructors; analysis\decomp\verify_20261101_srv_radar_slot_camera.txt).
-constexpr uintptr_t kSlotRva = 0x36BF3C0;
-constexpr uintptr_t kSlotVtableRva = 0x54FB7F8;
-// `push rbp; push r14; push r15; lea rbp,[rsp-6F0h]; sub rsp,7F0h`, read from EliteDangerous64-334925.exe through its section table. Boundaries 2, 4, 6, 14, 21: CodeHook steals the
+constexpr uintptr_t kSlotRva = 0x372CBC0;
+constexpr uintptr_t kSlotVtableRva = 0x55B17F8;
+// `push rbp; push r14; push r15; lea rbp,[rsp-700h]; sub rsp,800h`, read from EliteDangerous64-337337.exe through its section table (334925's frame was 0x10 smaller). Boundaries 2, 4, 6, 14, 21: CodeHook steals the
 // three pushes (6 bytes); none of the five is rip-relative, and the first that is lies at +0x15.
 constexpr size_t kSlotPrologueBytes = 21;
-constexpr uint8_t kSlotPrologue[kSlotPrologueBytes] = {0x40, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x8D, 0xAC, 0x24, 0x10, 0xF9, 0xFF, 0xFF, 0x48, 0x81, 0xEC, 0xF0, 0x07, 0x00, 0x00};
+constexpr uint8_t kSlotPrologue[kSlotPrologueBytes] = {0x40, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x8D, 0xAC, 0x24, 0x00, 0xF9, 0xFF, 0xFF, 0x48, 0x81, 0xEC, 0x00, 0x08, 0x00, 0x00};
 
 using Fn = uintptr_t(__fastcall*)(uintptr_t, uintptr_t, uintptr_t, uintptr_t);
 using MatrixFn = const float*(__fastcall*)(uintptr_t);
@@ -302,7 +302,7 @@ __declspec(noinline) bool guardedRead(uintptr_t address, void* out, size_t bytes
     }
 }
 
-// THE SLOT CAMERA's hook (0x36BF3C0; camera mode). For a radar slot (st::radarSlotTest) while a back distance is published, the original gets a private copy of the camera (0x2F0 bytes on
+// THE SLOT CAMERA's hook (0x372CBC0; camera mode). For a radar slot (st::radarSlotTest) while a back distance is published, the original gets a private copy of the camera (0x2F0 bytes on
 // this stack, its plane pointers rebased) moved back by d = -D u (st::radarCameraBack: the turret's forward from the CPU camera sample while fresh, else the camera's own forward;
 // st::cameraMoveBy: position, view row 3, VP dirty), which the call reads and rebuilds into instead of the game's camera; every other call, and any fault, gets the game's camera.
 // Game thread: records only (no logging, no allocation), and every game read is under SEH.
@@ -398,7 +398,7 @@ bool prepareRelay(void* trampoline, void* context) noexcept {
 const char* installHook(Hook& h, uintptr_t target, const uint8_t* prologue, size_t n, const void* callback, const char* who) {
     uint8_t got[32] = {};
     if (n > sizeof(got) || !guardedRead(target, got, n)) return "the function's first bytes could not be read";
-    if (std::memcmp(got, prologue, n) != 0) return "its first bytes are not build 334925's (something else has patched it, or the build differs)";
+    if (std::memcmp(got, prologue, n) != 0) return "its first bytes are not build 337337's (something else has patched it, or the build differs)";
     h.relay = allocateRelay(target);
     if (!h.relay) return "no executable memory could be placed within two gigabytes of the target";
     avh::buildCallbackRelay(h.relay, &h.gate, callback);
@@ -437,7 +437,7 @@ RadarAnchorHookState srvRadarAnchorArm(char* whyOut, size_t cap) {
     if (!gameBuildIdentity(&stamp, &size)) return stood("the game's PE header is unreadable");
     if (stamp != kStamp || size != kImageSize) {
         char b[200];
-        std::snprintf(b, sizeof(b), "the game is %s, not build 334925 (PE stamp 0x%08X, image size 0x%X); this hook knows build 334925 only", gameBuildText(), stamp, size);
+        std::snprintf(b, sizeof(b), "the game is %s, not build 337337 (PE stamp 0x%08X, image size 0x%X); this hook knows build 337337 only", gameBuildText(), stamp, size);
         return stood(b);
     }
     s->base = base;
@@ -452,12 +452,12 @@ RadarAnchorHookState srvRadarAnchorArm(char* whyOut, size_t cap) {
     const char* setterWhy = installHook(s->setter, setter, kSetterPrologue, kSetterPrologueBytes, reinterpret_cast<const void*>(&setterHooked), "srv-radar-setter");
     if (*setterWhy) {
         char b[260];
-        std::snprintf(b, sizeof(b), "EliteDangerous64.exe+0x38563A0 (the radar schematic's placement setter): %s", setterWhy);
+        std::snprintf(b, sizeof(b), "EliteDangerous64.exe+0x38D3F30 (the radar schematic's placement setter): %s", setterWhy);
         return stood(b);
     }
     s->state.store(int(RadarAnchorHookState::Armed));
     std::snprintf(s->why, sizeof(s->why),
-                  "setter hook armed: EliteDangerous64.exe+0x%llX (the radar schematic's placement setter, build 334925) at 0x%llX, stolen=%zu bytes, prologue %zu/%zu bytes verified, "
+                  "setter hook armed: EliteDangerous64.exe+0x%llX (the radar schematic's placement setter, build 337337) at 0x%llX, stolen=%zu bytes, prologue %zu/%zu bytes verified, "
                   "relay at 0x%llX",
                   static_cast<unsigned long long>(kSetterRva), static_cast<unsigned long long>(setter), s->setter.hook.stolenBytes(), kSetterPrologueBytes, kSetterPrologueBytes,
                   static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(s->setter.relay)));
@@ -541,7 +541,7 @@ RadarAnchorHookState srvRadarSlotArm() {
     if (!gameBuildIdentity(&stamp, &size)) return stood("the game's PE header is unreadable");
     if (stamp != kStamp || size != kImageSize) {
         char b[200];
-        std::snprintf(b, sizeof(b), "the game is %s, not build 334925 (PE stamp 0x%08X, image size 0x%X); this hook knows build 334925 only", gameBuildText(), stamp, size);
+        std::snprintf(b, sizeof(b), "the game is %s, not build 337337 (PE stamp 0x%08X, image size 0x%X); this hook knows build 337337 only", gameBuildText(), stamp, size);
         return stood(b);
     }
     // the same values the setter's arm sets (whichever arms first), before the patch
@@ -558,11 +558,11 @@ RadarAnchorHookState srvRadarSlotArm() {
     const char* why = installHook(s->slot, target, kSlotPrologue, kSlotPrologueBytes, reinterpret_cast<const void*>(&slotHooked), "srv-radar-slot");
     if (*why) {
         char b[260];
-        std::snprintf(b, sizeof(b), "EliteDangerous64.exe+0x36BF3C0 (the schematic slot's update): %s", why);
+        std::snprintf(b, sizeof(b), "EliteDangerous64.exe+0x372CBC0 (the schematic slot's update): %s", why);
         return stood(b);
     }
     s->slotState.store(int(RadarAnchorHookState::Armed));
-    Log::get().note("srv turret radar camera: slot hook armed: EliteDangerous64.exe+0x%llX (the schematic slot's update, build 334925) at 0x%llX, stolen=%zu bytes, prologue %zu/%zu bytes "
+    Log::get().note("srv turret radar camera: slot hook armed: EliteDangerous64.exe+0x%llX (the schematic slot's update, build 337337) at 0x%llX, stolen=%zu bytes, prologue %zu/%zu bytes "
                     "verified, relay at 0x%llX; the radar's slots get a camera moved back by the radar forward key",
                     static_cast<unsigned long long>(kSlotRva), static_cast<unsigned long long>(target), s->slot.hook.stolenBytes(), kSlotPrologueBytes, kSlotPrologueBytes,
                     static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(s->slot.relay)));

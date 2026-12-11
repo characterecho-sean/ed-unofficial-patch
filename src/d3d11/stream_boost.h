@@ -1,5 +1,5 @@
 #pragma once
-// System-adaptive asset streaming boost for Elite Dangerous (build 334925).
+// System-adaptive asset streaming boost for Elite Dangerous (build 337337).
 //
 // Lifts the three interacting streaming bottlenecks according to host storage,
 // CPU cores, system RAM, active profile (flat vs VR), live frame-time headroom,

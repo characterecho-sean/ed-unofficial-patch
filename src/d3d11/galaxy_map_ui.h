@@ -1,8 +1,8 @@
 // The VR Galaxy Map's drawn UI (docs/galaxy-map-vr-2026-11-03.md, Fix 3 and "After the second flight"): the icons, labels, rings and stems fixed in the world, the mouse arrow at the stars' depth when its tip is not on a
 // panel, and the probe that says so.
 //
-// THE DESIGN. The panels (vertex shaders C4B4B334B26E81A9 and 5DAD41AA66757CE3) are drawn as the game made them, at about 1 m in the UI frame, and the
-// arrow (4EF6DDB075A927FA) at the stars' depth (its vertex shader taking the eye origin out of its record, galaxy_map_vs.h) while its tip is off the panels; on a panel it
+// THE DESIGN. The panels (vertex shaders B232077D472397FD and 5DAD41AA66757CE3) are drawn as the game made them, at about 1 m in the UI frame, and the
+// arrow (E262B84818F23EF6) at the stars' depth (its vertex shader taking the eye origin out of its record, galaxy_map_vs.h) while its tip is off the panels; on a panel it
 // is the game's own, at the panels' depth, so it neither clips through nor doubles over them in stereo. Whether the tip is on a panel is read back from the GPU:
 //   * the panels' alpha. The panels are one full-screen shell mesh whose alpha comes from a mask texture, so no geometry test can tell where a panel is. Each panel draw the
 //     UI layer takes while the map is open is issued once more into a per-eye A8_UNORM texture at the layer's size (ui_layer.cpp), with a blend that accumulates the pixel
@@ -33,13 +33,13 @@
 namespace edvr {
 namespace mapui {
 
-constexpr uint64_t kVsIconA = 0xC31238331D8AC3D4ull, kVsIconB = 0x12382D2EA45E9632ull, kVsArrow = 0x4EF6DDB075A927FAull, kVsRing = 0x94EA991C3A03DBD9ull, kVsStem = 0x3028E7C6E0E097F9ull;
-// The panels, whose alpha is the mask: the shell meshes (C4B4B3) and the movie (5DAD41). B10B032BDFD46700 is not one. Its n=6 records sit in the UI frame at their own depth, and one is
+constexpr uint64_t kVsIconA = 0x9B1195D037242B7Aull, kVsIconB = 0xF576B509683F05FCull, kVsArrow = 0xE262B84818F23EF6ull, kVsRing = 0x1C3DBDA36EC6E5C0ull, kVsStem = 0xAB0532E54BDDCBEDull;
+// The panels, whose alpha is the mask: the shell meshes (C4B4B3) and the movie (5DAD41). 40A7736ED56EF38F is not one. Its n=6 records sit in the UI frame at their own depth, and one is
 // the hover halo round the hovered star (flight 12:35, dump 123832862001, record 1258: scale 11.8, W (-0.308, 0.956, 6.554), tan (-0.047, 0.146) against the arrow's tan (-0.042, 0.148)),
 // so with it in the mask a hovered star put the halo under the tip and the arrow flipped between the stars' depth and the panels' about every frame, a shift of 0.027 tan (about 25
 // pixels at the eye's half-size image) with the arrow's own record unmoved. It keeps the game's depth and is drawn as the game draws it (docs/galaxy-map-vr-2026-11-03.md, Part 1 of the
 // 11-04 afternoon build).
-constexpr uint64_t kVsPanelA = 0xC4B4B334B26E81A9ull, kVsPanelC = 0x5DAD41AA66757CE3ull, kVsHoverHalo = 0xB10B032BDFD46700ull;
+constexpr uint64_t kVsPanelA = 0xB232077D472397FDull, kVsPanelC = 0x5DAD41AA66757CE3ull, kVsHoverHalo = 0x40A7736ED56EF38Full;
 
 inline bool isPanelVs(uint64_t vs) { return vs == kVsPanelA || vs == kVsPanelC; }
 inline int panelIndex(uint64_t vs) { return vs == kVsPanelA ? 0 : vs == kVsPanelC ? 1 : -1; }
@@ -173,7 +173,7 @@ inline bool systemOpen() noexcept { return g_systemOpen.load(std::memory_order_r
 // Each body's centre and surface radius come from the per-body constants at b1 (cb1[125].yzw, cb1[126].x), read at the Unmap of a constant buffer of that exact size, so a build with another size leaves the markers as the game drew them.
 constexpr float kMarkerFitRadius = 0.4355f;
 constexpr float kMarkerScaleMax = 4.0f;
-constexpr uint32_t kBodyConstantBytes = 5376;
+constexpr uint32_t kBodyConstantBytes = 5360;   // 5376 on build 334925
 inline float markerScale(float surfaceRadius) {
     if (!(surfaceRadius > 0.0f)) return 1.0f;
     const float k = surfaceRadius / kMarkerFitRadius;

@@ -23,6 +23,10 @@ struct FlatPixelCapturePolicy {
     // A failed readback keeps the old spacing for subsequent attempts.
     static constexpr unsigned secondSpacing = 1, laterSpacing = 15;
     bool active = false, pending = false;
+    // The byte cap ends the burst, but a sample whose readback is still pending is written
+    // first (2026-12-04: at 3840x2160 one sample was 207.9 MB, the second did not fit, and
+    // stopping at once dropped the first, so the folder stayed empty).
+    bool closing = false;
     unsigned pendingCount = 0;
     unsigned copied = 0, completed = 0, failed = 0;
     uint64_t bytes = 0, armedFrame = 0, armedMs = 0, copyFrame = 0, copyMs = 0;
@@ -39,7 +43,7 @@ struct FlatPixelCapturePolicy {
     bool due(uint64_t frame, bool live = true) const {
         // Allow the second copy on the immediately following live frame even if
         // the first GPU readback has not finished. Later samples wait for it.
-        return active && (!pending || ((copied==1 || copied==3) && pendingCount==1)) && copied<maxSamples && live &&
+        return active && !closing && (!pending || ((copied==1 || copied==3) && pendingCount==1)) && copied<maxSamples && live &&
             (!copied || (frame>=copyFrame && frame-copyFrame>=spacingAfterLast()));
     }
     bool fits(uint64_t count) const { return count && count<=maxBytes && bytes<=maxBytes-count; }
@@ -47,6 +51,11 @@ struct FlatPixelCapturePolicy {
         if(!due(frame,live) || expired(frame,ms) || !fits(count))return false;
         ++copied;bytes+=count;copyFrame=frame;copyMs=ms;++pendingCount;pending=true;return true;
     }
+    // A sample that does not fit: true when nothing is pending, so the burst stops now;
+    // false when a readback is pending, so no new sample is taken and the burst stops
+    // once `closed()` says the last pending one finished.
+    bool closeAtCap() { closing = pending; return !closing; }
+    bool closed() const { return closing && !pending; }
     void finish(bool success) { if(pendingCount)--pendingCount;pending=pendingCount!=0;if(success)++completed;else ++failed; }
 };
 } // namespace edvr

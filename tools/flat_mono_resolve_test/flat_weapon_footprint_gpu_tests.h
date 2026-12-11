@@ -183,7 +183,7 @@ inline int flatWeaponFootprintGpuTests(ID3D11Device* device, ID3D11DeviceContext
             fs::remove(item.path(), fileError);
     edvr::FlatWeaponFootprint capture;
     float camera[6][4]{}; camera[0][0] = camera[1][1] = camera[2][2] = camera[3][3] = 1;
-    constexpr uint64_t weaponVs = 0x025B4B9FF54622EDull, weaponPs = 0x46F92DC71BF8DFA5ull;
+    constexpr uint64_t weaponVs = 0xD82FF0374080640Dull, weaponPs = 0x46F92DC71BF8DFA5ull;
     check(!capture.before(context, 101, 9, weaponVs, weaponPs, true, 0x1234,
           reinterpret_cast<const unsigned char*>(camera)), "off-arm draw is ignored");
     capture.armForTest(100, fixtureRoot.wstring());

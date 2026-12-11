@@ -128,6 +128,10 @@ std::string directCommandLine(bool online, const std::string& machineToken, cons
 bool startGameFromEpicCommand(const std::wstring& installDir, const std::wstring& commandLine, bool vr,
                               std::string* error);
 
+// The highest-ranked product folder under an install root (e.g. Epic's install
+// folder above Products\), delegated to detect.h's shared selection owner.
+std::wstring productDirUnder(const std::wstring& installDir);
+
 // The version compare Product.fs makes (System.Version equality): the same numbers in the same count.
 bool sameGameVersion(const std::string& a, const std::string& b);
 

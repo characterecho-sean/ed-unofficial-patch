@@ -177,7 +177,7 @@ UiChain captureChain() {
     return c;
 }
 
-// The verdict's keys in the running build, once: build 334925's own; an unknown build's found by signature
+// The verdict's keys in the running build, once: build 337337's own; an unknown build's found by signature
 // (gameRva), 0 for one that was not (a miss).
 const uint32_t* chainKeys() {
     static const struct Keys {

@@ -1,20 +1,41 @@
 name: A suggestion
-description: Something ED-UP could do, or do differently. For something broken, use the fix template instead — it asks for the log, which is usually the whole answer.
+description: Suggest something ED-UP could do or change. For something broken, use the fix report so you can attach the required logs.
 title: "[suggestion] "
 labels: ["enhancement"]
 body:
+  - type: checkboxes
+    id: duplicate-check
+    attributes:
+      label: Check for duplicates
+      description: Search [open and closed issues](https://github.com/characterecho-sean/ed-unofficial-patch/issues?q=is%3Aissue). If you find a match, add any new details to that issue.
+      options:
+        - label: I searched for an existing issue and found no match.
+          required: true
+
+  - type: input
+    id: edup-version
+    attributes:
+      label: ED-UP version or build (optional)
+      description: |
+        Enter your [GitHub release tag](https://github.com/characterecho-sean/ed-unofficial-patch/releases) or the full build string for a development or custom copy.
+
+        In game, press **F8**, open **Status**, and look for **ED-UP**. You can also copy the `version` line near the top of `edvr_gfx_*.log`.
+      placeholder: v0.23.0 or v0.23.0-12-g1a2b3c4
+    validations:
+      required: false
+
   - type: markdown
     attributes:
       value: |
-        Two things before you write it up. **What ED-UP can reach** is the picture on its way to your headset and the game's Direct3D calls; it cannot touch sound, the network, or anything the server decides, and a few things have been measured as unreachable — *What the fixes touch* in [docs/fixes.md](https://github.com/characterecho-sean/ed-unofficial-patch/blob/main/docs/fixes.md#what-the-fixes-touch) says which. And **a look through the open issues** — the thing you want may already have a thread with the measurements in it.
+        ### What ED-UP can change
 
-        The most useful suggestion here describes what you would *see or feel in the headset*, and how that differs from what the game does now. How to build it is my problem, and guesses about the mechanism tend to age badly.
+        ED-UP can change the picture on its way to your headset and intercept the game's Direct3D calls. Sound, networking, and server decisions fall outside its scope. See [What the fixes touch](https://github.com/characterecho-sean/ed-unofficial-patch/blob/main/docs/fixes.md#what-the-fixes-touch) for the measured limits.
 
   - type: textarea
     id: what
     attributes:
       label: What you would like
-      description: What it would look like in the headset, as plainly as you can put it. If it is something the game does wrong only in VR — fine on a monitor, wrong in a headset — say so; that is what most of the fixes here are.
+      description: Describe what you want to see or feel in the headset. If the problem happens only in VR, describe what you see in the headset and on a monitor.
     validations:
       required: true
 
@@ -22,7 +43,7 @@ body:
     id: now
     attributes:
       label: What it is like now
-      description: What the game (or ED-UP) does today, and whether that is the game's own behaviour or something one of ED-UP's settings already changes. If a setting nearly does what you want, name it.
+      description: Describe what happens today and whether it comes from the game or an ED-UP setting. If an existing setting gets close to what you want, name it.
     validations:
       required: true
 
@@ -45,7 +66,10 @@ body:
     id: headset
     attributes:
       label: Headset and runtime (optional)
-      description: Which headset, and the OpenXR runtime selected in Windows — SteamVR, Meta/Oculus, Virtual Desktop's VDXR, PiOpenXR/Pimax, Varjo. Some things depend on it; a Quest over Link is not on the same path as a Quest over Steam Link.
+      description: |
+        Name your headset and the OpenXR runtime selected in Windows. Examples include SteamVR, Meta/Oculus, Virtual Desktop's VDXR, PiOpenXR/Pimax, and Varjo.
+
+        For Quest, say whether you connected through Link or Steam Link.
       placeholder: Pimax Crystal Super via SteamVR
 
   - type: textarea
@@ -53,4 +77,35 @@ body:
     attributes:
       label: Anything else (optional)
       description: |
-        A screenshot or a short video of the thing, if it is something you can see. A link to a Frontier issue-tracker entry if one exists. If it is about performance, the zip from the launcher's **Save logs** is still the most useful thing you can attach — the log prices every pass ED-UP runs.
+        A link to a Frontier issue-tracker entry if one exists.
+
+  - type: markdown
+    attributes:
+      value: |
+        ### Logs for performance suggestions
+
+        **With the launcher.** Select **Save logs**. Look for `edvr-logs-*.zip` on your Desktop on Windows or in Downloads under Wine or Proton.
+
+        **Without the launcher.** Open `edup_logs` beside `EliteDangerous64.exe` in the Elite Dangerous folder.
+
+        - **DirectX 11 graphics.** Attach `edvr_gfx_*.log`. If you set a custom `dir` under `[log]`, look there.
+        - **OpenXR runtime.** If you played in VR, attach `edvr_openxr_*.log`.
+        - **Older builds.** Check `edvr_logs` for the files and look for `edvr_vr_*.log` as the VR log.
+
+  - type: upload
+    id: logs
+    attributes:
+      label: ED-UP logs (optional)
+      description: Attach the Save logs ZIP or the individual files listed above.
+    validations:
+      required: false
+      accept: ".zip,.log,.txt"
+
+  - type: upload
+    id: screenshots-and-videos
+    attributes:
+      label: Screenshots and videos (optional)
+      description: Drag and drop screenshots or short videos here, or click to browse.
+    validations:
+      required: false
+      accept: ".png,.jpg,.jpeg,.gif,.svg,.webp,.mp4,.mov,.webm"

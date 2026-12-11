@@ -907,7 +907,7 @@ private:
 // loses its tail when a figure grows a digit.
 constexpr size_t kLineLimit = 1000;
 constexpr int kMaxLines = 5;
-constexpr int kMaxTokens = 64;
+constexpr int kMaxTokens = 72;
 struct Lines {
     char line[kMaxLines][1400];
     int count = 0;
@@ -1136,14 +1136,19 @@ inline void formatWindow(const WindowReport& r, Lines* out) {
     if (!r.queries.fellBack) {
         tk.add("; ", "no state asks the context again");
     } else {
-        char names[200] = {};
+        char names[320] = {};
         size_t used = 0;
         for (unsigned i = 0; i < kFlatQueryCount; ++i) {
             if (!(r.queries.fellBack & (1u << i))) continue;
             const int n = std::snprintf(names + used, sizeof(names) - used, "%s%s (%.1f a frame)", used ? ", " : "",
                                         flatQueryName(static_cast<FlatQuery>(i)),
                                         static_cast<double>(r.queries.asked[i]) / frames);
-            if (n > 0 && static_cast<size_t>(n) < sizeof(names) - used) used += static_cast<size_t>(n);
+            if (n > 0 && static_cast<size_t>(n) < sizeof(names) - used) {
+                used += static_cast<size_t>(n);
+            } else {
+                names[used] = '\0';
+                break;
+            }
         }
         tk.add("; ", "ASKS THE CONTEXT AGAIN: %s", names);
     }

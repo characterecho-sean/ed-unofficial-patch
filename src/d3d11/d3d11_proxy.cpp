@@ -33,7 +33,9 @@
 #include "../common/proxy.h"
 #include "../common/system_d3d11.h"   // chooseSystemD3D11: the DllMain handle, checked by path
 #include "device_hook.h"
+#include "dxgi_vendor_fix_hook.h"  // advanced.amd_vendor_fix: restore AMD 0x1002 under Wine/DXVK before gameVramInstall
 #include "game_vram_hook.h"   // advanced.game_vram: the game's GetDesc answer, installed before its device
+#include "native_resolution.h"   // the flat game's DPI awareness, set before its device
 #include "flat_wrapper_note.h"
 #include "format_support_log.h"
 #include "input_gate.h"
@@ -454,6 +456,8 @@ BOOL CALLBACK initOnceCallback(PINIT_ONCE, PVOID, PVOID*) {
     // this.
     edvr::pinGraphicsModuleOnce(reinterpret_cast<const void*>(&initOnceCallback));
     edvr::Log::get().note("%s", edvr::runtimeProfileLogLine().c_str());
+    // As early as the profile and the settings allow: Windows fixes a window's DPI awareness when the window is made.
+    edvr::nativeResolutionStartup();
     // The launch's profile, for the runtime's headset-while-flat frames (frame_flag.h).
     edvr::setVrProfileActive(edvr::runtimeVrProfile());
     // The seat memory's setting, before any frame: the runtime's start-up reads it to choose between the stored seat and its own centre.
@@ -873,6 +877,7 @@ extern "C" HRESULT WINAPI edvr_impl_D3D11CreateDevice(
     if (reentrant) {
         reportLoopOnce();
     } else {
+        edvr::dxgiVendorFixInstall(adapter);
         edvr::gameVramInstall(adapter);
     }
 
@@ -882,6 +887,7 @@ extern "C" HRESULT WINAPI edvr_impl_D3D11CreateDevice(
     // Only hook on the way out of the OUTERMOST call. Hooking the device a
     // second time on the way back up would install our vtable copy twice.
     if (SUCCEEDED(hr) && ppDevice && *ppDevice && !reentrant) {
+        edvr::dxgiVendorFixNoteDevice(*ppDevice);
         edvr::gameVramNoteDevice(*ppDevice);
         attachToDevice(*ppDevice, nullptr, driverType, flags, hr);
     }
@@ -904,6 +910,7 @@ extern "C" HRESULT WINAPI edvr_impl_D3D11CreateDeviceAndSwapChain(
     if (reentrant) {
         reportLoopOnce();
     } else {
+        edvr::dxgiVendorFixInstall(adapter);
         edvr::gameVramInstall(adapter);
     }
 
@@ -911,6 +918,7 @@ extern "C" HRESULT WINAPI edvr_impl_D3D11CreateDeviceAndSwapChain(
         adapter, driverType, software, flags, featureLevels, numFeatureLevels, sdkVersion,
         swapChainDesc, ppSwapChain, ppDevice, pFeatureLevel, ppContext);
     if (SUCCEEDED(hr) && ppDevice && *ppDevice && !reentrant) {
+        edvr::dxgiVendorFixNoteDevice(*ppDevice);
         edvr::gameVramNoteDevice(*ppDevice);
         attachToDevice(*ppDevice, ppSwapChain ? *ppSwapChain : nullptr, driverType, flags, hr);
     }
@@ -941,6 +949,9 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
             edvr::oculusRouteInstallEarly(true);
             loaderPhase();
             edvr::inputGateInstallEarly();
+            // The flat game's native resolution: the executable's screen-query imports, so flat DPI awareness is set
+            // before Elite measures the monitor without pulling full ED-UP start-up earlier. Pointer swaps only, game process only.
+            edvr::nativeResolutionInstallEarly(g_moduleDir ? g_moduleDir->c_str() : nullptr);
             // The VR Supersampling hold's hooks (vr_ssaa_hold.h): pure memory reads and writes, the build gate first. In a
             // process whose main module is not EliteDangerous64.exe (the installer, say) the resolver resolves nothing, so they
             // refuse silently; on an unknown build of the game they wait for the signature resolve, which never runs here
@@ -950,6 +961,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
 
         case DLL_PROCESS_DETACH:
             edvr::oculusRouteUninstallEarly();
+            edvr::nativeResolutionUninstallEarly();
             // reserved != NULL means process termination: other threads are
             // already dead and may have been holding our spinlock or the heap
             // lock. Do the minimum and leak the rest.

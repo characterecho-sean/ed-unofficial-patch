@@ -257,7 +257,7 @@ public:
             const bool viewOk=i==6?(item.view.ViewDimension==D3D11_SRV_DIMENSION_BUFFER && item.view.Format==DXGI_FORMAT_UNKNOWN &&
                 (d.MiscFlags&D3D11_RESOURCE_MISC_BUFFER_STRUCTURED) && d.StructureByteStride && d.ByteWidth%d.StructureByteStride==0 &&
                 item.view.Buffer.NumElements && uint64_t(item.view.Buffer.FirstElement)+item.view.Buffer.NumElements<=d.ByteWidth/d.StructureByteStride):
-                (d.BindFlags&D3D11_BIND_CONSTANT_BUFFER) && d.ByteWidth>=276*16 && d.ByteWidth%16==0;
+                (d.BindFlags&D3D11_BIND_CONSTANT_BUFFER) && d.ByteWidth>=275*16 && d.ByteWidth%16==0;
             if(owner.Get()!=device || !d.ByteWidth || !viewOk) {ok=false;continue;}
             item.row=d.ByteWidth;item.bytes=d.ByteWidth;total+=item.bytes;item.status="queued";
         }

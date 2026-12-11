@@ -4070,6 +4070,7 @@ static std::wstring firstSubdirLike(const std::wstring& dir, const std::wstring&
 }
 
 #include "epic_detection_cases.h"
+#include "product_detection_cases.h"
 
 static void testMirror(const std::wstring& scratch) {
     printf("\nthe mirror kept outside the game folder\n");
@@ -6183,6 +6184,9 @@ static void testSettingsPresets(const std::wstring& scratch) {
     const std::wstring dir = joinPath(scratch, L"settings-presets");
     const std::wstring game = joinPath(dir, L"game");
     const std::wstring mirror = joinPath(dir, L"mirror");
+    // Start empty: an earlier run's presets would refuse this run's saves as duplicates. The one junction the test makes
+    // (linked-presets\presets\vr) points at outside-presets, inside this folder, so the removal stays here.
+    removeTree(dir);
     makeTree(game);
     makeTree(mirror);
     const std::wstring vr = settingsPathFor(mirror, "vr");
@@ -8282,6 +8286,7 @@ int wmain(int argc, wchar_t** argv) {
     testApply(scratch);
     testMirror(scratch);
     testEpicDetection(scratch);
+    testProductDetectionAndRanking(scratch);
     testEpicRuntimeMirrors(scratch);
     testRelabelledLegacyMirror(scratch);
     testLegacyMirrorOwnership(scratch);

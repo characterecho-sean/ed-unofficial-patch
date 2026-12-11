@@ -306,12 +306,12 @@ struct FlatUiMapAaTally {
 // draw. Neither is asked unless its own half of the shared layer is live (flatUiFamilyLive), so fix.ui_quality off leaves the weapons taken and the HUD alone.
 //
 // THE HOLOGRAMS, taken in part (the one rule; flatUiFamilyOf names the family only for the pairs it takes). The target sphere (the orrery and the
-// target-ship hologram: VS 5559BD94B6852E83 with PS EA02FAC2BD6C643C or E95634B0F61D218F) is taken whole: both its pairs carry camera rows with exactly the frame's phase
+// target-ship hologram: VS 8F0406C30FE7F2DC with PS F98A4172A82672DD or E6E29EE4A860F7BE) is taken whole: both its pairs carry camera rows with exactly the frame's phase
 // (2026-11-20 observation, 30 s in the cockpit: 1800 draws a pair, every one the phase, none zero or other). Left in the scene it writes no depth and no motion slot, so its
 // pixels take deep space's camera motion and smear when the ship turns. The take also needs the screen-depth remap (ui_holo_remap.h, admitted by the shared layer's begin step
 // from the DXBC captured at creation); a draw it cannot admit is refused to stock there, never taken unremapped.
 // The radar's pairs (DF3503CD, 5453D19B, A2C2D551, 9B34C331, 9611A454, B932058F, the icon core F8D8A92E) stay in the game's frame: they carry no camera rows on any draw, so their
-// jitter cannot be read (2026-10-09 13:51 flight, the loading screen's ghost: one pair of a hologram taken and six left split one picture). The frosted base 0146ABCC53240479
+// jitter cannot be read (2026-10-09 13:51 flight, the loading screen's ghost: one pair of a hologram taken and six left split one picture). The frosted base 72B92CF7CB0182D0
 // is no part of the hologram: it is drawn with the station menu's base VS (C4B4B334), never with the sphere's, and no family names it.
 inline bool flatUiLayerTakesFamily(UiLayerFamily f) {
     return f == UiLayerFamily::kHolo || f == UiLayerFamily::kFlightHud || f == UiLayerFamily::kSprite || f == UiLayerFamily::kHoloGeneric ||
@@ -716,11 +716,12 @@ inline bool flatUiToneConsumed(const FlatUiToneProof& p, uint64_t frame, const v
         if (p.consumed[i] == target) return true;
     return false;
 }
-// The door arms the next frame when EDVR resolved this one and the picture the game's output copy reads is the
-// display's own size: the layer is then made at D x target. A frame the resolve refused, or a resolve handed on at
-// another size (an evaluation size below the display's), arms nothing, and the next frame's HUD stays in the game's frame.
+// The door arms the next frame when EDVR resolved this one and the picture the game's output copy reads is at
+// least the display's size on both axes (display size at or below SS 1.0, render size above SS 1.0): the layer
+// is then made at picture x target. A frame the resolve refused, or a picture smaller than the display on either
+// axis (an evaluation size below the display's), arms nothing, and the next frame's HUD stays in the game's frame.
 inline bool flatUiLayerDoorArms(bool treated, uint32_t inW, uint32_t inH, uint32_t outW, uint32_t outH) {
-    return treated && outW && outH && inW == outW && inH == outH;
+    return treated && outW && outH && inW >= outW && inH >= outH;
 }
 
 // THE HUD'S BLOOM (ui_layer.h UiGlowFeed). The HUD the layer takes is out of H, which the game's bloom chain reads, so it has no halo. The

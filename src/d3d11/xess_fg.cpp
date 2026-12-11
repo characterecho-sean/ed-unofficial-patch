@@ -13,8 +13,11 @@
 #include "../common/config.h"
 #include "../common/log.h"
 #include "../common/runtime_profile.h"
+#include "flat_compute_readback.h"   // FlatComputeInternalScope: bridge D3D11 copies and clears step past vscreen's hooks
 #include "flat_cpu_trace.h"   // the flat profile's XeSS-FG and XeLL spans (0x201-0x207)
 #include "xess_fg_presented.h"
+#include "xess_fg_debug_view.h"   // advanced.xess_fg_debug_view: the XeSS-FG debug view's pure logic
+#include "xess_fg_hud_motion.h"   // HOLD or FOLLOW the cockpit HUD in the HUD-less picture
 
 #ifndef EDVR_HAVE_XESS
 #define EDVR_HAVE_XESS 0
@@ -29,6 +32,7 @@
 #include <dxgi1_6.h>
 #include <wrl/client.h>
 #include <xess_fg/xefg_swapchain_d3d12.h>
+#include <xess_fg/xefg_swapchain_debug.h>
 #include <xell/xell_d3d12.h>
 #include "load_proc.h"
 #include "xess_engine.h"
@@ -66,6 +70,39 @@ void noteProblem(const char* text) {
 
 bool wantedByConfig() { return Config::get().getBool("fix.xess_frame_generation", false); }
 
+// advanced.xess_fg_debug_view (docs\xess-fg-artifacts-2026-11-28.md): XeSS-FG's own debug features, so a screen recording shows which
+// frames are generated and keeps a generation artifact on screen. Its F8 Debug row is menu.cpp's, its rig tools\xess_fg_debug_test. The
+// values and what to send when are xess_fg_debug_view.h's. The key is
+// re-read only when the configuration changes (Config::generation()). The render thread's.
+struct DebugViewSetting {
+    uint32_t generation = ~0u;
+    fgdebug::View view = fgdebug::View::Off;
+    bool known = true;   // the text was one of the four values
+    char raw[48] = "";   // the text, for the line that names an unknown one
+};
+DebugViewSetting g_debugSetting;
+fgdebug::Tracker g_debugTracker;   // outlives any one bridge, so a context made again is told the view again
+
+const DebugViewSetting& debugViewSetting() {
+    Config& cfg = Config::get();
+    const uint32_t generation = cfg.generation();   // read before the value (config.h)
+    if (generation != g_debugSetting.generation) {
+        g_debugSetting.generation = generation;
+        const std::string raw = cfg.getString("advanced.xess_fg_debug_view", "off");
+        g_debugSetting.known = fgdebug::parseView(raw.c_str(), &g_debugSetting.view);
+        std::snprintf(g_debugSetting.raw, sizeof(g_debugSetting.raw), "%s", raw.c_str());
+    }
+    return g_debugSetting;
+}
+
+// A step's one line, when it has one. `results[f]`: that feature call's answer, null for a call not made.
+void debugViewLog(const fgdebug::Step& st, const DebugViewSetting& s, const char* const results[fgdebug::kFeatureCount]) {
+    if (!st.log) return;
+    char line[640];
+    fgdebug::formatLine(line, sizeof(line), st, s.raw, results);
+    Log::get().note("%s", line);
+}
+
 #if EDVR_HAVE_XESS
 
 constexpr unsigned kRing = 3;
@@ -81,6 +118,7 @@ struct FgSettings {
     uint32_t generation = ~0u;
     bool wanted = false;
     uint32_t frames = 1;
+    double hudThresholdDeg = hudmotion::kDefaultThresholdDeg;   // advanced.xess_fg_hud_motion_threshold
 };
 FgSettings g_settings;
 
@@ -91,6 +129,8 @@ const FgSettings& settings() {
         g_settings.generation = generation;
         g_settings.wanted = cfg.getBool("fix.xess_frame_generation", false);
         g_settings.frames = static_cast<uint32_t>(cfg.getIntInRange("fix.xess_generated_frames", 1, 1, 3));
+        const float threshold = cfg.getFloat("advanced.xess_fg_hud_motion_threshold", float(hudmotion::kDefaultThresholdDeg));
+        g_settings.hudThresholdDeg = std::isfinite(threshold) && threshold >= 0.f ? double(threshold) : hudmotion::kDefaultThresholdDeg;
     }
     return g_settings;
 }
@@ -112,7 +152,16 @@ struct FgApi {
     decltype(&xefgSwapChainDestroy) destroy = nullptr;
     decltype(&xefgSwapChainSetLatencyReduction) setLatency = nullptr;
     decltype(&xefgSwapChainSetNumInterpolatedFrames) setFrames = nullptr;
+    // advanced.xess_fg_debug_view: optional; null when the library lacks it, and the debug view says so.
+    decltype(&xefgSwapChainEnableDebugFeature) enableDebug = nullptr;
+    // The HUD-less picture: optional, null when the library lacks it (the bridge then runs with no UI mode, as before).
+    decltype(&xefgSwapChainSetUiCompositionState) setUiComposition = nullptr;
 };
+static_assert(static_cast<uint32_t>(XEFG_SWAPCHAIN_DEBUG_FEATURE_SHOW_ONLY_INTERPOLATION) == fgdebug::kFeatureShowOnlyInterpolation &&
+                  static_cast<uint32_t>(XEFG_SWAPCHAIN_DEBUG_FEATURE_TAG_INTERPOLATED_FRAMES) == fgdebug::kFeatureTagInterpolatedFrames &&
+                  static_cast<uint32_t>(XEFG_SWAPCHAIN_DEBUG_FEATURE_PRESENT_FAILED_INTERPOLATION) == fgdebug::kFeaturePresentFailedInterpolation &&
+                  static_cast<int>(XEFG_SWAPCHAIN_DEBUG_FEATURE_RES_COUNT) == fgdebug::kFeatureCount,
+              "xess_fg_debug_view.h's feature numbers are xefg_swapchain_debug.h's");
 
 struct LlApi {
     decltype(&xellD3D12CreateContext) createContext = nullptr;
@@ -164,6 +213,34 @@ struct Bridge {
     ComPtr<ID3D11Texture2D> shared11;
     ComPtr<IDXGIKeyedMutex> sharedKey;
     ComPtr<ID3D12Resource> shared12;
+    // The HUD-less picture: the game's output copy without the HUD layer and before the menus (xessFgNoteHudless).
+    bool hudlessMode = false;        // the proxy was made for BACKBUFFER_HUDLESS and UI composition is on
+    ComPtr<ID3D11Texture2D> hudless11;
+    ComPtr<IDXGIKeyedMutex> hudlessKey;
+    ComPtr<ID3D12Resource> hudless12;
+    uint32_t hudlessId = 0;          // the frame id hudless11 was last written for
+    uint64_t hudlessFromCopy = 0, hudlessFromBackBuffer = 0, hudlessRefused = 0, hudlessTagFailed = 0;
+    uint64_t hudlessReportMs = 0;
+    bool hudlessRefusalNoted = false;
+    // The UI texture (mode BACKBUFFER_HUDLESS_UITEXTURE): what the HUD-less picture lacks, with its alpha, for XeSS-FG to lay over.
+    ComPtr<ID3D11Texture2D> uiScratch;            // RGBA8, premultiplied colour and alpha, written by uiLayerFlatUiTexture
+    ComPtr<ID3D11UnorderedAccessView> uiScratchUav;
+    ComPtr<ID3D11RenderTargetView> uiScratchRtv;  // the on-foot HUD replay: the game's HUD draws are issued into it once more
+    bool hudOnFoot = false;                       // the journal's on-foot state, as xessFgHudFollows last read it
+    uint32_t onFootFrameId = 0;                   // the frame the on-foot counters last counted a frame for
+    uint64_t onFootFrames = 0, onFootDraws = 0, onFootReplayed = 0, onFootSizeMismatch = 0, onFootNoRtv = 0, onFootNoBlend = 0;
+    bool onFootPairNoted = false;
+    ComPtr<ID3D11Texture2D> ui11;                 // the shared copy
+    ComPtr<IDXGIKeyedMutex> uiKey;
+    ComPtr<ID3D12Resource> ui12;
+    uint32_t uiId = 0;                            // the frame id uiScratch was last written from the layer for
+    uint64_t uiFromLayer = 0, uiCleared = 0, uiFailed = 0, uiTagFailed = 0;
+    // The cockpit HUD's HOLD or FOLLOW (xessFgHudFollows, xess_fg_hud_motion.h).
+    uint32_t rowsFrameId = 0;        // the frame rows was noted for
+    hudmotion::Meter hudMeter;
+    hudmotion::Tracker hudTracker;
+    uint32_t hudDecidedId = 0;
+    bool hudDecidedFollow = false;
     UINT width = 0, height = 0;
     DXGI_FORMAT format = DXGI_FORMAT_UNKNOWN;   // the proxy's (an sRGB request mapped to its UNORM twin)
     std::array<CommandSlot, kRing> ring;
@@ -184,6 +261,7 @@ struct Bridge {
     bool threadNoted = false;
     int enabledState = -1;           // what xefgSwapChainSetEnabled was last told; -1 unknown
     uint32_t framesState = 0;        // what xefgSwapChainSetNumInterpolatedFrames was last told
+    uint64_t debugContext = 0;       // advanced.xess_fg_debug_view: this XeSS-FG context's serial (g_debugContextSerial); 0 before it is made
     // The camera the resolver noted for this frame.
     float rows[4][4] = {};
     bool haveRows = false;
@@ -192,6 +270,12 @@ struct Bridge {
     bool flagsNoted = false, deviceNoted = false;
     bool failed = false;   // a fault: frame generation stops and the plain swap chain takes the window
     fgpresented::Tally tally;   // the frames that reached the screen, from XeSS-FG's present status or DXGI's frame statistics
+    // The shared textures, all released together: makeShared, syncProxy, fallBack and the destructor.
+    void releaseShared() {
+        shared12.Reset(); sharedKey.Reset(); shared11.Reset();
+        hudless12.Reset(); hudlessKey.Reset(); hudless11.Reset();
+        ui12.Reset(); uiKey.Reset(); ui11.Reset(); uiScratchRtv.Reset(); uiScratchUav.Reset(); uiScratch.Reset();
+    }
     ~Bridge() {
         // Order matters: the proxy before XeSS-FG's context, XeSS-FG before XeLL (the guide's shutdown order).
         proxy.Reset();
@@ -199,7 +283,7 @@ struct Bridge {
         if (llContext && ll.destroy) ll.destroy(llContext);
         plain.Reset();
         for (CommandSlot& slot : ring) { slot.list.Reset(); slot.allocator.Reset(); }
-        shared12.Reset(); sharedKey.Reset(); shared11.Reset();
+        releaseShared();
         factory.Reset();
         in11.Reset(); out11.Reset(); in12.Reset(); out12.Reset();
         queue.Reset(); d12.Reset(); ctx4.Reset(); context.Reset(); d11.Reset();
@@ -211,6 +295,12 @@ struct Bridge {
 
 // A raw owner, as xess_engine.cpp's State: no static destructor runs D3D12 teardown under the loader lock at exit.
 Bridge* g_bridge = nullptr;
+// advanced.xess_fg_debug_view: a serial for each XeSS-FG context made, never reused, so a context made again (even at the old
+// address) is told the view again. And whether the loaded library exports the debug call, for the panel (xessFgDebugViewUnavailable).
+uint64_t g_debugContextSerial = 0;
+std::atomic<bool> g_debugExport{false};
+// The refusal the last bridged Present computed (fgdebug::Blocked), for the panel; -1 before one ran.
+std::atomic<int> g_debugBlocked{-1};
 IDXGISwapChain* presenter(const Bridge& b) {
     if (b.plain) return b.plain.Get();
     if (b.proxy && !b.fellBack) return b.proxy.Get();
@@ -252,6 +342,31 @@ void llLog(const char* message, xell_logging_level_t level) {
     Log::get().note("xess-fg: XeLL %s: %s", level >= XELL_LOGGING_LEVEL_ERROR ? "error" :
                     level == XELL_LOGGING_LEVEL_WARNING ? "warning" : level == XELL_LOGGING_LEVEL_INFO ? "info" : "debug",
                     message ? message : "");
+}
+
+// advanced.xess_fg_debug_view: one Present's debug view. `b` is the bridge, or null when there is none
+// (xessFgDebugViewUnbridged). Calls XeSS-FG only when xess_fg_debug_view.h's step says so, and writes at most its one line.
+void debugViewStep(Bridge* b) {
+    const DebugViewSetting& s = debugViewSetting();
+    uint64_t context = 0;
+    fgdebug::Blocked blocked = fgdebug::Blocked::None;
+    if (!b)
+        blocked = g_everBridged.load(std::memory_order_relaxed) ? fgdebug::Blocked::Released : fgdebug::Blocked::NoBridge;
+    else if (!b->fgContext || b->failed || b->fellBack)
+        blocked = fgdebug::Blocked::Stopped;
+    else if (!b->fg.enableDebug)
+        blocked = fgdebug::Blocked::NoExport;
+    else
+        context = b->debugContext;
+    const fgdebug::Step st = fgdebug::step(g_debugTracker, s.view, s.known, context, blocked);
+    if (b) g_debugBlocked.store(static_cast<int>(st.blocked), std::memory_order_relaxed);
+    const char* results[fgdebug::kFeatureCount] = {nullptr, nullptr, nullptr};
+    // step sends only with blocked None, which needs a bridge with the debug export.
+    for (int f = 0; st.send && f < fgdebug::kFeatureCount; ++f) {
+        const xefg_swapchain_result_t r = b->fg.enableDebug(b->fgContext, static_cast<xefg_swapchain_debug_feature_t>(f), st.enable[f], nullptr);
+        results[f] = r == XEFG_SWAPCHAIN_RESULT_SUCCESS ? "ok" : fgResultName(r);
+    }
+    debugViewLog(st, s, results);
 }
 
 // A fault while the bridge runs: logged once, and the next step falls back to the plain swap chain (fallBack).
@@ -330,6 +445,13 @@ bool loadLibraries(Bridge& b, char* why, size_t whySize) {
         std::snprintf(why, whySize, "libxess_fg.dll lacks a required export");
         return false;
     }
+    // advanced.xess_fg_debug_view: optional. A library without it runs as before, and the debug view says it is unavailable.
+    loadProc(b.fgModule, "xefgSwapChainEnableDebugFeature", f.enableDebug);
+    loadProc(b.fgModule, "xefgSwapChainSetUiCompositionState", f.setUiComposition);
+    g_debugExport.store(f.enableDebug != nullptr, std::memory_order_relaxed);
+    if (!f.enableDebug)
+        Log::get().note("xess-fg: libxess_fg.dll does not export xefgSwapChainEnableDebugFeature; the debug view "
+                        "(advanced.xess_fg_debug_view) is unavailable");
     LlApi& l = b.ll;
     if (!loadProc(b.llModule, "xellD3D12CreateContext", l.createContext) ||
         !loadProc(b.llModule, "xellDestroyContext", l.destroy) ||
@@ -448,6 +570,9 @@ void keepQueueResources(Bridge& b) {
         ComPtr<ID3D12Resource> shared12;
         ComPtr<IDXGIKeyedMutex> sharedKey;
         ComPtr<ID3D11Texture2D> shared11;
+        ComPtr<ID3D12Resource> hudless12, ui12;
+        ComPtr<IDXGIKeyedMutex> hudlessKey, uiKey;
+        ComPtr<ID3D11Texture2D> hudless11, ui11, uiScratch;
         ComPtr<ID3D12Fence> in12, out12;
         ComPtr<ID3D12CommandQueue> queue;
     };
@@ -456,6 +581,13 @@ void keepQueueResources(Bridge& b) {
     kept->shared12 = std::move(b.shared12);
     kept->sharedKey = std::move(b.sharedKey);
     kept->shared11 = std::move(b.shared11);
+    kept->hudless12 = std::move(b.hudless12);
+    kept->ui12 = std::move(b.ui12);
+    kept->hudlessKey = std::move(b.hudlessKey);
+    kept->hudless11 = std::move(b.hudless11);
+    kept->uiKey = std::move(b.uiKey);
+    kept->ui11 = std::move(b.ui11);
+    kept->uiScratch = std::move(b.uiScratch);
     kept->in12 = b.in12;
     kept->out12 = b.out12;
     kept->queue = b.queue;
@@ -550,12 +682,40 @@ bool makeRing(Bridge& b, char* why, size_t whySize) {
 }
 
 bool makeShared(Bridge& b, char* why, size_t whySize) {
-    b.shared12.Reset(); b.sharedKey.Reset(); b.shared11.Reset();
+    b.releaseShared();
+    b.hudlessId = 0;
+    b.uiId = 0;
     const char* reason = nullptr;
     if (!xessBridgeShareTexture(b.d11.Get(), b.d12.Get(), b.width, b.height, static_cast<unsigned>(b.format),
                                 b.shared11.GetAddressOf(), b.sharedKey.GetAddressOf(), b.shared12.GetAddressOf(), &reason)) {
         std::snprintf(why, whySize, "shared back buffer: %s", reason ? reason : "unknown");
         return false;
+    }
+    if (!b.hudlessMode) return true;   // nothing tags a HUD-less picture or a UI texture
+    // The HUD-less picture is not fatal: without it, every frame is tagged from the back buffer (submitToProxy).
+    reason = nullptr;
+    if (!xessBridgeShareTexture(b.d11.Get(), b.d12.Get(), b.width, b.height, static_cast<unsigned>(b.format),
+                                b.hudless11.GetAddressOf(), b.hudlessKey.GetAddressOf(), b.hudless12.GetAddressOf(), &reason)) {
+        b.hudless12.Reset(); b.hudlessKey.Reset(); b.hudless11.Reset();   // a half-made share is not used
+        Log::get().note("xess-fg: hud-less picture not made: %s; the frames are tagged from the back buffer", reason ? reason : "unknown");
+    }
+    {
+        D3D11_TEXTURE2D_DESC desc{};
+        desc.Width = b.width;
+        desc.Height = b.height;
+        desc.MipLevels = desc.ArraySize = 1;
+        desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        desc.SampleDesc.Count = 1;
+        desc.BindFlags = D3D11_BIND_UNORDERED_ACCESS | D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
+        reason = nullptr;
+        if (FAILED(b.d11->CreateTexture2D(&desc, nullptr, b.uiScratch.GetAddressOf())) ||
+            FAILED(b.d11->CreateUnorderedAccessView(b.uiScratch.Get(), nullptr, b.uiScratchUav.GetAddressOf())) ||
+            FAILED(b.d11->CreateRenderTargetView(b.uiScratch.Get(), nullptr, b.uiScratchRtv.GetAddressOf())) ||
+            !xessBridgeShareTexture(b.d11.Get(), b.d12.Get(), b.width, b.height, static_cast<unsigned>(DXGI_FORMAT_R8G8B8A8_UNORM),
+                                    b.ui11.GetAddressOf(), b.uiKey.GetAddressOf(), b.ui12.GetAddressOf(), &reason)) {
+            std::snprintf(why, whySize, "UI texture: %s", reason ? reason : "the scratch texture was refused");
+            return false;
+        }
     }
     return true;
 }
@@ -585,7 +745,7 @@ void syncProxy(Bridge& b, UINT width, UINT height, UINT sourceFormat, bool force
         fault(b, "queue drain before the resize to %ux%u failed: %s", width, height, why);
         return;
     }
-    b.shared12.Reset(); b.sharedKey.Reset(); b.shared11.Reset();
+    b.releaseShared();
     const HRESULT hr = b.proxy->ResizeBuffers(0, width, height, format, b.tearing ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0);
     if (FAILED(hr)) {
         fault(b, "the proxy refused the resize to %ux%u format=%u (0x%08X)", width, height, unsigned(format), unsigned(hr));
@@ -659,7 +819,7 @@ void fallBack(Bridge& b) {
     // A queue that already missed one 5 s wait is not waited on again; what it may still use is kept, not released.
     if (!drainQueue(b)) keepQueueResources(b);
     for (CommandSlot& slot : b.ring) { slot.list.Reset(); slot.allocator.Reset(); slot.doneValue = 0; }
-    b.shared12.Reset(); b.sharedKey.Reset(); b.shared11.Reset();
+    b.releaseShared();
     b.proxy.Reset();
     if (b.fgContext) { b.fg.destroy(b.fgContext); b.fgContext = nullptr; }
     if (b.llContext) { b.ll.destroy(b.llContext); b.llContext = nullptr; }
@@ -693,8 +853,10 @@ HRESULT plainPresent(Bridge& b, IDXGISwapChain* hidden, UINT syncInterval, UINT 
     ComPtr<ID3D11Texture2D> back, target;
     D3D11_TEXTURE2D_DESC source{};
     if (sourceBuffer(hidden, back, &source) && syncPlain(b, source.Width, source.Height, source.Format) &&
-        SUCCEEDED(b.plain->GetBuffer(0, IID_PPV_ARGS(target.GetAddressOf()))))
+        SUCCEEDED(b.plain->GetBuffer(0, IID_PPV_ARGS(target.GetAddressOf())))) {
+        FlatComputeInternalScope internal;
         b.context->CopyResource(target.Get(), back.Get());
+    }
     target.Reset();
     back.Reset();
     return b.plain->Present(syncInterval, presentFlagsFor(b, syncInterval, flags));
@@ -895,25 +1057,91 @@ void teardown(bool keepWindow) {
     delete b;
 }
 
+// Takes `key` (none: nothing to take) for a D3D11 write. AcquireSync reports WAIT_TIMEOUT and WAIT_ABANDONED as success HRESULTs:
+// only S_OK means the key is held. An abandoned key is held too and is given back, as xess_engine.cpp's takeKeys does.
+HRESULT takeKey(IDXGIKeyedMutex* key) {
+    if (!key) return S_OK;
+    const HRESULT r = key->AcquireSync(0, kKeyWaitMs);
+    if (r == static_cast<HRESULT>(WAIT_ABANDONED)) key->ReleaseSync(0);
+    return r;
+}
+
+// Tags `resource` as XeSS-FG's `type` for frame b.frameId on `list`, for this frame only.
+xefg_swapchain_result_t tagShared(Bridge& b, ID3D12GraphicsCommandList* list, ID3D12Resource* resource,
+                                  xefg_swapchain_resource_type_t type) {
+    D3D12_RESOURCE_BARRIER barrier{};
+    barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+    barrier.Transition.pResource = resource;
+    barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+    barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_COMMON;
+    barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+    list->ResourceBarrier(1, &barrier);
+    xefg_swapchain_d3d12_resource_data_t data{};
+    data.type = type;
+    data.validity = XEFG_SWAPCHAIN_RV_ONLY_NOW;
+    data.resourceBase = {0, 0};
+    data.resourceSize = {b.width, b.height};
+    data.pResource = resource;
+    data.incomingState = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+    const xefg_swapchain_result_t r = b.fg.tagResource(b.fgContext, list, b.frameId, &data);
+    std::swap(barrier.Transition.StateBefore, barrier.Transition.StateAfter);
+    list->ResourceBarrier(1, &barrier);
+    return r;
+}
+
+// This frame's UI texture into the shared copy. It is the layer's only when the layer was written for this
+// frame and the HUD-less picture is this frame's too (a frame tagged from the back buffer already holds the HUD). Else it is empty:
+// FOLLOW, no HUD, or no HUD-less picture. False when the key was not taken in time: the shared copy still holds an
+// earlier frame's HUD, so copyIn drops the frame rather than tag that HUD as this frame's.
+bool copyUi(Bridge& b) {
+    if (!b.ui11 || !b.uiScratch) return true;
+    const bool fromLayer = b.uiId == b.frameId && b.hudlessId == b.frameId;
+    if (!fromLayer) {
+        const FLOAT zero[4] = {0.f, 0.f, 0.f, 0.f};
+        b.context->ClearUnorderedAccessViewFloat(b.uiScratchUav.Get(), zero);
+    }
+    if (takeKey(b.uiKey.Get()) != S_OK) {
+        ++b.uiFailed;
+        return false;
+    }
+    b.context->CopyResource(b.ui11.Get(), b.uiScratch.Get());
+    if (b.uiKey) b.uiKey->ReleaseSync(0);
+    if (fromLayer) ++b.uiFromLayer;
+    else ++b.uiCleared;
+    return true;
+}
+
+// Tags the UI texture for frame b.frameId on `list`.
+void tagUi(Bridge& b, ID3D12GraphicsCommandList* list) {
+    if (!b.ui12) return;
+    const xefg_swapchain_result_t r = tagShared(b, list, b.ui12.Get(), XEFG_SWAPCHAIN_RES_UI);
+    if (r < 0) {
+        static unsigned lines = 0;
+        ++b.uiTagFailed;
+        if (lines++ < 8) Log::get().note("xess-fg: frame %u: tagging the UI texture failed: %s", b.frameId, fgResultName(r));
+    }
+}
+
 // The copy of Elite's back buffer into the shared texture, on the D3D11 queue. False when this frame has no copy:
 // a fault (b.failed set) or a key not taken in time (the frame is then not presented, so the window never shows a
 // proxy buffer from an earlier frame).
 bool copyIn(Bridge& b, ID3D11Texture2D* back, const char** skipReason) {
     if (!b.shared11) { *skipReason = "no shared texture"; return false; }
-    if (b.sharedKey) {
-        const HRESULT key = b.sharedKey->AcquireSync(0, kKeyWaitMs);
-        // AcquireSync reports WAIT_TIMEOUT and WAIT_ABANDONED as success HRESULTs: only S_OK means the key is held. An
-        // abandoned key is held too and is given back, as xess_engine.cpp's takeKeys does.
-        if (key == static_cast<HRESULT>(WAIT_ABANDONED)) b.sharedKey->ReleaseSync(0);
-        if (key != S_OK) {
-            *skipReason = key == static_cast<HRESULT>(WAIT_TIMEOUT) ? "keyed mutex timeout" :
-                          key == static_cast<HRESULT>(WAIT_ABANDONED) ? "keyed mutex abandoned" : "keyed mutex refused";
-            return false;
-        }
+    FlatComputeInternalScope internal;
+    const HRESULT key = takeKey(b.sharedKey.Get());
+    if (key != S_OK) {
+        *skipReason = key == static_cast<HRESULT>(WAIT_TIMEOUT) ? "keyed mutex timeout" :
+                      key == static_cast<HRESULT>(WAIT_ABANDONED) ? "keyed mutex abandoned" : "keyed mutex refused";
+        return false;
     }
     // The last copy's D3D12 read of the shared texture must finish before this write. A GPU wait here, not after
     // that read was submitted, so Elite's own rendering of this frame never waited on the D3D12 queue.
     HRESULT hr = b.lastOut ? b.ctx4->Wait(b.out11.Get(), b.lastOut) : S_OK;
+    if (SUCCEEDED(hr) && !copyUi(b)) {   // true without the HUD-less mode's UI texture
+        if (b.sharedKey) b.sharedKey->ReleaseSync(0);
+        *skipReason = "UI texture keyed mutex not taken";
+        return false;
+    }
     if (SUCCEEDED(hr)) b.context->CopyResource(b.shared11.Get(), back);
     if (b.sharedKey) b.sharedKey->ReleaseSync(0);
     if (SUCCEEDED(hr)) hr = b.ctx4->Signal(b.in11.Get(), ++b.inValue);
@@ -923,6 +1151,55 @@ bool copyIn(Bridge& b, ID3D11Texture2D* back, const char** skipReason) {
     }
     b.context->Flush();
     return true;
+}
+
+// The HUD-less picture's copy, on the D3D11 queue, as copyIn does it. Nothing is signalled or flushed here: copyIn signals
+// `in11` later in the same frame, after this copy. False when this frame gets no picture.
+bool copyHudless(Bridge& b, ID3D11Texture2D* output) {
+    FlatComputeInternalScope internal;
+    if (takeKey(b.hudlessKey.Get()) != S_OK) return false;
+    // The last copy's D3D12 read of the shared texture must finish before this write (as in copyIn).
+    HRESULT hr = b.lastOut ? b.ctx4->Wait(b.out11.Get(), b.lastOut) : S_OK;
+    if (SUCCEEDED(hr)) b.context->CopyResource(b.hudless11.Get(), output);
+    if (b.hudlessKey) b.hudlessKey->ReleaseSync(0);
+    return SUCCEEDED(hr);
+}
+
+// Tags XeSS-FG's HUD-less colour for frame b.frameId on `list`, after the copy into the proxy. A frame with no HUD-less
+// picture is tagged from the back buffer instead: XeSS-FG then finds no UI and still generates.
+void tagHudless(Bridge& b, ID3D12GraphicsCommandList* list) {
+    const bool fresh = b.hudlessId == b.frameId && b.hudless12;
+    ID3D12Resource* source = fresh ? b.hudless12.Get() : b.shared12.Get();
+    if (fresh) ++b.hudlessFromCopy;
+    else ++b.hudlessFromBackBuffer;
+    const xefg_swapchain_result_t r = tagShared(b, list, source, XEFG_SWAPCHAIN_RES_HUDLESS_COLOR);
+    if (r < 0) {
+        static unsigned lines = 0;
+        ++b.hudlessTagFailed;
+        if (lines++ < 8) Log::get().note("xess-fg: frame %u: tagging the hud-less colour failed: %s", b.frameId, fgResultName(r));
+    }
+    const uint64_t now = GetTickCount64();
+    if (!b.hudlessReportMs) b.hudlessReportMs = now;
+    if (now - b.hudlessReportMs >= 30000) {
+        Log::get().note("xess-fg: hud-less 30s: from-output-copy=%llu back-buffer=%llu refused=%llu tag-failed=%llu",
+                        static_cast<unsigned long long>(b.hudlessFromCopy), static_cast<unsigned long long>(b.hudlessFromBackBuffer),
+                        static_cast<unsigned long long>(b.hudlessRefused), static_cast<unsigned long long>(b.hudlessTagFailed));
+        b.hudlessFromCopy = b.hudlessFromBackBuffer = b.hudlessRefused = b.hudlessTagFailed = 0;
+        {
+            Log::get().note("xess-fg: ui texture 30s: from-layer=%llu empty=%llu copy-failed=%llu tag-failed=%llu",
+                            static_cast<unsigned long long>(b.uiFromLayer), static_cast<unsigned long long>(b.uiCleared),
+                            static_cast<unsigned long long>(b.uiFailed), static_cast<unsigned long long>(b.uiTagFailed));
+            b.uiFromLayer = b.uiCleared = b.uiFailed = b.uiTagFailed = 0;
+            if (b.onFootFrames || b.onFootDraws) {
+                Log::get().note("xess-fg: on-foot hud 30s: frames=%llu draws=%llu replayed=%llu size-mismatch=%llu no-rtv=%llu no-blend=%llu",
+                                static_cast<unsigned long long>(b.onFootFrames), static_cast<unsigned long long>(b.onFootDraws),
+                                static_cast<unsigned long long>(b.onFootReplayed), static_cast<unsigned long long>(b.onFootSizeMismatch),
+                                static_cast<unsigned long long>(b.onFootNoRtv), static_cast<unsigned long long>(b.onFootNoBlend));
+                b.onFootFrames = b.onFootDraws = b.onFootReplayed = b.onFootSizeMismatch = b.onFootNoRtv = b.onFootNoBlend = 0;
+            }
+        }
+        b.hudlessReportMs = now;
+    }
 }
 
 // The copy from the shared texture into the proxy's current back buffer, on the D3D12 queue after the D3D11 copy.
@@ -957,6 +1234,8 @@ void submitToProxy(Bridge& b) {
         std::swap(barriers[0].Transition.StateBefore, barriers[0].Transition.StateAfter);
         std::swap(barriers[1].Transition.StateBefore, barriers[1].Transition.StateAfter);
         slot.list->ResourceBarrier(2, barriers);
+        if (b.hudlessMode) tagUi(b, slot.list.Get());   // before tagHudless, which writes the 30 s lines
+        if (b.hudlessMode) tagHudless(b, slot.list.Get());
         hr = slot.list->Close();
     } else {
         slot.list->Close();
@@ -1039,6 +1318,22 @@ HRESULT xessFgGetFrameStatistics(DXGI_FRAME_STATISTICS*) { return E_FAIL; }
 HRESULT xessFgGetLastPresentCount(UINT*) { return E_FAIL; }
 void xessFgFrameStart() {}
 void xessFgNoteCamera(const float[4][4], float) {}
+bool xessFgWantsHudless() { return false; }
+void xessFgNoteHudless(ID3D11Resource*) {}
+bool xessFgHudFollows(const XessFgShipPose&) { return false; }
+ID3D11UnorderedAccessView* xessFgUiTarget(uint32_t*, uint32_t*) { return nullptr; }
+void xessFgNoteUiTexture() {}
+void xessFgClearUiTexture() {}
+bool xessFgOnFootHudWanted() { return false; }
+ID3D11RenderTargetView* xessFgUiRenderTarget(uint32_t*, uint32_t*) { return nullptr; }
+void xessFgOnFootHudCount(XessFgOnFootHud, const char*) {}
+// advanced.xess_fg_debug_view: no SDK, so the view never acts; the log says so once per change of the key.
+void xessFgDebugViewUnbridged() {
+    const DebugViewSetting& s = debugViewSetting();
+    const fgdebug::Step st = fgdebug::step(g_debugTracker, s.view, s.known, 0, fgdebug::Blocked::NoSdk);
+    debugViewLog(st, s, nullptr);
+}
+const char* xessFgDebugViewUnavailable() { return fgdebug::blockedShort(fgdebug::Blocked::NoSdk); }
 
 #else
 
@@ -1104,6 +1399,7 @@ HWND xessFgBeginCreate(IUnknown* device, HWND realWindow, UINT* width, UINT* hei
         }
     }
     if (ok) {
+        b->debugContext = ++g_debugContextSerial;   // advanced.xess_fg_debug_view
         b->fg.setLogging(b->fgContext, XEFG_SWAPCHAIN_LOGGING_LEVEL_WARNING, &fgLog, nullptr);
         b->initFlags = XEFG_SWAPCHAIN_INIT_FLAG_INVERTED_DEPTH;
         xefg_swapchain_d3d12_init_params_t params{};
@@ -1193,7 +1489,9 @@ bool xessFgFinishCreate(IDXGISwapChain* hidden, HWND realWindow) {
         xefg_swapchain_d3d12_init_params_t params{};
         params.initFlags = b->initFlags;
         params.maxInterpolatedFrames = XEFG_SWAPCHAIN_USE_MAX_SUPPORTED_INTERPOLATED_FRAMES;
-        params.uiMode = XEFG_SWAPCHAIN_UI_MODE_NONE;   // the HUD is interpolated with the scene: no HUD-less image exists
+        // The HUD-less picture (xessFgNoteHudless) needs the HUDLESS mode and UI composition on; without the export, the HUD is interpolated.
+        const bool hudlessAvailable = b->fg.setUiComposition != nullptr;
+        params.uiMode = hudlessAvailable ? XEFG_SWAPCHAIN_UI_MODE_BACKBUFFER_HUDLESS_UITEXTURE : XEFG_SWAPCHAIN_UI_MODE_NONE;
         const xefg_swapchain_result_t ir =
             b->fg.initFromDesc(b->fgContext, realWindow, &desc, nullptr, b->queue.Get(), b->factory.Get(), &params);
         if (ir < 0) {
@@ -1207,6 +1505,21 @@ bool xessFgFinishCreate(IDXGISwapChain* hidden, HWND realWindow) {
             xefg_swapchain_d3d12_init_params_t applied{};
             if (b->fg.getInitParams(b->fgContext, &applied) >= 0 && applied.maxInterpolatedFrames)
                 g_maxFrames.store(applied.maxInterpolatedFrames, std::memory_order_relaxed);
+        }
+        if (ok && !hudlessAvailable)
+            Log::get().note("xess-fg: hud-less picture off: libxess_fg.dll lacks xefgSwapChainSetUiCompositionState; the UI is "
+                            "interpolated with the scene");
+        if (ok && hudlessAvailable) {
+            const xefg_swapchain_result_t cr = b->fg.setUiComposition(b->fgContext, XEFG_SWAPCHAIN_UI_COMPOSITION_STATE_ENABLED);
+            b->hudlessMode = cr >= 0;
+            if (b->hudlessMode) {
+                Log::get().note("xess-fg: hud-less picture on: UI mode BACKBUFFER_HUDLESS_UITEXTURE, UI composition on");
+            } else {
+                // The context was made for BACKBUFFER_HUDLESS_UITEXTURE, which expects the HUD-less and UI inputs. Without
+                // UI composition those are never tagged, so the bridge does not start and the plain swap chain presents.
+                std::snprintf(why, sizeof(why), "xefgSwapChainSetUiCompositionState returned %s (%d)", fgResultName(cr), int(cr));
+                ok = false;
+            }
         }
     }
     ok = ok && makeShared(*b, why, sizeof(why)) && makeRing(*b, why, sizeof(why));
@@ -1261,6 +1574,7 @@ HRESULT xessFgPresent(IDXGISwapChain* hidden, UINT syncInterval, UINT flags) {
     if (b->failed) fallBack(*b);
     refreshFullscreen(*b);
     if (b->failed) fallBack(*b);   // the resize after a fullscreen switch DXGI made alone can fault
+    debugViewStep(b);   // advanced.xess_fg_debug_view: before every route below, so a fallen-back Present says its refusal too
     if (flags & DXGI_PRESENT_TEST) {
         IDXGISwapChain* shown = presenter(*b);
         return shown ? shown->Present(syncInterval, presentFlagsFor(*b, syncInterval, flags)) : S_OK;
@@ -1449,7 +1763,126 @@ void xessFgNoteCamera(const float rows[4][4], float frameMs) {
     if (!b || !rows) return;
     std::memcpy(b->rows, rows, sizeof(b->rows));
     b->haveRows = true;
+    b->rowsFrameId = b->frameId;
     b->frameMs = frameMs > 0.f && std::isfinite(frameMs) ? frameMs : 0.f;
+}
+
+bool xessFgHudFollows(const XessFgShipPose& ship) {
+    Bridge* b = g_bridge;
+    if (!xessFgWantsHudless()) return false;
+    if (b->hudDecidedId == b->frameId) return b->hudDecidedFollow;
+    // The camera is this frame's when the resolve noted it for this frame (tagInputs clears haveRows, so that flag is not asked here).
+    const bool cameraNow = b->rowsFrameId == b->frameId;
+    const hudmotion::Sample sample = b->hudMeter.measure(b->frameId, cameraNow ? b->rows : nullptr, ship.valid ? ship.quatNow : nullptr,
+                                                         ship.valid ? ship.quatPrev : nullptr);
+    b->hudDecidedId = b->frameId;
+    b->hudOnFoot = ship.onFoot;   // for the on-foot HUD replay (xessFgOnFootHudWanted)
+    b->hudDecidedFollow = b->hudTracker.step(sample, settings().hudThresholdDeg, ship.onFoot);
+    return b->hudDecidedFollow;
+}
+
+bool xessFgWantsHudless() {
+    const Bridge* b = g_bridge;
+    return b && b->proxy && !b->failed && !b->fellBack && b->hudlessMode && b->hudless11 && runtimeFlatProfile() && settings().wanted;
+}
+
+void xessFgNoteHudless(ID3D11Resource* output) {
+    Bridge* b = g_bridge;
+    if (!xessFgWantsHudless() || !output) return;
+    ComPtr<ID3D11Texture2D> tex;
+    const bool isTexture = SUCCEEDED(output->QueryInterface(IID_PPV_ARGS(tex.GetAddressOf())));
+    D3D11_TEXTURE2D_DESC desc{};
+    if (isTexture) tex->GetDesc(&desc);
+    const bool fits = isTexture && desc.Width == b->width && desc.Height == b->height && desc.SampleDesc.Count == 1 &&
+                      proxyFormatFor(desc.Format) == b->format;
+    if (!fits || !copyHudless(*b, tex.Get())) {
+        ++b->hudlessRefused;
+        if (!fits && !b->hudlessRefusalNoted) {
+            b->hudlessRefusalNoted = true;
+            Log::get().note("xess-fg: hud-less picture refused: the output is %ux%u format=%u samples=%u, the proxy is %ux%u format=%u",
+                            desc.Width, desc.Height, unsigned(desc.Format), desc.SampleDesc.Count, b->width, b->height, unsigned(b->format));
+        }
+        return;
+    }
+    b->hudlessId = b->frameId;
+}
+
+ID3D11UnorderedAccessView* xessFgUiTarget(uint32_t* width, uint32_t* height) {
+    const Bridge* b = g_bridge;
+    if (!xessFgWantsHudless() || !b->uiScratchUav || !width || !height) return nullptr;
+    *width = b->width;
+    *height = b->height;
+    return b->uiScratchUav.Get();
+}
+
+void xessFgNoteUiTexture() {
+    if (g_bridge) g_bridge->uiId = g_bridge->frameId;
+}
+
+// The on-foot HUD replay: the UI texture is empty for this frame (alpha 0), so the replayed HUD draws land on a clean texture.
+void xessFgClearUiTexture() {
+    Bridge* b = g_bridge;
+    if (!b || !b->uiScratchRtv || !b->context || b->uiId == b->frameId) return;   // already this frame's: the layer's, or cleared
+    FlatComputeInternalScope internal;
+    const FLOAT zero[4] = {0.f, 0.f, 0.f, 0.f};
+    b->context->ClearRenderTargetView(b->uiScratchRtv.Get(), zero);
+    b->uiId = b->frameId;
+}
+
+// On foot, the HUD-less picture was taken this frame (HOLD), and the UI texture exists: the game's HUD draws into the display picture are replayed.
+bool xessFgOnFootHudWanted() {
+    const Bridge* b = g_bridge;
+    return xessFgWantsHudless() && b->hudOnFoot && b->hudlessId == b->frameId && b->uiScratchRtv;
+}
+
+ID3D11RenderTargetView* xessFgUiRenderTarget(uint32_t* width, uint32_t* height) {
+    const Bridge* b = g_bridge;
+    if (!b || !b->uiScratchRtv || !width || !height) return nullptr;
+    *width = b->width;
+    *height = b->height;
+    return b->uiScratchRtv.Get();
+}
+
+void xessFgOnFootHudCount(XessFgOnFootHud what, const char* pair) {
+    Bridge* b = g_bridge;
+    if (!b) return;
+    switch (what) {
+    case XessFgOnFootHud::Draw:
+        ++b->onFootDraws;
+        if (b->onFootFrameId != b->frameId) {
+            b->onFootFrameId = b->frameId;
+            ++b->onFootFrames;
+        }
+        break;
+    case XessFgOnFootHud::Replayed:
+        ++b->onFootReplayed;
+        if (!b->onFootPairNoted && pair) {
+            b->onFootPairNoted = true;
+            Log::get().note("xess-fg: on-foot hud: the first replayed draw into the UI texture is %s", pair);
+        }
+        break;
+    case XessFgOnFootHud::SizeMismatch: ++b->onFootSizeMismatch; break;
+    case XessFgOnFootHud::NoRenderTarget: ++b->onFootNoRtv; break;
+    case XessFgOnFootHud::NoBlend: ++b->onFootNoBlend; break;
+    }
+}
+
+// advanced.xess_fg_debug_view: a Present with no bridge says, once per change of the key, why the view does nothing.
+void xessFgDebugViewUnbridged() {
+    if (g_bridge) return;   // the bridged Present applies the view itself (xessFgPresent)
+    debugViewStep(nullptr);
+}
+
+const char* xessFgDebugViewUnavailable() {
+    if (!g_bridged.load(std::memory_order_relaxed))
+        return fgdebug::blockedShort(g_everBridged.load(std::memory_order_relaxed) ? fgdebug::Blocked::Released : fgdebug::Blocked::NoBridge);
+    // The live bridge's own answer (debugViewStep), not g_problemState: that keeps the session's first problem, which can be an
+    // earlier bridge attempt that failed before this one started.
+    const int last = g_debugBlocked.load(std::memory_order_relaxed);
+    if (last == static_cast<int>(fgdebug::Blocked::Stopped) || last == static_cast<int>(fgdebug::Blocked::NoExport))
+        return fgdebug::blockedShort(static_cast<fgdebug::Blocked>(last));
+    if (!g_debugExport.load(std::memory_order_relaxed)) return fgdebug::blockedShort(fgdebug::Blocked::NoExport);
+    return nullptr;
 }
 
 #endif  // EDVR_HAVE_XESS

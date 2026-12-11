@@ -3,15 +3,15 @@
 // and the one-shot read of the instance stream's half-widths. Header-only like ui_holo_remap.h, whose pixel-shader
 // edit this follows, so tools/orbital_width_test links the production code itself.
 //
-// THE EDIT. The game's program (vs C7FA0C0F5DD49180, build 334473, 2412 bytes, vs_5_0, one constant buffer CB1[333])
-// ends its clip-space offset with
+// THE EDIT. The game's program (vs 922068CF3AB866A7, build 334473, 2412 bytes, vs_5_0, one constant buffer CB1[333] there;
+// CB1[332] and cb1[331] on 337337, whose frame block lost one row) ends its clip-space offset with
 //     mul [precise(xy)] r0.xy, r0.xyxx, v1.wwww                      the unit normal times the instance's half-width
-//     mul [precise(zw)] r0.zw, cb1[332].zzzw, l(0, 0, 2.0, 2.0)      2 x (1/W, 1/H): two pixels' clip size
+//     mul [precise(zw)] r0.zw, cb1[331].zzzw, l(0, 0, 2.0, 2.0)      2 x (1/W, 1/H): two pixels' clip size
 //     mul [precise(zw)] r0.zw, r2.wwww, r0.zzzw                      times clip w
 //     mul [precise(xy)] r0.xy, r0.zwzz, r0.xyxx                      the offset
 // and the edit is the second instruction alone: `l(0,0,2,2)` becomes `cb13[0].xxxx`, and `dcl_constantbuffer
 // cb13[1], immediateIndexed` is declared after CB1's. The edit lands only when the lead instruction, the target and
-// the two that follow are exactly these tokens, the shader declares exactly one constant buffer (CB1[333]) and has
+// the two that follow are exactly these tokens, the shader declares exactly one constant buffer (CB1[332]) and has
 // no b13 of its own; anything else is refused, said once, and the game's shader stays.
 #pragma once
 
@@ -82,17 +82,17 @@ inline constexpr uint32_t kProgramType = 0x00010050;  // the SHEX chunk's first 
 
 // mul [precise(xy)] r0.xy, r0.xyxx, v1.wwww
 inline constexpr uint32_t kLead[] = {0x07180038, 0x00100032, 0, 0x00100046, 0, 0x00101ff6, 1};
-// mul [precise(zw)] r0.zw, cb1[332].zzzw, l(0.000000, 0.000000, 2.000000, 2.000000)
-inline constexpr uint32_t kTarget[] = {0x0b600038, 0x001000c2, 0,          0x00208ea6, 1,         332,
+// mul [precise(zw)] r0.zw, cb1[331].zzzw, l(0.000000, 0.000000, 2.000000, 2.000000)
+inline constexpr uint32_t kTarget[] = {0x0b600038, 0x001000c2, 0,          0x00208ea6, 1,         331,
                                        0x00004002, 0,          0,          0x40000000, 0x40000000};
 // mul [precise(zw)] r0.zw, r2.wwww, r0.zzzw ; mul [precise(xy)] r0.xy, r0.zwzz, r0.xyxx
 inline constexpr uint32_t kFollow[] = {0x07600038, 0x001000c2, 0, 0x00100ff6, 2, 0x00100ea6, 0,
                                        0x07180038, 0x00100032, 0, 0x00100ae6, 0, 0x00100046, 0};
-// dcl_constantbuffer CB1[333], immediateIndexed (what must be the one declaration) and the one added after it
-inline constexpr uint32_t kCb1Declaration[] = {0x04000059, 0x00208e46, 1, 333};
+// dcl_constantbuffer CB1[332], immediateIndexed (what must be the one declaration) and the one added after it
+inline constexpr uint32_t kCb1Declaration[] = {0x04000059, 0x00208e46, 1, 332};
 inline constexpr uint32_t kCb13Declaration[] = {0x04000059, 0x00208e46, kSlot, 1};
-// mul [precise(zw)] r0.zw, cb1[332].zzzw, cb13[0].xxxx
-inline constexpr uint32_t kReplacement[] = {0x09600038, 0x001000c2, 0, 0x00208ea6, 1, 332, 0x00208006, kSlot, 0};
+// mul [precise(zw)] r0.zw, cb1[331].zzzw, cb13[0].xxxx
+inline constexpr uint32_t kReplacement[] = {0x09600038, 0x001000c2, 0, 0x00208ea6, 1, 331, 0x00208006, kSlot, 0};
 
 inline uint64_t hashOf(const void* data, size_t n) {
     const auto* p = static_cast<const BYTE*>(data);
@@ -129,7 +129,7 @@ inline std::vector<uint32_t> patchProgram(const std::vector<uint32_t>& t) {
     if (found != 1)
         throw Refusal(Why::kPatch, found ? "the target instruction occurs more than once" : "the target instruction is not in the program");
     if (declarations != 1 || !std::equal(kCb1Declaration, kCb1Declaration + kCbN, t.begin() + declaration))
-        throw Refusal(Why::kPatch, "the program's constant buffers are not exactly CB1[333]");
+        throw Refusal(Why::kPatch, "the program's constant buffers are not exactly CB1[332]");
     // The lead is the INSTRUCTION before the target (the walk's own boundary), not a run of tokens that reads like one.
     if (target - before != kLeadN || !std::equal(kLead, kLead + kLeadN, t.begin() + before))
         throw Refusal(Why::kPatch, "the instruction before the target is not the half-width multiply");
@@ -170,7 +170,7 @@ inline Result patch(const void* data, size_t n, uint64_t hash, std::vector<BYTE>
     output.clear();
     try {
         if (!data || n != kBytes || hash != kVs || hashOf(data, n) != kVs)
-            return {Why::kBytes, "size " + std::to_string(n) + " (the game's program is 2412 bytes) or the hash is not C7FA0C0F5DD49180"};
+            return {Why::kBytes, "size " + std::to_string(n) + " (the game's program is 2412 bytes) or the hash is not 922068CF3AB866A7"};
         auto chunks = dxbc_container::parseContainer(data, n, kProgramType);
         unsigned changed = 0;
         for (auto& c : chunks) {

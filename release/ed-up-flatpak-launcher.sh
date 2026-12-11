@@ -30,7 +30,8 @@ esac
 
 set -- -- /usr/bin/env python3 "$app_path/lib/ed-up-launcher/installed-linux-launcher.py" "$@"
 for name in STEAM_DIR XR_RUNTIME_JSON PRESSURE_VESSEL_IMPORT_OPENXR_1_RUNTIMES \
-    __NV_PRIME_RENDER_OFFLOAD __GLX_VENDOR_LIBRARY_NAME DXVK_FILTER_DEVICE_NAME; do
+    __NV_PRIME_RENDER_OFFLOAD __GLX_VENDOR_LIBRARY_NAME __VK_LAYER_NV_optimus \
+    DXVK_FILTER_DEVICE_NAME ED_UP_NO_PRIME; do
     if value=$(printenv "$name"); then
         set -- "--env=$name=$value" "$@"
     fi

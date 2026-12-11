@@ -1,7 +1,7 @@
 // The flat runtime's camera table, and the draw path's kept answer from it.
 //
 // WHAT IT HOLDS. Every constant buffer the game has bound to VS b1 that is wide enough to carry the
-// camera rows (rows 270..275 of the scene constants, flat_temporal_model.h), up to 64 of them, each with
+// camera rows (rows 269..274 of the scene constants, flat_temporal_model.h), up to 64 of them, each with
 // the last 96 bytes captured from a complete write of it: whether they are usable, for which frame, in
 // which write sequence. flat_runtime.cpp's tees (Map, Unmap, UpdateSubresource, the copies into a buffer)
 // and trackers (VSSetConstantBuffers, ClearState, the frame boundary) maintain it, and every draw takes

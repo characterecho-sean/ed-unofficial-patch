@@ -385,7 +385,7 @@ inline bool b3LightGridBypass(bool zoomedFrame, uint32_t eyeCallsBefore, uint32_
     return zoomedFrame && eyeCallsBefore == 0 && width >= 1024 && height >= 1024;
 }
 
-// The shadow constants (cb1 rows 298 to 326: 29 rows of four floats): how many rows differ, bitwise, between two copies.
+// The shadow constants (cb1 rows 297 to 325: 29 rows of four floats): how many rows differ, bitwise, between two copies.
 constexpr uint32_t kB3ShadowRows = 29;
 inline uint32_t b3RowsChanged(const float* a, const float* b) noexcept {
     uint32_t n = 0;

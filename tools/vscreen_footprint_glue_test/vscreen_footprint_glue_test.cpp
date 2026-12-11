@@ -12,7 +12,7 @@
 //   NOT ARMED         an explicit fix.vscreen_res_width arms nothing and says so once; the flat profile arms nothing and writes no line
 //                     at all; a composite draw reaching an unarmed instrument touches nothing (a null context would crash it).
 //   THE PLUMBING      the measurement the glue reads back through the GPU equals the closed form of the constants it was given: each
-//                     source is read from the right offset (the model rows at float 36, the clip rows at byte 4320 of a 5376 byte
+//                     source is read from the right offset (the model rows at float 36, the clip rows at byte 4304 of a 5360 byte
 //                     buffer, the vertices at the draw's base vertex, SIZE at the draw's start instance), the sample waits its three
 //                     frames, nothing is mapped before the copy ran, and the 30 s line says exactly what it saw: samples on foot
 //                     and elsewhere, the footprint in eye pixels, at distance 1, the session's value.
@@ -169,7 +169,7 @@ std::vector<std::string> linesWith(const std::string& log, const char* prefix) {
 // The GPU: a WARP device and the four sources a composite draw binds.
 // ---------------------------------------------------------------------------------------------------------------------------------
 constexpr double kZ0 = 22.4;   // the panel's z in scene units, as the DRAWN constants carry it (panel distance 0.7 already applied)
-const float kClip[16] = {0.9418f, 0, 0, 0,   0, 0.9714f, 0, 0,   -0.165f, 0, 0, 1.0f,   0, 0, 0.025f, 0};   // cb1[270..273]
+const float kClip[16] = {0.9418f, 0, 0, 0,   0, 0.9714f, 0, 0,   -0.165f, 0, 0, 1.0f,   0, 0, 0.025f, 0};   // cb1[269..272]
 const float kSize[2] = {20.687f, 20.0f};
 
 struct Gpu {
@@ -205,11 +205,11 @@ Gpu makeGpu() {
     cb0[48] = 7.0f; cb0[49] = 8.0f; cb0[50] = 9.0f; cb0[51] = 10.0f;
     g.cb0 = makeBuffer(g.device.Get(), 208, D3D11_BIND_CONSTANT_BUFFER, cb0.data());
 
-    // cb1: 5376 bytes (the game's scene block), rows 270..273 at byte 4320.
-    std::vector<float> cb1(5376 / 4, 0.0f);
+    // cb1: 5360 bytes (the game's scene block on build 337337), rows 269..272 at byte 4304.
+    std::vector<float> cb1(5360 / 4, 0.0f);
     for (size_t i = 0; i < cb1.size(); ++i) cb1[i] = 50.0f + static_cast<float>(i % 7);
-    std::memcpy(&cb1[270 * 4], kClip, sizeof(kClip));
-    g.cb1 = makeBuffer(g.device.Get(), 5376, D3D11_BIND_CONSTANT_BUFFER, cb1.data());
+    std::memcpy(&cb1[269 * 4], kClip, sizeof(kClip));
+    g.cb1 = makeBuffer(g.device.Get(), 5360, D3D11_BIND_CONSTANT_BUFFER, cb1.data());
     g.cb1Small = makeBuffer(g.device.Get(), 4096, D3D11_BIND_CONSTANT_BUFFER, std::vector<float>(1024, 1.0f).data());
 
     // The quad at the buffer's second record (base vertex 4): four vertices of float3 position, float2 UV, stride 20; the first record
@@ -369,7 +369,7 @@ int run() {
     std::printf("sources that are not what it assumes\n");
     bindComposite(gpu, 32, true, false);              // a vertex stride that is not 20
     sampleOnce(gpu, true, 0.7f, 4, 1);
-    bindComposite(gpu, 20, true, true);               // a constant buffer 1 too small for rows 270..273
+    bindComposite(gpu, 20, true, true);               // a constant buffer 1 too small for rows 269..272
     sampleOnce(gpu, true, 0.7f, 4, 1);
     bindComposite(gpu, 20, false, false);             // no SIZE slot
     sampleOnce(gpu, true, 0.7f, 4, 1);

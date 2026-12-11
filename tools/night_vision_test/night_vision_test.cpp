@@ -29,7 +29,7 @@ ID3D11ComputeShader* shaderSwapCreateCs(ID3D11DeviceContext* ctx,const void* byt
 }
 
 float testBrightness=2.0f;
-bool testOn=true,testPulse=true,testFail=false;uint64_t testVs=0xFCF7BD2896751D96ull,testPs=0xF786D34B5E118D5Eull;
+bool testOn=true,testPulse=true,testFail=false;uint64_t testVs=0xFCF7BD2896751D96ull,testPs=0x74FE3DE912E6354Dull;
 Config& Config::get(){static Config c;return c;}
 bool Config::getBool(const char* key,bool def)const{
     if(!strcmp(key,"fix.night_vision_stability")){check(def,"pulse stability defaults on");return testPulse;}
@@ -65,7 +65,7 @@ struct Rig {
     ComPtr<ID3D11RenderTargetView> rt;
     ComPtr<ID3D11BlendState> originalBlend;
     std::vector<float> scene=std::vector<float>(64*64*4,0);
-    ComPtr<ID3D11PixelShader> stock;float c[333][4]{},n[12][4]{};
+    ComPtr<ID3D11PixelShader> stock;float c[332][4]{},n[12][4]{};
     Rig(){
         D3D_FEATURE_LEVEL fl;HRESULT h=D3D11CreateDevice(nullptr,testDriver,nullptr,D3D11_CREATE_DEVICE_DEBUG,nullptr,0,D3D11_SDK_VERSION,&dev,&fl,&ctx);
         if(h==DXGI_ERROR_SDK_COMPONENT_MISSING)h=D3D11CreateDevice(nullptr,testDriver,nullptr,0,nullptr,0,D3D11_SDK_VERSION,&dev,&fl,&ctx);hr(h);dev.As(&queue);
@@ -89,8 +89,8 @@ struct Rig {
         for(UINT i=0;i<2;++i){sd.Filter=i?D3D11_FILTER_MIN_MAG_MIP_POINT:D3D11_FILTER_MIN_MAG_MIP_LINEAR;ComPtr<ID3D11SamplerState> sp;hr(dev->CreateSamplerState(&sd,&sp));ctx->PSSetSamplers(i,1,sp.GetAddressOf());}
         std::vector<float> ones(64*64,1);bind(4,texture(DXGI_FORMAT_R32_FLOAT,ones.data(),64*4,D3D11_BIND_SHADER_RESOURCE));
         std::vector<unsigned> encoded(64*64,(512u<<10)|(512u<<20));normals=texture(DXGI_FORMAT_R10G10B10A2_UNORM,encoded.data(),64*4,D3D11_BIND_SHADER_RESOURCE);bind(2,normals);
-        c[332][0]=c[332][1]=64;c[332][2]=c[332][3]=1.f/64;c[1][3]=c[90][1]=1;
-        c[270][0]=c[271][1]=c[272][3]=1;c[273][2]=.025f;c[277][0]=c[278][1]=c[279][2]=1;
+        c[331][0]=c[331][1]=64;c[331][2]=c[331][3]=1.f/64;c[1][3]=c[90][1]=1;
+        c[269][0]=c[270][1]=c[271][3]=1;c[272][2]=.025f;c[276][0]=c[277][1]=c[278][2]=1;
         n[0][3]=1;n[5][1]=1;n[5][3]=1000;n[6][2]=1;n[7][1]=1000;n[8][0]=n[8][1]=n[8][2]=1;
         n[10][0]=.2f;n[10][1]=.6f;n[10][2]=10;n[11][1]=1;
         // Finite procedural grid derivatives, zero amplitudes.
@@ -127,7 +127,7 @@ void test(bool realistic){
     // The draw path asks nightVisionShape inline before the call: it must
     // accept the matched shape and nothing the match itself rejects on shape.
     check(nightVisionShape('X',240,1)&&!nightVisionShape('D',240,1)&&!nightVisionShape('X',6,1)&&!nightVisionShape('X',240,2),"inline shape pre-check agrees with the match");
-    testPs=0;check(!nightVisionMatches('X',240,1),"unrelated shader rejected");testPs=0xF786D34B5E118D5Eull;
+    testPs=0;check(!nightVisionMatches('X',240,1),"unrelated shader rejected");testPs=0x74FE3DE912E6354Dull;
     // The same world point under two camera rotations, placed at pixel
     // centre with asymmetric projection offsets. Its radial pulse must
     // agree with the analytic distance even though forward depth changes.
@@ -138,9 +138,9 @@ void test(bool realistic){
     float pulse[2]{},oldPulse[2]{};
     for(int i=0;i<2;++i){
         float angle=i*.6f,cs=cosf(angle),sn=sinf(angle);float x=200*cs-400*sn,z=200*sn+400*cs;
-        r.c[270][0]=cs;r.c[272][0]=-sn;r.c[270][3]=sn;r.c[272][3]=cs;
-        float offset=1.f/64-x/z;r.c[270][0]+=offset*sn;r.c[272][0]+=offset*cs;
-        r.c[271][1]=1;r.c[270][1]=-sn/64;r.c[272][1]=-cs/64;
+        r.c[269][0]=cs;r.c[271][0]=-sn;r.c[269][3]=sn;r.c[271][3]=cs;
+        float offset=1.f/64-x/z;r.c[269][0]+=offset*sn;r.c[271][0]+=offset*cs;
+        r.c[270][1]=1;r.c[269][1]=-sn/64;r.c[271][1]=-cs/64;
         r.setDepth(z);r.n[1][0]=547.2136f;
         auto a=r.draw(true),b=r.draw(false);r.n[10][1]=0;auto floor=r.draw(true);r.n[10][1]=.6f;
         pulse[i]=a[(32*64+32)*4+1]/floor[(32*64+32)*4+1]*.2f;oldPulse[i]=b[(32*64+32)*4+1]/floor[(32*64+32)*4+1]*.2f;
@@ -154,7 +154,7 @@ void test(bool realistic){
     auto fixed=r.draw(true),stock=r.draw(false);
     check(fabsf(stock[(32*64+30)*4+1]-stock[(32*64+31)*4+1])<1e-6f,"reference reproduces forced 2x2 normal lookup");
     for(size_t i=0;i<fixed.size();++i)check(std::isfinite(fixed[i])&&fabsf(fixed[i]-stock[i])<1e-5f,"intentional pixelation and non-pulse shading preserved");
-    r.n[10][1]=.6f;r.c[270][0]=r.c[271][0]=r.c[272][0]=0;
+    r.n[10][1]=.6f;r.c[269][0]=r.c[270][0]=r.c[271][0]=0;
     fixed=r.draw(true);stock=r.draw(false);
     for(size_t i=0;i<fixed.size();++i)check(std::isfinite(fixed[i])&&fabsf(fixed[i]-stock[i])<1e-5f,"singular camera retains original pulse");
     // A matched hash is insufficient when a future build changes resources.
@@ -224,7 +224,7 @@ void geometryTest(){
                 "surface channels brighten equally, preserving hue and texture");
         check(fixed[i+3]==r.scene[i+3],"target alpha is untouched");}
     check(std::fabs(fixed[(32*64+31)*4+1]/fixed[(32*64+30)*4+1]-4)<1e-5,"texture contrast is retained");
-    auto stable=fixed;r.c[277][0]=0;r.c[277][2]=1;r.c[279][0]=-1;r.c[279][2]=0;fixed=r.draw(true);
+    auto stable=fixed;r.c[276][0]=0;r.c[276][2]=1;r.c[278][0]=-1;r.c[278][2]=0;fixed=r.draw(true);
     check(fixed==stable,"surface appearance is independent of night vision normal-map lighting");
     // Captured cockpit contract: bit 128 skips static cockpit; bit 16
     // also marks body/chair. Verify both interior pixels and the adjacent

@@ -4,15 +4,15 @@
 // native_frame_test runs the very functions the hooks and the frame thread use. Journal: the arc doc, 2026-10-27, F141. RE: analysis\decomp\verify_20261027_ads_sight_line.txt and
 // verify_20261027_ads_readout_anchor.txt (build 334925).
 //
-// The sight point. Flat ADS does not move the camera onto the sight: HumanoidWeaponAiming's per-frame 0x1908760 (rcx = the activity, "act") bends the SHOT. Once
-// the ADS fraction w = [act+0xC8]->vt+0x100() reaches 1.0 and the sight handle at act+0x198 is valid (0x3175A80), it takes the sight point
-// S = [act+0x68]->vt+0x38(out, 0x3176930(act+0x198, tmp)) in the world and sets the eye's aim dir (eye+0x300, in the eye's own axes) to normalize(S - E.pos) when
+// The sight point. Flat ADS does not move the camera onto the sight: HumanoidWeaponAiming's per-frame 0x1944170 (rcx = the activity, "act") bends the SHOT. Once
+// the ADS fraction w = [act+0xC8]->vt+0x100() reaches 1.0 and the sight handle at act+0x198 is valid (0x31D8000), it takes the sight point
+// S = [act+0x68]->vt+0x38(out, 0x31D8EB0(act+0x198, tmp)) in the world and sets the eye's aim dir (eye+0x300, in the eye's own axes) to normalize(S - E.pos) when
 // that points forward of the eye matrix E's forward row. In VR the shots follow P14's forward, so the bend is not taking effect; the candidates are (a) w never
-// reaches 1, (b) the handle is invalid, (c) 0x1908760 is not called for the local player, (d) another writer of the aim dir before the shot, (e) E is not P14.
-// A hook on 0x1908760 reads after the game's own call (and the aim dir before it); an entry hook on the aim 0x19079E0 reads the aim dir at the shot. Nothing is
+// reaches 1, (b) the handle is invalid, (c) 0x1944170 is not called for the local player, (d) another writer of the aim dir before the shot, (e) E is not P14.
+// A hook on 0x1944170 reads after the game's own call (and the aim dir before it); an entry hook on the aim 0x19433F0 reads the aim dir at the shot. Nothing is
 // written into the game; the hook calls the game's own query functions (the handle, the fraction, the local position, the point transform) with the bend's own arguments.
 //
-// The readout's anchor. The 16 floats EDVR's weapon UI getter observation already reads at 0x1AB1960 are a locator's world matrix U. Per part key, over a held
+// The readout's anchor. The 16 floats EDVR's weapon UI getter observation already reads at 0x1AEFF40 are a locator's world matrix U. Per part key, over a held
 // item and its scope, the spread of U against the held weapon's world W (the FP attach joint 51 through F_root) and against P14's world says whether the part is
 // weapon- or optics-anchored (constant against W) or avatar-anchored (constant against P14).
 #pragma once
@@ -28,24 +28,24 @@ namespace edvr {
 namespace nofoot {
 namespace f141 {
 
-// ---- build 334925 (EliteDangerous64-334925.exe, read with capstone 2026-10-27) ----------------------------------------------------------------------------
+// ---- build 337337 (read on 334925 with capstone 2026-10-27, retargeted 2026-12-09) ----------------------------------------------------------------------------
 // The bend: mov r11,rsp (4C 8B DC); push rsi (56); sub rsp,0xA0 (48 81 EC A0 00 00 00): 11 bytes, no relative operand. The verified run goes on through
 // mov rax,[rcx+0x10]; mov rsi,rcx; cmp byte [rax+0x10],0 (the act's data and its ADS handling byte).
-constexpr uintptr_t kBendRva = 0x1908760;
+constexpr uintptr_t kBendRva = 0x1944170;
 constexpr size_t kBendStolen = 11;
 constexpr uint8_t kBendPrologue[22] = {0x4C, 0x8B, 0xDC, 0x56, 0x48, 0x81, 0xEC, 0xA0, 0x00, 0x00, 0x00,
                                        0x48, 0x8B, 0x41, 0x10, 0x48, 0x8B, 0xF1, 0x80, 0x78, 0x10, 0x00};
 // The aim: mov r11,rsp (4C 8B DC); mov [r11+0x18],rbx (49 89 5B 18): 7 bytes, no relative operand; then push rbp; lea rbp,[r11-0x108].
-constexpr uintptr_t kAimRva = 0x19079E0;
+constexpr uintptr_t kAimRva = 0x19433F0;
 constexpr size_t kAimStolen = 7;
 constexpr uint8_t kAimPrologue[15] = {0x4C, 0x8B, 0xDC, 0x49, 0x89, 0x5B, 0x18, 0x55, 0x49, 0x8D, 0xAB, 0xF8, 0xFE, 0xFF, 0xFF};
 // The game functions the bend calls, called again after it with the same arguments (each one's disassembly was read; see the arc doc):
-constexpr uintptr_t kHandleValidRva = 0x3175A80;   // char (handle*): [h] resolved (0x647E90), then [h+0x48]->vt+0x8() and vt+0x28(); no write
-constexpr uintptr_t kHandleLocalRva = 0x3176930;   // float4* (handle*, float4* out): [h+0x48]->vt+0x38(out, 0); returns out
+constexpr uintptr_t kHandleValidRva = 0x31D8000;   // char (handle*): [h] resolved (0x64A5B0), then [h+0x48]->vt+0x8() and vt+0x28(); no write
+constexpr uintptr_t kHandleLocalRva = 0x31D8EB0;   // float4* (handle*, float4* out): [h+0x48]->vt+0x38(out, 0); returns out
 // The eye interface ([act+0x98] = HumanoidEyeComponent + 0x58): its vtable, and two slots read here instead of called.
-constexpr uintptr_t kEyeIfaceVtRva = 0x5200038;
-constexpr uint32_t kEyeMatrixSlot = 0x20;          // -> 0xF893D0: lea rax,[rcx+0x268]; ret (the eye matrix E is at iface+0x268 = eye+0x2C0)
-constexpr uintptr_t kEyeMatrixFnRva = 0xF893D0;    // (the aim dir is read from memory too: GetAimDir, slot +0x60, is movups xmm0,[rcx+0x2A8])
+constexpr uintptr_t kEyeIfaceVtRva = 0x52B10A0;
+constexpr uint32_t kEyeMatrixSlot = 0x20;          // -> 0xFB2CD0: lea rax,[rcx+0x268]; ret (the eye matrix E is at iface+0x268 = eye+0x2C0)
+constexpr uintptr_t kEyeMatrixFnRva = 0xFB2CD0;    // (the aim dir is read from memory too: GetAimDir, slot +0x60, is movups xmm0,[rcx+0x2A8])
 // Offsets, each from its base.
 constexpr uint32_t kActData = 0x10;          // act+0x10: the activity's data
 constexpr uint32_t kDataSightName = 0x08;    // data+0x08: char*, the sight locator's name

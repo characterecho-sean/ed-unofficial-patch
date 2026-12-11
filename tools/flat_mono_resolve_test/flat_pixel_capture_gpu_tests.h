@@ -1,5 +1,6 @@
 #pragma once
 #include "../../src/d3d11/flat_pixel_capture.h"
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 
@@ -26,6 +27,15 @@ inline int flatPixelCaptureGpuTests(ID3D11Device* device,ID3D11DeviceContext* co
     const auto pointer=fixtureRoot/L"current_fixture.txt";
     std::error_code removeError;fs::remove(pointer,removeError);
     check(!removeError,"old fixture pointer removed before this producer run");
+    {   // Every SDK route is captured; only EDVR's TAA history is refused. The raw plane names NGX only for DLSS/DLAA.
+        using M=edvr::FlatMonoResolveMode;
+        check(edvr::flatPixelCaptureRouteRefusal(M::Taa)!=nullptr,"every SDK route is captured; only EDVR TAA is refused");
+        for(M mode:{M::Dlss,M::Dlaa,M::Xess,M::Fsr,M::Fsr4,M::Ditto})
+            check(edvr::flatPixelCaptureRouteRefusal(mode)==nullptr,"every SDK route is captured; only EDVR TAA is refused");
+        check(std::strcmp(edvr::flatPixelCaptureRawProvenance(M::Dlss,false),"ngx-rgba8-output0")==0 &&
+              std::strcmp(edvr::flatPixelCaptureRawProvenance(M::Xess,true),"backend-fp16-output0")==0,
+              "raw provenance keeps the NGX names for DLSS/DLAA and names other backends neutrally");
+    }
     edvr::FlatPixelCapture capture;
     capture.poll(context,1);
     check(!capture.active() && capture.directory().empty(),"inactive poll creates no capture state");
@@ -83,8 +93,8 @@ inline int flatPixelCaptureGpuTests(ID3D11Device* device,ID3D11DeviceContext* co
     frame.camera[0][0]=frame.camera[1][1]=frame.camera[2][3]=frame.camera[4][2]=1;
     frame.camera[3][2]=.025f;frame.camera[5][0]=1.25f;
     std::memcpy(frame.previousCamera,frame.camera,sizeof(frame.camera));frame.previousCamera[5][0]=1;
-    std::memcpy(sceneNow+270,frame.camera,sizeof(frame.camera));
-    std::memcpy(scenePrevious+270,frame.previousCamera,sizeof(frame.previousCamera));
+    std::memcpy(sceneNow+269,frame.camera,sizeof(frame.camera));
+    std::memcpy(scenePrevious+269,frame.previousCamera,sizeof(frame.previousCamera));
     {const uint32_t stamp=kCaptureStamp;std::memcpy(&sceneNow[276][0],&stamp,4);std::memcpy(&scenePrevious[276][0],&stamp,4);}
     auto makeBuffer=[&](const void* data,UINT bytes,bool structured) {
         D3D11_BUFFER_DESC d{};d.ByteWidth=bytes;d.BindFlags=structured?D3D11_BIND_SHADER_RESOURCE:D3D11_BIND_CONSTANT_BUFFER;
@@ -150,6 +160,7 @@ inline int flatPixelCaptureGpuTests(ID3D11Device* device,ID3D11DeviceContext* co
     {   // The second sample follows the first on the next live frame; later ones keep the old spacing.
         edvr::FlatPixelCapture burst;
         burst.arm(500);const fs::path burstDir=burst.directory();
+        frame.mode=edvr::FlatMonoResolveMode::Xess;
         auto sampleAt=[&](uint64_t number,bool reset){
             frame.frame=number;burst.capture(device,context,frame,reset,sources);context->Flush();
             for(unsigned attempt=0;attempt<120 && burst.active() && !fs::exists(burstDir/(L"frame_"+std::to_wstring(number)+L".json")) && attempt<120;++attempt)
@@ -158,9 +169,16 @@ inline int flatPixelCaptureGpuTests(ID3D11Device* device,ID3D11DeviceContext* co
         };
         check(!sampleAt(501,true),"burst: a reset frame is not sample 1");
         check(sampleAt(502,false),"burst: the first live frame is sample 1");
+        {   // An XeSS capture names its route and a neutral raw provenance.
+            std::ifstream xs(burstDir/L"frame_502.json",std::ios::binary);
+            const std::string xbody((std::istreambuf_iterator<char>(xs)),std::istreambuf_iterator<char>());
+            check(xbody.find("\"mode\":\"xess\"")!=std::string::npos && xbody.find("\"raw_provenance\":\"backend-rgba8-output0\"")!=std::string::npos,
+                  "an XeSS capture names its route and a neutral raw provenance");
+        }
         check(sampleAt(503,false),"burst: the second sample follows on the next live frame");
         check(!sampleAt(504,false),"burst: the third sample waits out the old spacing");
         burst.cancel();
+        frame.mode=edvr::FlatMonoResolveMode::Dlss;
     }
     // A queued set must not cross a manual rearm into the next directory.
     frame.frame=22;capture.capture(device,context,frame,false,sources);

@@ -78,7 +78,7 @@ MUTANTS = [
     M("not-found-ignored", "V2", "core", [("    if (flushIaRva == 0) return Install::kNotFound;\n", "")], "an unknown build whose FlushIA was not found by signature passes the gate"),
     M("unreadable-header-ignored", "V2", "core", [("    if (!identityRead) return Install::kUnreadable;\n", "")], "an unreadable PE header passes the gate"),
     M("unreadable-prologue-ignored", "V2", "core", [("    if (got == nullptr) return Install::kUnreadable;\n", "")], "a prologue that could not be read is reported as a mismatch"),
-    M("rva-moved", "V2", "core", [("constexpr uintptr_t kFlushIaRva = 0x522B50u;", "constexpr uintptr_t kFlushIaRva = 0x522A51u;")], "the hook aims one byte into the function"),
+    M("rva-moved", "V2", "core", [("constexpr uintptr_t kFlushIaRva = 0x523BB0u;", "constexpr uintptr_t kFlushIaRva = 0x522A51u;")], "the hook aims one byte into the function"),
     # ---- V3: the instruments ----
     M("window-shortened", "V3", "core", [("constexpr uint64_t kWindowMs = 60000;", "constexpr uint64_t kWindowMs = 6000;")], "the running count is said every 6 s"),
     M("heartbeat-shortened", "V3", "core", [("constexpr uint64_t kHeartbeatMs = 600000;", "constexpr uint64_t kHeartbeatMs = 60000;")], "the heartbeat is said every minute"),
@@ -108,7 +108,7 @@ MUTANTS = [
     M("repair-never-run", "V4", "hook", [("    if (pso && desired && applied) {\n        vresync::Report r;", "    if (false) {\n        vresync::Report r;")],
       "the callback forwards without repairing"),
     M("prologue-unchecked", "V4", "hook", [("    if (verdict != vresync::Install::kInstall) {\n        char line[400];", "    if (false) {\n        char line[400];")],
-      "a function whose prologue is not build 334925's is patched"),
+      "a function whose prologue is not build 337337's is patched"),
     M("pin-compare-skipped", "V4", "hook", [("readOk && gamePinMatches(static_cast<uint32_t>(vresync::kFlushIaRva), got, vresync::kFlushIaPrologue, sizeof(got))", "readOk")],
       "the sixteen bytes are read and never compared with the pin"),
     M("not-found-said-as-a-mismatch", "V4", "hook", [("        else if (verdict == vresync::Install::kNotFound)\n", "        else if (false)\n")],

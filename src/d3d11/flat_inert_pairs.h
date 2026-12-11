@@ -13,15 +13,15 @@ inline bool flatProjectionDrawUnchanged(uint64_t vs, uint64_t ps) {
            (vs == 0xCFA91824129ECBBCull && ps == 0xFCFAD73924BF45B9ull) ||
            // Epic 85bf7652: VS maps packed UV directly to clip space without
            // a CB; PS filters texture neighbors with no projection consumer.
-           (vs == 0x525D47E3D5E2EFF4ull && ps == 0xF0BAE053476F8730ull) ||
+           (vs == 0x525D47E3D5E2EFF4ull && ps == 0x34E6C6448C83257Cull) ||
            // Epic 20260925_173622, EDHM chain: the same inert packed-UV clip
            // VS; the mod-patched PS variant filters screen colour and samples
            // a vPos-scaled mask. No projection consumer on either side.
-           (vs == 0x525D47E3D5E2EFF4ull && ps == 0x0D617929FED842F0ull) ||
+           (vs == 0x525D47E3D5E2EFF4ull && ps == 0x4627DE2364DDE981ull) ||
            // Epic ad7607c6: fullscreen color/effect composition. VS derives
            // clip coordinates from vertex ID; PS samples/distorts screen
            // color without scene-depth reconstruction or a camera matrix.
-           (vs == 0xB553BB479B7C0B97ull && ps == 0x68ABCB9FEF6CA66Cull);
+           (vs == 0xB553BB479B7C0B97ull && ps == 0x4699FD1D4843BE5Cull);
 }
 // Pairs whose shaders never read VS b1, so the camera a draw happens to have bound there says
 // nothing about how it was drawn: the inert pairs above, and the sun-shadow resolve, whose VS

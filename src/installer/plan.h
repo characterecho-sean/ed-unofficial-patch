@@ -167,9 +167,20 @@ struct Survey {
     // everything but OdysseyQualified and says why per case.
     EliteExeKind eliteKind = EliteExeKind::Unreadable;
     std::wstring eliteFileVersion;  // as the exe's version resource reports it
+
+    // Other non-legacy product folders in the same parent Products\ directory as
+    // `game.dir`, ranked best-first. Populated by surveyTarget.
+    std::vector<GameInstall> siblingProducts;
+    // True when at least one sibling ranks ahead of `game` (e.g. Odyssey over
+    // non-Odyssey, higher VersionInfo.txt version, or newer exe write time).
+    bool newerSiblingProduct = false;
 };
 
 Survey surveyTarget(const GameInstall& game, const std::wstring& settingsDir = std::wstring());
+
+// Concise summary of Survey::siblingProducts (e.g. "FORC-FDEV-DO-1000 (2026.10.23.334925)"
+// or "FORC-FDEV-DO-1000, +1 more"), or empty when there are none.
+std::string siblingProductsSummary(const Survey& survey);
 
 // The state record is optional; a canonical descriptor (schema 1 or 2, by its exact
 // bytes) still identifies the installed edition after a tool install or a lost

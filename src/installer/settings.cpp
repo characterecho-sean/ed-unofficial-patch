@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cwctype>
+#include <filesystem>
 #include <iterator>
 #include <utility>
 
@@ -47,6 +48,22 @@ bool insideSettings(const std::wstring& root, const std::wstring& path) {
 std::string readSettings(const std::wstring& path) {
     std::string text;
     return readFileBytes(path, &text, kSettingsLimit) ? std::move(text) : std::string();
+}
+
+std::wstring fallbackSettingsPathFor(const std::wstring& gameDir, const std::wstring& settingsDir,
+                                     const std::string& profile) {
+    const std::wstring livePath = settingsPathFor(settingsDir, profile);
+    const std::wstring legacyMirror = legacyMirrorDirFor(settingsDir);
+    const std::wstring fallbacks[] = {
+        settingsPathFor(gameDir, profile),
+        legacySettingsPathFor(gameDir, profile),
+        legacySettingsPathFor(settingsDir, profile),
+        legacyMirror.empty() ? std::wstring() : legacySettingsPathFor(legacyMirror, profile),
+    };
+    for (const std::wstring& path : fallbacks) {
+        if (!path.empty() && _wcsicmp(path.c_str(), livePath.c_str()) != 0 && fileExists(path)) return path;
+    }
+    return {};
 }
 
 std::string readPreset(const std::wstring& root, const std::wstring& path) {
@@ -234,6 +251,17 @@ const std::vector<SettingDef>& settingDefs() {
     return defs;
 }
 
+std::wstring settingsFolderFor(const std::wstring& gameDir, const std::wstring& mirrorDir,
+                               const std::string& profile, bool allowLegacyFallback) {
+    if (gameDir.empty() || mirrorDir.empty()) return {};
+    if (dirExists(mirrorDir)) return mirrorDir;
+    if (!allowLegacyFallback) return {};
+
+    std::wstring path = fallbackSettingsPathFor(gameDir, mirrorDir, profile);
+    if (path.empty() && profile == "flat") path = fallbackSettingsPathFor(gameDir, mirrorDir, "vr");
+    return std::filesystem::path(path).parent_path().wstring();
+}
+
 bool ensureDirTreeRecursive(const std::wstring& path) {
     if (path.empty() || dirExists(path)) return true;
     const size_t slash = path.find_last_of(L"\\/");
@@ -288,17 +316,8 @@ std::string SettingsModel::liveText(bool* fromShared) const {
     if (fileExists(livePath)) return readSettings(livePath);
 
     // Fallback before migration: check legacy locations for this profile's own file.
-    const std::wstring legacyMirror = legacyMirrorDirFor(m_settingsDir);
-    const std::wstring ownFallbacks[] = {
-        settingsPathFor(m_gameDir, m_profile),
-        legacySettingsPathFor(m_gameDir, m_profile),
-        legacySettingsPathFor(m_settingsDir, m_profile),
-        legacyMirror.empty() ? std::wstring() : legacySettingsPathFor(legacyMirror, m_profile),
-    };
-    for (const std::wstring& p : ownFallbacks) {
-        if (!p.empty() && _wcsicmp(p.c_str(), livePath.c_str()) != 0 && fileExists(p))
-            return readSettings(p);
-    }
+    if (const std::wstring fallback = fallbackSettingsPathFor(m_gameDir, m_settingsDir, m_profile);
+        !fallback.empty()) return readSettings(fallback);
 
     if (!m_sharedPath.empty()) {
         // A flat install that still inherits the VR file should seed its own
@@ -314,17 +333,10 @@ std::string SettingsModel::liveText(bool* fromShared) const {
             *fromShared = true;
             return readSettings(m_sharedPath);
         }
-        const std::wstring sharedFallbacks[] = {
-            settingsPathFor(m_gameDir, "vr"),
-            legacySettingsPathFor(m_gameDir, "vr"),
-            legacySettingsPathFor(m_settingsDir, "vr"),
-            legacyMirror.empty() ? std::wstring() : legacySettingsPathFor(legacyMirror, "vr"),
-        };
-        for (const std::wstring& p : sharedFallbacks) {
-            if (!p.empty() && _wcsicmp(p.c_str(), m_sharedPath.c_str()) != 0 && fileExists(p)) {
-                *fromShared = true;
-                return readSettings(p);
-            }
+        if (const std::wstring fallback = fallbackSettingsPathFor(m_gameDir, m_settingsDir, "vr");
+            !fallback.empty()) {
+            *fromShared = true;
+            return readSettings(fallback);
         }
     }
     return std::string();

@@ -200,7 +200,7 @@ inline std::string vrBakeHlsl() {
 }
 
 // The backdrop's display and probe pixel shaders share everything up to main.
-inline std::string backdropCb1() { return "cbuffer Cb1 : register(b1) { float4 cb1[327]; };\n"; }
+inline std::string backdropCb1() { return "cbuffer Cb1 : register(b1) { float4 cb1[326]; };\n"; }
 
 inline std::string backdropHead() {
     const std::string cb1 = backdropCb1();
@@ -228,7 +228,7 @@ inline std::string backdropHead() {
         // edge, so edges rippled and swam as the camera moved. A texel with no distance is not a surface.
         "float3 backdropS(PsIn i, out float3 dir, out float t) {\n"
         "    dir = i.wp * rsqrt(max(dot(i.wp, i.wp), 1e-12));\n"
-        "    float3 off = cb1[275].xyz - originBuf[0].xyz;\n"
+        "    float3 off = cb1[274].xyz - originBuf[0].xyz;\n"
         "    float3 s = dir;\n"
         "    float mode = par.x;\n"
         "    float R = max(par.y, 1.0);\n"
@@ -275,7 +275,7 @@ inline std::string backdropShowHlsl() {
         "    float3 dir;\n"
         "    float t;\n"
         "    float3 s = backdropS(i, dir, t);\n"
-        "    pictureDepth = cb1[273].z / max(t * dot(dir, float3(cb1[270].w, cb1[271].w, cb1[272].w)), 1.0);\n"
+        "    pictureDepth = cb1[272].z / max(t * dot(dir, float3(cb1[269].w, cb1[270].w, cb1[271].w)), 1.0);\n"
         "    float4 acc = lookup(s, glassB.x, 7.0);\n"
         // The floor in front of the lift faces up and sits inside the room's cut, so the bake never wrote it. Leave the game's own pixel.
         "    float ul = length(up.xyz);\n"
@@ -324,9 +324,9 @@ inline std::string backdropCaptureHlsl() {
         "    dir *= rsqrt(dl);\n"
         "    float z = sceneDepth.Load(int3(i.p.xy, 0));\n"
         "    float vd = z > 0.0 ? " + bdFloatText(cc::kBackdropNearZ) + " / z : " + bdFloatText(cc::kBackdropFarM) + ";\n"
-        "    float t = min(vd / max(abs(dot(cb1[279].xyz, dir)), 1e-3), " + bdFloatText(cc::kBackdropFarM) + ");\n"
+        "    float t = min(vd / max(abs(dot(cb1[278].xyz, dir)), 1e-3), " + bdFloatText(cc::kBackdropFarM) + ");\n"
         "    if (t < " + bdFloatText(cc::kBackdropMinDistM) + ") return;\n"
-        "    float3 rel = cb1[275].xyz + dir * t - originBuf[0].xyz;\n"
+        "    float3 rel = cb1[274].xyz + dir * t - originBuf[0].xyz;\n"
         "    float rl = length(rel);\n"
         "    if (!(rl > 1e-3)) return;\n"
         "    uint3 tx = cubeTexel(rel, " + std::to_string(cc::kBackdropCubeSize) + "u);\n"

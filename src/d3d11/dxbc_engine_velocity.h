@@ -18,7 +18,7 @@
 // Six of the seven pool vertex-shader families already export the slot to
 // the pixel shader (__USER_MATERIALMODULATION_DATAID.y or
 // __USER_VERTEX_FACEINVARIANT.x, written as bfi(31,0,v0.x,flag)). The
-// UV-only family (vs_5B4D8E894EEDA8B4 -> ps_4375B72964F386CD) does not, so
+// UV-only family (vs_28D1B2FD91879AA8 -> ps_4375B72964F386CD) does not, so
 // its vertex shader gains one output, EDVRPOOLSLOT = v0.x, after its last
 // register, and its pixel shader reads that instead. Nothing else in either
 // program changes: the position math, the depth bias and the G-buffer

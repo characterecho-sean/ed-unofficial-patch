@@ -25,7 +25,7 @@
 #include <vector>
 
 #include "../../src/common/game_build_core.h"
-#include "../../src/d3d11/avatar_hooks_core.h"
+#include "../../src/d3d11/terrain_cull_cover_core.h"
 
 namespace fixture {
 using namespace edvr::gamesig;
@@ -39,9 +39,11 @@ using namespace edvr::gamesig;
 
 namespace gs = edvr::gamesig;
 
-// The table's known build is the build every hook's constants are for: a retarget that moves one and not the other fails here.
-static_assert(known::kTable.knownStamp == edvr::avh::kExpectedTimestamp && known::kTable.knownImageSize == edvr::avh::kExpectedImageSize,
-              "src\\common\\game_signatures.inc is not generated from the build avatar_hooks_core.h names; regenerate it after the retarget");
+// The table's known build is the build the hooks' constants are for: a retarget that moves one and not the other fails here. The
+// terrain cull cover's identity stands for them (native on foot's avatar hooks keep their own, held at build 334925 until that
+// family is re-derived on 337337: docs/build-337337.md).
+static_assert(known::kTable.knownStamp == edvr::tcover::kExpectedTimestamp && known::kTable.knownImageSize == edvr::tcover::kExpectedImageSize,
+              "src\\common\\game_signatures.inc is not generated from the build terrain_cull_cover_core.h names; regenerate it after the retarget");
 
 namespace {
 

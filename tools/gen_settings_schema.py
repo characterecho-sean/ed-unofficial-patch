@@ -196,9 +196,10 @@ HOTKEY_PAGE = 'hotkeys'
 # menu.developer.
 MENU_ROW_SECTIONS = ('fix', 'visual', 'menu')
 # Exceptions: [advanced] keys that carry a `menu <page>` token on their ui: line and are rows of the in-headset menu for everyone (Fix tier), not
-# developer-tier rows. The flat profile's Debug tab (2026-10-16): two toggles every flat user may reach, labelled debug. Flat-only keys, so VR's
-# developer tier loses nothing by their having no row of their own there. Their page is `debug`, which only the flat panel builds.
-MENU_ADVANCED_EXCEPTIONS = ('advanced.flat_cpu_timing', 'advanced.flat_refusal_view')
+# developer-tier rows. The flat profile's Debug tab (2026-10-16): two toggles every flat user may reach, labelled debug, and (2026-11-28) the XeSS-FG
+# debug view, a choice. Flat-only keys, so VR's developer tier loses nothing by their having no
+# row of their own there. Their page is `debug`, which only the flat panel builds.
+MENU_ADVANCED_EXCEPTIONS = ('advanced.flat_cpu_timing', 'advanced.flat_refusal_view', 'advanced.xess_fg_debug_view')
 # Settings that were taken off every menu on purpose, and must stay off.
 #
 # The three field-of-view trims were [fix] rows on the Performance page until
@@ -1891,6 +1892,21 @@ def self_test():
     said = case(name, debug_ini.replace('flat_cpu_timing', 'other_timing'),
                 {'a.cpp': debug_reads['a.cpp'].replace('flat_cpu_timing', 'other_timing')}, 1)
     expect_in(name, said, 'advanced.other_timing')
+
+    # The XeSS-FG debug view (2026-11-28): a `menu debug` choice row on an [advanced] exception is one Fix-tier Choice row of the page
+    # `debug`, its choices as written.
+    name = 'debug-page-choice-row'
+    choice_ini = ('[fix]\n# A switch. Live.\n# ui: Alpha | choices on, off | live | menu performance\nalpha = on\n\n'
+                  '[advanced]\n# Marks generated frames. Live.\n'
+                  '# ui: XeSS-FG debug view | choices off=Off, tag=Mark gen | live | menu debug\n#xess_fg_debug_view = off\n')
+    choice_reads = {'a.cpp': ('bool a = cfg.getBool("fix.alpha", true);\n'
+                              'std::string v = cfg.getString("advanced.xess_fg_debug_view", "off");\n')}
+    wrote = case(name, choice_ini, choice_reads, 0)
+    expect_in(name, wrote, 'MenuKind::Choice, "off",')
+    expect_in(name, wrote, '"off=Off|tag=Mark gen"')
+    expect_in(name, wrote, 'MenuTier::Fix, "debug"')
+    if wrote.count('"xess_fg_debug_view"') != 1 or wrote.count('MenuTier::Advanced') != 0:
+        failures.append('%s: one Fix-tier row for xess_fg_debug_view and no developer-tier copy expected' % name)
 
     # The number-row tokens (2026-10-08) on a page of their own: `menu native_on_foot` puts a [fix] number row on that page for everyone (Fix tier), and
     # step / unit / zero / signed shape the row (0.01 m, "+0.15 m", "0 ms (exact)"). A `ui: hidden` key beside them gets a row in neither schema,

@@ -533,7 +533,7 @@ void panelTable(const std::string& root, const std::string& gen) {
               menuCpp.find("if (menuRowControlsPages(d)) buildPages();") != std::string::npos,
           "menu.cpp omits those rows in both page builders and rebuilds the page when Anti-aliasing or Frame generation changes");
     check(menuCpp.find("(xessFramesRow || xessToggleRow) && xessFgPausedByFullscreen())") != std::string::npos &&
-              menuCpp.find("xessToggleRow && !dim && xessFgPausedByFullscreen()") != std::string::npos &&
+              menuCpp.find("!dim && ((xessToggleRow && xessFgPausedByFullscreen()) ||") != std::string::npos &&
               menuCpp.find("choose Borderless or Windowed in Elite's display options.") != std::string::npos,
           "menu.cpp says on the XeSS rows that frame generation is paused in exclusive fullscreen (not after a fault) and names the modes that generate");
     const char* dustOff = normalSpaceDustDisabledHint(false, true, true);
@@ -613,9 +613,11 @@ void panelTable(const std::string& root, const std::string& gen) {
         check(!noVrTick.empty() && !sourceSaysStarGlowBloom(noVrTick), "control: a menu that never ticks the Star glow's Bloom is caught");
         check(!noVrConfigure.empty() && !sourceSaysStarGlowBloom(noVrConfigure), "control: a menu that never gives the Bloom reader its folders is caught");
     }
-    check(kFlatDebugRowCount == 2 && flatDebugHasRow("advanced", "flat_cpu_timing") && flatDebugHasRow("advanced", "flat_refusal_view") &&
-              std::strcmp(kFlatDebugRows[0].key, "flat_cpu_timing") == 0 && std::strcmp(kFlatDebugRows[1].key, "flat_refusal_view") == 0,
-          "the Debug tab has CPU timing, then the motion source view");
+    check(kFlatDebugRowCount == 3 && flatDebugHasRow("advanced", "flat_cpu_timing") && flatDebugHasRow("advanced", "flat_refusal_view") &&
+              flatDebugHasRow("advanced", "xess_fg_debug_view") &&
+              std::strcmp(kFlatDebugRows[0].key, "flat_cpu_timing") == 0 && std::strcmp(kFlatDebugRows[1].key, "flat_refusal_view") == 0 &&
+              std::strcmp(kFlatDebugRows[2].key, "xess_fg_debug_view") == 0,
+          "the Debug tab has CPU timing, then the motion source view, then the XeSS-FG debug view");
     check(!flatPageHasRow("advanced", "flat_cpu_timing") && !flatDebugHasRow("fix", "temporal_aa"),
           "no key is on both tabs");
     check(sourceBuildsFlatDebugFromTable(menuCpp), "menu.cpp builds the Debug tab, after Performance, from kFlatDebugRows and the `menu debug` rows");
@@ -644,9 +646,14 @@ void panelTable(const std::string& root, const std::string& gen) {
         };
         const FlatPageRow* t2 = flatPageFirstRefused(lacksView);
         check(t2 && std::strcmp(t2->key, "flat_refusal_view") == 0, "control: a gate without advanced.flat_refusal_view is caught, by name");
+        const auto lacksFgDebug = [](const char* dotted) {
+            return runtimeProfileAllowsKey(dotted) && std::strcmp(dotted, "advanced.xess_fg_debug_view") != 0;
+        };
+        const FlatPageRow* t3 = flatPageFirstRefused(lacksFgDebug);
+        check(t3 && std::strcmp(t3->key, "xess_fg_debug_view") == 0, "control: a gate without advanced.xess_fg_debug_view is caught, by name");
         check(runtimeProfileAllowsKey("advanced.flat_cpu_timing") && runtimeProfileAllowsKey("advanced.flat_refusal_view") &&
-                  !runtimeProfileAllowsKey("advanced.slow_test_ms"),
-              "the flat gate reads the two Debug keys and still refuses the other [advanced] keys");
+                  runtimeProfileAllowsKey("advanced.xess_fg_debug_view") && !runtimeProfileAllowsKey("advanced.slow_test_ms"),
+              "the flat gate reads the three Debug keys and still refuses the other [advanced] keys");
         g_runtimeProfile = savedProfile;
     }
 
@@ -718,6 +725,20 @@ void panelTable(const std::string& root, const std::string& gen) {
         for (size_t at = schema.find(std::string("{\"advanced\", \"") + e.key + "\","); at != std::string::npos;
              at = schema.find(std::string("{\"advanced\", \"") + e.key + "\",", at + 1)) ++count;
         check(count == 1, (name + " appears once (no second row in the developer tier)").c_str());
+    }
+    // The XeSS-FG debug view (2026-11-28): a choice, not a switch -- off, tag, generated_only, generated_only_black -- shipped off,
+    // live, Fix tier, page `debug`, once.
+    {
+        const std::string row = schemaRow(schema, "advanced", "xess_fg_debug_view");
+        check(row.find("\"XeSS-FG debug view\"") != std::string::npos, "the generated Debug row xess_fg_debug_view is labelled 'XeSS-FG debug view'");
+        check(row.find("MenuKind::Choice, \"off\",") != std::string::npos &&
+                  row.find("\"off=Off|tag=Mark gen|generated_only=Gen only|generated_only_black=Gen black\"") != std::string::npos,
+              "the generated Debug row xess_fg_debug_view is a choice of off, tag, generated_only and generated_only_black, shipped off");
+        check(row.find("MenuTier::Fix, \"debug\",") != std::string::npos, "the generated Debug row xess_fg_debug_view is a Fix-tier row of the page 'debug'");
+        size_t count = 0;
+        for (size_t at = schema.find("{\"advanced\", \"xess_fg_debug_view\","); at != std::string::npos;
+             at = schema.find("{\"advanced\", \"xess_fg_debug_view\",", at + 1)) ++count;
+        check(count == 1, "the generated Debug row xess_fg_debug_view appears once (no second row in the developer tier)");
     }
     check(schemaRow(schema, "advanced", "slow_test_ms").find("MenuTier::Advanced") != std::string::npos,
           "control: another [advanced] key is still a developer-tier row");

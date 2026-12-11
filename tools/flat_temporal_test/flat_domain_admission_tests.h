@@ -17,7 +17,7 @@ inline int flatDomainAdmissionTests() {
         if(p)check(flat_shader_classifier_tests::loadFixture(p,ps),"required original PS fixture exists");
         return flatDomainShaderProof(vh,ph,vs.data(),vs.size(),ps.data(),ps.size());
     };
-    const auto foreign=proof("vs_AACFDCF2FB9AD809","ps_CAD1F585EDDC5641",0xAACFDCF2FB9AD809ull,0xCAD1F585EDDC5641ull);
+    const auto foreign=proof("vs_B2652AC486875E77","ps_19F93A94D2792964",0xB2652AC486875E77ull,0x19F93A94D2792964ull);
     const auto inert=proof("vs_FC1193AFFC596F74","ps_258B95AC99520C1F",0xFC1193AFFC596F74ull,0x258B95AC99520C1Full);
     check(inert.present && !inert.projection && inert.inertNoSideEffects &&
           !flatDomainPlan(inert,true,23,true,true,false).admitted(),
@@ -143,12 +143,12 @@ inline int flatDomainAdmissionTests() {
     auto unprovenInert=inert;unprovenInert.inertNoSideEffects=false;
     check(!flatDomainInertNoWrite(unprovenInert,inertBindings),"unproven side effects refuse");
     // CAD1 has been keyed since 2026-11-16 (#230); its original bytecode still serves as the structural proof below.
-    check(engine_velocity_family::supportedPair(0xAACFDCF2FB9AD809ull,0xCAD1F585EDDC5641ull),"CAD1 is a keyed world pair (#230)");
+    check(engine_velocity_family::supportedPair(0xB2652AC486875E77ull,0x19F93A94D2792964ull),"CAD1 is a keyed world pair (#230)");
     check(foreign.pool && foreign.foreignPs && foreign.projection,"actual CAD1 original bytecode proves pool/PS/projection");
     check(flatDomainPlan(foreign,true,23,true,false,false).kind==FlatDomainPlanKind::ForeignPool,"recorded pre-world foreign admitted structurally");
     check(flatDomainPlan(foreign,true,23,true,true,true).kind==FlatDomainPlanKind::WorldPool,"same-camera world draw preserves world ownership");
-    const auto nullA=proof("vs_84F6596FAF22CCFA",nullptr,0x84F6596FAF22CCFAull,0);
-    const auto nullB=proof("vs_ACE405F428C17EF6",nullptr,0xACE405F428C17EF6ull,0);
+    const auto nullA=proof("vs_89DD0A0BC175604A",nullptr,0x89DD0A0BC175604Aull,0);
+    const auto nullB=proof("vs_C57D51F9B5CAC21F",nullptr,0xC57D51F9B5CAC21Full,0);
     check(!nullA.pool && !nullB.pool && nullA.projection && nullB.projection,"actual nonpool null prepasses have exact clip recipes");
     FlatDomainPhasePublication receipt;
     check(!receipt.matches(nullA,1,3),"unchecked phase publication cannot serve a draw");
@@ -159,20 +159,20 @@ inline int flatDomainAdmissionTests() {
     check(!receipt.matches(otherRecipe,1,3),"different actual projection binding/layout cannot inherit B1 phase receipt");
     check(flatDomainPlan(nullA,true,23,true,false,false).kind==FlatDomainPlanKind::PendingWorldNull &&
           flatDomainPlan(nullB,true,23,true,false,false).kind==FlatDomainPlanKind::PendingWorldNull,"recorded null prepasses provisional before world naming");
-    const auto cfca=proof("vs_CFCA8FFC6B058630","ps_8A08FF781272C5F6",0xCFCA8FFC6B058630ull,0x8A08FF781272C5F6ull);
+    const auto cfca=proof("vs_29A981F1A8AC3462","ps_8A08FF781272C5F6",0x29A981F1A8AC3462ull,0x8A08FF781272C5F6ull);
     check(cfca.pool && cfca.projection && cfca.projectionSlot==0 && cfca.projectionRow==4 &&
           cfca.projectionLayout==FlatProjectionPatchLayout::ForwardDp4,"actual CFCA requires its original CB0 clip recipe");
-    const auto hdrDiscard=proof("vs_EC8132B90115EB9F","ps_B7650788F5DB6714",0xEC8132B90115EB9Full,0xB7650788F5DB6714ull);
-    const auto vertexRecipe=proof("vs_72BDD292154158AD","ps_F1670378EE92F1E1",0x72BDD292154158ADull,0xF1670378EE92F1E1ull);
-    check(vertexRecipe.projection && vertexRecipe.projectionSlot==1 && vertexRecipe.projectionRow==270 &&
+    const auto hdrDiscard=proof("vs_716F2BF29B7231D3","ps_468BCDFA2B539B40",0x716F2BF29B7231D3ull,0x468BCDFA2B539B40ull);
+    const auto vertexRecipe=proof("vs_E409CC47AB266661","ps_812B39C4590E5C01",0xE409CC47AB266661ull,0x812B39C4590E5C01ull);
+    check(vertexRecipe.projection && vertexRecipe.projectionSlot==1 && vertexRecipe.projectionRow==269 &&
           vertexRecipe.projectionLayout==FlatProjectionPatchLayout::ForwardColumns,
           "audited actual vertex clip recipe is independent of its original consumer PS");
-    const auto legacyRecipe=flatProjectionDrawRecipes(0x72BDD292154158ADull,0xF1670378EE92F1E1ull);
+    const auto legacyRecipe=flatProjectionDrawRecipes(0xE409CC47AB266661ull,0x812B39C4590E5C01ull);
     check(legacyRecipe.count==1 && legacyRecipe.requests[0].stage==FlatProjectionStage::Vertex &&
-          legacyRecipe.requests[0].slot==1 && legacyRecipe.requests[0].patches[0].byteOffset==270*16 &&
+          legacyRecipe.requests[0].slot==1 && legacyRecipe.requests[0].patches[0].byteOffset==269*16 &&
           legacyRecipe.requests[0].patches[0].layout==FlatProjectionPatchLayout::ForwardColumns,
           "legacy and full upstream qualification receive the exact VS-only recipe with no invented PS inverse patch");
-    const auto hdrOpaque=proof("vs_98397963AAEC45D3","ps_3507358D373C79C3",0x98397963AAEC45D3ull,0x3507358D373C79C3ull);
+    const auto hdrOpaque=proof("vs_B38FE3C0DB06E947","ps_D520BCB07C31F89E",0xB38FE3C0DB06E947ull,0xD520BCB07C31F89Eull);
     check(hdrDiscard.pool && hdrDiscard.worldPs && hdrDiscard.foreignPs && hdrOpaque.worldPs,"actual HDR material discard retains original primitive and writer provenance");
     check(flatDomainPlan(hdrDiscard,true,26,true,true,true).kind==FlatDomainPlanKind::WorldPool &&
           flatDomainPlan(hdrOpaque,true,26,true,true,true).kind==FlatDomainPlanKind::WorldPool,"same-world original HDR mesh can update final owner");
@@ -217,12 +217,12 @@ inline int flatDomainAdmissionTests() {
               "pending-null mismatch line: a matching witness says nothing");
         float zoomed[6][4];std::memcpy(zoomed,world,sizeof(world));zoomed[0][0]*=2;zoomed[1][1]*=2;
         check(said.describeMismatch(1,&depth,3840,2160,zoomed,0,0,text,sizeof(text)) && std::strstr(text,"kind=predicted-world-near") &&
-              std::strstr(text,"VS=000000000000AAAA") && std::strstr(text,"differs: camera") && std::strstr(text,"row=270 col=0"),
-              "pending-null mismatch line: names the kind, the draw and the first differing float (row 270, the x scale)");
+              std::strstr(text,"VS=000000000000AAAA") && std::strstr(text,"differs: camera") && std::strstr(text,"row=269 col=0"),
+              "pending-null mismatch line: names the kind, the draw and the first differing float (row 269, the x scale)");
         FlatDomainPendingNull prepass;
         check(prepass.add(2,&depth,3840,2160,foreignCamera,0,0,1,2,2u) &&
               prepass.describeMismatch(2,&depth,3840,2160,world,0,0,text,sizeof(text)) && std::strstr(text,"kind=null-prepass") &&
-              std::strstr(text,"row=273 col=2"),"pending-null mismatch line: a null prepass at another near names row 273 (the near)");
+              std::strstr(text,"row=272 col=2"),"pending-null mismatch line: a null prepass at another near names row 272 (the near)");
         check(prepass.describeMismatch(3,&depth,3840,2160,world,0,0,text,sizeof(text)) && std::strstr(text,"left from frame 2"),
               "pending-null mismatch line: witnesses kept from an earlier frame are said, as matches() refuses them");
         check(said.describeMismatch(1,&otherDepth,3840,2160,world,.25f,0,text,sizeof(text)) && std::strstr(text,"depth") &&
@@ -250,8 +250,8 @@ inline int flatDomainAdmissionTests() {
     check(!flatDomainPlan(foreign,true,23,false,false,false).admitted() &&
           flatDomainPlan(foreign,true,26,true,false,false).kind==FlatDomainPlanKind::ForeignPool,
           "missing camera refuses; a first-person HDR writer is captured");
-    std::vector<uint8_t> vs,ps;flat_shader_classifier_tests::loadFixture("vs_AACFDCF2FB9AD809",vs);flat_shader_classifier_tests::loadFixture("ps_CAD1F585EDDC5641",ps);
-    check(!flatDomainShaderProof(1,0xCAD1F585EDDC5641ull,vs.data(),vs.size(),ps.data(),ps.size()).present,"forged exact recipe hash refuses");
+    std::vector<uint8_t> vs,ps;flat_shader_classifier_tests::loadFixture("vs_B2652AC486875E77",vs);flat_shader_classifier_tests::loadFixture("ps_19F93A94D2792964",ps);
+    check(!flatDomainShaderProof(1,0x19F93A94D2792964ull,vs.data(),vs.size(),ps.data(),ps.size()).present,"forged exact recipe hash refuses");
     {
         // The settlement rules (2026-10-06). A non-HDR draw that writes depth defines the surface its fragments
         // show, so its owner mark is exact however its color blends or masks; one that cannot write depth never
@@ -324,9 +324,9 @@ inline int flatDomainAdmissionTests() {
                      "foreground-depth-only-after-color"),
               "a null-PS draw with no depth test is not a surface writer and still refuses after color");
         // The settlement pair itself: the world camera's depth-only pool prepass (color masked off, PS without outputs).
-        const auto prepass=proof("vs_F516BF0201303B87","ps_B40B0462256E31C2",0xF516BF0201303B87ull,0xB40B0462256E31C2ull);
+        const auto prepass=proof("vs_A084ED9D2DBAC4CE","ps_B40B0462256E31C2",0xA084ED9D2DBAC4CEull,0xB40B0462256E31C2ull);
         check(prepass.present && prepass.pool && prepass.projection && prepass.worldPs && prepass.foreignPs &&
-              prepass.projectionSlot==1 && prepass.projectionRow==270 &&
+              prepass.projectionSlot==1 && prepass.projectionRow==269 &&
               prepass.projectionLayout==FlatProjectionPatchLayout::ForwardColumns &&
               !prepass.colorComponents[0],
               "actual F516BF02/B40B0462 prepass pair has the canonical B1 recipe, both PS proofs and no color output");
@@ -562,7 +562,7 @@ inline int flatDomainWorldPredictionTests() {
                 FlatDomainWorldPrediction detail;
                 const bool taken = scaleRule ? (flatDomainPredictsWorld(rows, ref, &detail), detail.predicted) : nearOnly(rows);
                 if (scaleRule && detail.nearEqual && !detail.predicted) ++scaleRejected;
-                if (taken) { ++predicted; pending.add(51700, &depth, 3840, 2160, rows, 0, 0, d.weapon ? 0xF516BF0201303B87ull : 0xF516BF0201303B87ull, 0xB40B0462256E31C2ull, 1u); }
+                if (taken) { ++predicted; pending.add(51700, &depth, 3840, 2160, rows, 0, 0, d.weapon ? 0xA084ED9D2DBAC4CEull : 0xA084ED9D2DBAC4CEull, 0xB40B0462256E31C2ull, 1u); }
             }
             const bool matched = pending.matches(51700, &depth, 3840, 2160, world, 0, 0);
             if (!scaleRule) {

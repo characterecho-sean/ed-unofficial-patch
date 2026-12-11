@@ -2,9 +2,9 @@
 // takes (vehicle_frame.h) is the cockpit rig's root record, read at the emit; vehicle_rig.cpp is the glue (the hook, the SEH memory policy, the log). No game, no Windows:
 // tools\vehicle_rig_test drives it on plain memory, with a fault-injecting memory policy.
 //
-// WHAT IT READS. docs / the analysis note verify_20261104_vehicle_rig.txt (build 334925): the camera's ICameraTargetShip names the player's ship and its "ShipCockpit" module entity; each has
-// an IKinematicRig interface I; the rig instance is R = *(I+0x2F0) (a POINTER: 0x4327EC0, 0x43280C0 and 0x43265F0 all load it from I+0x2F0 before reading +0x20, +0x30 or +0x280), its records
-// are one array of 0x2F0-byte records at *(R+0x280), count at *(R+0x298); the records are the ones the emit hook (FUN_144315A20) receives.
+// WHAT IT READS. docs / the analysis note verify_20261104_vehicle_rig.txt (build 334925; re-read on 337337 on 2026-12-09): the camera's ICameraTargetShip names the player's ship and its "ShipCockpit" module entity; each has
+// an IKinematicRig interface I; the rig instance is R = *(I+0x318) (a POINTER: 0x43B2AC0, 0x43B2CC0 and 0x43B11F0 all load it from I+0x318 before reading +0x20, +0x30 or +0x280), its records
+// are one array of 0x2F0-byte records at *(R+0x280), count at *(R+0x298); the records are the ones the emit hook (FUN_1443A0620) receives.
 //
 // EVERYTHING HERE IS READ-ONLY. A memory policy M supplies `bool read(void* dst, uintptr_t src, size_t n)` (false on a fault); nothing writes the game.
 #pragma once
@@ -21,13 +21,13 @@ namespace vrig {
 constexpr uint32_t kRigs = 2;                // the ship's rig and the cockpit's
 constexpr uint64_t kMaxRecords = 4096;       // a count past this is a wrong read, never walked
 constexpr uint64_t kRecordStride = 0x2F0;
-constexpr uint32_t kReadyState = 4;          // I+0x328: 0 dead, 1 waiting, 2, 3 creating RT, 4 ready, 5 destroying RT, 6 destroying MT
+constexpr uint32_t kReadyState = 4;          // I+0x350: 0 dead, 1 waiting, 2, 3 creating RT, 4 ready, 5 destroying RT, 6 destroying MT
 
-// The offsets (build 334925). H = a handle block, I = the IKinematicRig interface, R = the rig instance, rec = a rig record.
-constexpr uintptr_t kHandleEntity = 0xC8;    // *(H+0xC8) = the entity E (0x647E90); *(H+0xC0) is the state
+// The offsets (build 337337). H = a handle block, I = the IKinematicRig interface, R = the rig instance, rec = a rig record.
+constexpr uintptr_t kHandleEntity = 0xC8;    // *(H+0xC8) = the entity E (0x64A5B0); *(H+0xC0) is the state
 constexpr uintptr_t kHandleState = 0xC0;
-constexpr uintptr_t kIfaceRig = 0x2F0;       // R = *(I+0x2F0)
-constexpr uintptr_t kIfaceState = 0x328;
+constexpr uintptr_t kIfaceRig = 0x318;       // R = *(I+0x318) (0x2F0 on build 334925)
+constexpr uintptr_t kIfaceState = 0x350;     // 0x328 on build 334925
 constexpr uintptr_t kRigNamePtr = 0x20;      // name = **(R+0x20)
 constexpr uintptr_t kRigRecords = 0x280;
 constexpr uintptr_t kRigCount = 0x298;
@@ -49,7 +49,7 @@ enum class Status : uint8_t {
     kEntityGone,      // the handle's entity is no longer the one the interface came from: stale
     kFault,           // a read faulted
     kVtableMismatch,  // *(I) is not the IKinematicRig vtable
-    kNotReady,        // I+0x328 != 4, or R is null
+    kNotReady,        // I+0x350 != 4, or R is null
     kAbsurd,          // a count past kMaxRecords, or an array that wraps the address space: a wrong read
     kBadArray,        // a non-zero count with a null array: torn
 };
@@ -73,7 +73,7 @@ struct RigRead {
     uint64_t count = 0;
 };
 
-// One rig, re-read from scratch (never trusted from an earlier frame: teardown 0x43342E0 returns the arrays to pools and zeroes R+0x280..0x2A0, and an address can be reused).
+// One rig, re-read from scratch (never trusted from an earlier frame: teardown 0x43BEFC0 returns the arrays to pools and zeroes R+0x280..0x2A0, and an address can be reused).
 template <class M>
 Status readRig(M& m, uint64_t h, uint64_t entity, uint64_t iface, uint64_t expectedVtable, RigRead* out) {
     *out = RigRead{};

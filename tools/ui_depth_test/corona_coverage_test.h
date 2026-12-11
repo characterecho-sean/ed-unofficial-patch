@@ -55,7 +55,7 @@ o.b=o.p.xyw;o.c=float3(0,0,100);o.uv=v.uv;return o;}
     const Vertex vertices[]={{{-100,100,0},{},{.5f,0}},{{300,100,0},{},{.5f,0}},{{-100,-300,0},{},{.5f,0}}};
     const uint16_t indices[]={0,1,2};
     auto vb=buffer(sizeof(vertices),D3D11_BIND_VERTEX_BUFFER,vertices),ib=buffer(sizeof(indices),D3D11_BIND_INDEX_BUFFER,indices);
-    float model[32]{},sceneData[1104]{},material[16]{},zero[4]{};
+    float model[32]{},sceneData[1100]{},material[16]{},zero[4]{};
     model[16]=model[21]=model[30]=1;model[27]=.025f;model[31]=100;
     sceneData[126*4]=1;sceneData[126*4+2]=1;
     material[3]=1;material[4]=.1f;material[5]=.35f;material[6]=1;

@@ -8,12 +8,12 @@ inline int flatComputeTests() {
     auto check = [&](bool ok, const char* what) {
         if (!ok) { std::printf("FAIL: flat compute %s\n", what); ++failures; }
     };
-    uint8_t cb[5376]{}, row[16]{};
-    cb[281*16]=0x31;cb[332*16]=0x72;
-    check(flatComputeCopyRow(row,cb,4512,281)&&row[0]==0x31,"row281 exact4512-byte boundary");
-    check(!flatComputeCopyRow(row,cb,4511,281)&&row[0]==0x31,"row281 short input preserves destination");
-    check(flatComputeCopyRow(row,cb,5328,332)&&row[0]==0x72,"flare dimensions row332 exact5328-byte boundary");
-    check(!flatComputeCopyRow(row,cb,5327,332)&&!flatComputeCopyRow(row,cb,5376,0xffffffffu)&&row[0]==0x72,"short and overflow rows refused atomically");
+    uint8_t cb[5360]{}, row[16]{};
+    cb[280*16]=0x31;cb[331*16]=0x72;
+    check(flatComputeCopyRow(row,cb,4496,280)&&row[0]==0x31,"row280 exact4496-byte boundary");
+    check(!flatComputeCopyRow(row,cb,4495,280)&&row[0]==0x31,"row280 short input preserves destination");
+    check(flatComputeCopyRow(row,cb,5312,331)&&row[0]==0x72,"flare dimensions row331 exact5312-byte boundary");
+    check(!flatComputeCopyRow(row,cb,5311,331)&&!flatComputeCopyRow(row,cb,5360,0xffffffffu)&&row[0]==0x72,"short and overflow rows refused atomically");
     uint16_t fallback=0;
     check(flatComputeClaimCbFallback(fallback,0)&&!flatComputeClaimCbFallback(fallback,0),"repeat bounds shader cannot consume another fallback");
     for(uint32_t bank=1;bank<10;++bank)check(flatComputeClaimCbFallback(fallback,bank),"lighting and graphics fallback banks survive repeated bounds admission");

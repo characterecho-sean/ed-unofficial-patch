@@ -1,0 +1,96 @@
+# The Linux installers (.deb and .flatpak) for a release whose Windows assets were
+# signed and packaged outside release.yml: the local EDUP_SIGN route
+# (docs/building.md). release.yml's own linux-installers job packages the unsigned
+# launcher from its own run, which a locally signed manifest does not match, so this
+# job packages the launcher the release itself carries instead.
+#
+# Dispatch only, with the release's tag, once its draft (or published) release carries
+# ed-up-manifest-v3.json, its .sig and ed-up-launcher.exe. The tools come from the tag,
+# so the packaging is the release commit's. The installers and SHA256SUMS-linux are
+# uploaded as an artifact; attaching them to the release is a separate, reviewed step.
+name: Linux installers from a release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag, for example v0.24.0'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  linux-installers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      # A draft release is listed only to a token with push access. Nothing is written.
+      contents: write
+    steps:
+      - name: Check the tag
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9][A-Za-z0-9.-]*)?$ ]]; then
+            echo "::error::Tag must be a semantic release version: $TAG"
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+
+      - name: Download the release's signed manifest and launcher
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/release-packages"
+          mkdir -p "$dir"
+          release_id=$(gh api --paginate "repos/$REPO/releases" --jq ".[] | select(.tag_name == \"$TAG\") | .id" | head -n 1)
+          if [ -z "$release_id" ]; then
+            echo "::error::No release, draft or published, for $TAG"
+            exit 1
+          fi
+          for name in ed-up-manifest-v3.json ed-up-manifest-v3.json.sig ed-up-launcher.exe; do
+            asset_id=$(gh api --paginate "repos/$REPO/releases/$release_id/assets" --jq ".[] | select(.name == \"$name\") | .id" | head -n 1)
+            if [ -z "$asset_id" ]; then
+              echo "::error::The $TAG release has no $name"
+              exit 1
+            fi
+            gh api -H "Accept: application/octet-stream" "repos/$REPO/releases/assets/$asset_id" > "$dir/$name"
+          done
+          ls -l "$dir"
+
+      - name: Install packaging tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends flatpak appstream-compose
+
+      - name: Build and checksum the Linux installers
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          # --release-dir checks the launcher against the manifest and the manifest's
+          # signature against the release keys, so a mismatched or unsigned release fails here.
+          python3 tools/package_linux_launcher.py "$version" \
+            --release-dir "$RUNNER_TEMP/release-packages" \
+            --output dist/linux-installers
+          cd dist/linux-installers
+          sha256sum -- "ed-up-launcher-linux-$version.deb" \
+            "ed-up-launcher-linux-$version.flatpak" > SHA256SUMS-linux
+          sha256sum -c SHA256SUMS-linux
+
+      - name: Upload Linux installers
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: edup-linux-installers-${{ inputs.tag }}-${{ github.run_id }}-${{ github.run_attempt }}
+          if-no-files-found: error
+          path: dist/linux-installers/

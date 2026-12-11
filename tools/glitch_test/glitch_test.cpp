@@ -2,7 +2,7 @@
 // (src/d3d11/glitch_frame.cpp) without the game.
 //
 // The tap is the half of the fix that SEES a frame: vScreen's Map and Unmap hooks
-// hand it every fill of the game's 5376-byte scene constant buffer, and while the
+// hand it every fill of the game's 5360-byte scene constant buffer, and while the
 // engine fix has an event window open it passes the fill on. A wiring mistake
 // there -- a Map gate that never nominates the buffer, a window that does not
 // reach the tap, a frame counter that does not advance -- produces a clean build
@@ -10,7 +10,7 @@
 //
 // What this proves:
 //
-//   1. The tap nominates the 5376-byte scene buffer (the sun-glare fix and the
+//   1. The tap nominates the 5360-byte scene buffer (the sun-glare fix and the
 //      temporal pass read the same block) whether or not the engine fix is armed.
 //   2. It passes a fill on only while the engine fix's window is open, with the
 //      pre-advance frame number, and never a non-finite or wrong-sized fill.
@@ -80,11 +80,11 @@ std::wstring widen(const char* p) {
     return out;
 }
 
-constexpr uint32_t kBytes = 5376;
-constexpr uint32_t kOffset = 1100;      // in floats
+constexpr uint32_t kBytes = 5360;
+constexpr uint32_t kOffset = 1096;      // in floats (cb1[274]; 1100 on build 334925)
 constexpr uint32_t kFloats = kBytes / 4;
 
-// One 5376-byte constant buffer with a camera position in it.
+// One 5360-byte constant buffer with a camera position in it.
 struct Buffer {
     float f[kFloats] = {};
     void setPos(float x, float y, float z) {
@@ -141,7 +141,7 @@ int main(int argc, char** argv) {
     check("the tap wants vScreen's hooks with the shipped geometry", glitchFrameWantsHooks());
     // The sun-glare fix and the temporal pass read the same block through vScreen's
     // Unmap tee on this nomination, so it must not wait for, or follow, the engine fix.
-    check("it nominates the 5376-byte scene buffer before the engine fix reports", glitchFrameWantsBuffer(kBytes));
+    check("it nominates the 5360-byte scene buffer before the engine fix reports", glitchFrameWantsBuffer(kBytes));
     check("...and no other size", !glitchFrameWantsBuffer(256));
     glitchFrameNoteEngineFix(true);
     check("it still nominates it once Armed", glitchFrameWantsBuffer(kBytes));
@@ -204,7 +204,7 @@ int main(int argc, char** argv) {
 
     // --- 4. Geometry before Armed ------------------------------------------------
     //
-    // The geometry is fixed (5376 bytes, float 1100) and has no ini key: the two
+    // The geometry is fixed (5360 bytes, float 1096) and has no ini key: the two
     // advanced keys that carried it were removed 2026-10-14. A stale line in an old
     // file, whatever it says, is a line this build does not read, and the tap is the
     // same. The test rigs' switch (EDUP_TEST_NO_CAMERA_TAP=1) is the only way off.

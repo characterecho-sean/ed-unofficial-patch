@@ -213,10 +213,10 @@ int scene(const wchar_t* proxyPath, const wchar_t* fixturePath, D3D_DRIVER_TYPE 
     const bool prepassCase=settlement||weaponCamera;
     const bool stateDraw=partialState||blendedState||blendedNoDepth;
     const struct ShaderName {const wchar_t* name;uint64_t hash;} names[]={
-        {L"vs_EB5234DB6ADB491D.dxbc",0xEB5234DB6ADB491Dull},
-        {L"ps_DC603C35BBE74B31.dxbc",0xDC603C35BBE74B31ull},
-        {L"vs_AACFDCF2FB9AD809.dxbc",0xAACFDCF2FB9AD809ull},
-        {L"ps_CF534B32F491561A.dxbc",0xCF534B32F491561Aull}};
+        {L"vs_2778CA603B194DB9.dxbc",0x2778CA603B194DB9ull},
+        {L"ps_03D864AE0E759465.dxbc",0x03D864AE0E759465ull},
+        {L"vs_B2652AC486875E77.dxbc",0xB2652AC486875E77ull},
+        {L"ps_BE4D858CA791CEC9.dxbc",0xBE4D858CA791CEC9ull}};
     std::vector<BYTE> code[4];
     for(unsigned i=0;i<4;++i) if(!readShader(fixturePath,names[i].name,names[i].hash,code[i])) {
         std::fwprintf(stderr,L"flat SDK bench: fixture missing or hash mismatch: %ls\n",names[i].name);return 2;
@@ -239,7 +239,7 @@ int scene(const wchar_t* proxyPath, const wchar_t* fixturePath, D3D_DRIVER_TYPE 
     ComPtr<ID3D11VertexShader> prepassVs;ComPtr<ID3D11PixelShader> prepassPs;ComPtr<ID3D11InputLayout> prepassLayout;
     if(prepassCase||staleMark) {
         std::vector<BYTE> prepassVsCode,prepassPsCode;
-        if(!readShader(fixturePath,L"vs_F516BF0201303B87.dxbc",0xF516BF0201303B87ull,prepassVsCode) ||
+        if(!readShader(fixturePath,L"vs_A084ED9D2DBAC4CE.dxbc",0xA084ED9D2DBAC4CEull,prepassVsCode) ||
            !readShader(fixturePath,L"ps_B40B0462256E31C2.dxbc",0xB40B0462256E31C2ull,prepassPsCode)) {
             std::fputs("flat SDK bench: fixture missing or hash mismatch: settlement prepass pair\n",stderr);return 2;
         }
@@ -252,7 +252,7 @@ int scene(const wchar_t* proxyPath, const wchar_t* fixturePath, D3D_DRIVER_TYPE 
     ComPtr<ID3D11VertexShader> cfcaVs;ComPtr<ID3D11PixelShader> cfcaPs;ComPtr<ID3D11InputLayout> cfcaLayout;
     if(settlement) {
         std::vector<BYTE> cfcaVsCode,cfcaPsCode;
-        if(!readShader(fixturePath,L"vs_CFCA8FFC6B058630.dxbc",0xCFCA8FFC6B058630ull,cfcaVsCode) ||
+        if(!readShader(fixturePath,L"vs_29A981F1A8AC3462.dxbc",0x29A981F1A8AC3462ull,cfcaVsCode) ||
            !readShader(fixturePath,L"ps_8A08FF781272C5F6.dxbc",0x8A08FF781272C5F6ull,cfcaPsCode)) {
             std::fputs("flat SDK bench: fixture missing or hash mismatch: settlement CFCA pair\n",stderr);return 2;
         }

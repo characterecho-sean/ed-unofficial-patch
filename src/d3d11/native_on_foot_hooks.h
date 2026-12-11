@@ -3,13 +3,13 @@
 // frame-thread half that installs them, opens their gates and holds the avatar dither-fade global for native stereo's body. avatar_hooks_core.h and
 // avatar_skeleton_core.h hold the decisions and the tables; this file's .cpp holds the hooks, the census and the log.
 //
-// THE HOOKS (build 334925 only; any PE or prologue mismatch stands that hook down with one line and patches nothing). Installed from launch while
+// THE HOOKS (build 337337 only; any PE or prologue mismatch stands that hook down with one line and patches nothing). Installed from launch while
 // fix.native_on_foot is on (native_on_foot.cpp says so through nativeOnFootHooksBody):
-//   +0x2DF3EA0  the camera controller's update (vtable only): the mode byte is read after the game's update, for the camera signal (F93d).
-//   +0x3DD8C60  the avatar's dither fade (rcx = the AvatarModelComponent), inside the submit job: HEAD HIDING runs in its post-call, zeroing the view masks
+//   +0x2E3E1D0  the camera controller's update (vtable only): the mode byte is read after the game's update, for the camera signal (F93d).
+//   +0x3E62180  the avatar's dither fade (rcx = the AvatarModelComponent), inside the submit job: HEAD HIDING runs in its post-call, zeroing the view masks
 //               of the local third-person avatar's head parts while native stereo's body is on; the neck census, the first-person body (F15), the clip
 //               modifiers (F19) and the avatar census (F3) run there too. Optional: a stand-down costs those, never the rest.
-//   +0xFDEBB0  the skeleton interface's FindJoint (called by many systems): the capture of the skeletons the game attaches the local avatars to, which is
+//   +0x10098F0  the skeleton interface's FindJoint (called by many systems): the capture of the skeletons the game attaches the local avatars to, which is
 //               how the local third-person avatar is told from the others. Optional likewise.
 //
 // THREADS. The hooks run on whichever thread the game's job system calls the functions from. Each takes no lock it waits on, allocates nothing and
@@ -26,11 +26,11 @@ namespace edvr {
 // global, and sets the gates. Render thread. Never call it from inside a game hook.
 void nativeOnFootHooksFrameBoundary();
 
-// The skeleton interface's FindJoint(name) (EliteDangerous64.exe+0xFDEBB0, called by many systems). Native on foot hooks it (the original first, its result
-// unchanged) to learn which skeleton interfaces the game attaches the local player's two avatars to: FUN 0x19B3F40 calls FindJoint("def_c_povCamera_joint")
-// from two sites for EVERY humanoid (F6: the last site-1 attach is usually an NPC's). Site 1 (returning to +0x19B3FD5) is a humanoid's third-person avatar,
+// The skeleton interface's FindJoint(name) (EliteDangerous64.exe+0x10098F0, called by many systems). Native on foot hooks it (the original first, its result
+// unchanged) to learn which skeleton interfaces the game attaches the local player's two avatars to: FUN 0x19EC760 calls FindJoint("def_c_povCamera_joint")
+// from two sites for EVERY humanoid (F6: the last site-1 attach is usually an NPC's). Site 1 (returning to +0x19EC7F5) is a humanoid's third-person avatar,
 // site 2 its first-person avatar, which only the local player has. So the hook LATCHES a pair only when one thread makes a site-1 attach and then a site-2
-// attach at the same stack location (one invocation of 0x19B3F40 does both); sites 0 and 1 below are the latched local third-person and first-person
+// attach at the same stack location (one invocation of 0x19EC760 does both); sites 0 and 1 below are the latched local third-person and first-person
 // skeletons. Head hiding and the census use the latched pair only.
 struct AvatarSkeleton {
     uint64_t iface = 0;       // the LATCHED local avatar's skeleton for this site (0 = none latched yet)
@@ -161,7 +161,7 @@ struct NativeOnFootShopRead {
     uint32_t signalChanges = 0;
 };
 bool nativeOnFootShopRead(NativeOnFootShopRead* out) noexcept;
-// F212: the conversation look (native_on_foot_f212.h). One more optional, build-gated hook, on the 17-byte leaf that sets the look springs' two targets (EliteDangerous64.exe+0x1A8DF40,
+// F212: the conversation look (native_on_foot_f212.h). One more optional, build-gated hook, on the 17-byte leaf that sets the look springs' two targets (EliteDangerous64.exe+0x1ACC590,
 // the look component facade's slot +0xE8, called by ConversationCameraComponent's job with the angle errors toward the NPC): while native on foot is active the callback stores 0.0 in both
 // targets instead, so the game cannot turn the commander's look toward an NPC; otherwise it stores what the game asked. No function here: the callback counts into native_on_foot_f212.h's
 // shared counters, the look processor hook in native_on_foot.cpp adds the springs' readings, and the frame boundary writes the lines.

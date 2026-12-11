@@ -28,8 +28,8 @@ def self_test():
     assert ss['active'] == 0, ss['active']
     targets = ss['targets']
     assert len(targets) == 4, targets
-    names = ['worker-entry-1443245A0', 'worker-entry-144322FA0',
-             'record-drain-1442e2560', 'reset-repopulate-1436a3bb0']
+    names = ['worker-entry-1443AF1A0', 'worker-entry-1443ADBA0',
+             'record-drain-14436cfa0', 'reset-repopulate-1437117f0']
     for i, t in enumerate(targets):
         assert t['name'] == names[i], t
         assert t['calls'] == 1000 + i * 100 + 1, t

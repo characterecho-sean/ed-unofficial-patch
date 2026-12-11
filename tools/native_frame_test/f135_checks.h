@@ -29,17 +29,17 @@ inline void run135(Check&& check) {
     }
     {   // the distinct objects of the second: up to 8, the same one once, the rest counted
         f135::ObjSet set;
-        for (int i = 0; i < 3; ++i) set.add(0x1000u, 0x4DC1B50u);
-        set.add(0x2000u, 0x4DC1B50u);
-        set.add(0x1000u, 0x5120A80u);   // the same pointer under another vtable is another object
+        for (int i = 0; i < 3; ++i) set.add(0x1000u, 0x4E6FD40u);
+        set.add(0x2000u, 0x4E6FD40u);
+        set.add(0x1000u, 0x51CF760u);   // the same pointer under another vtable is another object
         set.add(0u, 0u);                 // a null pointer with no vtable is still a key
         f135::Obj out[f135::ObjSet::kMax];
         uint32_t more = 0;
         const int n = set.take(out, &more);
         char text[200];
         f135::formatObjs(text, sizeof(text), out, n, more);
-        check(n == 4 && more == 0 && std::string(text).find("0x00001000/+0x4DC1B50") != std::string::npos && std::string(text).find("0x00002000/+0x4DC1B50") != std::string::npos &&
-                  std::string(text).find("0x00001000/+0x5120A80") != std::string::npos,
+        check(n == 4 && more == 0 && std::string(text).find("0x00001000/+0x4E6FD40") != std::string::npos && std::string(text).find("0x00002000/+0x4E6FD40") != std::string::npos &&
+                  std::string(text).find("0x00001000/+0x51CF760") != std::string::npos,
               "F135: the distinct (pointer, vtable RVA) pairs of the second are kept once each and printed as 0xPTR/+0xRVA");
         f135::ObjSet many;
         for (uint32_t i = 1; i <= 11; ++i) many.add(i * 0x100u, 0x10u);

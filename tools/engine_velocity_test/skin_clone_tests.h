@@ -241,12 +241,12 @@ inline Draw draw(Rig& r, const Scene& sc) {
     if (!poolBuf || !curBuf || !prvBuf || !joinBuf || !poseBuf) return out;
     auto poolV = view(dev, poolBuf.Get(), kRecords), curV = view(dev, curBuf.Get(), kRows), prvV = view(dev, prvBuf.Get(), kRows),
          joinV = view(dev, joinBuf.Get(), kJoin), poseV = view(dev, poseBuf.Get(), kPoseElems);
-    float scene[276][4]{};
-    scene[270][0] = 0.4f;
-    scene[271][1] = 0.4f;
-    scene[273][2] = 0.5f;
-    scene[273][3] = 1.0f;
-    std::memcpy(scene[275], sc.cur.pos, 12);        // camera at the current record: rel = skinned vertex
+    float scene[275][4]{};
+    scene[269][0] = 0.4f;
+    scene[270][1] = 0.4f;
+    scene[272][2] = 0.5f;
+    scene[272][3] = 1.0f;
+    std::memcpy(scene[274], sc.cur.pos, 12);        // camera at the current record: rel = skinned vertex
     float material[10][4]{};
     for (auto& row : material) for (float& v : row) v = sc.vsFill;
     auto sceneBuf = constants(dev, scene, sizeof(scene));

@@ -24,36 +24,36 @@ namespace {
 
 using namespace stream_boost;
 
-// Build 334925 targets (hook_signatures.py AUDIT_EXACT_ONLY; installs only when gameBuildKnown()).
-constexpr uint32_t kStreamLoadRva = 0x9E86A0u;
-constexpr uint32_t kStreamLoadCapPinRva = 0x9E892Cu;
-constexpr size_t kStreamLoadCapPatchOffset = 9u;  // 0x9E8935..0x9E893B: `cmp rsi, 0x1e; movzx eax, al` (7 bytes)
+// Build 337337 targets (hook_signatures.py AUDIT_EXACT_ONLY; installs only when gameBuildKnown()).
+constexpr uint32_t kStreamLoadRva = 0x9EB640u;
+constexpr uint32_t kStreamLoadCapPinRva = 0x9EB8CCu;
+constexpr size_t kStreamLoadCapPatchOffset = 9u;  // 0x9EB8D5..0x9EB8DB: `cmp rsi, 0x1e; movzx eax, al` (7 bytes)
 constexpr size_t kStreamLoadCapPatchLen = 7u;
 
-constexpr uint32_t kFresPumpRva = 0x7F6EB0u;
-constexpr uint32_t kFresServiceGlobalRva = 0x5F2C3A8u;
-constexpr uint32_t kFresSetMaxStreamsRva = 0x6FBDF0u;
+constexpr uint32_t kFresPumpRva = 0x7F9C90u;
+constexpr uint32_t kFresServiceGlobalRva = 0x5FF1A78u;
+constexpr uint32_t kFresSetMaxStreamsRva = 0x6FEC30u;
 
 constexpr size_t kPrologueBytes = 16u;
 constexpr size_t kSetMaxStreamsPinBytes = 28u;
 
-// StreamLoad (0x9E86A0): push rbp; push r12; push r13; push r14; push r15; sub rsp, 0x110
+// StreamLoad (0x9EB640): push rbp; push r12; push r13; push r14; push r15; sub rsp, 0x110
 constexpr uint8_t kStreamLoadPrologue[kPrologueBytes] = {
     0x40, 0x55, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56,
     0x41, 0x57, 0x48, 0x81, 0xEC, 0x10, 0x01, 0x00,
 };
-// StreamLoad cap site (0x9E892C..0x9E893B):
+// StreamLoad cap site (0x9EB8CC..0x9EB8DB):
 //   mov eax, ebx; shr eax, 0x1f; or al, cl; xor ecx, ecx; cmp rsi, 0x1e; movzx eax, al
 constexpr uint8_t kStreamLoadCapPin[kPrologueBytes] = {
     0x8B, 0xC3, 0xC1, 0xE8, 0x1F, 0x0A, 0xC1, 0x33,
     0xC9, 0x48, 0x83, 0xFE, 0x1E, 0x0F, 0xB6, 0xC0,
 };
-// fRes pump (0x7F6EB0): mov [rsp+8], rbx; mov [rsp+0x10], rbp; mov [rsp+0x18], rsi; push rdi
+// fRes pump (0x7F9C90): mov [rsp+8], rbx; mov [rsp+0x10], rbp; mov [rsp+0x18], rsi; push rdi
 constexpr uint8_t kFresPumpPrologue[kPrologueBytes] = {
     0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x6C,
     0x24, 0x10, 0x48, 0x89, 0x74, 0x24, 0x18, 0x57,
 };
-// fResService::SetMaxConcurrentStreams (0x6FBDF0..0x6FBE0B)
+// fResService::SetMaxConcurrentStreams (0x6FEC30..0x6FEC4B)
 constexpr uint8_t kSetMaxStreamsPin[kSetMaxStreamsPinBytes] = {
     0x48, 0x8B, 0x49, 0x10, 0x48, 0x8B, 0xC2, 0xBA,
     0x01, 0x00, 0x00, 0x00, 0x48, 0x3B, 0xC2, 0x48,
@@ -61,7 +61,7 @@ constexpr uint8_t kSetMaxStreamsPin[kSetMaxStreamsPinBytes] = {
     0x14, 0x00, 0x00, 0x00,
 };
 
-// StreamCategory and fResService read-only offsets (build 334925).
+// StreamCategory and fResService read-only offsets (build 337337).
 constexpr uintptr_t kMinValidPtr = 0x10000u;
 constexpr size_t kOffEntriesPtr = 0x90u;
 constexpr size_t kEntryStride = 24u;

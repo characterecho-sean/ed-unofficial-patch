@@ -23,7 +23,7 @@ constexpr size_t kRelayBytes = 44, kOriginalLiteral = 36;
 
 // rcx the cluster context, rdx/r8/r9 pointers, then the target's width and height (32-bit stack arguments; the callee reads 32 bits). The return value is not read by the caller.
 using BuilderFn = uintptr_t(__fastcall*)(void* self, void* a2, void* a3, void* a4, uint32_t width, uint32_t height);
-using RefreshFn = void(__fastcall*)(void* view);   // 0x4F30F0: recompute the view block's four rows and clear its dirty bit
+using RefreshFn = void(__fastcall*)(void* view);   // 0x4F42B0: recompute the view block's four rows and clear its dirty bit
 
 __declspec(noinline) uintptr_t __fastcall builderDetour(void* self, void* a2, void* a3, void* a4, uint32_t width, uint32_t height) noexcept;
 
@@ -42,8 +42,8 @@ Detour g_detour;
 
 uintptr_t g_base = 0;
 lg::Addresses g_found;                    // where each address is in the running build (RVAs), written once at install before the detour goes live
-std::atomic<uintptr_t> g_refresh{0};      // 0x4F30F0 when its prologue is the pinned one; 0: a dirty view block is forwarded whole
-std::atomic<uintptr_t> g_copy{0};         // 0x57A560 when its prologue is the pinned one; 0: the override path's rows cannot be derived (the call goes to the game whole)
+std::atomic<uintptr_t> g_refresh{0};      // 0x4F42B0 when its prologue is the pinned one; 0: a dirty view block is forwarded whole
+std::atomic<uintptr_t> g_copy{0};         // 0x57CDA0 when its prologue is the pinned one; 0: the override path's rows cannot be derived (the call goes to the game whole)
 lg::Cache g_cache;                        // the render thread's alone
 std::atomic<uint32_t> g_ownerThread{0};   // the first thread to call
 std::atomic<uint64_t> g_otherThreadCalls{0};
@@ -380,17 +380,17 @@ __declspec(noinline) uintptr_t __fastcall builderDetour(void* self, void* a2, vo
 
 // The field witnesses (issue 124, docs\design-game-update-signatures-2026-10-25.md, 2026-10-25 round 2): the builder's own instructions
 // that carry, unmasked, the context layout the cache swaps whole and the view-block fields it reads. The key at +0x00..+0x77: the compares
-// of the rows +0x00, +0x10, +0x20, +0x30 (0x58B4D4, 0x58B4F2, 0x58B503, 0x58B515), of near and far +0x40, +0x44 (0x58B527, 0x58B535) and
-// of the six values +0x48..+0x70 (0x58B543, 0x58B549, 0x58B54F, 0x58B555, 0x58B55B, 0x58B561), and the stores of +0x48, +0x70 and +0x40
-// (0x58BE6B, 0x58BEC7, 0x58BECB). The vectors at +0x80, +0x110 and +0xA0 handed to the resize routines (0x58B583, 0x58B596, 0x58B5AA), and
-// those routines' header reads of the size at +0x10 and data at +0x18 (0x5955B0, 0x5955CC; 0x5956EA, 0x59571B). The four GPU pointers'
-// stores at +0x130, +0x138, +0x140, +0x148 (0x58BB78, 0x58BBEF, 0x58BB3B, 0x58BBB3). The first-call byte at +0xC0 (0x58B298). The view
-// block's flags +0x230, rows +0x1B0..+0x1EF, near +0x234 and far +0x238 (0x58B3EA, 0x58B3FC, 0x58B417, 0x58B420, 0x58B42A) and the loops'
-// near (0x58B6E4). On an unknown build each must be found, or the cache stands down.
-constexpr uint32_t kFieldWitnessRvas[] = {0x58B4D4, 0x58B4F2, 0x58B503, 0x58B515, 0x58B527, 0x58B535, 0x58B543, 0x58B549, 0x58B54F,
-                                            0x58B555, 0x58B55B, 0x58B561, 0x58BE6B, 0x58BEC7, 0x58BECB, 0x58B583, 0x58B596,
-                                            0x58B5AA, 0x5955B0, 0x5955CC, 0x5956EA, 0x59571B, 0x58BB78, 0x58BBEF, 0x58BB3B, 0x58BBB3,
-                                            0x58B298, 0x58B3EA, 0x58B3FC, 0x58B417, 0x58B420, 0x58B42A, 0x58B6E4};
+// of the rows +0x00, +0x10, +0x20, +0x30 (0x58DD34, 0x58DD52, 0x58DD63, 0x58DD75), of near and far +0x40, +0x44 (0x58DD87, 0x58DD95) and
+// of the six values +0x48..+0x70 (0x58DDA3, 0x58DDA9, 0x58DDAF, 0x58DDB5, 0x58DDBB, 0x58DDC1), and the stores of +0x48, +0x70 and +0x40
+// (0x58E6CB, 0x58E727, 0x58E72B). The vectors at +0x80, +0x110 and +0xA0 handed to the resize routines (0x58DDE3, 0x58DDF6, 0x58DE0A), and
+// those routines' header reads of the size at +0x10 and data at +0x18 (0x597DD0, 0x597DEC; 0x597F0A, 0x597F3B). The four GPU pointers'
+// stores at +0x130, +0x138, +0x140, +0x148 (0x58E3D8, 0x58E44F, 0x58E39B, 0x58E413). The first-call byte at +0xC0 (0x58DAF8). The view
+// block's flags +0x230, rows +0x1B0..+0x1EF, near +0x234 and far +0x238 (0x58DC4A, 0x58DC5C, 0x58DC77, 0x58DC80, 0x58DC8A) and the loops'
+// near (0x58DF44). On an unknown build each must be found, or the cache stands down.
+constexpr uint32_t kFieldWitnessRvas[] = {0x58DD34, 0x58DD52, 0x58DD63, 0x58DD75, 0x58DD87, 0x58DD95, 0x58DDA3, 0x58DDA9, 0x58DDAF,
+                                            0x58DDB5, 0x58DDBB, 0x58DDC1, 0x58E6CB, 0x58E727, 0x58E72B, 0x58DDE3, 0x58DDF6,
+                                            0x58DE0A, 0x597DD0, 0x597DEC, 0x597F0A, 0x597F3B, 0x58E3D8, 0x58E44F, 0x58E39B, 0x58E413,
+                                            0x58DAF8, 0x58DC4A, 0x58DC5C, 0x58DC77, 0x58DC80, 0x58DC8A, 0x58DF44};
 
 void installOnce() noexcept {
     if (g_detour.attempted.exchange(true, std::memory_order_acq_rel)) return;
@@ -401,7 +401,7 @@ void installOnce() noexcept {
     }
     const bool identityRead = gameBuildIdentity(nullptr, nullptr);
     const bool knownBuild = identityRead && gameBuildKnown();
-    // Build 334925: every address is its constant. An unknown build (issue 124): each is where the signature resolver found it (src\common\game_build.h), 0 when it found none.
+    // Build 337337: every address is its constant. An unknown build (issue 124): each is where the signature resolver found it (src\common\game_build.h), 0 when it found none.
     lg::Addresses found;
     if (identityRead) {
         found.builder = gameRva(static_cast<uint32_t>(lg::kBuilderRva));
@@ -419,7 +419,7 @@ void installOnce() noexcept {
         !gameRvasFound(kFieldWitnessRvas, sizeof(kFieldWitnessRvas) / sizeof(kFieldWitnessRvas[0]), &missingWitness)) {
         g_detour.status.store("an unknown build, and a field witness of the context the cache swaps was not found by signature",
                               std::memory_order_release);
-        Log::get().note("light grid cache: refused: %s, and the field witness 0x%X (in build 334925) was not found by signature, so the context "
+        Log::get().note("light grid cache: refused: %s, and the field witness 0x%X (in build 337337) was not found by signature, so the context "
                         "layout the cache swaps is not proven on this build; nothing patched.", gameBuildText(), missingWitness);
         return;
     }
@@ -443,11 +443,11 @@ void installOnce() noexcept {
             g_detour.status.store("the executable's PE header or the builder's prologue is unreadable", std::memory_order_release);
             Log::get().note("light grid cache: refused: the PE header or the cluster builder's prologue is unreadable; nothing patched.");
         } else if (knownBuild) {
-            g_detour.status.store("the builder's prologue does not match build 334925", std::memory_order_release);
-            Log::get().note("light grid cache: refused: the cluster builder's sixteen prologue bytes are not build 334925's; nothing patched.");
+            g_detour.status.store("the builder's prologue does not match build 337337", std::memory_order_release);
+            Log::get().note("light grid cache: refused: the cluster builder's sixteen prologue bytes are not build 337337's; nothing patched.");
         } else {
-            g_detour.status.store("found by signature, but the builder's prologue does not match build 334925's", std::memory_order_release);
-            Log::get().note("light grid cache: refused: %s: the cluster builder was found by signature at 0x%llX, but its sixteen prologue bytes are not build 334925's "
+            g_detour.status.store("found by signature, but the builder's prologue does not match build 337337's", std::memory_order_release);
+            Log::get().note("light grid cache: refused: %s: the cluster builder was found by signature at 0x%llX, but its sixteen prologue bytes are not build 337337's "
                             "outside the masked fields; nothing patched.", gameBuildText(), static_cast<unsigned long long>(found.builder));
         }
         return;
@@ -464,7 +464,7 @@ void installOnce() noexcept {
     if (refreshRead && gamePinMatches(static_cast<uint32_t>(lg::kRefreshRva), refreshGot, lg::kRefreshPrologue, sizeof(refreshGot))) {
         g_refresh.store(g_base + found.refresh, std::memory_order_release);
     } else {
-        Log::get().note("light grid cache: the view-block refresh (0x4F30F0) is not the pinned function; a dirty view block and the override path go to the game whole.");
+        Log::get().note("light grid cache: the view-block refresh (0x4F42B0) is not the pinned function; a dirty view block and the override path go to the game whole.");
     }
     uint8_t copyGot[lg::kPrologueBytes] = {};
     bool copyRead = false;
@@ -477,7 +477,7 @@ void installOnce() noexcept {
     if (copyRead && gamePinMatches(static_cast<uint32_t>(lg::kCopyRva), copyGot, lg::kCopyPrologue, sizeof(copyGot))) {
         g_copy.store(g_base + found.copy, std::memory_order_release);
     } else {
-        Log::get().note("light grid cache: the view-block copy constructor (0x57A560) is not the pinned function; the override path goes to the game whole.");
+        Log::get().note("light grid cache: the view-block copy constructor (0x57CDA0) is not the pinned function; the override path goes to the game whole.");
     }
     g_detour.relay = allocateRelay(g_base + found.builder);
     if (!g_detour.relay) {
@@ -498,9 +498,9 @@ void installOnce() noexcept {
     g_gate.store(1, std::memory_order_release);
     char where[220];
     if (knownBuild)
-        std::snprintf(where, sizeof(where), "the fragment-culling cluster builder (0x58B250) is detoured");
+        std::snprintf(where, sizeof(where), "the fragment-culling cluster builder (0x58DAB0) is detoured");
     else
-        std::snprintf(where, sizeof(where), "the fragment-culling cluster builder (0x58B250 in build 334925) was found by signature on %s at 0x%llX and is detoured",
+        std::snprintf(where, sizeof(where), "the fragment-culling cluster builder (0x58DAB0 in build 337337) was found by signature on %s at 0x%llX and is detoured",
                       gameBuildText(), static_cast<unsigned long long>(found.builder));
     Log::get().note("light grid cache: %s. Exact: a call whose inputs match a kept state bit for bit gets that state "
                     "swapped in; one hit in %llu is rebuilt by the game and compared byte for byte, and any difference turns the cache off. Up to %d states per context.",

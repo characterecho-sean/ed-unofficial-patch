@@ -3,6 +3,7 @@
 
 #include "vr_ssaa_gate.h"  // vrSsaaGateFrame: the frame number the line carries
 #include "mode_watch.h"    // modeWatchHint: a window change is a hint for the 3D mode watch
+#include "native_resolution.h"   // nativeResolutionNoteWindow: the window's own DPI awareness, once
 
 #include "../common/log.h"
 
@@ -55,9 +56,11 @@ void vrDisplayObserveFrame() {
         Log::get().note("vr display: game window style 0x%llX client %ldx%ld (was 0x%llX %ldx%ld), frame %u",
                         static_cast<unsigned long long>(style), cw, ch, static_cast<unsigned long long>(g_style), g_cw, g_ch,
                         frame);
-    else
+    else {
         Log::get().note("vr display: game window at the first frame: style 0x%llX client %ldx%ld, frame %u",
                         static_cast<unsigned long long>(style), cw, ch, frame);
+        nativeResolutionNoteWindow(h);   // whether the DPI awareness came before the window (native_resolution.h)
+    }
     // A change, not the first look: the 3D mode watch re-reads Settings.xml now (mode_watch.h).
     if (seen) modeWatchHint(ModeHint::Window);
     g_style = style;

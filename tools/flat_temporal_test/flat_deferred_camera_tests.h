@@ -128,7 +128,7 @@ inline unsigned run(){
  expect(std::memcmp(clone+160,repaired,64)==0 && std::memcmp(entire,clone,224)==0 && std::memcmp(entire+272,clone+272,512)==0,"all forward and unrelated consumer bytes unchanged");
  expect(match(captureCamera,clone+160),"actual whole-buffer prepared slice passes strict certificate");
  using namespace laser_scene_tone_test;
- auto replay=[&](unsigned negative){auto p=std::make_unique<FlatRuntimePrefix>();p->frame=9201;auto source=draw(token(0x1000),23,token(0x2000),token(0x2001),0xBFE51414CC3024B4ull,0xDB79AE788E049DFDull);source.key.kind=kFlatContractPool;source.supported=true;laser_scene_tone_test::camera(source,9201,1);std::memcpy(source.camera,c,sizeof(c));source.key.cameraHash=flatCameraHash(source.camera);flatRuntimeObserve(*p,source);
+ auto replay=[&](unsigned negative){auto p=std::make_unique<FlatRuntimePrefix>();p->frame=9201;auto source=draw(token(0x1000),23,token(0x2000),token(0x2001),0x1393C4A69E90B3F7ull,0x0082491602416C98ull);source.key.kind=kFlatContractPool;source.supported=true;laser_scene_tone_test::camera(source,9201,1);std::memcpy(source.camera,c,sizeof(c));source.key.cameraHash=flatCameraHash(source.camera);flatRuntimeObserve(*p,source);
  if(negative==7){auto other=source;other.key.color=token(0x1010);other.camera[80]^=1;other.key.cameraHash=flatCameraHash(other.camera);flatRuntimeObserve(*p,other);}
  auto gap=draw(token(0x9000),28,nullptr,nullptr,1,2);flatRuntimeObserve(*p,gap);
  auto h=draw(token(0x4000),26,token(0x2000),token(0x2001),0x7E38A6AA1269C901ull,0x7CECABDE34FFBE9Eull);h.deferredHdrVerified=true;h.key.srvResource[0]=source.key.color;h.key.srvView[0]=token(0x1002);std::memcpy(h.camera,c,sizeof(c));h.key.cameraHash=flatCameraHash(h.camera);auto& projection=h.key.projection[1];projection.resource=token(0x6000);projection.width=784;projection.copied=112;projection.hash=123;projection.status=FlatProjectionStatus::Available;projection.writeEpoch=9201;projection.writeSeq=2;
@@ -148,7 +148,7 @@ inline unsigned run(){
      expect(sleep.frameEnded(FlatFrameSeen::Structural,FlatMonoReason::NoScene,true,6001)==FlatStandDownEvent::Entered,"loading enters stand-down");
      expect(sleep.nextFrame(sleep.nextProbeMs)==FlatWork::Probe,"existing cadence opens cold probe");
      auto p=std::make_unique<FlatRuntimePrefix>();p->frame=9001;p->output=token(0x9000);p->width=1920;p->height=1200;p->format=28;
-     auto pool=draw(token(0x1000),23,token(0x2000),token(0x2001),0xBFE51414CC3024B4ull,0xDB79AE788E049DFDull);
+     auto pool=draw(token(0x1000),23,token(0x2000),token(0x2001),0x1393C4A69E90B3F7ull,0x0082491602416C98ull);
      pool.supported=true;pool.key.kind=kFlatContractPool;laser_scene_tone_test::camera(pool,p->frame,1);std::memcpy(pool.camera,c,sizeof(c));pool.key.cameraHash=flatCameraHash(pool.camera);
      for(unsigned i=0;i<8;++i)flatRuntimeObserve(*p,pool);
      if(negative==4){auto other=pool;other.key.color=token(0x1010);other.camera[80]^=1;other.key.cameraHash=flatCameraHash(other.camera);flatRuntimeObserve(*p,other);}

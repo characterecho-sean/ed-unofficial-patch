@@ -477,7 +477,7 @@ int main(int argc,char** argv) {
     // The freshness stamp the prep shader's EN[276].x reads (the emit's
     // present-frame clock in production): the fixture's markers fold it in.
     constexpr uint32_t kFixtureStamp = 77;
-    float scene[277][4]{};float cam[6][4];camera(cam);std::memcpy(scene+270,cam,sizeof(cam));
+    float scene[277][4]{};float cam[6][4];camera(cam);std::memcpy(scene+269,cam,sizeof(cam));
     {const uint32_t stamp=kFixtureStamp;std::memcpy(&scene[276][0],&stamp,4);}
     bd={};bd.ByteWidth=sizeof(scene);bd.Usage=D3D11_USAGE_DEFAULT;bd.BindFlags=D3D11_BIND_CONSTANT_BUFFER;
     initial.pSysMem=scene;ComPtr<ID3D11Buffer> now,old;
@@ -935,7 +935,7 @@ int main(int argc,char** argv) {
         context->UpdateSubresource(color.Get(),0,nullptr,red.data(),w*4,0);
         for(size_t i=0;i<slots.size();i+=2){slots[i]=-1;slots[i+1]=.01f;}
         context->UpdateSubresource(slotTexture.Get(),0,nullptr,slots.data(),w*8,0);
-        auto sceneBuffer=[&](const float (&rows)[6][4]){float s[277][4]{};std::memcpy(s+270,rows,sizeof(rows));
+        auto sceneBuffer=[&](const float (&rows)[6][4]){float s[277][4]{};std::memcpy(s+269,rows,sizeof(rows));
             const uint32_t stamp=kFixtureStamp;std::memcpy(&s[276][0],&stamp,4);
             D3D11_BUFFER_DESC d{};d.ByteWidth=sizeof(s);d.Usage=D3D11_USAGE_DEFAULT;d.BindFlags=D3D11_BIND_CONSTANT_BUFFER;
             D3D11_SUBRESOURCE_DATA init{};init.pSysMem=s;ComPtr<ID3D11Buffer> b;

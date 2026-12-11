@@ -42,15 +42,15 @@ using Microsoft::WRL::ComPtr;
 constexpr char kVsCommon[] = R"HLSL(
 struct PoolRecord { uint4 data[21]; };
 StructuredBuffer<PoolRecord> Pool : register(t33);
-cbuffer Scene : register(b1) { float4 scene[276]; };
+cbuffer Scene : register(b1) { float4 scene[275]; };
 float3 turn(float4 q, float3 v) { return (2*q.w*q.w-1)*v + 2*dot(q.xyz,v)*q.xyz + 2*q.w*cross(q.xyz,v); }
 float4 place(uint slot, float3 v) {
     PoolRecord r = Pool[slot];
     float scale = asfloat(r.data[0].y);
     uint2 packed = r.data[0].zw;
     float4 q = float4(packed.x & 65535, packed.x >> 16, packed.y & 65535, packed.y >> 16) * (1.0/32767.0) - 1;
-    float3 world = asfloat(r.data[1].xyz) - scene[275].xyz + scale * turn(q, v);
-    return world.x*scene[270] + world.y*scene[271] + world.z*scene[272] + scene[273];
+    float3 world = asfloat(r.data[1].xyz) - scene[274].xyz + scale * turn(q, v);
+    return world.x*scene[269] + world.y*scene[270] + world.z*scene[271] + scene[272];
 }
 struct VsIn { uint2 inst : INSTANCEANDMODELDATAINDEX; float3 v : PACKEDVERTEXDATAA; };
 )HLSL";
@@ -310,13 +310,13 @@ inline void drawChecks(const Harness& h, const Family& f, const std::vector<BYTE
 
     // Scene constants: an infinite reversed-Z perspective (the game's
     // 0.025/w form), camera at the origin looking down -z.
-    std::vector<float> scene(276 * 4, 0.0f);
+    std::vector<float> scene(275 * 4, 0.0f);
     auto reg = [&](int r, float x, float y, float z, float w) { scene[r*4] = x; scene[r*4+1] = y; scene[r*4+2] = z; scene[r*4+3] = w; };
-    reg(270, 1.0f, 0, 0, 0);          // clip.x = x
-    reg(271, 0, 1.0f, 0, 0);          // clip.y = y
-    reg(272, 0, 0, 0, -1.0f);         // clip.w = -z
-    reg(273, 0, 0, 0.025f, 0);        // clip.z = 0.025
-    reg(275, 0, 0, 0, 0);
+    reg(269, 1.0f, 0, 0, 0);          // clip.x = x
+    reg(270, 0, 1.0f, 0, 0);          // clip.y = y
+    reg(271, 0, 0, 0, -1.0f);         // clip.w = -z
+    reg(272, 0, 0, 0.025f, 0);        // clip.z = 0.025
+    reg(274, 0, 0, 0, 0);
     D3D11_BUFFER_DESC cd{};
     cd.ByteWidth = UINT(scene.size() * 4);
     cd.Usage = D3D11_USAGE_DEFAULT;
@@ -513,8 +513,8 @@ inline void blendChecks(const Harness& h, const std::vector<BYTE>& vsBytes, cons
     h.check(SUCCEEDED(dev->CreateBuffer(&pd, &pinit, &poolBuffer)), "blend: pool");
     ComPtr<ID3D11ShaderResourceView> poolSrv;
     h.check(SUCCEEDED(dev->CreateShaderResourceView(poolBuffer.Get(), nullptr, &poolSrv)), "blend: pool SRV");
-    std::vector<float> scene(276 * 4, 0.0f);
-    scene[270 * 4] = 1.0f; scene[271 * 4 + 1] = 1.0f; scene[272 * 4 + 3] = -1.0f; scene[273 * 4 + 2] = 0.025f;
+    std::vector<float> scene(275 * 4, 0.0f);
+    scene[269 * 4] = 1.0f; scene[270 * 4 + 1] = 1.0f; scene[271 * 4 + 3] = -1.0f; scene[272 * 4 + 2] = 0.025f;
     D3D11_BUFFER_DESC cd{};
     cd.ByteWidth = UINT(scene.size() * 4); cd.Usage = D3D11_USAGE_DEFAULT; cd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
     D3D11_SUBRESOURCE_DATA cinit{scene.data(), 0, 0};

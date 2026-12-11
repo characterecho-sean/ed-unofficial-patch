@@ -63,7 +63,7 @@ void caseCaptureCollectsInRangeWithGaps() {
     uint64_t image[64]{};
     image[0] = kLo + 0x100;          // immediate caller (the stub)
     image[1] = 0xDEADBEEFull;        // local, not a return address
-    image[2] = kBase + 0x43245A0ull; // scheduler candidate (.text, in range)
+    image[2] = kBase + 0x43AF1A0ull; // scheduler candidate (.text, in range)
     image[3] = 0x1234ull;
     image[4] = 0x1235ull;
     image[5] = kHi - 0x10;           // deepest frame
@@ -214,11 +214,11 @@ void caseNoteEntryOverflow() {
     }
 }
 
-// The scan's upper bound is build 334925's by default and moves with setScanHi:
+// The scan's upper bound is build 337337's by default and moves with setScanHi:
 // an unknown build's hook sets it from that build's own executable section.
 void caseScanBound() {
     SchedulerStackProbe p;
-    check(p.rangeHi_ == SchedulerStackProbe::kRangeHi, "scan bound: defaults to build 334925's");
+    check(p.rangeHi_ == SchedulerStackProbe::kRangeHi, "scan bound: defaults to build 337337's");
     seed(p);
     uint64_t image[SchedulerStackProbe::kScanSlots]{};
     image[0] = kBase + 0x2000; // past a rebuilt image's end below
@@ -255,16 +255,16 @@ void fakeHeaders(uint8_t* h, size_t len, uint32_t baseOfCode, uint32_t align, ui
 void caseExecutableEnd() {
     constexpr uint32_t kExec = 0x60000020u, kData = 0x40000040u;
     uint8_t h[4096];
-    // Build 334925's headers (read from the archived exe): .text at 0x1000 with a virtual size of 0x4DB498E, then
-    // .rdata at 0x4DB6000; the end rounds up to the section alignment, and is kRangeHi.
-    const FakeSection known[] = {{0x1000, 0x4DB498E, kExec}, {0x4DB6000, 0x10AF5EC, kData}};
-    fakeHeaders(h, sizeof(h), 0x1000, 0x1000, 0x640C000, known, 2);
+    // Build 337337's headers (read from the archived exe): .text at 0x1000 with a virtual size of 0x4E6293E, then
+    // .rdata at 0x4E64000; the end rounds up to the section alignment, and is kRangeHi.
+    const FakeSection known[] = {{0x1000, 0x4E6293E, kExec}, {0x4E64000, 0x10C697C, kData}};
+    fakeHeaders(h, sizeof(h), 0x1000, 0x1000, 0x64DC000, known, 2);
     check(SchedulerStackProbe::executableEndRva(h, sizeof(h)) == SchedulerStackProbe::kRangeHi,
-          "pe end: build 334925's headers give kRangeHi");
+          "pe end: build 337337's headers give kRangeHi");
     // Already a multiple of the alignment: no extra page.
-    const FakeSection exact[] = {{0x1000, 0x4DB5000, kExec}, {0x4DB6000, 0x1000, kData}};
-    fakeHeaders(h, sizeof(h), 0x1000, 0x1000, 0x640C000, exact, 2);
-    check(SchedulerStackProbe::executableEndRva(h, sizeof(h)) == 0x4DB6000,
+    const FakeSection exact[] = {{0x1000, 0x4E63000, kExec}, {0x4E64000, 0x1000, kData}};
+    fakeHeaders(h, sizeof(h), 0x1000, 0x1000, 0x64DC000, exact, 2);
+    check(SchedulerStackProbe::executableEndRva(h, sizeof(h)) == 0x4E64000,
           "pe end: an exact multiple stays");
     // A rebuilt, larger .text.
     const FakeSection bigger[] = {{0x1000, 0x4F00001, kExec}, {0x4F02000, 0x1000, kData}};

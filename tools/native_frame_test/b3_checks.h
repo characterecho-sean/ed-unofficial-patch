@@ -809,9 +809,9 @@ inline void runB3(Check&& check) {
         r.matrixReads = 130;
         r.rawSpan = 1.7f;
         r.matrixSpan = 0.42f;
-        r.rawCallerRva[0] = 0x4E3C93u;
+        r.rawCallerRva[0] = 0x4E52B3u;
         r.rawCallerReads[0] = 200u;
-        r.rawCallerRva[1] = 0x2842AE3u;
+        r.rawCallerRva[1] = 0x2887E63u;
         r.rawCallerReads[1] = 55u;
         r.rawCallerRva[2] = 0xFFFFFFFFu;
         r.rawCallerReads[2] = 3u;
@@ -828,7 +828,7 @@ inline void runB3(Check&& check) {
                           "strip darkened 12 frames, hidden-area mesh withheld 260 frames; ", 0) == 0,
               "B3 runtime line: the frames, the refusals, the strip and the mesh, in the order --health reads them");
         check(s.find("the game's reads of eye 0's projection while it stood: raw getter 260 (its UI scale reads it; vertical tangent span answered 1.7000), matrix getter 130 (the picture is drawn with it; "
-                     "span 0.4200), span ratio raw over matrix 4.048; raw getter callers (RVA in the game's executable: reads) 0x4E3C93:200 0x2842AE3:55 outside:3, other callers 2") != std::string::npos,
+                     "span 0.4200), span ratio raw over matrix 4.048; raw getter callers (RVA in the game's executable: reads) 0x4E52B3:200 0x2887E63:55 outside:3, other callers 2") != std::string::npos,
               "B3 runtime line: what each getter answered (the span), their ratio, and who read the raw getter with the rest counted as other");
         check(s.find("; right-eye mirror strip on 272 frames, widest 0.083 of its width; passed past a share not drawn 1") != std::string::npos &&
                   s.rfind("passed past a share not drawn 1") == s.size() - std::strlen("passed past a share not drawn 1"),

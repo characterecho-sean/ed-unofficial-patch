@@ -22,7 +22,8 @@ namespace edvr {
 
 // Once, at install: one line saying whether hotkey.blend_probe is bound (key is the ini text it was bound from).
 void blendProbeInstall(bool flatProfile, bool keyBound, const char* key);   // the settings file's name comes from Config::iniName()
-// A press of hotkey.blend_probe: arms a capture at the next frame boundary. Refused (and said) while one runs, or in the flat profile.
+// A press of hotkey.blend_probe: arms a capture at the next frame boundary, in the profile of the press. Refused
+// (and said) while one runs.
 void blendProbeRequest(const char* trigger);
 // vScreenFrameBoundary: starts, advances and finishes the capture, and reads the answers back.
 void blendProbeFrameBoundary(uint32_t gameFrame) noexcept;
@@ -61,6 +62,13 @@ using BlendReplayFn = void (*)(void* arg);
 void blendProbeDraw(ID3D11DeviceContext* ctx, const BlendDrawInfo& info, BlendReplayFn replay, void* arg) noexcept;
 // An indirect draw (not replayable): counted, never tested.
 void blendProbeNoteIndirect() noexcept;
+
+// The flat profile's side (TEMPORARY). The flat branch of each direct thunk (vscreen.cpp) offers every owner-context draw before the
+// flat runtime's scope binds anything, so in every anti-aliasing mode, and calls blendProbeFlatAfterDraw after the game's issue. Rows
+// are the draws into the scene HDR target (blend_probe_core.h isFlatSceneTarget), mono, each with its change to the centre pixel.
+// ED-UP's own draws are not offered. Nothing here changes a draw, a binding or a pixel.
+void blendProbeFlatDraw(ID3D11DeviceContext* ctx, const BlendDrawInfo& info, BlendReplayFn replay, void* arg) noexcept;
+void blendProbeFlatAfterDraw(ID3D11DeviceContext* ctx) noexcept;
 
 // The temporal pass's side. Wanted: a capture is collecting and the current frame has no grid yet. The pass asks per eye per frame.
 bool blendProbeGridWanted() noexcept;
