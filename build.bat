@@ -2992,6 +2992,8 @@ if not exist "%OBJ%\streamboost" mkdir "%OBJ%\streamboost"
 if errorlevel 1 ( echo [edup] ERROR: stream boost test build failed & exit /b 1 )
 "%BUILD%\stream_boost_test.exe" --dry-run || exit /b 1
 "%BUILD%\stream_boost_test.exe" --self-test || exit /b 1
+REM Real stream-pool lock/read/setter routes, including SEH cleanup and missing-state refusal.
+python "tools\stream_boost_test\pool_routes.py" --self-test || exit /b 1
 exit /b 0
 
 :rig_vehicle_rig_test

@@ -384,25 +384,45 @@ bool patchBytes(uintptr_t addr, const uint8_t* expected, const uint8_t* replacem
     return true;
 }
 
-__declspec(noinline) bool callSetMaxStreamsLocked(uintptr_t exeBase, uintptr_t service,
-                                                  uintptr_t sched, uint64_t newCap) noexcept {
-    if (exeBase < kMinValidPtr || service < kMinValidPtr) return false;
+__declspec(noinline) bool readPoolSnapshot(uintptr_t exeBase, PoolSnapshot* out) noexcept;
+
+// The unlocked snapshot is only a hint. Revalidate with the same reader after acquiring the scheduler lock,
+// including service/scheduler identity. This serializes only with native writers that also use that lock.
+__declspec(noinline) bool setMaxStreamsIfPoolIdleLocked(uintptr_t exeBase, uintptr_t service,
+                                                       uintptr_t sched, uint64_t newCap,
+                                                       PoolSnapshot* out) noexcept {
+    if (out) std::memset(out, 0, sizeof(*out));
+    if (exeBase < kMinValidPtr || service < kMinValidPtr || sched < kMinValidPtr) return false;
     __try {
         SchedLockFn lockFn = nullptr;
         SchedLockFn unlockFn = nullptr;
-        if (sched >= kMinValidPtr) {
-            uintptr_t vtbl = 0;
-            std::memcpy(&vtbl, reinterpret_cast<const void*>(sched), sizeof(vtbl));
-            if (vtbl >= kMinValidPtr) {
-                std::memcpy(&lockFn, reinterpret_cast<const void*>(vtbl), sizeof(lockFn));
-                std::memcpy(&unlockFn, reinterpret_cast<const void*>(vtbl + 8u), sizeof(unlockFn));
-            }
-        }
+        uintptr_t vtbl = 0;
+        std::memcpy(&vtbl, reinterpret_cast<const void*>(sched), sizeof(vtbl));
+        if (vtbl < kMinValidPtr) return false;
+        std::memcpy(&lockFn, reinterpret_cast<const void*>(vtbl), sizeof(lockFn));
+        std::memcpy(&unlockFn, reinterpret_cast<const void*>(vtbl + 8u), sizeof(unlockFn));
+        if (!lockFn || !unlockFn) return false;
         const auto setFn = reinterpret_cast<SetMaxStreamsFn>(exeBase + kFresSetMaxStreamsRva);
-        if (lockFn && unlockFn) lockFn(sched);
-        setFn(service, newCap);
-        if (lockFn && unlockFn) unlockFn(sched);
-        return true;
+        lockFn(sched);
+        bool raised = false;
+        PoolSnapshot snap{};
+        __try {
+            if (readPoolSnapshot(exeBase, &snap) && snap.valid &&
+                snap.service == service && snap.sched == sched &&
+                snap.poolCap >= kStockPoolCap &&
+                snap.poolCap < newCap &&
+                snap.poolAlloc == snap.poolCap &&
+                snap.poolFree == snap.poolAlloc &&
+                snap.activeCount == 0u) {
+                setFn(service, newCap);
+                if (out) *out = snap;
+                raised = true;
+            }
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+            raised = false;
+        }
+        unlockFn(sched);
+        return raised;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
     }
@@ -514,16 +534,14 @@ __declspec(noinline) bool readPoolSnapshot(uintptr_t exeBase, PoolSnapshot* out)
         uintptr_t active = 0;
         std::memcpy(&pool, reinterpret_cast<const void*>(mgr + kOffFresMgrPool), sizeof(pool));
         std::memcpy(&active, reinterpret_cast<const void*>(mgr + kOffFresMgrActive), sizeof(active));
-        if (pool < kMinValidPtr) return false;
+        if (pool < kMinValidPtr || active < kMinValidPtr) return false;
 
         out->service = service;
         out->sched = sched;
         std::memcpy(&out->poolAlloc, reinterpret_cast<const void*>(pool + kOffFresPoolAlloc), sizeof(out->poolAlloc));
         std::memcpy(&out->poolFree, reinterpret_cast<const void*>(pool + kOffFresPoolFree), sizeof(out->poolFree));
         std::memcpy(&out->poolCap, reinterpret_cast<const void*>(pool + kOffFresPoolCap), sizeof(out->poolCap));
-        if (active >= kMinValidPtr) {
-            std::memcpy(&out->activeCount, reinterpret_cast<const void*>(active + kOffFresActiveCount), sizeof(out->activeCount));
-        }
+        std::memcpy(&out->activeCount, reinterpret_cast<const void*>(active + kOffFresActiveCount), sizeof(out->activeCount));
         out->valid = true;
         return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
@@ -606,7 +624,9 @@ __declspec(noinline) void __fastcall fresPumpDetour(uintptr_t owner, const uint3
 
     const uintptr_t exeBase = g_exeBase.load(std::memory_order_relaxed);
 
-    // One-time fResStreamPool expansion when 0 slots are checked out, under the fRes scheduler lock.
+    // One-time fResStreamPool expansion when 0 slots are checked out. This unlocked snapshot only gates the
+    // attempt (and keeps the scheduler lock off the pump while the pool is busy); emptiness is re-checked under
+    // that lock by setMaxStreamsIfPoolIdleLocked before the capacity is changed.
     if (!g_poolBoostDone.load(std::memory_order_relaxed) &&
         g_plan.poolCap > kStockPoolCap &&
         g_setMaxStreamsPinned.load(std::memory_order_acquire)) {
@@ -618,8 +638,9 @@ __declspec(noinline) void __fastcall fresPumpDetour(uintptr_t owner, const uint3
             snap.poolAlloc == snap.poolCap &&
             snap.poolFree == snap.poolAlloc &&
             snap.activeCount == 0u) {
-            if (callSetMaxStreamsLocked(exeBase, snap.service, snap.sched, g_plan.poolCap)) {
-                g_poolRaisedFrom.store(snap.poolCap, std::memory_order_relaxed);
+            PoolSnapshot raised{};
+            if (setMaxStreamsIfPoolIdleLocked(exeBase, snap.service, snap.sched, g_plan.poolCap, &raised)) {
+                g_poolRaisedFrom.store(raised.poolCap, std::memory_order_relaxed);
                 g_poolRaisedTo.store(g_plan.poolCap, std::memory_order_relaxed);
                 g_poolBoostDone.store(true, std::memory_order_release);
             }
