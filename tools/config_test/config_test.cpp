@@ -3360,19 +3360,27 @@ int main(int argc, char** argv) {
             pinGraphicsMode(flatDir + L"_localappdata", 0);
             Config::get().init(flatDir);
             if (!runtimeFlatProfile()) fail("flat sharpening reload", "the descriptor did not select flat");
+            check(Config::get().getString("fix.supercruise_dust", "on") == "on",
+                  "flat keeps supercruise dust visible when its key is absent");
+            check(Config::get().getString("fix.normal_space_dust", "on") == "on",
+                  "flat keeps normal-space dust visible when its key is absent");
             expectBool("diag.flat_origin_capture", true, "flat profile permits explicit F1 diagnostic opt-in");
             expectStr("advanced.texture_lod_bias", "-0.75", "edup-flat.ini overrides advanced.texture_lod_bias");
             expectStr("advanced.context_hook_mode", "shared", "edup-flat.ini overrides advanced.context_hook_mode");
             expectFloat("fix.render_sharpness", 0.4f,
                         "the flat file is read first: its 0.4, not edup.ini's 0.9");
-            if (!rewriteIni(flatDir, "[fix]\r\nrender_sharpness = 0\r\n", flatLeaf) ||
+            if (!rewriteIni(flatDir, "[fix]\r\nrender_sharpness = 0\r\nsupercruise_dust = off\r\nnormal_space_dust = on\r\n", flatLeaf) ||
                 !Config::get().reloadIfChanged())
                 fail("flat sharpening reload", "a panel write of 0 did not reload");
             else expectFloat("fix.render_sharpness", 0.0f, "a panel write of 0 is live");
-            if (!rewriteIni(flatDir, "[fix]\r\nrender_sharpness = 0.65\r\n", flatLeaf) ||
+            expectStr("fix.supercruise_dust", "off", "flat reload hides supercruise dust independently");
+            expectStr("fix.normal_space_dust", "on", "flat reload leaves normal-space dust visible");
+            if (!rewriteIni(flatDir, "[fix]\r\nrender_sharpness = 0.65\r\nsupercruise_dust = on\r\nnormal_space_dust = off\r\n", flatLeaf) ||
                 !Config::get().reloadIfChanged())
                 fail("flat sharpening reload", "a panel write of 0.65 did not reload");
             else expectFloat("fix.render_sharpness", 0.65f, "a panel write of 0.65 is live");
+            expectStr("fix.supercruise_dust", "on", "flat reload restores supercruise dust");
+            expectStr("fix.normal_space_dust", "off", "flat reload hides normal-space dust independently");
         }
 
         // Per-user %LOCALAPPDATA%\EDUP settings take priority over game-dir files, while

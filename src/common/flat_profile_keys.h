@@ -77,6 +77,9 @@ inline bool flatProfileReadsKey(const char* key) {
         // profiles, the Visual tab's Billboards row. Unlisted, getString answers "off" here, which the reader takes for "not stock or steady;
         // running stock", so the row could never turn the fix on.
         std::strcmp(key, "fix.particle_billboard") == 0 ||
+        // Space dust visibility (particle_fix.cpp), live in both profiles and on flat's Visual tab.
+        std::strcmp(key, "fix.supercruise_dust") == 0 ||
+        std::strcmp(key, "fix.normal_space_dust") == 0 ||
         // Normal-space dust appearance (vscreen.cpp): gain adds additive copies, offset copy adds one small viewport-offset copy. Live, Visual tab rows.
         // Unlisted, getFloat returns 0.0f here and the game never sees the setting.
         std::strcmp(key, "fix.normal_space_dust_gain") == 0 ||

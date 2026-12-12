@@ -84,6 +84,8 @@ inline constexpr FlatPageRow kFlatVisualRows[] = {
     // Legacy glass lights (2026-11-06): which lights reach that dirt. Dimmed unless cockpit_glass is legacy, as the row above.
     {"visual", "cockpit_glass_lights", FlatRowRead::Allowlist},
     {"fix", "particle_billboard", FlatRowRead::Allowlist},
+    {"fix", "supercruise_dust", FlatRowRead::Allowlist},
+    {"fix", "normal_space_dust", FlatRowRead::Allowlist},
     // Normal-space dust appearance (2026-12-02): gain adds additive copies, offset copy adds one small viewport-offset copy.
     // Both live, menu visual, and affect flat/vscreen dust draws.
     {"fix", "normal_space_dust_gain", FlatRowRead::Allowlist},

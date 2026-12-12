@@ -544,20 +544,24 @@ void panelTable(const std::string& root, const std::string& gen) {
               qualityOff && std::strcmp(qualityOff, "Turn on UI quality to use this.") == 0 &&
               aaOff && std::strcmp(aaOff, "Turn on anti-aliasing to use this.") == 0,
           "both dust controls name the missing dust, HDR layer, or anti-aliasing setting");
-    check(kFlatVisualRowCount == 8 && std::strcmp(kFlatVisualRows[0].section, "visual") == 0 && std::strcmp(kFlatVisualRows[0].key, "intro_video") == 0 &&
+    check(kFlatVisualRowCount == 10 && std::strcmp(kFlatVisualRows[0].section, "visual") == 0 && std::strcmp(kFlatVisualRows[0].key, "intro_video") == 0 &&
               std::strcmp(kFlatVisualRows[1].section, "visual") == 0 && std::strcmp(kFlatVisualRows[1].key, "star_glow") == 0 &&
               std::strcmp(kFlatVisualRows[2].section, "visual") == 0 && std::strcmp(kFlatVisualRows[2].key, "cockpit_glass") == 0 &&
               std::strcmp(kFlatVisualRows[3].section, "visual") == 0 && std::strcmp(kFlatVisualRows[3].key, "cockpit_glass_dirt") == 0 &&
               std::strcmp(kFlatVisualRows[4].section, "visual") == 0 && std::strcmp(kFlatVisualRows[4].key, "cockpit_glass_lights") == 0 &&
               std::strcmp(kFlatVisualRows[5].section, "fix") == 0 && std::strcmp(kFlatVisualRows[5].key, "particle_billboard") == 0 &&
-              std::strcmp(kFlatVisualRows[6].section, "fix") == 0 && std::strcmp(kFlatVisualRows[6].key, "normal_space_dust_gain") == 0 &&
-              std::strcmp(kFlatVisualRows[7].section, "fix") == 0 && std::strcmp(kFlatVisualRows[7].key, "normal_space_dust_offset_copy") == 0 &&
+              std::strcmp(kFlatVisualRows[6].section, "fix") == 0 && std::strcmp(kFlatVisualRows[6].key, "supercruise_dust") == 0 &&
+              std::strcmp(kFlatVisualRows[7].section, "fix") == 0 && std::strcmp(kFlatVisualRows[7].key, "normal_space_dust") == 0 &&
+              std::strcmp(kFlatVisualRows[8].section, "fix") == 0 && std::strcmp(kFlatVisualRows[8].key, "normal_space_dust_gain") == 0 &&
+              std::strcmp(kFlatVisualRows[9].section, "fix") == 0 && std::strcmp(kFlatVisualRows[9].key, "normal_space_dust_offset_copy") == 0 &&
               flatVisualHasRow("visual", "star_glow") && flatVisualHasRow("visual", "cockpit_glass") && flatVisualHasRow("visual", "cockpit_glass_dirt") &&
               flatVisualHasRow("fix", "particle_billboard") && !flatVisualHasRow("fix", "temporal_aa") && flatProfileReadsKey("fix.particle_billboard") &&
               flatProfileReadsKey("visual.cockpit_glass_dirt") && flatVisualHasRow("visual", "cockpit_glass_lights") && flatProfileReadsKey("visual.cockpit_glass_lights") &&
               flatVisualHasRow("fix", "normal_space_dust_gain") && flatVisualHasRow("fix", "normal_space_dust_offset_copy") &&
-              flatProfileReadsKey("fix.normal_space_dust_gain") && flatProfileReadsKey("fix.normal_space_dust_offset_copy"),
-          "the Visual tab has the Intro movie, the Star glow, the Cockpit glass, its Legacy glass dirt and lights, the Billboards, and the Dust glow and Dust offset rows (the table's order; the tab's is edup.ini's), and the flat gate reads the dirt and lights keys");
+              flatProfileReadsKey("fix.normal_space_dust_gain") && flatProfileReadsKey("fix.normal_space_dust_offset_copy") &&
+              flatVisualHasRow("fix", "supercruise_dust") && flatVisualHasRow("fix", "normal_space_dust") &&
+              flatProfileReadsKey("fix.supercruise_dust") && flatProfileReadsKey("fix.normal_space_dust"),
+          "the flat Visual tab exposes its picture controls, both dust visibility switches and their appearance controls, and the flat gate reads every key");
     check(!flatPageHasRow("fix", "particle_billboard") && !flatDebugHasRow("fix", "particle_billboard"), "the Billboards row is on the Visual tab only");
     check(!flatPageHasRow("visual", "star_glow") && !flatDebugHasRow("visual", "star_glow") && !flatVisualHasRow("advanced", "flat_cpu_timing"),
           "no key is on two tabs");

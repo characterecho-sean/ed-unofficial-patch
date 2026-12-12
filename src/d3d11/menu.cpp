@@ -576,7 +576,7 @@ bool isDustAppearanceRow(const MenuRowDef& d) {
 const char* dustAppearanceDisabledHint() {
     // Follow the menu's pending values so the row reacts in the same frame as a settings edit.
     const bool flat = runtimeFlatProfile();
-    const bool dustOn = flat || shownValue("fix", "normal_space_dust") != "off";
+    const bool dustOn = shownValue("fix", "normal_space_dust") != "off";
     const bool qualityOn = uiQualityParse(shownValue("fix", "ui_quality").c_str(), nullptr) > 0.0f;
     const bool aaOn = temporalModeEnabledFor(shownValue("fix", "temporal_aa"), flat);
     return normalSpaceDustDisabledHint(dustOn, qualityOn, aaOn);
