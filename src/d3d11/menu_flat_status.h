@@ -16,7 +16,7 @@ namespace edvr {
 
 enum class FlatDisplayMode { Unknown, Windowed, Exclusive };   // what the swap chain's description says: a windowed chain is windowed or borderless (one word: windowed/borderless)
 enum class FlatAaRun { NotRunning, Running, Paused };           // Paused: stood down for the shape of Elite's post chain (the settings warning)
-enum class FlatFgState { Off, NextLaunch, Stopped, NeedsXess, On, OnIdle };
+enum class FlatFgState { Off, NextLaunch, Stopped, NeedsTemporalAa, On, OnIdle };
 
 struct FlatStatusInput {
   const char* version = "";        // EDVR_VERSION_STRING
@@ -105,7 +105,7 @@ inline int flatStatusLines(const FlatStatusInput& in, FlatStatusLine* out, int m
     case FlatFgState::Off: std::snprintf(v, sizeof(v), "off"); break;
     case FlatFgState::NextLaunch: std::snprintf(v, sizeof(v), "at next launch"); break;
     case FlatFgState::Stopped: std::snprintf(v, sizeof(v), "stopped: %s", in.fgProblem ? in.fgProblem : ""); break;
-    case FlatFgState::NeedsXess: std::snprintf(v, sizeof(v), "on, needs XeSS-SR"); break;
+    case FlatFgState::NeedsTemporalAa: std::snprintf(v, sizeof(v), "on, needs temporal AA"); break;
     case FlatFgState::On: std::snprintf(v, sizeof(v), "on, %ux", in.fgFactor); break;
     case FlatFgState::OnIdle:
       std::snprintf(v, sizeof(v), in.fgExclusiveFullscreen ? "on, none in exclusive fullscreen" : "on, no frames made now");

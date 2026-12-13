@@ -140,7 +140,8 @@ private:
     friend void debugViewStep(XessFgBackend*, bool);
     bool LoadLibraries(char* why, size_t whySize);
     void Marker(uint32_t id, xell_latency_marker_type_t);
-    xefg_swapchain_result_t TagShared(const FgPresentationInputs&, FgResource, xefg_swapchain_resource_type_t);
+    xefg_swapchain_result_t TagTexture(ID3D12GraphicsCommandList*, uint32_t frameId, uint32_t width, uint32_t height,
+                                       FgResource, xefg_swapchain_resource_type_t);
 
     // The modules stay loaded so late callbacks can still find their code.
     HMODULE fgModule = nullptr, llModule = nullptr;
@@ -466,18 +467,8 @@ void cameraMatrices(const FgCamera& camera, float view[16], float projection[16]
 
 bool XessFgBackend::TagRenderInputs(const FgRenderInputs& frame) {
     const uint32_t id = frame.frameId;
-    xefg_swapchain_d3d12_resource_data_t data{};
-    data.validity = XEFG_SWAPCHAIN_RV_ONLY_NOW;   // XeSS-SR's next evaluate overwrites both; XeSS-FG copies them on this list
-    data.resourceBase = {0, 0};
-    data.resourceSize = {frame.width, frame.height};
-    data.incomingState = frame.motion.state;
-    data.type = XEFG_SWAPCHAIN_RES_MOTION_VECTOR;
-    data.pResource = frame.motion.resource;
-    const xefg_swapchain_result_t rm = fg.tagResource(fgContext, frame.list, id, &data);
-    data.type = XEFG_SWAPCHAIN_RES_DEPTH;
-    data.pResource = frame.depth.resource;
-    data.incomingState = frame.depth.state;
-    const xefg_swapchain_result_t rd = fg.tagResource(fgContext, frame.list, id, &data);
+    const auto rm = TagTexture(frame.list, id, frame.width, frame.height, frame.motion, XEFG_SWAPCHAIN_RES_MOTION_VECTOR);
+    const auto rd = TagTexture(frame.list, id, frame.width, frame.height, frame.depth, XEFG_SWAPCHAIN_RES_DEPTH);
     xefg_swapchain_frame_constant_data_t constants{};
     cameraMatrices(frame.camera, constants.viewMatrix, constants.projectionMatrix);
     constants.jitterOffsetX = frame.jitter.x;   // render pixels, positive right/down, as XeSS-SR takes them
@@ -497,9 +488,10 @@ bool XessFgBackend::TagRenderInputs(const FgRenderInputs& frame) {
     return true;
 }
 
-// Tags `resource` as XeSS-FG's `type` for this frame, for this frame only.
-xefg_swapchain_result_t XessFgBackend::TagShared(const FgPresentationInputs& frame, FgResource source,
-                                                xefg_swapchain_resource_type_t type) {
+// XeSS-FG records its own copy on this list before the producer reuses the
+// texture. Restore the incoming state before handing it back to the producer.
+xefg_swapchain_result_t XessFgBackend::TagTexture(ID3D12GraphicsCommandList* list, uint32_t id, uint32_t width,
+                                                 uint32_t height, FgResource source, xefg_swapchain_resource_type_t type) {
     D3D12_RESOURCE_BARRIER barrier{};
     barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
     barrier.Transition.pResource = source.resource;
@@ -507,18 +499,18 @@ xefg_swapchain_result_t XessFgBackend::TagShared(const FgPresentationInputs& fra
     barrier.Transition.StateBefore = source.state;
     barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
     const bool transition = barrier.Transition.StateBefore != barrier.Transition.StateAfter;
-    if (transition) frame.list->ResourceBarrier(1, &barrier);
+    if (transition) list->ResourceBarrier(1, &barrier);
     xefg_swapchain_d3d12_resource_data_t data{};
     data.type = type;
     data.validity = XEFG_SWAPCHAIN_RV_ONLY_NOW;
     data.resourceBase = {0, 0};
-    data.resourceSize = {frame.width, frame.height};
+    data.resourceSize = {width, height};
     data.pResource = source.resource;
     data.incomingState = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
-    const xefg_swapchain_result_t r = fg.tagResource(fgContext, frame.list, frame.frameId, &data);
+    const xefg_swapchain_result_t r = fg.tagResource(fgContext, list, id, &data);
     if (transition) {
         std::swap(barrier.Transition.StateBefore, barrier.Transition.StateAfter);
-        frame.list->ResourceBarrier(1, &barrier);
+        list->ResourceBarrier(1, &barrier);
     }
     return r;
 }
@@ -527,7 +519,7 @@ FgPresentationTags XessFgBackend::TagPresentation(const FgPresentationInputs& fr
     FgPresentationTags tags;
     if (!hudlessMode) return tags;
     if (frame.uiTexture.resource) {
-        const auto r = TagShared(frame, frame.uiTexture, XEFG_SWAPCHAIN_RES_UI);
+        const auto r = TagTexture(frame.list, frame.frameId, frame.width, frame.height, frame.uiTexture, XEFG_SWAPCHAIN_RES_UI);
         tags.uiAccepted = r >= 0;
         static unsigned lines = 0;
         if (!tags.uiAccepted && lines++ < 8)
@@ -535,7 +527,7 @@ FgPresentationTags XessFgBackend::TagPresentation(const FgPresentationInputs& fr
     }
     const FgResource hudless = frame.hudless.resource ? frame.hudless : frame.color;
     if (hudless.resource) {
-        const auto r = TagShared(frame, hudless, XEFG_SWAPCHAIN_RES_HUDLESS_COLOR);
+        const auto r = TagTexture(frame.list, frame.frameId, frame.width, frame.height, hudless, XEFG_SWAPCHAIN_RES_HUDLESS_COLOR);
         tags.hudlessAccepted = r >= 0;
         static unsigned lines = 0;
         if (!tags.hudlessAccepted && lines++ < 8)

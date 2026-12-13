@@ -436,16 +436,16 @@ bool verifiedRecordedBackup(const Survey& s, const FileRecord& r, std::wstring* 
 // How the report names the files it says most about: what it is, and what turns it on. The words only; a file with none is
 // placed and reported by its file name. `label` is the family a kept file is named by ("Keeping a changed OpenXR file").
 // This table and the startup config's loader name are the id-specific words that remain in the planner.
-// `needs` names the id of a file this one travels with: it is placed only when the payload carries that one (the XeSS notices go with
-// the runtime, never alone). This table is where id knowledge of that rule remains; the planner reads it, it does not name the ids.
+// `needs` names a single companion file this one travels with. The XeSS
+// notices are shared by the SR and FG runtimes and travel with either.
 struct FileBlurb { const char* id; const char* label; const char* what; const char* purpose; const char* needs; };
 const FileBlurb kBlurbs[] = {
     {"dlss", "DLSS", "NVIDIA's DLSS runtime", "for temporal_aa = dlaa", nullptr},
     {"xess", "XeSS", "Intel's XeSS-SR runtime", "for temporal_aa = xess", nullptr},
-    {"xess_license", "XeSS", nullptr, nullptr, "xess"},
-    {"xess_third_party", "XeSS", nullptr, nullptr, "xess"},
-    {"xess_fg", "XeSS", "Intel's XeSS Frame Generation runtime", "for xess_frame_generation", "xess"},
-    {"xess_ll", "XeSS", "Intel's Xe Low Latency runtime", "for xess_frame_generation", "xess"},
+    {"xess_license", "XeSS", nullptr, nullptr, nullptr},
+    {"xess_third_party", "XeSS", nullptr, nullptr, nullptr},
+    {"xess_fg", "XeSS", "Intel's XeSS Frame Generation runtime", "for xess_frame_generation", nullptr},
+    {"xess_ll", "XeSS", "Intel's Xe Low Latency runtime", "for xess_frame_generation", nullptr},
     {"fsr4_loader", "FSR 4", "AMD's FSR 4 runtime", "for temporal_aa = fsr4", nullptr},
     {"fsr4_upscaler", "FSR 4", "AMD's FSR 4 upscaler", "for temporal_aa = fsr4", "fsr4_loader"},
     {"fsr4_license", "FSR 4", nullptr, nullptr, "fsr4_loader"},
@@ -1813,7 +1813,11 @@ Plan planInstall(const Survey& s, const Options& o, const PayloadInfo& p) {
     // can use it) nothing is placed, though a copy already there is still recognised. The report says what happened to each file
     // it has a name for (kBlurbs), whatever the outcome. ----
     // Intel's licence terms travel with the runtime: one without its notices is not installed at all.
-    if (p.find("xess") && (!p.find("xess_license") || !p.find("xess_third_party"))) {
+    const bool carriesXess = std::any_of(placed.begin(), placed.end(), [](const Placed& f) {
+        const std::string& id = f.entry->file.id;
+        return f.canPlace && (id == "xess" || id == "xess_fg" || id == "xess_ll");
+    });
+    if (carriesXess && (!p.find("xess_license") || !p.find("xess_third_party"))) {
         plan.blocked = true;
         plan.problems.push_back("XeSS runtime lacks its license notices; nothing will be installed.");
         return plan;
@@ -1826,6 +1830,10 @@ Plan planInstall(const Survey& s, const Options& o, const PayloadInfo& p) {
     }
     auto placeOwned = [&](const Placed& f) {
         const std::string& id = f.entry->file.id;
+        if (!carriesXess && (id == "xess_license" || id == "xess_third_party")) {
+            keepRecordIds.push_back(id);
+            return;
+        }
         // A notice is placed with its runtime only: a payload without the runtime (a build without the SDK) places neither, and what an
         // earlier install placed stays recorded.
         if (const char* with = travelsWith(id)) {
