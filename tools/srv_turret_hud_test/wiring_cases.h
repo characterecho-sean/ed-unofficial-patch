@@ -434,7 +434,7 @@ static bool wiredAnchorCpuRows(const std::string& vscreen, const std::string& mo
 }
 // The radar picture's writers (camera mode's billboard match): vscreen.cpp's draw path hands every owner-context draw to srvTurretRadarWriterDraw while the writers are watched (camera mode), the module
 // records the terrain schematic's and the Scorpion icon's (a 256x256 target) render targets for the frame, and billboardKind matches a billboard's t4 against this frame's writers alone.
-static bool wiredWriters(const std::string& vscreen, const std::string& module) {
+static bool wiredWriters(const std::string& vscreen, const std::string& module, const std::string& math) {
     const size_t npos = std::string::npos;
     const size_t watch = vscreen.find("if (owner && srvTurretRadarWritersOn()) srvTurretRadarWriterDraw(self, bindingShaderHash(BindSlot::Vs));");
     const size_t kindFn = module.find("int billboardKind(ID3D11DeviceContext* ctx) {");
@@ -444,8 +444,11 @@ static bool wiredWriters(const std::string& vscreen, const std::string& module) 
     if (!found(strict) || found(module.find("g_writersPrev"))) return false;
     const size_t writerFn = module.find("void srvTurretRadarWriterDraw(ID3D11DeviceContext* ctx, uint64_t vs) {");
     const size_t icon256 = found(writerFn) ? module.find("td.Width == 256 && td.Height == 256", writerFn) : npos;
-    return found(watch) && found(t4) && found(icon256) && found(module.find("constexpr uint64_t kRadarIconVs = 0x11828D7A3FFACCD2ull;")) &&
-           found(module.find("constexpr uint64_t kSchematicTerrainVs = 0x4EDE4BC9003BE352ull;"));
+    return found(watch) && found(t4) && found(icon256) &&
+           found(module.find("constexpr uint64_t kRadarIconVs = st::kRadarIconVs;")) &&
+           found(module.find("constexpr uint64_t kSchematicTerrainVs = st::kSchematicTerrainVs;")) &&
+           found(math.find("inline constexpr uint64_t kRadarIconVs = 0x11828D7A3FFACCD2ull;")) &&
+           found(math.find("inline constexpr uint64_t kSchematicTerrainVs = 0x4EDE4BC9003BE352ull;"));
 }
 // CAMERA MODE (flight fe0b2560; srv_turret_math.h THE RADAR'S OWN CAMERA): the mode publishes a zero setter offset (the restore gives the game its placement back) and no yield (the setter's yield is for
 // on and reversed); the slot hook is pinned to build 337337 (the stamp and size, the RVA, the slot vtable, the 21 prologue bytes) and records only (no logging, no allocation); it
@@ -698,9 +701,11 @@ static void wiringCases() {
     check(!wiredAnchorCpuRows(vscreen, replaced(module, "if (w->hostSeq != hostSeq) return false;", "")), "control: rows written in another frame paired with this frame's pose trip the pin");
     check(!wiredAnchorCpuRows(vscreen, replaced(module, "if (anchorDirCpuRows(ctx, poseSeq, cpuRows, &writtenAt)) {", "if (false) {")), "control: the CPU path never tried (the GPU readback's lag) trips the pin");
     check(!wiredAnchorCpuRows(vscreen, replaced(module, "w->hostSeq = nativeTemporalFrameSequence();", "w->hostSeq = 0;")), "control: writes never stamped with their frame trip the pin");
-    check(wiredWriters(vscreen, module), "the radar picture's writers: the terrain schematic's and the Scorpion icon's render targets recorded from the draw path, a billboard matched on this frame's alone");
-    check(!wiredWriters(replaced(vscreen, "if (owner && srvTurretRadarWritersOn()) srvTurretRadarWriterDraw(self, bindingShaderHash(BindSlot::Vs));", ""), module),
+    check(wiredWriters(vscreen, module, mathText), "the radar picture's writers: the terrain schematic's and the Scorpion icon's render targets recorded from the draw path, a billboard matched on this frame's alone");
+    check(!wiredWriters(replaced(vscreen, "if (owner && srvTurretRadarWritersOn()) srvTurretRadarWriterDraw(self, bindingShaderHash(BindSlot::Vs));", ""), module, mathText),
           "control: no writer watch (no billboard can match) trips the pin");
+    check(!wiredWriters(vscreen, module, replaced(mathText, "0x11828D7A3FFACCD2ull", "0x11828D7A3FFACCD3ull")),
+          "control: a drifted radar icon hash in srv_turret_math.h trips the pin");
     check(wiredSlotCamera(module, anchorHook, mathText), "camera mode: a zero setter offset and no yield, the slot hook pinned to build 337337 and quiet, the moved copy for a radar slot only, rebased then moved with VP dirty, D published, the radar's own billboards on the regular path");
     check(!wiredSlotCamera(module, anchorHook, replaced(mathText, "mode == RadarAnchorMode::kCamera || radarForwardCm <= 0) return o;", "radarForwardCm <= 0) return o;")), "control: camera mode that still moves the placement trips the pin");
     check(!wiredSlotCamera(replaced(module, "on && setterMode && a.state", "on && a.state"), anchorHook, mathText), "control: camera mode with the anchor yield trips the pin");

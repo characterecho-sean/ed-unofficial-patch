@@ -1514,7 +1514,7 @@ void tcFlush(TlsCounters& t) noexcept {
 uint32_t g_sealCount = 0;                  // seals since the setting was turned on (for the status lines)
 
 // The sun pass the station skips while sealed (the pair the trial measured: VS 7E38A6AA1269C901 with PS 7CECABDE34FFBE9E).
-constexpr uint64_t kSunVs = 0x7E38A6AA1269C901ull;
+constexpr uint64_t kSunVs = kOptimizedStationSunVs;
 constexpr uint64_t kSunPs = 0x7CECABDE34FFBE9Eull;
 
 // The pad must be at its lowest seen height, and still to within kSealStillM, for kSealDelayMs before the seal (the hatch closes in this time:

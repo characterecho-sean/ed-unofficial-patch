@@ -854,8 +854,8 @@ bool anchorLeaves(int family) { return st::radarAnchorLeavesFamily(family) && g_
 // A draw of the radar's own picture billboard (family 7, ps EA02FAC2) shows a texture that the radar's writers drew into earlier in the same frame: the terrain schematic (vs 4EDE4BC9) for the
 // disc, or vs 5B0068AF into a 256x256 target for the Scorpion icon. srvTurretRadarWriterDraw records those draws' render targets for the frame and billboardKind matches a billboard's t4
 // against them, which is how camera mode (cameraLeaves) tells the radar's own picture from every other 5559BD94 draw. Render thread.
-constexpr uint64_t kSchematicTerrainVs = 0x4EDE4BC9003BE352ull;
-constexpr uint64_t kRadarIconVs = 0x11828D7A3FFACCD2ull;
+constexpr uint64_t kSchematicTerrainVs = st::kSchematicTerrainVs;
+constexpr uint64_t kRadarIconVs = st::kRadarIconVs;
 constexpr uint32_t kWriterTargets = 4;
 constexpr int kRadarFamily = 7;   // the radar's own picture billboard: vs 5559BD94 with ps EA02FAC2
 static_assert(st::kFamilies[kRadarFamily].vs == 0x8F0406C30FE7F2DCull && st::kFamilies[kRadarFamily].ps == 0xF98A4172A82672DDull, "the radar's own picture billboard is family 7");

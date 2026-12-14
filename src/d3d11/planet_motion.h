@@ -2,11 +2,12 @@
 #include "fixed_shader_source.h"
 #pragma once
 #include "holo_motion.h"
+#include "ui_depth_vs.h"
 #include "vscreen.h"
 
 namespace edvr {
-constexpr uint64_t kPlanetSurfaceVs=0x753E92EE407A5E9Aull,kPlanetSurfacePs=0xE36CA776858F585Dull;
-constexpr uint64_t kSolarSurfaceVs=0x4D516EF05C68FFA5ull,kSolarSurfacePs=0x147E748F4CD3AE9Aull;
+constexpr uint64_t kPlanetSurfacePs=0xE36CA776858F585Dull;
+constexpr uint64_t kSolarSurfacePs=0x147E748F4CD3AE9Aull;
 // Original VS and raster state, original visible depth, no game colour/depth
 // writes. The planet PS has no discard/depth export. The solar colour PS
 // discards against linear scene depth, but its prepass writes (B-.001)/W;

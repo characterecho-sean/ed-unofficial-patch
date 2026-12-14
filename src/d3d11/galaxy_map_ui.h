@@ -39,10 +39,7 @@ constexpr uint64_t kVsIconA = 0x9B1195D037242B7Aull, kVsIconB = 0xF576B509683F05
 // so with it in the mask a hovered star put the halo under the tip and the arrow flipped between the stars' depth and the panels' about every frame, a shift of 0.027 tan (about 25
 // pixels at the eye's half-size image) with the arrow's own record unmoved. It keeps the game's depth and is drawn as the game draws it (docs/galaxy-map-vr-2026-11-03.md, Part 1 of the
 // 11-04 afternoon build).
-constexpr uint64_t kVsPanelA = 0xB232077D472397FDull, kVsPanelC = 0x5DAD41AA66757CE3ull, kVsHoverHalo = 0x40A7736ED56EF38Full;
-
-inline bool isPanelVs(uint64_t vs) { return vs == kVsPanelA || vs == kVsPanelC; }
-inline int panelIndex(uint64_t vs) { return vs == kVsPanelA ? 0 : vs == kVsPanelC ? 1 : -1; }
+// kVsPanelA, kVsPanelC, kVsHoverHalo, isPanelVs, and panelIndex live in galaxy_map_vs.h (single owner, pure).
 
 // The mask's blend: the pixel shader's alpha accumulates (a' = a + a_dst * (1 - a)), colour not written.
 inline D3D11_BLEND_DESC maskBlendDesc() {

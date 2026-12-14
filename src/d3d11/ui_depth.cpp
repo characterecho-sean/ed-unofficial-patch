@@ -11,7 +11,8 @@
 #include "gpu_census.h"     // the hologram resolve's three sub-sections (DoorHoloDepthCopy, DoorHoloNearLight, DoorHoloResolveDraw)
 #include "ui_content.h"
 #include "holo_material.h"
-#include "holo_families.h"  // the eleven hologram family hashes and the canopy: the depth pass's lists; the crisp take keeps its own eight there (kHoloFamiliesTake)
+#include "holo_families.h"
+#include "ui_depth_vs.h"  // the eleven hologram family hashes and the canopy: the depth pass's lists; the crisp take keeps its own eight there (kHoloFamiliesTake)
 
 #include <windows.h>
 
@@ -53,6 +54,11 @@ bool g_uiDepthStoodDown = false;
 bool g_holoDepthOn = false;       // the hologram depth pass (on whenever the temporal pass runs)
 UiDepthDraw g_uiDepthDraw;        // this draw's outputs, reset as one block at the top of uiDepthOnEyeDraw (ui_depth.h)
 int g_holoEye = -1;                // this draw's hologram classification: the eye, -1 when none (ui_depth.h writes the decline inline)
+uint64_t g_uiDepthExclude[kUiDepthMaxExclude] = {};
+uint32_t g_uiDepthExcludeCount = 0;
+classifiermemo::Memo g_uiDepthEyeMemo{};
+uint32_t g_uiDepthClassifierEpoch = 1;
+bool g_uiDepthDrawClean = false;
 }  // namespace detail
 
 namespace {
@@ -61,9 +67,9 @@ namespace {
 // crisp-ui-handoff.md, A1): the textureless vector widget shader, the
 // glyph-atlas text shader, the BC7 icon shader. What they draw into is a UI
 // surface.
-constexpr uint64_t kGuiVector = 0x666EF0C4C616F67Eull;
-constexpr uint64_t kGuiText   = 0x1012E00B3CB44469ull;
-constexpr uint64_t kGuiIcons  = 0xA3E5D3FCBC1165F8ull;
+constexpr uint64_t kGuiVector = kUiDepthGuiVectorVs;
+constexpr uint64_t kGuiText   = kUiDepthGuiTextVs;
+constexpr uint64_t kGuiIcons  = kUiDepthGuiIconsVs;
 // The flight HUD's vector family, drawn straight into the eye (hud_grain.h,
 // removed 2026-09-29).
 constexpr uint64_t kFlightHud = 0xB7790CBFC6554097ull;
@@ -126,7 +132,7 @@ constexpr uint64_t kSpritePs  = 0x63ABD86359B57D01ull;
 // disassembly, 2026-09-08 -- the same shape as the menu panel's, which
 // takes t1 through s1 at TEXCOORD6).
 constexpr uint64_t kHoloPanelPs = kHoloLitPs;
-constexpr uint64_t kRingVs=0x2943865EDBA6E60Dull, kRingPs=0xD3DFF7ED9AD76FB3ull;
+constexpr uint64_t kRingVs=kUiDepthRingVs, kRingPs=0xD3DFF7ED9AD76FB3ull;
 constexpr uint64_t kOrbitalVs=0x922068CF3AB866A7ull, kOrbitalPs=0x6EEF165A350DA30Full;
 static_assert(kOrbitalVs==orbital_width::kVs && kOrbitalPs==orbital_width::kPs,"the orbit-line shader the module scales is the one this twin follows");
 // THE DRIVES' SMOKE (fix.temporal_aa_smoke, 2026-09-09): the trail a ship
@@ -139,7 +145,7 @@ static_assert(kOrbitalVs==orbital_width::kVs && kOrbitalPs==orbital_width::kPs,"
 // heat haze was withheld (the census of 13:03, the dump of 14:56). Through
 // the coverage pass the flight HUD uses, the smoke's dense core writes its
 // own depth for the pass (kSmokeDepthHlsl) and the pass keeps it in place.
-constexpr uint64_t kSmokeVs = 0x3424B5F5874AD629ull;
+constexpr uint64_t kSmokeVs = kUiDepthSmokeVs;
 constexpr uint64_t kSmokePs = 0xBD801F2FB02522EBull;
 bool g_smokeOn = true;
 Microsoft::WRL::ComPtr<ID3D11PixelShader> g_smokeCoronaShader;
@@ -148,7 +154,7 @@ bool g_smokeCoronaCompileTried=false;
 // nothing; the interface surface in its slot 0 is a leftover binding, and
 // the surface rule took it for a composite on the loading screen
 // (2026-09-07). Never treated.
-constexpr uint64_t kNullPsMesh = 0x96E5335E27592314ull;
+constexpr uint64_t kNullPsMesh = kUiDepthNullPsMeshVs;
 
 constexpr uint32_t kMaxSurfaces = 64;      // a session showed thirteen
 constexpr uint32_t kMaxHashes = 16;
@@ -254,8 +260,8 @@ uint32_t g_frame = 0;
 
 uint64_t g_families[kMaxHashes];
 uint32_t g_familyCount = 0;
-uint64_t g_exclude[kMaxHashes];
-uint32_t g_excludeCount = 0;
+uint64_t (&g_exclude)[detail::kUiDepthMaxExclude] = detail::g_uiDepthExclude;
+uint32_t& g_excludeCount = detail::g_uiDepthExcludeCount;
 
 // A hashed memo from a pointer to a value, frame-stamped: one probe of a
 // few slots, no lock. The pointer is an identity only, never dereferenced
@@ -337,10 +343,11 @@ bool     g_ringNoted = false;
 // so an answer never lives past its frame either. A view-memo miss that only records what the table already says needs no bump.
 // No config key: a fix that always helps. Each write site carries the bump beside it. Flown 2026-10-27 at a settlement pad: 91% of
 // eye draws hit, and about 5M hits checked against a full run of the classifier never differed (classifier_memo.h).
-uint32_t g_classifierEpoch = 1;
+uint32_t& g_classifierEpoch = detail::g_uiDepthClassifierEpoch;
 
 // The two memos: the key and the exit of the last full run of each classifier (classifier_memo.h), each classifier's own.
-classifiermemo::Memo g_eyeMemo, g_holoMemo;
+classifiermemo::Memo& g_eyeMemo = detail::g_uiDepthEyeMemo;
+classifiermemo::Memo  g_holoMemo;
 
 // The offscreen learner's state for the currently bound target.
 uint32_t g_rtvGen = ~0u;
@@ -2440,10 +2447,6 @@ int uiDepthEyeOfTargetReadOnly(const void* res) {
     return -1;
 }
 
-bool uiDepthIsExcluded(uint64_t vsHash) {
-    return vsHash && inList(g_exclude, g_excludeCount, vsHash);
-}
-
 void uiDepthConfigure(Config& cfg) {
     g_cockpitMetres = kTemporalShipMetres;
     // UI and smoke depth are required inputs of every temporal mode.
@@ -2466,6 +2469,7 @@ void uiDepthConfigure(Config& cfg) {
     const bool was = detail::g_uiDepthOn;
     detail::g_uiDepthOn = g_keyOn && g_passOn;
     ++g_classifierEpoch;   // the direct and exclude lists, g_smokeOn and g_trained are all written above
+    detail::g_uiDepthDrawClean = false;
     if (detail::g_uiDepthOn && !was) {
         g_announced = false;
         g_waitingNoted = false;
@@ -2901,9 +2905,11 @@ bool uiDepthOnEyeDraw(ID3D11DeviceContext* ctx, const HoloDraw& draw) {
     // leaves the stored key out of date, and the next call runs in full, which is the safe direction.
     const classifiermemo::Key now{bindingEyeKeyGeneration(), g_classifierEpoch};
     if (classifiermemo::hit(g_eyeMemo, now)) return false;
+    detail::g_uiDepthDrawClean = false;
     classifiermemo::Exit exit = classifiermemo::Exit::kOther;
     const bool ret = classifyEyeDraw(ctx, &exit);
     classifiermemo::store(g_eyeMemo, now, exit);
+    if (!ret && exit == classifiermemo::Exit::kPlainDecline) detail::g_uiDepthDrawClean = true;
     return ret;
 }
 
@@ -4372,6 +4378,7 @@ void releaseChromeHeld() {
 void uiDepthFrameBoundary(ID3D11DeviceContext* ctx) {
     ++g_frame;
     ++g_classifierEpoch;   // no memoised decline outlives its frame (the view memo's entries are stamped by g_frame)
+    detail::g_uiDepthDrawClean = false;
     releaseChromeHeld();   // the pass, which stages an eye run, has run for the frame
     g_uiContent.retire(g_frame);
     if(ctx)g_uiContent.gpu.poll(ctx);
@@ -4539,7 +4546,10 @@ void uiDepthShutdown() {
     for(auto& motion:g_holoMotion) motion=HoloMotion{};
     if(g_savedHoloInfo) { g_savedHoloInfo->Release(); g_savedHoloInfo=nullptr; }
     g_holoBound=g_holoNoted=false;
-    detail::g_uiDepthDraw.coronaPending=detail::g_uiDepthDraw.coronaMotion=false;g_coronaNoted=false;g_smokeCoronaShader.Reset();g_smokeCoronaCompileTried=false;
+    detail::g_uiDepthDraw = detail::UiDepthDraw{};
+    detail::g_uiDepthDrawClean = false;
+    classifiermemo::invalidate(detail::g_uiDepthEyeMemo);
+    g_coronaNoted=false;g_smokeCoronaShader.Reset();g_smokeCoronaCompileTried=false;
     if(g_savedSceneDepth){g_savedSceneDepth->Release();g_savedSceneDepth=nullptr;}g_sceneDepthBound=false;
     for(UINT i=0;i<g_savedPsClassCount;++i)if(g_savedPsClasses[i])g_savedPsClasses[i]->Release();g_savedPsClassCount=0;
     for(auto& cached:g_sceneDepthRead){if(cached.srv)cached.srv->Release();if(cached.tex)cached.tex->Release();cached={};}

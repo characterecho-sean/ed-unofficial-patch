@@ -103,6 +103,24 @@ inline FlatStarRole flatStarRoleOf(uint64_t vs, uint64_t ps, bool hCandidate) {
         default: return FlatStarRole::kNone;
     }
 }
+// True when `vs` is any star-glow vertex shader (used by vs_may_want.h so vr_star_glow never drifts from the world bypass).
+inline bool flatStarVsMayWant(uint64_t vs) {
+    switch (vs) {
+        case kFlatStarPreVs:
+        case kFlatStarSurfaceVs:
+        case kFlatStarInstancedVs:
+        case kFlatStarQuadAVs:
+        case kFlatStarQuadBVs:
+        case kFlatStarRingVs:
+        case kFlatStarArcsVs:
+        case kFlatStarJetSourceVs:
+        case kFlatStarJetAddVs:
+        case kFlatStarFlareVs:
+            return true;
+        default:
+            return false;
+    }
+}
 // Only the jet's add asks the context for its blend (it must be ONE / ONE): the other passes take the game's state as it is.
 inline bool flatStarRoleNeedsBlend(FlatStarRole r) { return r == FlatStarRole::kJet; }
 // The pass is replayed into S when the gates allow (the pre-pass and the jet's source are only evidence).

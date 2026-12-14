@@ -23,6 +23,7 @@ inline bool nightVisionWantsDraws(){return detail::g_nightVisionOn;}
 // failed on this test (29 innermost samples of the 1355-frame parked-5
 // window). nightVisionMatches itself asks this same function, so the two
 // cannot drift.
+inline constexpr uint64_t kNightVisionVs = 0xFCF7BD2896751D96ull;
 inline bool nightVisionShape(char kind,uint32_t count,uint32_t instances){
     return kind=='X' && count==240 && instances==1;
 }

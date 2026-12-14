@@ -20,6 +20,7 @@ extern std::atomic<bool> g_sunOff;   // the sun skip is on (optimized_station.cp
 }
 // The sun skip's own first test, inline for the draw path: optimizedStationSkipsDraw returns false at once while it is false, so a caller tests this before
 // building the call's two hash arguments. The same acquire load.
+inline constexpr uint64_t kOptimizedStationSunVs = 0x7E38A6AA1269C901ull;
 inline bool optimizedStationSunOff() noexcept { return detail::g_sunOff.load(std::memory_order_acquire); }
 // The draw path asks: true skips the draw (the sun pair, while the sun skip is on).
 bool optimizedStationSkipsDraw(uint64_t vs, uint64_t ps) noexcept;

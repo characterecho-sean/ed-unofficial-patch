@@ -99,7 +99,7 @@ void nightVisionConfigure(Config& cfg){
 }
 bool nightVisionMatches(char kind,uint32_t count,uint32_t instances){
     return variant()!=0 && !state.failed[variant()] && nightVisionShape(kind,count,instances) &&
-        bindingShaderHash(BindSlot::Vs)==0xFCF7BD2896751D96ull &&
+        bindingShaderHash(BindSlot::Vs)==kNightVisionVs &&
         bindingShaderHash(BindSlot::Ps)==0x74FE3DE912E6354Dull;
 }
 void nightVisionBegin(ID3D11DeviceContext* ctx){

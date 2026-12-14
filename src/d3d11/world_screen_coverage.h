@@ -53,9 +53,9 @@
 // UiContent cannot track keeps F105's rule (held everywhere), counted and named. Each pass also writes the screen's state
 // (1 at rest, 2 edited, 3 a change's first frame) into a per-eye target the census counts every frame a screen was drawn.
 
-namespace edvr {
+#include "ui_depth_vs.h"
 
-constexpr uint64_t kWorldScreenVs = 0xE2DA11C67C3A1DE1ull;
+namespace edvr {
 constexpr uint64_t kWorldScreenPs = 0x47AB9706D0F817FAull;
 // The values the stand-ins write, as the 8-bit masks hold them: the coverage mask's attached stroke, the same with bit 2
 // on an edit's first frame (F108), the edit mask's mark (F105's held rule writes it everywhere), and the census state.

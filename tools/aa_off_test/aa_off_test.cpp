@@ -30,6 +30,7 @@
 static_assert(edvr::kFrameSpanSlots * 2u <= edvr::DisjointClock::kLeases,
               "the frame span's timestamps fit the disjoint clock's lease budget");
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <functional>
@@ -39,9 +40,11 @@ static_assert(edvr::kFrameSpanSlots * 2u <= edvr::DisjointClock::kLeases,
 #include <cctype>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <vector>
 
 namespace edvr {
 
@@ -747,6 +750,280 @@ void testMapMemoForgetWiring() {
           "mapMemo wiring: hookedMap looks up, and vScreenMapMemoForget clears, the one static table");
 }
 
+namespace {
+
+std::string readTextFile(const std::filesystem::path& p) {
+    std::ifstream in(p, std::ios::binary);
+    if (!in) return {};
+    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+}
+
+std::string extractFunctionBody(const std::string& text, const char* signature) {
+    const size_t at = text.find(signature);
+    if (at == std::string::npos) return {};
+    const size_t open = text.find('{', at);
+    if (open == std::string::npos) return {};
+    int depth = 0;
+    for (size_t i = open; i < text.size(); ++i) {
+        if (text[i] == '{') ++depth;
+        else if (text[i] == '}' && --depth == 0) return text.substr(open, i - open + 1);
+    }
+    return {};
+}
+
+// Extracts 64-bit hex literals (0x + 16 hex digits) from a line or snippet.
+std::vector<uint64_t> extractHex64(const std::string& line) {
+    std::vector<uint64_t> out;
+    for (size_t i = 0; i + 18 <= line.size(); ++i) {
+        if (line[i] == '0' && (line[i + 1] == 'x' || line[i + 1] == 'X')) {
+            bool ok = true;
+            for (size_t j = 0; j < 16; ++j) {
+                if (!std::isxdigit(static_cast<unsigned char>(line[i + 2 + j]))) { ok = false; break; }
+            }
+            if (ok && (i + 18 == line.size() || !std::isxdigit(static_cast<unsigned char>(line[i + 18])))) {
+                out.push_back(std::strtoull(line.c_str() + i + 2, nullptr, 16));
+                i += 17;
+            }
+        }
+    }
+    return out;
+}
+
+// Finds any unregistered 64-bit hex literal appearing on a bindingShaderHash(BindSlot::Vs) line.
+std::vector<uint64_t> findUnregisteredInlineVsLiterals(const std::string& text) {
+    std::vector<uint64_t> bad;
+    size_t pos = 0;
+    while (pos < text.size()) {
+        const size_t nl = text.find('\n', pos);
+        const std::string line = nl == std::string::npos ? text.substr(pos) : text.substr(pos, nl - pos);
+        pos = nl == std::string::npos ? text.size() : nl + 1;
+        if (line.find("bindingShaderHash(BindSlot::Vs)") == std::string::npos) continue;
+        // Skip comments before the call.
+        const size_t cpos = line.find("//");
+        const size_t bpos = line.find("bindingShaderHash(BindSlot::Vs)");
+        if (cpos != std::string::npos && cpos < bpos) continue;
+        // Restrict scan to the comparison clause attached to BindSlot::Vs (stop before BindSlot::Ps / && / || / ;).
+        size_t stop = line.size();
+        for (const char* sep : {"BindSlot::Ps", "&&", "||", ";"}) {
+            const size_t sp = line.find(sep, bpos);
+            if (sp != std::string::npos && sp < stop) stop = sp;
+        }
+        for (uint64_t h : extractHex64(line.substr(bpos, stop - bpos))) {
+            if (edvr::vsMayBypassWorld(edvr::vsDrawFlagsByte(h))) bad.push_back(h);
+        }
+    }
+    return bad;
+}
+
+}  // namespace
+
+void testWorldBypassAndRegistryScan() {
+    using namespace edvr;
+    // Hash 0 (unhashed / null VS) must set every bit and block bypass.
+    check(vsDrawFlagsByte(0) == kVsMayWantAllWithBypass, "world bypass: hash 0 sets all bits including kVsMayBlocksWorldBypass");
+    check(!vsMayBypassWorld(vsDrawFlagsByte(0)), "world bypass: hash 0 blocks world bypass");
+    check(kVsMayWantAll == 0x1Fu && kVsMayBlocksWorldBypass == 0x20u, "world bypass: kVsMayWantAll stays 0x1F and bypass block bit is 0x20");
+
+    // Every exported VS constant from the owning feature headers blocks world bypass.
+    std::vector<uint64_t> ownedVs;
+    for (uint64_t h : detail::kBillboardVs) ownedVs.push_back(h);
+    ownedVs.push_back(kNightVisionVs);
+    ownedVs.push_back(kRemlokOnFootVisorVs);
+    ownedVs.push_back(kOptimizedStationSunVs);
+    ownedVs.push_back(nofoot::f157::kCoatPackVs);
+    ownedVs.push_back(kIntroCompositeVsHash);
+    ownedVs.push_back(kFssPanelColorVs);
+    ownedVs.push_back(kFssPanelPrepassVs);
+    ownedVs.push_back(kCelestialPatchVs);
+    ownedVs.push_back(kPlanetSurfaceVs);
+    ownedVs.push_back(kSolarSurfaceVs);
+    ownedVs.push_back(kWorldScreenVs);
+    ownedVs.push_back(kUiDepthSmokeVs);
+    ownedVs.push_back(kUiDepthRingVs);
+    ownedVs.push_back(kUiDepthNullPsMeshVs);
+    ownedVs.push_back(kUiDepthGuiVectorVs);
+    ownedVs.push_back(kUiDepthGuiTextVs);
+    ownedVs.push_back(kUiDepthGuiIconsVs);
+    for (const auto& fam : srv_turret::kFamilies) ownedVs.push_back(fam.vs);
+    ownedVs.push_back(srv_turret::kGunnerSheetVs);
+    ownedVs.push_back(srv_turret::kGunnerSheetAltVs);
+    ownedVs.push_back(srv_turret::kGunnerCardsVs);
+    ownedVs.push_back(srv_turret::kSchematicTerrainVs);
+    ownedVs.push_back(srv_turret::kRadarIconVs);
+    ownedVs.push_back(mapui::kVsPanelA);
+    ownedVs.push_back(mapui::kVsPanelC);
+    ownedVs.push_back(concourse::kPaneFamilyVs);
+    ownedVs.push_back(kFlatStarPreVs);
+    ownedVs.push_back(kFlatStarSurfaceVs);
+    ownedVs.push_back(kFlatStarInstancedVs);
+    ownedVs.push_back(kFlatStarQuadAVs);
+    ownedVs.push_back(kFlatStarQuadBVs);
+    ownedVs.push_back(kFlatStarRingVs);
+    ownedVs.push_back(kFlatStarArcsVs);
+    ownedVs.push_back(kFlatStarJetSourceVs);
+    ownedVs.push_back(kFlatStarJetAddVs);
+    ownedVs.push_back(kFlatStarFlareVs);
+    ownedVs.push_back(kUiVsPanel);
+    ownedVs.push_back(kUiVsLoader);
+    ownedVs.push_back(kUiVsScopeMark);
+    ownedVs.push_back(kUiVsOnFootHudA);
+    ownedVs.push_back(kUiVsOnFootHudB);
+    ownedVs.push_back(kHoloPanel);
+    ownedVs.push_back(kHoloWorldMarkers[0]);
+    ownedVs.push_back(kHoloFamiliesBuiltIn[0]);
+    ownedVs.push_back(kScreenMotionRecognizePair.vs);
+    ownedVs.push_back(kScreenMotionUiPairs[0].vs);
+
+    unsigned blockedMisses = 0;
+    for (uint64_t vs : ownedVs) {
+        if (vsMayBypassWorld(vsDrawFlagsByte(vs))) ++blockedMisses;
+    }
+    check(blockedMisses == 0, "world bypass: every feature-exported VS constant blocks world bypass");
+
+    // Known world-mesh VS (including offscreen-only weapon-motion shared VS 0xB2652AC486875E77) allow bypass.
+    const uint64_t allowedVs[] = {
+        0x2778CA603B194DB9ull, 0x28D1B2FD91879AA8ull, 0x01BC4D64051EFDEFull,
+        0xB2652AC486875E77ull, 0xFABC4C3582ECC7D8ull,
+    };
+    unsigned allowedMisses = 0;
+    for (uint64_t vs : allowedVs) {
+        if (!vsMayBypassWorld(vsDrawFlagsByte(vs))) ++allowedMisses;
+    }
+    check(allowedMisses == 0, "world bypass: main world-mesh VS allow eye-pass bypass (offscreen weapon-motion bit does not block eye bypass)");
+
+    // Static scan 1: vsBlocksWorldBypassExtra in vs_may_want.h must contain ZERO raw hex literals (single-owner rule).
+    const std::string vsMayText = readTextFile("src/d3d11/vs_may_want.h");
+    const std::string extraBody = extractFunctionBody(vsMayText, "inline bool vsBlocksWorldBypassExtra");
+    check(!extraBody.empty(), "world bypass scan: found vsBlocksWorldBypassExtra in src/d3d11/vs_may_want.h");
+    check(extraBody.find("0x") == std::string::npos && extraBody.find("0X") == std::string::npos,
+          "world bypass scan: vsBlocksWorldBypassExtra contains zero duplicated hex literals");
+
+    // Static scan 2: every file in src/d3d11 reading bindingShaderHash(BindSlot::Vs) must be audited,
+    // and every runtime-gated or bypass-executed file's token must exist in tryWorldMeshBypassX.
+    const std::string vscreenText = readTextFile("src/d3d11/vscreen.cpp");
+    const std::string bypassBody = extractFunctionBody(vscreenText, "tryWorldMeshBypassX(");
+    check(!bypassBody.empty(), "world bypass scan: found tryWorldMeshBypassX in src/d3d11/vscreen.cpp");
+
+    struct VsReaderAudit {
+        const char* file;
+        const char* bypassPin;  // nullptr if covered by VS registry or non-VR/non-DrawIndexedInstanced path
+    };
+    // Complete audit of every file in src/d3d11 that reads bindingShaderHash(BindSlot::Vs).
+    // Adding a new VS matcher file anywhere in src/d3d11 without registering it fails this scan.
+    const VsReaderAudit kAudit[] = {
+        // Registered by feature-owned VS exports in vsDrawFlagsByte:
+        {"fss_panel.cpp", nullptr},
+        {"intro_curve.cpp", nullptr},
+        {"intro_curve.h", nullptr},
+        {"night_vision.cpp", nullptr},
+        {"optimized_station.cpp", nullptr},
+        {"particle_fix.cpp", nullptr},
+        {"remlok_fix.cpp", nullptr},
+        {"remlok_fix.h", nullptr},
+        {"screen_motion.cpp", nullptr},
+        {"srv_turret.cpp", nullptr},
+        {"ui_depth.cpp", nullptr},
+        {"ui_layer.cpp", nullptr},
+        {"vr_star_glow.cpp", "vrStarGlowWanted()"},
+        {"vscreen.cpp", nullptr},
+        // Executed directly inside tryWorldMeshBypassX:
+        {"concourse_pane.cpp", "ConcoursePaneScope"},
+        {"depth_probe.cpp", "depthProbeNoteDrawFast"},
+        {"engine_velocity.cpp", "engineVelocityBeforeDraw"},
+        // Runtime-gated off in tryWorldMeshBypassX or non-VR / non-DrawIndexedInstanced:
+        {"blend_probe.cpp", "drawCensusArmed()"},
+        {"cockpit_glass_probe.cpp", "cockpitGlassProbeLive()"},
+        {"flat_runtime.cpp", nullptr},        // flat profile only
+        {"flat_temporal.cpp", "flatTemporalCapturing()"},
+        {"fss_reveal.cpp", nullptr},          // DrawInstanced / Draw only (no DrawIndexedInstanced)
+        {"gpu_pass_profile.cpp", "drawCensusArmed()"},
+        {"native_on_foot.cpp", "nativeOnFootSpawnLive()"},
+        {"object_probe.cpp", "objectProbeEyeDrawNeedsCall"},
+        {"vr_camera_census.cpp", nullptr},    // matches kScreenMotionRecognizePair.vs (0x354FFA688F456FB6, registered)
+        {"vr_world_route.cpp", "g_vrWorldWants"},
+    };
+    auto isAudited = [&](const std::string& fname) {
+        for (const auto& a : kAudit) {
+            if (fname == a.file) return true;
+        }
+        return false;
+    };
+    // Control check: an unregistered new VS matcher file is rejected by the audit lookup.
+    check(!isAudited("new_unregistered_vs_fix.cpp"),
+          "world bypass scan (control): unregistered VS matcher file is rejected");
+
+    unsigned missingPins = 0;
+    for (const auto& a : kAudit) {
+        if (a.bypassPin && bypassBody.find(a.bypassPin) == std::string::npos) {
+            std::printf("FAIL: bypass pin missing in tryWorldMeshBypassX for %s: %s\n", a.file, a.bypassPin);
+            ++missingPins;
+        }
+    }
+    check(missingPins == 0, "world bypass scan: every bypass-executed and runtime-gated VS reader is pinned in tryWorldMeshBypassX");
+
+    unsigned unregisteredFiles = 0;
+    unsigned unregisteredInlineHashes = 0;
+    unsigned scannedFiles = 0;
+    for (const auto& entry : std::filesystem::directory_iterator("src/d3d11")) {
+        if (!entry.is_regular_file()) continue;
+        const std::string ext = entry.path().extension().string();
+        if (ext != ".h" && ext != ".cpp") continue;
+        const std::string fname = entry.path().filename().string();
+        const std::string content = readTextFile(entry.path());
+        if (content.find("bindingShaderHash(BindSlot::Vs)") == std::string::npos) continue;
+        ++scannedFiles;
+        if (!isAudited(fname)) {
+            std::printf("FAIL: unregistered bindingShaderHash(BindSlot::Vs) reader in src/d3d11/%s\n", fname.c_str());
+            ++unregisteredFiles;
+        }
+        for (uint64_t h : findUnregisteredInlineVsLiterals(content)) {
+            std::printf("FAIL: unregistered inline VS literal 0x%016llX in src/d3d11/%s\n",
+                        static_cast<unsigned long long>(h), fname.c_str());
+            ++unregisteredInlineHashes;
+        }
+    }
+    check(scannedFiles >= 20, "world bypass scan: walked live src/d3d11 VS reader files");
+    check(unregisteredFiles == 0, "world bypass scan: every src/d3d11 VS reader file is registered or audited");
+    check(unregisteredInlineHashes == 0, "world bypass scan: every inline bindingShaderHash(BindSlot::Vs) hex literal blocks bypass");
+
+    // Control check: a synthetic unregistered inline VS literal is caught, while a PS literal on the same line is ignored.
+    const auto mutantBad = findUnregisteredInlineVsLiterals(
+        "if (bindingShaderHash(BindSlot::Vs) == 0x1122334455667788ull || bindingShaderHash(BindSlot::Ps) == 0xCFE84157BC76E921ull) return true;\n");
+    check(mutantBad.size() == 1 && mutantBad[0] == 0x1122334455667788ull,
+          "world bypass scan (control): synthetic unregistered inline VS matcher is caught without false-flagging PS");
+
+    // Pure WorldBypassInputs contract: every guard bit blocks bypass when flipped.
+    const WorldBypassInputs base{
+        true, true, true, 120u, 1u, false, true, true, true, true, true, true, true
+    };
+    check(worldBypassTaken(base), "world bypass: steady eligible world draw takes bypass");
+    auto checkBlocks = [&](auto mutate, const char* msg) {
+        WorldBypassInputs x = base;
+        mutate(x);
+        check(!worldBypassTaken(x), msg);
+    };
+    checkBlocks([](WorldBypassInputs& x) { x.ownerCtx = false; }, "world bypass: foreign context declines");
+    checkBlocks([](WorldBypassInputs& x) { x.gateWanted = false; }, "world bypass: closed gate declines (uses AA-off path)");
+    checkBlocks([](WorldBypassInputs& x) { x.rtv0EyeValid = false; }, "world bypass: non-eye or stale RTV0 declines");
+    checkBlocks([](WorldBypassInputs& x) { x.indexCount = 0; }, "world bypass: zero index count declines");
+    checkBlocks([](WorldBypassInputs& x) { x.indexCount = 6; }, "world bypass: count <= 6 quad declines");
+    checkBlocks([](WorldBypassInputs& x) { x.instances = 0; }, "world bypass: zero instances declines");
+    checkBlocks([](WorldBypassInputs& x) { x.panelSizeCheckActive = true; x.indexCount = 64; }, "world bypass: count <= 64 declines when panel curve or distance is active");
+    {
+        WorldBypassInputs x = base;
+        x.panelSizeCheckActive = true;
+        x.indexCount = 65;
+        check(worldBypassTaken(x), "world bypass: count > 64 still takes bypass when panel curve or distance is active");
+    }
+    checkBlocks([](WorldBypassInputs& x) { x.vsBypassAllowed = false; }, "world bypass: fix/UI VS declines");
+    checkBlocks([](WorldBypassInputs& x) { x.depthProbeReady = false; }, "world bypass: uncached depthProbe DSV declines");
+    checkBlocks([](WorldBypassInputs& x) { x.uiDepthCleanHit = false; }, "world bypass: uiDepth memo miss declines");
+    checkBlocks([](WorldBypassInputs& x) { x.uiLayerHdrSafe = false; }, "world bypass: kind-2 target / blocked UI layer declines");
+    checkBlocks([](WorldBypassInputs& x) { x.uiLayerOtherQuiet = false; }, "world bypass: active after-UI watch on unverified target declines");
+    checkBlocks([](WorldBypassInputs& x) { x.rigidDrawSettled = false; }, "world bypass: unsettled rigid scene draw declines");
+    checkBlocks([](WorldBypassInputs& x) { x.noActiveProbeOrFix = false; }, "world bypass: active probe or fix declines");
+}
+
 int main(int argc, char** argv) {
     if (argc == 2 && std::strcmp(argv[1], "--dry-run") == 0) {
         std::puts("aa_off_test: dry run, nothing written");
@@ -777,6 +1054,7 @@ int main(int argc, char** argv) {
     testMapMemoForget();
     testMapMemoForgetThreads();
     testMapMemoForgetWiring();
+    testWorldBypassAndRegistryScan();
     std::printf("aa_off_test: %d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }

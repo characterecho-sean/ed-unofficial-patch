@@ -828,23 +828,26 @@ void pins() {
     // is configured), the layer's family code asks that list for every post-tonemap draw, and the census's kept table names that same vertex shader with the dumped pixel shader.
     // The census must never call "kept" a draw the layer could take: R9j shows the generic surface family would take it the moment the exclusion went.
     const std::string censusHdr = squeeze(readFile("src\\d3d11\\ui_scene_composites.h"));
+    const std::string depthVsHdr = squeeze(readFile("src\\d3d11\\ui_depth_vs.h"));
     const std::string vscAll = squeeze(vsc);
-    const auto keptPlaces = [](const std::string& depthSrc, const std::string& vscSrc, const std::string& hdr) {
-        return has(depthSrc, "constexpr uint64_t kNullPsMesh = 0x96E5335E27592314ull;") && countOf(depthSrc, "g_exclude[g_excludeCount++]=kNullPsMesh;") == 1 &&
+    const auto keptPlaces = [](const std::string& depthSrc, const std::string& depthVs, const std::string& vscSrc, const std::string& hdr) {
+        return has(depthSrc, "constexpr uint64_t kNullPsMesh = kUiDepthNullPsMeshVs;") &&
+               has(depthVs, "inline constexpr uint64_t kUiDepthNullPsMeshVs = 0x96E5335E27592314ull;") &&
+               countOf(depthSrc, "g_exclude[g_excludeCount++]=kNullPsMesh;") == 1 &&
                countOf(depthSrc, "kNullPsMesh") == 2 && countOf(vscSrc, "f.excluded=uiDepthIsExcluded(f.vs);") == 1 &&
                has(hdr, "{0x96E5335E27592314ull, 0x258B95AC99520C1Full, \"null-output quad\"},");
     };
-    check(!censusHdr.empty() && keptPlaces(depthAll, vscAll, censusHdr),
+    check(!censusHdr.empty() && !depthVsHdr.empty() && keptPlaces(depthAll, depthVsHdr, vscAll, censusHdr),
           "P7: the kept pair's vertex shader (96E5335E27592314) is ui depth's built-in exclusion entry (kNullPsMesh, added first when the list is configured) and the layer's family code "
           "asks that list (f.excluded = uiDepthIsExcluded(f.vs)); the census names the same pair");
     {
-        const std::string wrongConst = edited(depthAll, "constexpr uint64_t kNullPsMesh = 0x96E5335E27592314ull;", "constexpr uint64_t kNullPsMesh = 0xB018D143700AB804ull;");
+        const std::string wrongConst = edited(depthVsHdr, "inline constexpr uint64_t kUiDepthNullPsMeshVs = 0x96E5335E27592314ull;", "inline constexpr uint64_t kUiDepthNullPsMeshVs = 0xB018D143700AB804ull;");
         const std::string notListed = edited(depthAll, "g_exclude[g_excludeCount++] = kNullPsMesh;", "");
         const std::string twice = edited(depthAll, "g_exclude[g_excludeCount++] = kNullPsMesh;", "g_exclude[g_excludeCount++] = kNullPsMesh; g_exclude[g_excludeCount++] = kNullPsMesh;");
         const std::string notAsked = edited(vscAll, "f.excluded = uiDepthIsExcluded(f.vs);", "f.excluded = false;");
         const std::string hdrOff = edited(censusHdr, "{0x96E5335E27592314ull, 0x258B95AC99520C1Full, \"null-output quad\"},", "{0xB018D143700AB804ull, 0x258B95AC99520C1Full, \"null-output quad\"},");
-        check(!keptPlaces(wrongConst, vscAll, censusHdr) && !keptPlaces(notListed, vscAll, censusHdr) && !keptPlaces(twice, vscAll, censusHdr) &&
-                  !keptPlaces(depthAll, notAsked, censusHdr) && !keptPlaces(depthAll, vscAll, hdrOff),
+        check(!keptPlaces(depthAll, wrongConst, vscAll, censusHdr) && !keptPlaces(notListed, depthVsHdr, vscAll, censusHdr) && !keptPlaces(twice, depthVsHdr, vscAll, censusHdr) &&
+                  !keptPlaces(depthAll, depthVsHdr, notAsked, censusHdr) && !keptPlaces(depthAll, depthVsHdr, vscAll, hdrOff),
               "P7 control: with the exclusion's constant another hash, the entry never added or added twice, the layer's family code not asking the list, or the census's kept "
               "table naming another vertex shader, the pin fails");
     }

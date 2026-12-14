@@ -34,6 +34,9 @@
 #include <cstring>
 
 namespace edvr {
+
+inline constexpr uint64_t kCelestialPatchVs = 0xE409CC47AB266661ull;   // the colour pass; its PS is 88D0953403630544
+
 namespace celestial {
 
 constexpr uint32_t kMaxPatches = 512;   // per eye per frame; the rest are counted and left to the camera term
