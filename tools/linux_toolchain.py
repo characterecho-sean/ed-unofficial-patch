@@ -27,8 +27,10 @@ stops before downloading anything.  --dry-run writes nothing at all.
 
 The SDKs come from the repository's own fetch tools, pinned there, into
 .toolchains/windows/deps/, and build-dlls points build.bat at them; the FSR 3
-DX11 port is built there under Wine with pinned CMake and Ninja.  build-dlls
-fetches the pinned OpenXR loader into the tree being built when it lacks one.
+DX11 port is built there under Wine with pinned CMake and Ninja. build-dlls
+prepares the pinned OpenXR loader before fingerprinting the tree. Reflex is
+optional and must be fetched separately. EDUP_REFLEX_SDK may name a staged SDK
+as Wine sees it, or be set to none to omit Reflex SDK statistics.
 
 What differs from CI's Windows build:
   - nothing in the compiler or SDK: MSVC 14.44.35207 (VS 2022 17.14) and
@@ -526,7 +528,7 @@ def self_test():
         (root / "src").mkdir(parents=True)
         (root / "build.bat").write_bytes(b"@echo off\r\nREM --compile-only\r\n")
         (root / "src" / "a.cpp").write_bytes(b"int a;\n")
-        (root / ".gitignore").write_bytes(b"build/\nthird_party/openxr/loader/\n")
+        (root / ".gitignore").write_bytes(b"build/\nthird_party/openxr/loader/\nthird_party/reflex/\n")
         loader = root / "third_party" / "openxr" / "loader" / "openxr_loader.dll"
         loader.parent.mkdir(parents=True)
         loader.write_bytes(b"LOADER")
@@ -569,6 +571,39 @@ def self_test():
             (root / "build.bat").write_bytes(b"@echo off\r\n")
             expect(build_dlls(layout, root) == 1, "a build.bat without --compile-only was run")
         expect(not calls, "build-dlls ran a step it should not have: %r" % calls)
+
+        # Reflex is an optional, pre-fetched SDK. Neither an absent copy nor a
+        # staged one may make build-dlls download or modify dependencies.
+        from unittest import mock
+        (root / "build.bat").write_bytes(b"@echo off\r\nREM --compile-only\r\n")
+        fetcher = root / "tools" / "fetch_reflex.py"
+        fetcher.parent.mkdir()
+        fetcher.write_bytes(b"# fixture fetcher\n")
+        reflex_header = root / "third_party" / "reflex" / "Reflex_Stats" / "pclstats.h"
+
+        def fetch_reflex_sdk():
+            reflex_header.parent.mkdir(parents=True, exist_ok=True)
+            reflex_header.write_bytes(b"PINNED REFLEX HEADER")
+
+        def unexpected_fetch(argv, cwd=None, env=None):
+            calls.append(argv)
+            return 0
+
+        globals()["_run"] = unexpected_fetch
+        globals()["_run_build"] = compiler()
+        with mock.patch.dict(os.environ), contextlib.redirect_stdout(io.StringIO()):
+            os.environ.pop("EDUP_REFLEX_SDK", None)
+            expect(build_dlls(layout, root) == 0 and receipt.is_file(), "a no-Reflex-SDK build wrote no receipt")
+            expect(not reflex_header.exists() and not calls, "a missing Reflex SDK triggered a fetch")
+            fetch_reflex_sdk()
+            expect(build_dlls(layout, root) == 0 and receipt.is_file(), "a staged Reflex build wrote no receipt")
+            expect(reflex_header.read_bytes() == b"PINNED REFLEX HEADER" and not calls,
+                   "the wrapper fetched or changed a staged Reflex SDK")
+            shutil.rmtree(reflex_header.parents[1])
+            for override in ("none", r"Z:\shared\reflex"):
+                os.environ["EDUP_REFLEX_SDK"] = override
+                expect(build_dlls(layout, root) == 0 and receipt.is_file(), "Reflex override wrote no receipt")
+                expect(not reflex_header.exists() and not calls, "a Reflex override fetched the default SDK")
 
         # --dry-run belongs to setup: build-dlls refuses it before it removes or builds anything.
         ran = []

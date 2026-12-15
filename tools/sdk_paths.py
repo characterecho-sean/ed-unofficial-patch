@@ -5,7 +5,7 @@
     python tools\\sdk_paths.py --self-test
 
 The fetch tools (fetch_ngx.py, fetch_xess.py, fetch_edhm_2dmigoto.py,
-fetch_fsr4.py, fetch_ffx_dx11.py) write to %LOCALAPPDATA%\\EDUP\\<sdk> by
+fetch_fsr4.py, fetch_ffx_dx11.py, fetch_reflex.py) write to %LOCALAPPDATA%\\EDUP\\<sdk> by
 default: default_dest() is the one owner of that folder. Before the rename to
 ED-UP they wrote to %LOCALAPPDATA%\\EDVR\\<sdk>. No tool writes there now, but
 build.bat still reads an SDK from there, so a machine that fetched earlier
@@ -37,7 +37,7 @@ LEGACY_DIR_NAME = "EDVR"    # the fallback build.bat still reads
 # leaf: the folder name under EDUP and EDVR. tool: what fetches it. env: the variable that names a copy.
 # vendored: the folder under third_party. marker: the file build.bat looks for.
 # var, end: the batch variable the lookup sets, and the line after the lookup.
-# none: the batch variable that the value "none" sets, for the two SDKs that take it.
+# none: the batch variable that the value "none" sets, for SDKs that take it.
 Sdk = namedtuple("Sdk", "leaf tool env vendored marker var end none")
 SDKS = (
     Sdk("ngx-sdk", "fetch_ngx.py", "EDUP_NGX_SDK", "ngx", "include/nvsdk_ngx.h", "NGX", "set NGXFLAGS=", None),
@@ -49,6 +49,8 @@ SDKS = (
         "include/FidelityFX/upscalers/include/ffx_upscale.h", "FSR4", "set FSR4FLAGS=/DEDVR_HAVE_FSR4=0", "FSR4_NONE"),
     Sdk("ffx-dx11", "fetch_ffx_dx11.py", "EDUP_FFX_DX11", "ffx-dx11",
         "include/FidelityFX/host/ffx_fsr3upscaler.h", "FFX", "set FSRFLAGS=", "FSR_NONE"),
+    Sdk("reflex-sdk", "fetch_reflex.py", "EDUP_REFLEX_SDK", "reflex", "Reflex_Stats/pclstats.h",
+        "REFLEX", "set REFLEXFLAGS=/DEDUP_HAVE_REFLEX_PCL=0", "REFLEX_NONE"),
 )
 
 

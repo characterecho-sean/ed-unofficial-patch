@@ -63,6 +63,8 @@
 #include "menu_pages.h"
 #include "menu_restart.h"
 #include "native_menu.h"
+#include "native_reflex.h"
+#include "native_reflex_session.h"
 #include "native_render_labels.h"
 #include "vr_runtime.h"
 #include "menu_schema.h"
@@ -444,7 +446,10 @@ std::string rowValue(const MenuRowDef& d) {
     if (runtimeFlatProfile() && strcmp(d.section, "fix") == 0 &&
         strcmp(d.key, "temporal_aa") == 0)
         return Config::get().requestedTemporalMode();
-    return Config::get().getString(dottedOf(d).c_str(), d.shipped);
+    const std::string key = dottedOf(d);
+    const std::string value = Config::get().getString(key.c_str(), d.shipped);
+    if (key == "fix.nvidia_reflex") return native_reflex::modeWord(native_reflex::parseMode(value));
+    return value;
 }
 
 bool flatDlssSelected() {
@@ -495,6 +500,10 @@ bool dlssPresetDisabled() {
     if (runtimeFlatProfile()) return !flatDlssSelected();
     return temporalEngineFor(Config::get().getString("fix.temporal_aa", "off")) !=
            TemporalEngine::Nvidia;
+}
+
+bool isNvidiaLowLatencyRow(const MenuRowDef& d) {
+    return strcmp(d.section, "fix") == 0 && strcmp(d.key, "nvidia_reflex") == 0;
 }
 
 // fix.render_sharpness (the Sharpening row). VR sharpens whatever it submits,
@@ -1303,8 +1312,15 @@ bool temporalAaRow(const MenuRowDef& d) {
     return strcmp(d.section, "fix") == 0 && strcmp(d.key, "temporal_aa") == 0;
 }
 
+// Saving the first enabled choice must not require starting Reflex while Off.
+// Adapter/profile eligibility is passive; driver proof is shown separately.
+bool nvidiaLowLatencyChoiceOffered() {
+    return runtimeVrProfile() && g_menuGpu == edvr::TemporalGpu::Nvidia;
+}
+
 std::vector<ChoiceItem> choicesOf(const MenuRowDef& d) {
     std::vector<ChoiceItem> out;
+    const bool unavailableNvidiaLowLatency = isNvidiaLowLatencyRow(d) && !nvidiaLowLatencyChoiceOffered();
     std::string packed(d.choices);
     size_t pos = 0;
     while (pos <= packed.size()) {
@@ -1336,6 +1352,7 @@ std::vector<ChoiceItem> choicesOf(const MenuRowDef& d) {
             // DLSS/DLAA on an NVIDIA adapter, FSR 4.1 on an AMD adapter. A disabled choice is skipped by stepping and left
             // out of the choice list. The stored value still displays, so an ini that already names one keeps its label.
             if (temporalAaRow(d) && !edvr::temporalAaChoiceOffered(c.value.c_str(), g_menuGpu)) c.disabled = true;
+            if (unavailableNvidiaLowLatency && c.value != "off") c.disabled = true;
             out.push_back(c);
         }
         pos = bar + 1;
@@ -3020,6 +3037,15 @@ void buildContent(MenuContent& c) {
             const bool hotkeyRow = d.kind == MenuKind::Hotkey;
             const bool noteOnThis = hotkeyRow && s.noteDef == e.def && s.noteUntilMs > s.tickMs;
             const bool dlssRow = isDlssPresetRow(d);
+            const bool nvidiaLowLatencyRow = isNvidiaLowLatencyRow(d);
+            const bool unavailableNvidiaLowLatency = nvidiaLowLatencyRow && !nvidiaLowLatencyChoiceOffered();
+            const auto nvidiaStatus = hi && nvidiaLowLatencyRow
+                ? native_reflex::modeStatusForUser() : native_reflex::ModeStatus::Unavailable;
+            const bool nvidiaSourceReady = hi && nvidiaLowLatencyRow && native_reflex::availableForUser();
+            const char* nvidiaStatusHint = hi && nvidiaLowLatencyRow
+                ? native_reflex::modeStatusHint(nvidiaStatus, nvidiaSourceReady) : nullptr;
+            const std::string nvidiaHint = hi && nvidiaLowLatencyRow
+                ? native_reflex::modeTooltipHint(nvidiaStatus, nvidiaSourceReady) : std::string();
             const bool sharpenRow = isSharpenRow(d);
             const bool hudAaRow = isHudAntiAliasingRow(d);
             const bool dustAppearanceRow = isDustAppearanceRow(d);
@@ -3031,7 +3057,8 @@ void buildContent(MenuContent& c) {
             const bool xessToggleRow = isXessFgToggleRow(d);
             const bool xessDebugRow = isXessFgDebugViewRow(d);   // advanced.xess_fg_debug_view
             const bool dittoRow = isDittoRow(d);
-            const bool dim = (dlssRow && dlssPresetDisabled()) ||
+            const bool dim = unavailableNvidiaLowLatency ||
+                             (dlssRow && dlssPresetDisabled()) ||
                              (dittoRow && dittoRowDisabled()) ||
                              (xessFramesRow && xessFgFramesRowDisabled()) ||
                              (xessToggleRow && xessFgToggleRowDisabled()) ||
@@ -3119,7 +3146,9 @@ void buildContent(MenuContent& c) {
                       : hi        ? kMenuRowHi
                       : dim       ? kMenuDim
                                   : kMenuRow;
-            if (hi && dustAppearanceRow)
+            if (nvidiaStatusHint)
+                snprintf(c.hint, sizeof(c.hint), "%s", nvidiaStatusHint);
+            else if (hi && dustAppearanceRow)
                 snprintf(c.hint, sizeof(c.hint), "%s", dustHint ? dustHint : "Applies to dust drawn into the HDR UI layer.");
             else if (hi && dim && hudAaRow)
                 snprintf(c.hint, sizeof(c.hint), "%s", hudAntiAliasingHint());
@@ -3203,11 +3232,13 @@ void buildContent(MenuContent& c) {
                 }
                 if (!openxrScaleRow) {
                     body += std::string("Shipped ") + displayValue(d, d.shipped) + ".  " +
-                            (d.applies == 1   ? "Applies at once."
+                            (nvidiaLowLatencyRow ? ""
+                             : d.applies == 1   ? "Applies at once."
                              : d.applies == 2 ? "Takes effect at the next launch."
                                               : "When it applies is not documented.");
                 }
                 if (openxrScaleRow) body += "\n" + openxrResolutionTooltip(res);
+                if (!nvidiaHint.empty()) body += std::string("\n") + nvidiaHint;
                 if (editingThis) {
                     body += s.editBad ? "\nThat is not a value this key accepts."
                                       : "\nEnter writes it, Escape leaves it alone.";
@@ -3238,7 +3269,7 @@ void buildContent(MenuContent& c) {
                     body += std::string("\n") + dustHint;
                 } else if (dim && dittoRow) {
                     body += std::string("\n") + dittoRowHint();
-                } else if (dim) {
+                } else if (dim && !nvidiaLowLatencyRow) {
                     body += "\nInactive: only DLSS and DLAA read this preset.";
                 } else if (s.resetArmedEntry == i) {
                     body += "\nPress R again to reset it to the shipped value.";
@@ -3525,10 +3556,16 @@ void enqueueChange(WriteJob& job, bool held = false) {
 }
 
 void applyChange(int defIndex, const std::string& fileValue, bool held = false) {
-    if (dustAppearanceRowRefused(kMenuRows[defIndex])) return;
+    const MenuRowDef& d = kMenuRows[defIndex];
+    if (dustAppearanceRowRefused(d)) return;
+    if (isNvidiaLowLatencyRow(d) && fileValue != "off" && !nvidiaLowLatencyChoiceOffered()) {
+        g_s.lastWrite = native_reflex::kModeUnavailableHint;
+        g_s.contentDirty = true;
+        return;
+    }
     WriteJob job;
     job.def = defIndex;
-    job.dotted = dottedOf(kMenuRows[defIndex]);
+    job.dotted = dottedOf(d);
     job.value = fileValue;
     enqueueChange(job, held);
 }
@@ -5706,6 +5743,15 @@ void menuTick(ID3D11Device* dev) {
     const bool hotkeysPage = menuProfileHasPage(MenuPageSource::Hotkeys, runtimeFlatProfile());   // one answer, the page table's (menu_pages.h)
     guardedBudget(g_budget, [&] {
         if (world) {
+            static bool lastNvidiaLowLatencyAvailable = false;
+            static native_reflex::ModeStatus lastNvidiaModeStatus = native_reflex::ModeStatus::Unavailable;
+            const bool nvidiaLowLatencyAvailable = native_reflex::availableForUser();
+            const auto nvidiaModeStatus = native_reflex::modeStatusForUser();
+            if (nvidiaLowLatencyAvailable != lastNvidiaLowLatencyAvailable || nvidiaModeStatus != lastNvidiaModeStatus) {
+                lastNvidiaLowLatencyAvailable = nvidiaLowLatencyAvailable;
+                lastNvidiaModeStatus = nvidiaModeStatus;
+                s.contentDirty = true;
+            }
             static uint64_t lastNativeRevision = 0;
             const uint64_t nativeRevision = nativeMenuRevision();
             if (nativeRevision != lastNativeRevision) {

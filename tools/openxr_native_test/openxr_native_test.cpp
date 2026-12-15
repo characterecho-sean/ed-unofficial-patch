@@ -9,6 +9,7 @@
 #include "../../src/openxr/native_render_binding.h"
 #include "launch_centre_cases.h"
 #include "treatment_cases.h"
+#include "reflex_frame_cases.h"
 #include "frame_end_overlap_cases.h"
 #include "frame_cycle_cases.h"
 #include "owner_invoke_cases.h"
@@ -672,6 +673,7 @@ int selfTest() {
   edvr::openxr::test::runLaunchCentreCases(check);
   edvr::openxr::test::runFeatureHostCases(check);
   edvr::openxr::test::runTreatmentCases(check);
+  edvr::openxr::test::runReflexFrameCases(check);
   edvr::openxr::test::runDeferredTreatmentCases(check);
   edvr::openxr::test::runFrameEndOverlapCases(check);
   edvr::openxr::test::runSubmissionStatsCases(check);
