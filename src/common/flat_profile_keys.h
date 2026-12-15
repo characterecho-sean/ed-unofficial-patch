@@ -3,6 +3,8 @@
 // would ignore. Pure and free of any Windows API, so both can include it.
 #pragma once
 
+#include "frame_generation_policy.h"
+
 #include <cstring>
 
 namespace edvr {
@@ -48,8 +50,7 @@ inline bool flatProfileReadsKey(const char* key) {
         std::strcmp(key, "fix.dittosr_anti_shimmer") == 0 ||
         std::strcmp(key, "fix.dittosr_sharpen") == 0 ||
         // XeSS Frame Generation (xess_fg.cpp, docs\xess-frame-generation-2026-11-12.md): flat-only rows on the Performance tab.
-        std::strcmp(key, "fix.xess_frame_generation") == 0 ||
-        std::strcmp(key, "fix.xess_generated_frames") == 0 ||
+        isFrameGenerationKey(key) ||
         std::strcmp(key, "hotkey.dump_draws") == 0 ||
         // TEMPORARY (GPU pass profile, 2026-10-12): the flat profile reads the same key. Remove with the arc.
         std::strcmp(key, "hotkey.gpu_pass_profile") == 0 ||
@@ -153,7 +154,7 @@ inline bool flatProfileReadsKey(const char* key) {
 // The keys only the flat profile reads: the VR profile ignores them, so VR's Hotkeys page does not list them and VR's duplicate check does not count them
 // (hotkey_capture.cpp hotkeyPageRows, menu.cpp collectOtherHotkeys). Dotted "section.key"; a null key is not one.
 inline bool flatProfileOnlyKey(const char* key) {
-    return key && std::strcmp(key, "hotkey.monitor_panel") == 0;
+    return key && (std::strcmp(key, "hotkey.monitor_panel") == 0 || isFrameGenerationKey(key));
 }
 
 }  // namespace edvr

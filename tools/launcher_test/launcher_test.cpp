@@ -456,12 +456,17 @@ void testShapes() {
     }
     const std::wstring tableBase = P(P(g_fixtures, L"shapes"), widenUtf8(tableLabel));
     Manifest table;
-    check(loadVerifiedManifest(readAll(tableBase + L".json"), readAll(tableBase + L".sig"), g_testKeys, &table, &err) && table.files.size() == 20,
+    check(loadVerifiedManifest(readAll(tableBase + L".json"), readAll(tableBase + L".sig"), g_testKeys, &table, &err) && table.files.size() == 21,
           "the packager's file table is read whole: " + err);
     auto byId = [&](const char* id) -> const ManifestFile* {
         for (const ManifestFile& f : table.files) if (f.id == id) return &f;
         return nullptr;
     };
+    const ManifestFile* fsrFg = byId("fsr_fg");
+    check(fsrFg && fsrFg->asset == "fsr4.zip" && !fsrFg->when.present &&
+              fsrFg->existing == ExistingMode::Owned && fsrFg->target.root == TargetRoot::Game &&
+              fsrFg->target.path == "amd_fidelityfx_framegeneration_dx12.dll",
+          "FidelityFX frame generation is an owned game-root file in the fsr4 package");
     const ManifestFile* edhmDll = byId("edhm_2dmigoto");
     check(edhmDll && edhmDll->when.option == "edhm_2dmigoto" && edhmDll->existing == ExistingMode::OptIn &&
               edhmDll->target.root == TargetRoot::Game && edhmDll->target.path == "d3d11_edhm.dll",
@@ -1696,6 +1701,51 @@ void testPayload() {
     }
     check(payloadInfo().files.size() == ids.size() && payloadInfo().find("extra_dll") && payloadInfo().find("xess_license") && payloadInfo().find("openxr_license") && payloadInfo().find("settings_flat"),
           "payloadInfo lists them all, in the manifest's order");
+
+    // An update can stage the flat FG payload independently of the SR DLL.
+    const char* fgIds[] = {"xess_fg", "xess_ll", "xess_license", "xess_third_party"};
+    const char* fgTargets[] = {"libxess_fg.dll", "libxell.dll", "INTEL-XESS-LICENSE.txt", "INTEL-XESS-THIRD-PARTY.txt"};
+    Manifest fgManifest = payloadManifest("xess-fg", {"graphics", "settings_flat"});
+    fgManifest.files[0].target.path = "d3d11.dll";
+    fgManifest.files[1].target.path = "edup-flat.ini";
+    fgManifest.files[1].when.present = true;
+    const std::string flatIni = "[fix]\r\ntemporal_aa = dlss\r\nxess_frame_generation = on\r\n";
+    const Rel release = loadRel("relOpenXr");
+    const auto gfx = std::find_if(release.manifest.files.begin(), release.manifest.files.end(),
+                                  [](const ManifestFile& file) { return file.id == "graphics"; });
+    ZipReader zip;
+    std::vector<unsigned char> gfxBytes;
+    const bool haveGraphics = gfx != release.manifest.files.end() &&
+        zip.openFile(P(release.dir, gfx->asset), &err) && zip.extract(gfx->path, gfx->size, &gfxBytes, &err);
+    check(haveGraphics, "the FG staging fixture has the release's valid graphics payload");
+    const std::string fgGraphics(gfxBytes.begin(), gfxBytes.end());
+    std::vector<PayloadFile> fgFiles = {{"graphics", make(L"fg-graphics.bin", fgGraphics), sha(fgGraphics)},
+                                       {"settings_flat", make(L"fg-flat.ini", flatIni), sha(flatIni)}};
+    for (size_t i = 0; i < std::size(fgIds); ++i) {
+        ManifestFile f;
+        f.id = fgIds[i];
+        f.target.path = fgTargets[i];
+        f.existing = ExistingMode::Owned;
+        if (i < 2) {
+            f.when.present = true;
+            f.when.profiles = kProfileFlat;
+        }
+        fgManifest.files.push_back(f);
+        const std::string bytes = std::string("payload for ") + fgIds[i];
+        fgFiles.push_back({fgIds[i], make((L"fg-" + std::to_wstring(i) + L".bin").c_str(), bytes), sha(bytes)});
+    }
+    check(usePayloadFiles(fgManifest, fgFiles, &err), "the launcher accepts a mapped XeSS-FG payload with DLSS settings");
+    Survey survey;
+    survey.game.dir = fresh("xess-fg-target");
+    survey.game.odyssey = true;
+    survey.eliteKind = EliteExeKind::OdysseyQualified;
+    Options flatOptions;
+    flatOptions.scope = "flat";
+    const Plan fgPlan = planInstall(survey, flatOptions, payloadInfo());
+    check(!fgPlan.blocked && fgPlan.nextState.shaOf("xess_fg") == fgFiles[2].sha256 &&
+          fgPlan.nextState.shaOf("xess_ll") == fgFiles[3].sha256 && fgPlan.nextState.shaOf("xess").empty(),
+          "the launcher stages the XeSS-FG pair without an SR runtime" +
+              (fgPlan.problems.empty() ? std::string() : ": " + fgPlan.problems.front()));
 
     // No files is the empty payload; reset returns to the executable's own.
     check(usePayloadFiles(payloadManifest("none", {"graphics"}), {}, &err), "an empty payload is allowed: " + err);

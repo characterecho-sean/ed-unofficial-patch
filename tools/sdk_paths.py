@@ -37,12 +37,14 @@ LEGACY_DIR_NAME = "EDVR"    # the fallback build.bat still reads
 # leaf: the folder name under EDUP and EDVR. tool: what fetches it. env: the variable that names a copy.
 # vendored: the folder under third_party. marker: the file build.bat looks for.
 # var, end: the batch variable the lookup sets, and the line after the lookup.
-# none: the batch variable that the value "none" sets, for the two SDKs that take it.
+# none: the batch variable that the value "none" sets, for SDKs that take it.
 Sdk = namedtuple("Sdk", "leaf tool env vendored marker var end none")
 SDKS = (
     Sdk("ngx-sdk", "fetch_ngx.py", "EDUP_NGX_SDK", "ngx", "include/nvsdk_ngx.h", "NGX", "set NGXFLAGS=", None),
     Sdk("xess-sdk", "fetch_xess.py", "EDUP_XESS_SDK", "xess", "include/xess/xess.h", "XESS",
         "set XESSFLAGS=/DEDVR_HAVE_XESS=0", None),
+    Sdk("streamline-sdk", "fetch_streamline.py", "EDUP_STREAMLINE_SDK", "streamline", "include/sl.h",
+        "STREAMLINE", "set STREAMLINEFLAGS=/DEDVR_HAVE_STREAMLINE=0", "STREAMLINE_NONE"),
     Sdk("edhm-2dmigoto", "fetch_edhm_2dmigoto.py", "EDUP_EDHM_2DMIGOTO", "edhm_2dmigoto", "bin/d3d11_edhm.dll",
         "EDHM2DM", "set EDHM_SOURCE_ARCHIVE=", None),
     Sdk("fsr4-sdk", "fetch_fsr4.py", "EDUP_FSR4_SDK", "fsr4",

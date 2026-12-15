@@ -10,14 +10,18 @@ namespace edvr {
 
 // Every temporal mode needs the same depth and rigid-object motion inputs.
 // Keep their producers coupled to the mode, including live on/off changes.
+inline bool temporalModeEnabled(const char* mode) {
+    return mode && (_stricmp(mode, "on") == 0 ||
+                    _stricmp(mode, "dlaa") == 0 ||
+                    _stricmp(mode, "dlss") == 0 ||
+                    _stricmp(mode, "fsr") == 0 ||
+                    _stricmp(mode, "fsr4") == 0 ||
+                    _stricmp(mode, "dittosr") == 0 ||
+                    _stricmp(mode, "xess") == 0);
+}
+
 inline bool temporalModeEnabled(const std::string& mode) {
-    return _stricmp(mode.c_str(), "on") == 0 ||
-           _stricmp(mode.c_str(), "dlaa") == 0 ||
-           _stricmp(mode.c_str(), "dlss") == 0 ||
-           _stricmp(mode.c_str(), "fsr") == 0 ||
-           _stricmp(mode.c_str(), "fsr4") == 0 ||
-           _stricmp(mode.c_str(), "dittosr") == 0 ||
-           _stricmp(mode.c_str(), "xess") == 0;
+    return temporalModeEnabled(mode.c_str());
 }
 
 // Every profile arms the producers for every mode: XeSS is offered in flat and in VR (the VR eye pass's Intel engine).

@@ -46,6 +46,8 @@ def flat_ini_bytes():
             b'# XeSS-SR needs libxess.dll beside the game; the launcher installs it when the release was built with the SDK.\r\n'
             b'# Press NumLock while the issue is visible to collect a diagnostic capture.\r\n'
             b'[fix]\r\ntemporal_aa = off\r\ntemporal_aa_model = k\r\nui_quality = 100\r\n\r\n'
+            b'#frame_generation = off\r\n#frame_generation_multiplier = 2\r\n'
+            b'#xess_frame_generation = off\r\n#xess_generated_frames = 1\r\n\r\n'
             b'[visual]\r\n'
             b'# intro_video: screen plays the launch movie as the game makes it; skip refuses it at launch.\r\n'
             b'# moved-from: fix.intro_video (default screen)\r\n'
@@ -163,7 +165,11 @@ def versioninfo_lines(version, file_description, internal_name, original_filenam
 
 
 LAUNCHER_VERSION_HEADER = ('src', 'installer', 'launcher_version.h')
-AMD_RUNTIME_FILES = ('amd_fidelityfx_loader_dx12.dll', 'amd_fidelityfx_upscaler_dx12.dll')
+AMD_RUNTIME_FILES = (
+    'amd_fidelityfx_loader_dx12.dll',
+    'amd_fidelityfx_upscaler_dx12.dll',
+    'amd_fidelityfx_framegeneration_dx12.dll',
+)
 AMD_LICENSE_FILE = 'AMD-FIDELITYFX-LICENSE.txt'
 # min-ed-launcher's MIT licence, which direct launch's ported code obliges the launcher to carry,
 # and the EDHM_2DMigoto / 3Dmigoto / XXMI / PCRE2 / DirectXTK / EDHM notice for the optional
@@ -459,7 +465,7 @@ def write_release_files(build, dry_run):
                      or not os.path.isfile(os.path.join(build, 'INTEL-XESS-THIRD-PARTY.txt'))):
         print('gen_installer_rc: ERROR: XeSS runtime lacks license notices')
         return 1
-    # AMD's FSR 4 runtime is optional at build time (a build without the SDK has none, and package_native.py refuses to
+    # AMD's FidelityFX runtime is optional at build time (a build without the SDK has none, and package_native.py refuses to
     # release such a build), but a DLL without AMD's licence is refused here: the notice travels with every copy.
     any_amd = any(os.path.exists(os.path.join(build, name)) for name in AMD_RUNTIME_FILES)
     if any_amd and not os.path.isfile(os.path.join(build, AMD_LICENSE_FILE)):
@@ -582,16 +588,30 @@ def self_test():
             for name in ('INTEL-XESS-LICENSE.txt', 'INTEL-XESS-THIRD-PARTY.txt', 'libxess_fg.dll', 'libxell.dll'):
                 with open(os.path.join(build, name), 'wb') as stream: stream.write(name.encode('ascii'))
             assert main(['--release-files', '--build', build]) == 0
-            # An AMD FSR 4 DLL without AMD's licence is refused; with it, accepted.
-            with open(os.path.join(build, AMD_RUNTIME_FILES[0]), 'wb') as stream: stream.write(b'amd loader')
-            no_amd_notice = io.StringIO()
-            with contextlib.redirect_stdout(no_amd_notice):
-                assert main(['--release-files', '--build', build]) == 1
-            assert 'AMD FSR 4 runtime lacks its license notice' in no_amd_notice.getvalue()
-            print('expected-error: ' + no_amd_notice.getvalue().strip().replace('gen_installer_rc: ERROR: ', '', 1))
-            with open(os.path.join(build, AMD_LICENSE_FILE), 'wb') as stream: stream.write(b'amd licence')
-            assert main(['--release-files', '--build', build]) == 0
-            os.remove(os.path.join(build, AMD_RUNTIME_FILES[0])); os.remove(os.path.join(build, AMD_LICENSE_FILE))
+            # Any AMD FidelityFX runtime DLL without AMD's licence is refused (and writes nothing); with it, accepted.
+            for amd_dll in ('amd_fidelityfx_loader_dx12.dll',
+                            'amd_fidelityfx_upscaler_dx12.dll',
+                            'amd_fidelityfx_framegeneration_dx12.dll'):
+                for generated in ('edup-flat.ini', 'edup_profile_vr.ini'):
+                    gen_path = os.path.join(build, generated)
+                    if os.path.exists(gen_path):
+                        os.remove(gen_path)
+                amd_path = os.path.join(build, amd_dll)
+                with open(amd_path, 'wb') as stream: stream.write(amd_dll.encode('ascii'))
+                no_amd_notice = io.StringIO()
+                with contextlib.redirect_stdout(no_amd_notice):
+                    assert main(['--release-files', '--build', build, '--dry-run']) == 1, amd_dll
+                    assert main(['--release-files', '--build', build]) == 1, amd_dll
+                assert no_amd_notice.getvalue().count('AMD FSR 4 runtime lacks its license notice') == 2, amd_dll
+                assert not os.path.exists(os.path.join(build, 'edup-flat.ini')), amd_dll
+                assert not os.path.exists(os.path.join(build, 'edup_profile_vr.ini')), amd_dll
+                print('expected-error: ' + no_amd_notice.getvalue().splitlines()[0].strip().replace('gen_installer_rc: ERROR: ', '', 1))
+                with open(os.path.join(build, AMD_LICENSE_FILE), 'wb') as stream: stream.write(b'amd licence')
+                assert main(['--release-files', '--build', build, '--dry-run']) == 0, amd_dll
+                assert not os.path.exists(os.path.join(build, 'edup-flat.ini')), amd_dll
+                assert not os.path.exists(os.path.join(build, 'edup_profile_vr.ini')), amd_dll
+                assert main(['--release-files', '--build', build]) == 0, amd_dll
+                os.remove(amd_path); os.remove(os.path.join(build, AMD_LICENSE_FILE))
             with open(os.path.join(build, 'edup-flat.ini'), 'rb') as stream:
                 flat_ini = stream.read()
                 assert flat_ini == flat_ini_bytes()

@@ -215,6 +215,7 @@ static const TestTableRow kTestTable[] = {
     {"xess_ll", TargetRoot::Game, "libxell.dll", kProfileFlat, false, nullptr, ExistingMode::Owned},
     {"fsr4_loader", TargetRoot::Game, "amd_fidelityfx_loader_dx12.dll", 0, false, nullptr, ExistingMode::Owned},
     {"fsr4_upscaler", TargetRoot::Game, "amd_fidelityfx_upscaler_dx12.dll", 0, false, nullptr, ExistingMode::Owned},
+    {"fsr_fg", TargetRoot::Game, "amd_fidelityfx_framegeneration_dx12.dll", 0, false, nullptr, ExistingMode::Owned},
     {"fsr4_license", TargetRoot::Game, "AMD-FIDELITYFX-LICENSE.txt", 0, false, nullptr, ExistingMode::Owned},
     {"edhm_2dmigoto", TargetRoot::Game, "d3d11_edhm.dll", 0, false, "edhm_2dmigoto", ExistingMode::OptIn},
     {"edhm_2dmigoto_license", TargetRoot::Game, "EDHM-2DMIGOTO-LICENSE.txt", 0, false, "edhm_2dmigoto", ExistingMode::Owned},
@@ -2596,6 +2597,26 @@ static void testXessPlanner() {
               "unreadable optional runtime does not block graphics update");
         check(plan.nextState.shaOf("xess") == "previous-ownership",
               "unreadable destination retains previous ownership evidence");
+    }
+    {   // The flat payload can carry the frame generation pair without XeSS-SR.
+        PayloadInfo fg = flatPayloadFor("[fix]\r\ntemporal_aa = fsr4\r\nxess_frame_generation = on\r\n");
+        tset(fg, "xess_fg", "xess-fg-new");
+        tset(fg, "xess_ll", "xess-ll-new");
+        tset(fg, "xess_license", "xess-license-new");
+        tset(fg, "xess_third_party", "xess-third-party-new");
+        Options flatOptions = options;
+        flatOptions.scope = "flat";
+        const Plan plan = planInstall(baseSurvey(dir), flatOptions, fg);
+        check(!plan.blocked && hasStep(plan, Action::WritePayload, nullptr, L"libxess_fg.dll") &&
+              hasStep(plan, Action::WritePayload, nullptr, L"libxell.dll") &&
+              hasStep(plan, Action::WritePayload, nullptr, L"INTEL-XESS-LICENSE.txt") &&
+              hasStep(plan, Action::WritePayload, nullptr, L"INTEL-XESS-THIRD-PARTY.txt") &&
+              !hasStep(plan, Action::WritePayload, nullptr, L"libxess.dll"),
+              "a flat FSR 4 install places both XeSS-FG DLLs and notices without XeSS-SR", unifiedProblems(plan));
+        tdrop(fg, "xess_third_party");
+        const Plan missing = planInstall(baseSurvey(dir), flatOptions, fg);
+        check(missing.blocked && missing.steps.empty() && notesMention(missing, "license notices"),
+              "a flat XeSS-FG payload missing a license notice is rejected before staging", unifiedProblems(missing));
     }
     {   // A broken installer payload is still rejected before any writes.
         PayloadInfo missing = p;
@@ -7723,6 +7744,56 @@ static void testSchemaReviewFixes(const std::wstring& scratch) {
         const Plan refused = planInstall(s, testOptions(), noNotice);
         check(refused.blocked && refused.steps.empty() && notesMention(refused, "FSR 4 runtime lacks its license notice"),
               "an FSR 4 runtime without AMD's licence is not installed");
+
+        // A full FidelityFX payload with frame generation places and names amd_fidelityfx_framegeneration_dx12.dll,
+        // leaves a foreign copy alone, removes ED-UP's copy by hash, keeps it on older manifests without fsr_fg,
+        // and refuses fsr_fg without the loader or licence it ships with.
+        PayloadInfo withFg = p;
+        tset(withFg, "fsr_fg", "amd-fg-new");
+        const Plan freshFg = planInstall(s, testOptions(), withFg);
+        check(!freshFg.blocked && hasStep(freshFg, Action::WritePayload, nullptr, L"amd_fidelityfx_framegeneration_dx12.dll") &&
+              freshFg.nextState.shaOf("fsr_fg") == tsha(withFg, "fsr_fg") &&
+              notesMention(freshFg, "Placing amd_fidelityfx_framegeneration_dx12.dll (AMD's FidelityFX Frame Generation runtime, for FSR frame generation)."),
+              "FidelityFX frame generation is placed, recorded and named in the plan notes", unifiedProblems(freshFg));
+        Survey foreignFg = s;
+        foreignFg.targets.push_back(fakeDll(DllKind::Foreign, joinPath(dir, L"amd_fidelityfx_framegeneration_dx12.dll"), "someone-elses-fg"));
+        const Plan keptFg = planInstall(foreignFg, testOptions(), withFg);
+        check(!keptFg.blocked && !hasStep(keptFg, Action::WritePayload, nullptr, L"amd_fidelityfx_framegeneration_dx12.dll") &&
+              notesMention(keptFg, "A different amd_fidelityfx_framegeneration_dx12.dll is present; left alone") &&
+              keptFg.nextState.shaOf("fsr_fg").empty(),
+              "a foreign FidelityFX frame generation DLL is left alone and not recorded");
+        Survey oursFg = ours;
+        trecord(oursFg.state, "fsr_fg", "amd-fg-new");
+        oursFg.targets.push_back(fakeDll(DllKind::Foreign, joinPath(dir, L"amd_fidelityfx_framegeneration_dx12.dll"), "amd-fg-new"));
+        const Plan unFg = planUninstall(oursFg, testOptions());
+        check(hasStep(unFg, Action::Delete, L"amd_fidelityfx_framegeneration_dx12.dll", nullptr) &&
+              notesMention(unFg, "Removing amd_fidelityfx_framegeneration_dx12.dll (AMD's FidelityFX Frame Generation runtime, which ED-UP placed)."),
+              "an uninstall removes ED-UP's FidelityFX frame generation DLL by hash with its blurb");
+        const Plan olderManifestKeepFg = planInstall(oursFg, testOptions(), p);
+        check(!olderManifestKeepFg.blocked && !hasStep(olderManifestKeepFg, Action::Delete, L"amd_fidelityfx_framegeneration_dx12.dll", nullptr) &&
+              olderManifestKeepFg.nextState.shaOf("fsr_fg") == "amd-fg-new" &&
+              notesMention(olderManifestKeepFg, "This installer carries no FSR 4 runtime; the amd_fidelityfx_framegeneration_dx12.dll a previous one placed is left where it is."),
+              "an older manifest without fsr_fg leaves an earlier install's frame generation DLL and record intact",
+              unifiedProblems(olderManifestKeepFg));
+        PayloadInfo fgNoLoader = testPayload(kNextIni);
+        tset(fgNoLoader, "fsr_fg", "amd-fg-new");
+        tset(fgNoLoader, "fsr4_license", "amd-license-new");
+        const Plan refusedNoLoader = planInstall(s, testOptions(), fgNoLoader);
+        check(refusedNoLoader.blocked && refusedNoLoader.steps.empty() &&
+              problemMentions(refusedNoLoader, "FSR frame generation runtime lacks the FSR 4 loader or its license notice"),
+              "FidelityFX frame generation without the FSR 4 loader is not installed");
+        PayloadInfo fgAlone = testPayload(kNextIni);
+        tset(fgAlone, "fsr_fg", "amd-fg-new");
+        const Plan refusedAlone = planInstall(s, testOptions(), fgAlone);
+        check(refusedAlone.blocked && refusedAlone.steps.empty() &&
+              problemMentions(refusedAlone, "FSR frame generation runtime lacks the FSR 4 loader or its license notice"),
+              "FidelityFX frame generation alone without loader or licence is not installed");
+        PayloadInfo fgNoNotice = withFg;
+        tdrop(fgNoNotice, "fsr4_license");
+        const Plan refusedFgNoNotice = planInstall(s, testOptions(), fgNoNotice);
+        check(refusedFgNoNotice.blocked && refusedFgNoNotice.steps.empty() &&
+              problemMentions(refusedFgNoNotice, "FSR 4 runtime lacks its license notice"),
+              "a full FidelityFX runtime with frame generation is refused without AMD's licence");
     }
 
     {   // A target below the root: the planner makes its folder, and the plan applies.

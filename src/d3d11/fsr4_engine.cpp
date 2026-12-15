@@ -32,10 +32,10 @@
 #include "../common/dxgi_vendor_fix.h"  // dxgiVendorSpoofWarning: warn if DXVK's 0x10DE spoof is still active under Wine
 #include "gpu_timing.h"
 #include "d3d12_caps.h"
+#include "fidelityfx_runtime.h"
 // AMD's FidelityFX SDK v2.4.0 headers (the ffx-api: C descriptors over five exported functions), staged by the build under
-// <sdk>\include\FidelityFX\. ffx_api_loader.h is not used: it is a header of inline GetProcAddress calls that this file does by
-// hand, and it #pragma errors off Windows. The headers declare their functions dllexport; nothing here names those functions, it
-// takes the Pfn typedefs and resolves the exports from AMD's loader at run time.
+// <sdk>\include\FidelityFX\. fidelityfx_runtime owns the five dynamically resolved exports for SR and FG; this engine retains
+// its own version-selection and per-slot context policy. No imported SDK function is linked into the proxy.
 #pragma warning(push, 0)
 #include <FidelityFX/api/include/ffx_api.h>
 #include <FidelityFX/api/include/dx12/ffx_api_dx12.h>
@@ -132,19 +132,9 @@ constexpr DWORD kGpuWaitMs = 5000;
 // Only this device ever takes a shared texture's key, always key 0, so an acquire is immediate; one that waits at all is a
 // fault, not contention.
 constexpr DWORD kKeyWaitMs = 100;
-constexpr size_t kMaxOffered = 32;       // versions read from AMD's runtime; it offers a handful
 constexpr unsigned kDispatchStrikes = 3; // consecutive failed dispatches before the key is latched as failed
 
 using CreateD3D12DeviceFn = HRESULT (WINAPI*)(IUnknown*, D3D_FEATURE_LEVEL, REFIID, void**);
-
-// AMD's ffx-api: five exports of amd_fidelityfx_loader_dx12.dll.
-struct FfxApi {
-    PfnFfxCreateContext create = nullptr;
-    PfnFfxDestroyContext destroy = nullptr;
-    PfnFfxConfigure configure = nullptr;
-    PfnFfxQuery query = nullptr;
-    PfnFfxDispatch dispatch = nullptr;
-};
 
 struct SharedTexture {
     ComPtr<ID3D11Texture2D> d11;
@@ -298,10 +288,9 @@ struct State {
     ComPtr<ID3D12Fence> fence12;
     ComPtr<ID3D11Fence> fence11;
     HMODULE d3d12Module = nullptr;
-    HMODULE loaderModule = nullptr;
     HANDLE sharedFenceHandle = nullptr;
     HANDLE cpuEvent = nullptr;
-    FfxApi api;
+    FidelityFxApi api;
     // The provider AMD's runtime was asked for: the highest 4.x it offers for this device (D7), as the id ffxOverrideVersion
     // takes and the name it reported, copied out of AMD's memory at once.
     uint64_t versionId = 0;
@@ -317,9 +306,8 @@ struct State {
     std::array<FeatureSlot, kUpscalerSlots> slots;
     ~State() {
         // Normal shutdown has already destroyed every ffx context after the consumer fence. Release COM objects, which
-        // include nothing of AMD's, and close the handles. AMD's loader is deliberately left mapped: it has run a signed ML
-        // runtime on this process, its detach path has never been flown, and an unloaded-and-reloaded copy buys nothing a
-        // second LoadLibrary of the mapped one does not. d3d12.dll is the system's and is released as XeSS releases it.
+        // include nothing of AMD's, and close the handles. The shared runtime owner process-pins AMD's loader for SR and FG,
+        // including contexts retained after failed GPU drains. d3d12.dll is the system's and is released as XeSS releases it.
         for (FeatureSlot& slot : slots) slot.feature.reset();
         fence11.Reset();
         fence12.Reset();
@@ -1031,31 +1019,13 @@ void copyInput(ID3D11DeviceContext* context, ID3D11Texture2D* shared, ID3D11Text
 // come from the one fill call, never two (their order may differ between calls), and every name is copied at once because AMD
 // keeps some in global memory that a later query overwrites.
 bool queryOffered(State& state, std::vector<std::string>& names, std::vector<uint64_t>& ids, const char** why) {
-    ffxQueryDescGetVersions query{};
-    query.header.type = FFX_API_QUERY_DESC_TYPE_GET_VERSIONS;
-    query.createDescType = FFX_API_CREATE_CONTEXT_DESC_TYPE_UPSCALE;
-    query.device = state.d12.Get();
-    uint64_t count = 0;
-    query.outputCount = &count;
-    ffxReturnCode_t rc = state.api.query(nullptr, &query.header);
-    if (rc != FFX_API_RETURN_OK)
-        return failProbe(why, "AMD's ffxQuery for the upscaler versions returned %u (%s)%s", unsigned(rc), ffxReturnName(rc),
-                         rc == FFX_API_RETURN_NO_PROVIDER ? "; no provider answered (is amd_fidelityfx_upscaler_dx12.dll loadable beside ED-UP?)" : "");
-    if (count > kMaxOffered) count = kMaxOffered;
-    if (count == 0) return true;   // offered nothing: the caller refuses
-    std::vector<uint64_t> versionIds(static_cast<size_t>(count), 0);
-    std::vector<const char*> versionNames(static_cast<size_t>(count), nullptr);
-    uint64_t capacity = count;
-    query.outputCount = &capacity;
-    query.versionIds = versionIds.data();
-    query.versionNames = versionNames.data();
-    rc = state.api.query(nullptr, &query.header);
-    if (rc != FFX_API_RETURN_OK)
-        return failProbe(why, "AMD's ffxQuery filling the upscaler versions returned %u (%s)", unsigned(rc), ffxReturnName(rc));
-    const size_t returned = static_cast<size_t>(capacity < count ? capacity : count);
-    for (size_t i = 0; i < returned; ++i) {
-        names.emplace_back(versionNames[i] ? versionNames[i] : "");
-        ids.push_back(versionIds[i]);
+    std::vector<FidelityFxProvider> providers;
+    char detail[320]{};
+    if (!fidelityFxProviders(state.api, state.d12.Get(), FFX_API_CREATE_CONTEXT_DESC_TYPE_UPSCALE,
+                             providers, detail, sizeof(detail))) return failProbe(why, "%s", detail);
+    for (const auto& provider : providers) {
+        names.push_back(provider.name);
+        ids.push_back(provider.id);
     }
     return true;
 }
@@ -1063,68 +1033,10 @@ bool queryOffered(State& state, std::vector<std::string>& names, std::vector<uin
 // The rest of an availability probe from the loaded D3D12 device: AMD's loader, its exports, the version offer, and the queue and
 // shared fence. Split from fsr4Available so the order reads top to bottom; every refusal here is the probe's.
 bool probeRuntime(State& state, const char** why) {
-    // Resolve from this module, not the process working directory or an already-loaded foreign copy. The rig resolves beside
-    // its executable.
-    HMODULE self = nullptr;
-    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                            reinterpret_cast<LPCWSTR>(&fsr4BuiltIn), &self) || !self)
-        return failProbe(why, "ED-UP module for AMD's FSR 4 DLLs could not be located (Win32=%lu)", GetLastError());
-    wchar_t directory[MAX_PATH]{};
-    const DWORD selfLength = GetModuleFileNameW(self, directory, MAX_PATH);
-    if (!selfLength || selfLength >= MAX_PATH)
-        return failProbe(why, "ED-UP module path for AMD's FSR 4 DLLs could not be read (Win32=%lu)", GetLastError());
-    wchar_t* const slash = wcsrchr(directory, L'\\');
-    if (!slash) return failProbe(why, "ED-UP module path has no directory for AMD's FSR 4 DLLs");
-    slash[1] = L'\0';   // directory now ends in a backslash
-    const size_t directoryLength = wcslen(directory);
-
-    // Both of AMD's DLLs must sit beside EDVR: the loader finds the upscaler next to itself. A missing one is named.
-    struct Beside {
-        const wchar_t* wideName;
-        const char* name;
-        const char* because;
-        wchar_t path[MAX_PATH];
-    } files[2] = {
-        {L"amd_fidelityfx_loader_dx12.dll", "amd_fidelityfx_loader_dx12.dll", "AMD's FSR 4 runtime is not installed there", {}},
-        {L"amd_fidelityfx_upscaler_dx12.dll", "amd_fidelityfx_upscaler_dx12.dll", "AMD's loader needs it for the upscaler", {}},
-    };
-    for (Beside& file : files) {
-        const size_t nameLength = wcslen(file.wideName);
-        if (directoryLength + nameLength >= MAX_PATH)
-            return failProbe(why, "ED-UP module directory path is too long for %s", file.name);
-        wcscpy_s(file.path, MAX_PATH, directory);
-        wcscat_s(file.path, MAX_PATH, file.wideName);
-        const DWORD attributes = GetFileAttributesW(file.path);
-        if (attributes == INVALID_FILE_ATTRIBUTES) {
-            const DWORD code = GetLastError();
-            if (code == ERROR_FILE_NOT_FOUND || code == ERROR_PATH_NOT_FOUND)
-                return failProbe(why, "%s is missing beside ED-UP (%s)", file.name, file.because);
-            return failProbe(why, "%s beside ED-UP cannot be inspected (Win32=%lu)", file.name, code);
-        }
-        if (attributes & FILE_ATTRIBUTE_DIRECTORY) return failProbe(why, "%s beside ED-UP is a directory", file.name);
-    }
-    const wchar_t* const loaderPath = files[0].path;
-    state.loaderModule = LoadLibraryExW(loaderPath, nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
-    if (!state.loaderModule) {
-        const DWORD code = GetLastError();
-        if (code == ERROR_MOD_NOT_FOUND)
-            return failProbe(why, "amd_fidelityfx_loader_dx12.dll exists beside ED-UP but a dependency could not be loaded (Win32=126; check the VC++ 2015+ runtime)");
-        return failProbe(why, "amd_fidelityfx_loader_dx12.dll beside ED-UP failed to load (Win32=%lu)", code);
-    }
-    wchar_t loadedPath[MAX_PATH]{};
-    const DWORD loadedLength = GetModuleFileNameW(state.loaderModule, loadedPath, MAX_PATH);
-    if (!loadedLength || loadedLength >= MAX_PATH)
-        return failProbe(why, "loaded AMD loader path could not be verified");
-    if (_wcsicmp(loadedPath, loaderPath) != 0)
-        return failProbe(why, "amd_fidelityfx_loader_dx12.dll resolved to another module (expected %ls, loaded %ls)", loaderPath, loadedPath);
-    Log::get().note("fsr4: runtime module %ls", loadedPath);
-    FfxApi& api = state.api;
-    if (!loadProc(state.loaderModule, "ffxCreateContext", api.create) ||
-        !loadProc(state.loaderModule, "ffxDestroyContext", api.destroy) ||
-        !loadProc(state.loaderModule, "ffxConfigure", api.configure) ||
-        !loadProc(state.loaderModule, "ffxQuery", api.query) ||
-        !loadProc(state.loaderModule, "ffxDispatch", api.dispatch))
-        return failProbe(why, "amd_fidelityfx_loader_dx12.dll lacks a required ffx-api export");
+    char detail[320]{};
+    if (!fidelityFxRequireFile(L"amd_fidelityfx_upscaler_dx12.dll", detail, sizeof(detail)) ||
+        !fidelityFxLoad(state.api, detail, sizeof(detail))) return failProbe(why, "%s", detail);
+    FidelityFxApi& api = state.api;
 
     // Ask AMD's runtime to route its errors into the log from here on, so a refusal inside it has its own words beside ours. Best
     // effort: AMD's signed loader declines this context-less route (rc=2, measured), which changes nothing else, because every

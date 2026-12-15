@@ -104,8 +104,8 @@ _EDHM_OPT = {"option": "edhm_2dmigoto"}
 #   nvngx_dlss.dll   only where the survey found an NVIDIA adapter; a foreign copy is left alone
 #   libxess.dll and its two notices   every install; foreign copies are left alone
 #   libxess_fg.dll, libxell.dll   flat profiles only (XeSS Frame Generation and Xe Low Latency); as libxess.dll
-#   AMD's FSR 4 loader, upscaler and licence   every install; foreign copies are left alone. Unlike XeSS's they are
-#                    REQUIRED in a release (_amd_runtime_problems): AMD's own signed DLLs, never re-signed
+#   AMD's FSR 4 loader, upscaler, frame generation and licence   every install; foreign copies are left alone.
+#                    The release requires all four and keeps AMD's own DLL signatures.
 AMD_LOADER, AMD_UPSCALER = "amd_fidelityfx_loader_dx12.dll", "amd_fidelityfx_upscaler_dx12.dll"
 AMD_LICENSE = "AMD-FIDELITYFX-LICENSE.txt"
 FILES = (
@@ -131,6 +131,7 @@ FILES = (
     PackagedFile("xess_ll", "libxell.dll", "xess", "game", "libxell.dll", _FLAT, "owned"),
     PackagedFile("fsr4_loader", "amd_fidelityfx_loader_dx12.dll", "fsr4", "game", "amd_fidelityfx_loader_dx12.dll", None, "owned"),
     PackagedFile("fsr4_upscaler", "amd_fidelityfx_upscaler_dx12.dll", "fsr4", "game", "amd_fidelityfx_upscaler_dx12.dll", None, "owned"),
+    PackagedFile("fsr_fg", "amd_fidelityfx_framegeneration_dx12.dll", "fsr4", "game", "amd_fidelityfx_framegeneration_dx12.dll", None, "owned"),
     PackagedFile("fsr4_license", "AMD-FIDELITYFX-LICENSE.txt", "fsr4", "game", "AMD-FIDELITYFX-LICENSE.txt", None, "owned"),
     # Optional tailored 2DMigoto runtime for EDHM (schema 3 only; stripped from ed-up-manifest-v2.json
     # so v0.22.x launchers keep updating). Stored under edhm_2dmigoto/ inside the archive so a manual
@@ -206,11 +207,9 @@ def _files(root, no_dlss):
         for name in ("libxess_fg.dll", "libxell.dll"):
             if (build / name).is_file():
                 result.append((build / name, name))
-    # AMD's FSR 4 runtime: the loader, the upscaler it loads and AMD's licence, always. package() refuses a build that lacks
-    # them (_amd_runtime_problems), so a release never ships a stub-only FSR 4 without saying so. They keep AMD's own
-    # Authenticode signature: nothing here or in the artifact signing step re-signs them.
-    result.extend(((build / AMD_LOADER, AMD_LOADER), (build / AMD_UPSCALER, AMD_UPSCALER),
-                   (build / AMD_LICENSE, AMD_LICENSE)))
+    # The loader, upscaler, frame-generation DLL and AMD's licence ship together.
+    # package() requires all of them and preserves AMD's Authenticode signatures.
+    result.extend((build / name, name) for name in FSR4_NAMES)
     if (build / "d3d11_edhm.dll").is_file():
         result.extend(((build / "d3d11_edhm.dll", "edhm_2dmigoto/d3d11_edhm.dll"),
                        (build / "EDHM-2DMIGOTO-LICENSE.txt", "edhm_2dmigoto/EDHM-2DMIGOTO-LICENSE.txt"),
@@ -374,14 +373,12 @@ def _embedded_resource(executable, resource_id, required=True):
 
 
 def _amd_runtime_problems(root):
-    """Why build\\ cannot supply AMD's FSR 4 runtime to a release: a list of messages, empty when the two DLLs and the
-    licence are there and the licence is not empty (AMD's licence requires its notice with every copy)."""
+    """Report missing FidelityFX runtime files or an empty redistribution licence."""
     build = root / "build"
-    missing = [name for name in (AMD_LOADER, AMD_UPSCALER, AMD_LICENSE) if not (build / name).is_file()]
+    missing = [name for name in FSR4_NAMES if not (build / name).is_file()]
     if missing:
-        return ["the build has no AMD FSR 4 runtime (missing from build\\: %s). Fetch the SDK with "
-                "tools\\fetch_fsr4.py and run the full build.bat, which copies them; a release must not ship "
-                "a stub-only FSR 4" % ", ".join(missing)]
+        return ["the build has no AMD FSR 4 runtime for release (missing from build\\: %s). Fetch the SDK with "
+                "tools\\fetch_fsr4.py and run the full build.bat to stage the complete runtime" % ", ".join(missing)]
     if not (build / AMD_LICENSE).read_bytes().strip():
         return ["build\\%s is empty: AMD's licence must travel with its DLLs" % AMD_LICENSE]
     return []
@@ -816,6 +813,9 @@ def self_test():
         root = Path(temp).resolve(); (root / "build").mkdir(); (root / "release").mkdir()
         for source, _ in _files(root, True):
             source.parent.mkdir(parents=True, exist_ok=True); source.write_bytes(b"payload")
+        fg_name = "amd_fidelityfx_framegeneration_dx12.dll"
+        fg_payload = b"AMD frame-generation fixture"
+        (root / "build" / fg_name).write_bytes(fg_payload)
         (root / "tools").mkdir(exist_ok=True)
         wrapper_source = root / "tools" / "install_proton.py"
         wrapper_fixture = b"#!/usr/bin/env python3\nprint('fixture')\n"
@@ -1126,7 +1126,8 @@ def self_test():
                                  "README.txt", "openvr/READ-ME-FIRST.txt", "edup.ini", "edup-flat.ini",
                                  "LICENSE.txt", "DXBC-HASH-LICENSE.txt", "MINIZ-LICENSE.txt",
                                  "DITTOSR-LICENSE.txt", "DITTOSR-GSR-LICENSE.txt", LAUNCHER_LICENSE_NAME,
-                                 AMD_LOADER, AMD_UPSCALER, AMD_LICENSE}
+                                 AMD_LOADER, AMD_UPSCALER, fg_name, AMD_LICENSE}
+                assert archive.read(fg_name) == fg_payload
                 assert not [name for name in names if name.endswith((".exe", ".sh", ".py"))], names
             (root / "build" / "edvr_openxr_runtime.dll").write_bytes(b"payload")
             dlss = root / "build" / "nvngx_dlss.dll"
@@ -1241,7 +1242,7 @@ def self_test():
             dist = root / "dist"
             dlss_names = {"nvngx_dlss.dll", "NVIDIA-DLSS-LICENSE.txt"}
             xess_names = set(xess_files)
-            fsr4_files = [AMD_LOADER, AMD_UPSCALER, AMD_LICENSE]
+            fsr4_files = [AMD_LOADER, AMD_UPSCALER, fg_name, AMD_LICENSE]
             fsr4_names = set(fsr4_files)
             core_names = {"d3d11.dll", "openvr/openvr_api.dll", "openvr/openxr_loader.dll",
                           "openvr/OPENXR-LOADER-LICENSE.txt", "edup.ini", "edup-flat.ini",
@@ -1272,6 +1273,8 @@ def self_test():
             assert members(core) == core_names, members(core)
             assert members(dlss_zip) == dlss_names and members(xess_zip) == xess_names
             assert members(fsr4_zip) == fsr4_names
+            with zipfile.ZipFile(fsr4_zip) as archive:
+                assert archive.read(fg_name) == fg_payload
             assert not list(dist.rglob("*.sig")), "packaging wrote a signature"
             assert not [p for p in dist.iterdir() if p.name.startswith(".")], "a temporary was left"
             # The two archives keep their member lists.
@@ -1348,6 +1351,7 @@ def self_test():
                 ("xess_ll", {"root": "game", "path": "libxell.dll"}, {"profile": ["flat"]}, "owned"),
                 ("fsr4_loader", {"root": "game", "path": "amd_fidelityfx_loader_dx12.dll"}, None, "owned"),
                 ("fsr4_upscaler", {"root": "game", "path": "amd_fidelityfx_upscaler_dx12.dll"}, None, "owned"),
+                ("fsr_fg", {"root": "game", "path": fg_name}, None, "owned"),
                 ("fsr4_license", {"root": "game", "path": "AMD-FIDELITYFX-LICENSE.txt"}, None, "owned"),
             ]
             assert [(e["id"], e["target"], e.get("when"), e["existing"]) for e in v2_parsed["files"]] == golden_v2_descriptors
@@ -1398,8 +1402,10 @@ def self_test():
             assert by_id["xess_fg"]["asset"] == by_id["xess"]["asset"] == by_id["xess_ll"]["asset"]
             # AMD's runtime: always listed, no condition, owned like XeSS's, one zip, and none of it in the schema-1 bridge.
             assert all(by_id[i]["existing"] == "owned" and "when" not in by_id[i] and by_id[i]["asset"] == fsr4_zip.name
-                       for i in ("fsr4_loader", "fsr4_upscaler", "fsr4_license"))
-            assert not {"fsr4_loader", "fsr4_upscaler", "fsr4_license"} & set(sign_manifest.BRIDGE_ITEM_OF_FILE)
+                       for i in ("fsr4_loader", "fsr4_upscaler", "fsr_fg", "fsr4_license"))
+            assert by_id["fsr_fg"]["target"] == {"root": "game", "path": fg_name}
+            assert all(entry["path"] != fg_name for entry in bridge["files"])
+            assert not {"fsr4_loader", "fsr4_upscaler", "fsr_fg", "fsr4_license"} & set(sign_manifest.BRIDGE_ITEM_OF_FILE)
             lines = []
             assert sign_manifest.verify_directory(dist, allow_unsigned=True, out=lines.append), lines
             assert not sign_manifest.verify_directory(dist, out=lambda line: None), "unsigned dist verified"
@@ -1415,7 +1421,7 @@ def self_test():
             assert json.loads((dist / MANIFEST).read_text(encoding="ascii"))["version"] == "4.0.1"
             # A build without AMD's runtime is refused whole, naming what is missing, and writes nothing; an empty
             # licence is refused too. The files return afterwards.
-            for victim in (AMD_LOADER, AMD_UPSCALER, AMD_LICENSE):
+            for victim in (AMD_LOADER, AMD_UPSCALER, fg_name, AMD_LICENSE):
                 held = (root / "build" / victim).read_bytes()
                 (root / "build" / victim).unlink()
                 for dry in (True, False):

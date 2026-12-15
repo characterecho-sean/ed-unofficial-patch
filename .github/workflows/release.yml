@@ -24,6 +24,10 @@ on:
         type: choice
         options: [none, test]
         default: none
+      fg_mutations:
+        description: 'Run the dedicated frame-generation mutation compilations after native validation'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -300,7 +304,7 @@ jobs:
           python tools\fetch_edhm_2dmigoto.py --dest third_party\edhm_2dmigoto
           if ($LASTEXITCODE -ne 0) { throw 'EDHM_2DMigoto runtime fetch failed' }
           python tools\fetch_fsr4.py --dest third_party\fsr4
-          if ($LASTEXITCODE -ne 0) { throw 'AMD FSR 4 SDK fetch failed' }
+          if ($LASTEXITCODE -ne 0) { throw 'AMD FidelityFX SDK fetch failed' }
           python tools\fetch_openxr_loader.py
           if ($LASTEXITCODE -ne 0) { throw 'OpenXR loader fetch failed' }
 
@@ -315,7 +319,7 @@ jobs:
           python tools\fetch_edhm_2dmigoto.py --verify third_party\edhm_2dmigoto
           if ($LASTEXITCODE -ne 0) { throw 'EDHM_2DMigoto runtime verification failed' }
           python tools\fetch_fsr4.py --verify third_party\fsr4
-          if ($LASTEXITCODE -ne 0) { throw 'AMD FSR 4 SDK verification failed' }
+          if ($LASTEXITCODE -ne 0) { throw 'AMD FidelityFX SDK verification failed' }
           python tools\fetch_openxr_loader.py --verify
           if ($LASTEXITCODE -ne 0) { throw 'OpenXR loader verification failed' }
 
@@ -354,21 +358,62 @@ jobs:
             --extra gen\temporal_shader_bytecode.h --extra gen\openxr_stereo_shader_bytecode.h --extra rig_times.json
           if ($LASTEXITCODE -ne 0) { throw 'Compile cache unpack failed' }
 
+      - name: Fetch Streamline SDK for manual validation
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          python tools\fetch_streamline.py --dest "$env:RUNNER_TEMP\streamline-sdk"
+          if ($LASTEXITCODE -ne 0) { throw 'NVIDIA Streamline SDK fetch failed' }
+
       - name: Run full Windows validation build
         id: build
         run: |
           $batch = Join-Path $env:GITHUB_WORKSPACE 'build.bat'
           if (-not (Test-Path -LiteralPath $batch)) { throw "Missing $batch" }
-          $stdout = Join-Path $env:RUNNER_TEMP 'edvr-build.stdout.log'
-          $stderr = Join-Path $env:RUNNER_TEMP 'edvr-build.stderr.log'
-          $command = 'call "{0}" --wait-lock --jobs 4 > "{1}" 2> "{2}"' -f $batch, $stdout, $stderr
-          & $env:ComSpec /d /s /c $command
-          $code = $LASTEXITCODE
-          if (Test-Path -LiteralPath $stdout) { Get-Content -LiteralPath $stdout -Tail 150 }
-          if (Test-Path -LiteralPath $stderr) { Get-Content -LiteralPath $stderr -Tail 150 }
-          if ($code -ne 0) { throw "Full build failed with exit code $code" }
           $receipt = Join-Path $env:GITHUB_WORKSPACE 'build\full_build_receipt.json'
-          if (-not (Test-Path -LiteralPath $receipt)) { throw 'Full build did not write its receipt' }
+          function Invoke-Validation($sdk, $expected, $logName) {
+            $env:EDUP_STREAMLINE_SDK = $sdk
+            $stdout = Join-Path $env:RUNNER_TEMP "$logName.stdout.log"
+            $stderr = Join-Path $env:RUNNER_TEMP "$logName.stderr.log"
+            $command = 'call "{0}" --wait-lock --jobs 4 > "{1}" 2> "{2}"' -f $batch, $stdout, $stderr
+            & $env:ComSpec /d /s /c $command
+            $code = $LASTEXITCODE
+            if (Test-Path -LiteralPath $stdout) { Get-Content -LiteralPath $stdout -Tail 150 }
+            if (Test-Path -LiteralPath $stderr) { Get-Content -LiteralPath $stderr -Tail 150 }
+            if ($code -ne 0) { throw "Full build ($logName) failed with exit code $code" }
+            if (-not (Test-Path -LiteralPath $receipt)) { throw 'Full build did not write its receipt' }
+            $built = Get-Content -LiteralPath $receipt -Raw | ConvertFrom-Json
+            if ($built.context.streamline -cne $expected) { throw "Unexpected Streamline SDK in $logName receipt" }
+            Write-Output "Verified $logName receipt at $($built.commit) with EDUP_STREAMLINE_SDK=$sdk"
+          }
+          if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') {
+            $sdk = Join-Path $env:RUNNER_TEMP 'streamline-sdk'
+            Invoke-Validation $sdk $sdk 'edvr-build-streamline'
+            Copy-Item -LiteralPath $receipt -Destination "$env:RUNNER_TEMP\edvr-streamline-receipt.json" -ErrorAction Stop
+          }
+          Invoke-Validation 'none' '' 'edvr-build'
+
+      - name: Run dedicated frame-generation mutation checks
+        if: github.event_name == 'workflow_dispatch' && inputs.fg_mutations
+        run: |
+          # build.bat initializes MSVC in its child cmd process; this step needs its own environment.
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if ($LASTEXITCODE -ne 0 -or -not $vs) { throw 'No Visual Studio x64 C++ toolset found for mutation checks' }
+          $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          if (-not (Test-Path -LiteralPath $vcvars)) { throw "Missing $vcvars" }
+          $env:PATH = (Split-Path -Parent $vswhere) + ';' + $env:PATH
+          $command = 'call "{0}" >nul && python tools\fg_host_test\mutants.py --run --sdk third_party\fsr4 --fixture-dir build\obj\fghost && python tools\fg_host_test\mutants.py --run --fixture-dir build\obj\fghost' -f $vcvars
+          & $env:ComSpec /d /s /c $command
+          if ($LASTEXITCODE -ne 0) { throw 'Dedicated frame-generation mutation checks failed' }
+
+      - name: Verify the staged FidelityFX frame generation DLL
+        run: |
+          $dll = 'amd_fidelityfx_framegeneration_dx12.dll'
+          $source = Join-Path 'third_party\fsr4\bin' $dll
+          $staged = Join-Path 'build' $dll
+          $expected = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash
+          $actual = (Get-FileHash -LiteralPath $staged -Algorithm SHA256).Hash
+          if ($actual -ne $expected) { throw "$staged differs from the verified FidelityFX SDK DLL" }
 
       - name: Read the compile cache's hits and misses
         if: ${{ !cancelled() && steps.build.outcome != 'skipped' }}
@@ -524,6 +569,9 @@ jobs:
             ${{ runner.temp }}/edvr-workflow.txt
             ${{ runner.temp }}/edvr-build.stdout.log
             ${{ runner.temp }}/edvr-build.stderr.log
+            ${{ runner.temp }}/edvr-build-streamline.stdout.log
+            ${{ runner.temp }}/edvr-build-streamline.stderr.log
+            ${{ runner.temp }}/edvr-streamline-receipt.json
             ${{ runner.temp }}/edvr-package.stdout.log
             ${{ runner.temp }}/edvr-package.stderr.log
             build/phase_times.json

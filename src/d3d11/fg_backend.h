@@ -74,6 +74,7 @@ struct FgPresentStatus {
     bool valid = false;
     uint32_t framesPresented = 0;
     int64_t qpc = 0;
+    bool generationSuppressed = false;
 };
 
 class IFgBackend {

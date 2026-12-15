@@ -564,11 +564,9 @@ void prep(uint3 id:SV_DispatchThreadID) {
             reject=valid?0:1;
         } else if(kind!=2)cls=kClassCamera;
     }
-    // XeSS Frame Generation (debug.w value 64, only while its bridge is on and the backend is XeSS-SR): a pixel refused only because its
-    // previous position is off the screen keeps its camera motion. reject stays 1, but XeSS-SR takes no rejection input, so XeSS-SR
-    // receives that motion too: true motion off the screen, which XeSS-SR treats as history it does not have (the input engines give
-    // it). Frame generation, which has no rejection input either, would otherwise read 0 as "not moving" and place the strip a turn
-    // brings into view wrongly.
+    // Frame generation (debug.w value 64): a pixel refused only because its previous position is off screen keeps its camera
+    // motion. The temporal resolve still sees rejected history there. Frame generation has no rejection mask and needs that
+    // vector to place the strip a turn brings into view.
     if(!foregroundActualMotion) {
         const float2 cameraMotion=motion;
         if(reject!=0)motion=0;
