@@ -119,7 +119,8 @@ extern "C" IMAGE_DOS_HEADER __ImageBase;
 #include "vscreen_res.h"
 #include "celestial_motion.h"
 #include "desktop_vsync.h"  // in VR Elite's Present goes out with sync interval 0: the headset paces the frame, not the monitor
-#include "xess_fg.h"        // XeSS Frame Generation: the flat swap chain bridged to a D3D12 proxy on Elite's window
+#include "fg_d3d11_feeder.h" // hidden flat swap chain and its presenting window
+#include "xess_fg.h"        // XeSS Frame Generation status and debug view
 
 namespace edvr {
 namespace {
@@ -2128,7 +2129,7 @@ bool createBridged(void* factory, IUnknown* device, HWND realWindow, UINT width,
             return true;
         }
         // Unhooked, nothing would ever reach the real window: undo the bridge.
-        Log::get().note("xess-fg: the bridged swap chain could not be hooked; made the usual way instead");
+        Log::get().note("%s: the bridged swap chain could not be hooked; made the usual way instead", fgD3d11LogTag());
     }
     if (SUCCEEDED(made) && *out) { (*out)->Release(); *out = nullptr; }
     xessFgAbandon();
@@ -3395,7 +3396,7 @@ void hookSwapChain(IDXGISwapChain* swapChain) {
         if (prefix > kSwap1GetHwnd)
             fgHooks += s.swapChainHook.replace(kSwap1GetHwnd, &hookedFgGetHwnd,
                                                reinterpret_cast<void**>(&g_realGetHwnd)) ? 1u : 0u;
-        Log::get().note("xess-fg: window query hooks installed: %u of 9 (table prefix %zu)", fgHooks, prefix);
+        Log::get().note("%s: window query hooks installed: %u of 9 (table prefix %zu)", fgD3d11LogTag(), fgHooks, prefix);
     }
     if (!s.swapChainHook.commit()) {
         s.swapChainHook.uninstall();

@@ -29,6 +29,7 @@
 #include <wrl/client.h>
 #include <xess/xess_d3d12.h>
 #include "gpu_timing.h"
+#include "d3d11_dx12_bridge.h"
 #include "d3d12_caps.h"
 #include "xess_feature_latch.h"
 #include "xess_log_callback.h"
@@ -62,12 +63,6 @@ bool fail(const char** why, const char* format, ...) {
 #if EDVR_HAVE_XESS
 constexpr unsigned kCommandRing = 3;
 constexpr DWORD kGpuWaitMs = 5000;
-// Only this device ever takes a shared texture's key, always key 0, so an
-// acquire is immediate; one that waits at all is a fault, not contention.
-constexpr DWORD kKeyWaitMs = 100;
-
-using CreateD3D12DeviceFn = HRESULT (WINAPI*)(IUnknown*, D3D_FEATURE_LEVEL, REFIID, void**);
-
 struct XessApi {
     decltype(&xessGetVersion) getVersion = nullptr;
     decltype(&xessGetIntelXeFXVersion) getIntelVersion = nullptr;
@@ -484,34 +479,11 @@ bool releaseSlot(State& state, unsigned slot, const char** why) {
 bool makeShared(ID3D11Device* d11, ID3D12Device* d12, unsigned slot, SharedTexture& target, const char* role,
                 uint32_t width, uint32_t height, DXGI_FORMAT format,
                 bool writable, const char** why) {
-    D3D11_TEXTURE2D_DESC desc{};
-    desc.Width = width; desc.Height = height; desc.MipLevels = 1; desc.ArraySize = 1;
-    desc.Format = format; desc.SampleDesc.Count = 1; desc.Usage = D3D11_USAGE_DEFAULT;
-    // Both flags are required for the NT handle path used by the measured
-    // DXVK/vkd3d-proton bridge. Render-target bind is valid on all four tested
-    // formats; output also needs D3D12 unordered access.
-    desc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET |
-                     (writable ? D3D11_BIND_UNORDERED_ACCESS : 0);
-    desc.MiscFlags = D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX | D3D11_RESOURCE_MISC_SHARED_NTHANDLE;
-    HRESULT hr = d11->CreateTexture2D(&desc, nullptr, target.d11.GetAddressOf());
-    if (FAILED(hr)) return fail(why, "shared %s D3D11 texture %ux%u format=%u failed 0x%08X",
-                                role, width, height, unsigned(format), unsigned(hr));
-    // The native D3D11 runtime enforces the keyed mutex: it drops any copy or
-    // dispatch that touches the texture while this device holds no key, and
-    // XeSS then reads and returns zeros (xess_engine_test --gpu-test failed
-    // so on an RTX 5090 under Windows 11; DXVK does not enforce it). Every D3D11
-    // access takes key 0 (takeKeys); D3D12 never takes it, and the shared
-    // fences alone order the two APIs.
-    if (FAILED(target.d11.As(&target.key))) target.key.Reset();
-    ComPtr<IDXGIResource1> resource;
-    hr = target.d11.As(&resource);
-    if (FAILED(hr)) return fail(why, "shared %s IDXGIResource1 unavailable 0x%08X", role, unsigned(hr));
-    hr = resource->CreateSharedHandle(nullptr, DXGI_SHARED_RESOURCE_READ | DXGI_SHARED_RESOURCE_WRITE,
-                                      nullptr, &target.handle);
-    if (FAILED(hr) || !target.handle)
-        return fail(why, "shared %s NT handle failed 0x%08X", role, unsigned(hr));
-    hr = d12->OpenSharedHandle(target.handle, IID_PPV_ARGS(target.d12.GetAddressOf()));
-    if (FAILED(hr)) return fail(why, "shared %s D3D12 open failed 0x%08X", role, unsigned(hr));
+    char reason[256] = "";
+    if (!d3d11Dx12ShareTexture(d11, d12, width, height, format, writable, role,
+                               target.d11.GetAddressOf(), target.key.GetAddressOf(), target.d12.GetAddressOf(),
+                               &target.handle, reason, sizeof(reason)))
+        return fail(why, "%s", reason);
     Log::get().note("xess: slot=%u shared %s %ux%u format=%u D3D11->D3D12 open ok",
                     slot, role, width, height, unsigned(format));
     return true;
@@ -530,9 +502,8 @@ bool takeKeys(SharedTexture* const (&textures)[N], const char** why, const char*
     for (size_t i = 0; i < N; ++i) {
         IDXGIKeyedMutex* key = textures[i]->key.Get();
         if (!key) continue;
-        const HRESULT hr = key->AcquireSync(0, kKeyWaitMs);
+        const HRESULT hr = d3d11Dx12TakeKey(key);
         if (hr == S_OK) continue;
-        if (hr == static_cast<HRESULT>(WAIT_ABANDONED)) key->ReleaseSync(0);
         while (i--) if (textures[i]->key) textures[i]->key->ReleaseSync(0);
         return fail(why, "%s: keyed mutex AcquireSync(0) returned 0x%08X", stage, unsigned(hr));
     }
@@ -847,25 +818,10 @@ bool xessAvailable(ID3D11Device* device, const char** why) {
     state->d11 = device;
     HRESULT hr = device->QueryInterface(IID_PPV_ARGS(state->d11v5.GetAddressOf()));
     if (FAILED(hr)) return fail(why, "ID3D11Device5/shared fences unavailable 0x%08X", unsigned(hr));
-    ComPtr<IDXGIDevice> dxgiDevice;
-    hr = device->QueryInterface(IID_PPV_ARGS(dxgiDevice.GetAddressOf()));
-    if (FAILED(hr)) return fail(why, "IDXGIDevice unavailable 0x%08X", unsigned(hr));
-    ComPtr<IDXGIAdapter> adapter;
-    hr = dxgiDevice->GetAdapter(adapter.GetAddressOf());
-    if (FAILED(hr)) return fail(why, "D3D11 adapter query failed 0x%08X", unsigned(hr));
     DXGI_ADAPTER_DESC desc{};
-    hr = adapter->GetDesc(&desc);
-    if (FAILED(hr)) return fail(why, "D3D11 adapter description failed 0x%08X", unsigned(hr));
-    state->d3d12Module = LoadLibraryExW(L"d3d12.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
-    if (!state->d3d12Module) return fail(why, "d3d12.dll unavailable (Win32=%lu)", GetLastError());
-    CreateD3D12DeviceFn createD3D12 = nullptr;
-    if (!loadProc(state->d3d12Module, "D3D12CreateDevice", createD3D12))
-        return fail(why, "D3D12CreateDevice export unavailable");
-    hr = createD3D12(adapter.Get(), D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(state->d12.GetAddressOf()));
-    if (FAILED(hr)) return fail(why, "D3D12CreateDevice on D3D11 adapter failed 0x%08X", unsigned(hr));
-    const LUID d12Luid = state->d12->GetAdapterLuid();
-    if (d12Luid.HighPart != desc.AdapterLuid.HighPart || d12Luid.LowPart != desc.AdapterLuid.LowPart)
-        return fail(why, "D3D11/D3D12 adapter LUID mismatch");
+    char bridgeWhy[256] = "";
+    if (!d3d11Dx12OpenDevice(device, &state->d3d12Module, state->d12.GetAddressOf(), &desc, bridgeWhy, sizeof(bridgeWhy)))
+        return fail(why, "%s", bridgeWhy);
     Log::get().note("xess: D3D11/D3D12 adapter matched LUID=%08X:%08X vendor=0x%04X device=0x%04X",
                     unsigned(desc.AdapterLuid.HighPart), unsigned(desc.AdapterLuid.LowPart),
                     desc.VendorId, desc.DeviceId);
@@ -941,15 +897,9 @@ bool xessAvailable(ID3D11Device* device, const char** why) {
     if (FAILED(hr)) return fail(why, "D3D12 queue failed 0x%08X", unsigned(hr));
     // The queue's timestamp ticks convert to milliseconds for bridge timing. A zero frequency switches that timing off.
     if (FAILED(state->queue->GetTimestampFrequency(&state->d12TimestampHz))) state->d12TimestampHz = 0;
-    hr = state->d12->CreateFence(0, D3D12_FENCE_FLAG_SHARED,
-                                IID_PPV_ARGS(state->fence12.GetAddressOf()));
-    if (FAILED(hr)) return fail(why, "D3D12 shared fence failed 0x%08X", unsigned(hr));
-    hr = state->d12->CreateSharedHandle(state->fence12.Get(), nullptr, GENERIC_ALL,
-                                        nullptr, &state->sharedFenceHandle);
-    if (FAILED(hr)) return fail(why, "D3D12 fence NT handle failed 0x%08X", unsigned(hr));
-    hr = state->d11v5->OpenSharedFence(state->sharedFenceHandle,
-                                       IID_PPV_ARGS(state->fence11.GetAddressOf()));
-    if (FAILED(hr)) return fail(why, "D3D11 shared fence open failed 0x%08X", unsigned(hr));
+    if (!d3d11Dx12MakeFence(state->d11v5.Get(), state->d12.Get(), state->fence12.GetAddressOf(),
+                            state->fence11.GetAddressOf(), &state->sharedFenceHandle, bridgeWhy, sizeof(bridgeWhy)))
+        return fail(why, "%s", bridgeWhy);
     state->cpuEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     if (!state->cpuEvent) return fail(why, "GPU fence CPU event failed (Win32=%lu)", GetLastError());
     Log::get().note("xess: D3D11/D3D12 shared queue and fence ready");
@@ -1254,7 +1204,7 @@ void xessSetInputTagger(XessInputTagger tagger, XessInputCommit commit) {
 #endif
 }
 
-bool xessBridgeOpen(ID3D11Device* device, XessD3D12Bridge* out, const char** why) {
+bool xessBorrowDx12Queue(ID3D11Device* device, XessD3D12Bridge* out, const char** why) {
     if (!out) return fail(why, "no bridge output");
     *out = XessD3D12Bridge{};
 #if !EDVR_HAVE_XESS
@@ -1267,51 +1217,6 @@ bool xessBridgeOpen(ID3D11Device* device, XessD3D12Bridge* out, const char** why
     out->queue = state.queue.Get(); out->queue->AddRef();
     if (why) *why = nullptr;
     return true;
-#endif
-}
-
-bool xessBridgeMakeFence(ID3D11Device* d11, ID3D12Device* d12, ID3D12Fence** fence12, ID3D11Fence** fence11,
-                         const char** why) {
-#if EDVR_HAVE_XESS
-    if (!d11 || !d12 || !fence12 || !fence11) return fail(why, "no device for the bridge fence");
-    ComPtr<ID3D11Device5> d11v5;
-    HRESULT hr = d11->QueryInterface(IID_PPV_ARGS(d11v5.GetAddressOf()));
-    if (FAILED(hr)) return fail(why, "ID3D11Device5 unavailable 0x%08X", unsigned(hr));
-    ComPtr<ID3D12Fence> made12;
-    hr = d12->CreateFence(0, D3D12_FENCE_FLAG_SHARED, IID_PPV_ARGS(made12.GetAddressOf()));
-    if (FAILED(hr)) return fail(why, "D3D12 shared fence failed 0x%08X", unsigned(hr));
-    HANDLE handle = nullptr;
-    hr = d12->CreateSharedHandle(made12.Get(), nullptr, GENERIC_ALL, nullptr, &handle);
-    if (FAILED(hr) || !handle) return fail(why, "D3D12 fence NT handle failed 0x%08X", unsigned(hr));
-    ComPtr<ID3D11Fence> made11;
-    hr = d11v5->OpenSharedFence(handle, IID_PPV_ARGS(made11.GetAddressOf()));
-    CloseHandle(handle);   // both opened objects keep the fence
-    if (FAILED(hr)) return fail(why, "D3D11 shared fence open failed 0x%08X", unsigned(hr));
-    *fence12 = made12.Detach();
-    *fence11 = made11.Detach();
-    return true;
-#else
-    (void)d11; (void)d12; (void)fence12; (void)fence11;
-    return fail(why, "this build has no XeSS SDK (EDVR_HAVE_XESS=0)");
-#endif
-}
-
-bool xessBridgeShareTexture(ID3D11Device* d11Device, ID3D12Device* d12Device, uint32_t width, uint32_t height,
-                            unsigned dxgiFormat, ID3D11Texture2D** d11, IDXGIKeyedMutex** key, ID3D12Resource** d12,
-                            const char** why) {
-#if EDVR_HAVE_XESS
-    if (!d11Device || !d12Device || !d11 || !key || !d12) return fail(why, "no device for the shared texture");
-    SharedTexture shared;
-    if (!makeShared(d11Device, d12Device, 0, shared, "frame-generation back buffer", width, height,
-                    static_cast<DXGI_FORMAT>(dxgiFormat), false, why))
-        return false;
-    *d11 = shared.d11.Detach();
-    *key = shared.key.Detach();
-    *d12 = shared.d12.Detach();
-    return true;   // ~SharedTexture closes the NT handle; both opened objects keep the resource
-#else
-    (void)d11Device; (void)d12Device; (void)width; (void)height; (void)dxgiFormat; (void)d11; (void)key; (void)d12;
-    return fail(why, "this build has no XeSS SDK (EDVR_HAVE_XESS=0)");
 #endif
 }
 
