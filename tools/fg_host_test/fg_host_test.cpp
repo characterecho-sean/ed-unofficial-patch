@@ -16,6 +16,7 @@
 #include "load_proc.h"
 
 #include <cfloat>
+#include <cmath>
 #include <limits>
 #include <wrl/client.h>
 
@@ -370,6 +371,8 @@ public:
     void Shutdown() override { ++shutdowns_; }
     uint32_t MaxGeneratedFrames() const override { return 1; }
     bool HudlessMode() const override { return false; }
+    bool HudCanFollow() const override { return hudCanFollow_; }
+    bool hudCanFollow_ = true;
     bool TagRenderInputs(const FgRenderInputs&) override { return false; }
     FgPresentationTags TagPresentation(const FgPresentationInputs&) override { return {}; }
     void StartFrame(uint32_t) override {}
@@ -510,6 +513,7 @@ int main(int argc, char** argv) {
 #ifdef _WIN32
     testBackendRollback();
     testIsolatedFactories();
+    testHudFollowByBackend();
     testDlssFailOpen();
     testFsrCamera();
     testFsrFailOpen();

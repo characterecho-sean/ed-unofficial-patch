@@ -34,6 +34,50 @@ void testFsrFailOpen() {
     backend->Shutdown();
 }
 
+// Camera rows whose forward axis is turned `deg` about up from +z (fg_hud_motion.h cameraBasis reads columns 0, 1 and 3).
+static void hudCameraRows(float deg, float rows[4][4]) {
+    const float r = deg * 3.14159265f / 180.f;
+    const float right[3] = {std::cos(r), 0.f, -std::sin(r)}, up[3] = {0.f, 1.f, 0.f}, forward[3] = {std::sin(r), 0.f, std::cos(r)};
+    std::memset(rows, 0, sizeof(float) * 16);
+    for (int i = 0; i < 3; ++i) {
+        rows[i][0] = right[i];
+        rows[i][1] = up[i];
+        rows[i][3] = forward[i];
+    }
+    rows[3][3] = 1.f;
+}
+
+// Two frames with a still ship and a 5 degree view turn in it: FOLLOW at the default threshold, unless the backend cannot carry it.
+static FgHudMotion hudAfterViewTurn(bool canFollow) {
+    unsigned shutdowns = 0, attempts = 0;
+    auto backend = std::make_unique<Backend>(shutdowns, attempts, false);
+    backend->hudCanFollow_ = canFollow;
+    FgHost host(std::move(backend), "fg-host-test", "");
+    FgHudPose pose;
+    pose.valid = true;
+    const float still[4] = {0.f, 0.f, 0.f, 1.f};
+    std::memcpy(pose.quatNow, still, sizeof(still));
+    std::memcpy(pose.quatPrev, still, sizeof(still));
+    FgHudMotion motion = FgHudMotion::Hold;
+    for (float deg : {0.f, 5.f}) {
+        FgCamera camera;
+        hudCameraRows(deg, camera.rows);
+        camera.valid = true;
+        host.NoteCamera(camera);
+        motion = host.HudDecision(pose, hudmotion::kDefaultThresholdDeg).motion;
+        host.DropFrame("hud test");
+    }
+    return motion;
+}
+
+void testHudFollowByBackend() {
+    check(hudAfterViewTurn(true) == FgHudMotion::Follow, "a view turn in the ship follows on a backend with a UI texture");
+    check(hudAfterViewTurn(false) == FgHudMotion::Hold,
+          "a backend that cannot carry FOLLOW holds the HUD through the same view turn");
+    check(!makeFsrFgBackend()->HudCanFollow(),
+          "FSR-FG finds the UI by comparing HUD-less and back buffer, so it never takes FOLLOW");
+}
+
 #if EDVR_HAVE_FSR4
 void testFsrRuntimeBoundary() {
     using Microsoft::WRL::ComPtr;

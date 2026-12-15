@@ -17,7 +17,8 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[2]
 CAMERA = "src/d3d11/fg_camera_parameters.h"
 BACKEND = "src/d3d11/fsr_fg_backend.cpp"
-UNITS = ("tools/fg_host_test/fg_host_test.cpp", "src/d3d11/fg_host.cpp",
+HOST = "src/d3d11/fg_host.cpp"
+UNITS = ("tools/fg_host_test/fg_host_test.cpp", HOST,
          "src/d3d11/dlss_fg_backend.cpp", BACKEND, "src/d3d11/fidelityfx_runtime.cpp",
          "src/common/config.cpp", "src/common/log.cpp")
 RESIZE_FIXED = '''            const auto result = s.api.destroy(&s.context, nullptr);
@@ -46,6 +47,10 @@ MUTATIONS = (
     ("no-sdk-tags", BACKEND, "bool FsrFgBackend::TagRenderInputs(const FgRenderInputs&) { return false; }",
      "bool FsrFgBackend::TagRenderInputs(const FgRenderInputs&) { return true; }", "unavailable FSR refuses input tags", False),
     ("two-times", BACKEND, "maximum_ = 1;", "maximum_ = 2;", "runtime-confirmed FSR provider", True),
+    ("hud-follow", BACKEND, "bool HudCanFollow() const override { return false; }",
+     "bool HudCanFollow() const override { return true; }", "FSR-FG finds the UI by comparing", False),
+    ("hud-hold", HOST, "const bool forceHold = pose.onFoot || !s.backend->HudCanFollow();",
+     "const bool forceHold = pose.onFoot;", "cannot carry FOLLOW holds the HUD", False),
     ("hud-source", BACKEND, "if (hudless) config.HUDLessColor", "if (false) config.HUDLessColor",
      "HOLD/FOLLOW and on-foot+menus", True),
     ("camera-receipt", BACKEND, "prepare.viewSpaceToMetersFactor = camera.viewSpaceToMeters;",

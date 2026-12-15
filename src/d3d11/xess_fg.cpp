@@ -126,6 +126,8 @@ public:
     void Shutdown() override;
     uint32_t MaxGeneratedFrames() const override { return xessFgMaxGeneratedFrames(); }
     bool HudlessMode() const override { return hudlessMode; }
+    // BACKBUFFER_HUDLESS_UITEXTURE: the UI texture carries the HUD apart from the HUD-less picture.
+    bool HudCanFollow() const override { return true; }
     bool TagRenderInputs(const FgRenderInputs&) override;
     FgPresentationTags TagPresentation(const FgPresentationInputs&) override;
     void StartFrame(uint32_t id) override;

@@ -140,6 +140,7 @@ struct Bridge {
     ComPtr<IDXGIKeyedMutex> hudlessKey;
     ComPtr<ID3D12Resource> hudless12;
     uint64_t hudlessFromCopy = 0, hudlessFromBackBuffer = 0, hudlessRefused = 0, hudlessTagFailed = 0;
+    uint64_t hudHold = 0, hudFollow = 0;   // of hudlessFromCopy: the cockpit HUD left out (HOLD) or in (FOLLOW, fg_hud_motion.h)
     uint64_t hudlessReportMs = 0;
     bool hudlessRefusalNoted = false;
     // The UI texture (mode BACKBUFFER_HUDLESS_UITEXTURE): what the HUD-less picture lacks, with its alpha, for XeSS-FG to lay over.
@@ -811,18 +812,26 @@ bool tagPresentation(Bridge& b, ID3D12GraphicsCommandList* list) {
     frame.height = b.height;
     const FgPresentationTags tags = b.host.TagPresentation(frame);
     if (!b.host.HudlessMode()) return true;
-    if (fresh) ++b.hudlessFromCopy;
-    else ++b.hudlessFromBackBuffer;
+    if (fresh) {
+        ++b.hudlessFromCopy;
+        if (b.host.HudDecision().motion == FgHudMotion::Follow) ++b.hudFollow;
+        else ++b.hudHold;
+    } else {
+        ++b.hudlessFromBackBuffer;
+    }
     if (!tags.hudlessAccepted) ++b.hudlessTagFailed;
     if (!tags.uiAccepted) ++b.uiTagFailed;
     const uint64_t now = GetTickCount64();
     if (!b.hudlessReportMs) b.hudlessReportMs = now;
     if (now - b.hudlessReportMs >= 30000) {
-        Log::get().note("%s: hud-less 30s: from-output-copy=%llu back-buffer=%llu refused=%llu tag-failed=%llu",
+        Log::get().note("%s: hud-less 30s: from-output-copy=%llu (hud hold=%llu follow=%llu%s) back-buffer=%llu refused=%llu tag-failed=%llu",
                         b.host.Tag(),
-                        static_cast<unsigned long long>(b.hudlessFromCopy), static_cast<unsigned long long>(b.hudlessFromBackBuffer),
+                        static_cast<unsigned long long>(b.hudlessFromCopy), static_cast<unsigned long long>(b.hudHold),
+                        static_cast<unsigned long long>(b.hudFollow), b.host.HudCanFollow() ? "" : ", follow off for this backend",
+                        static_cast<unsigned long long>(b.hudlessFromBackBuffer),
                         static_cast<unsigned long long>(b.hudlessRefused), static_cast<unsigned long long>(b.hudlessTagFailed));
         b.hudlessFromCopy = b.hudlessFromBackBuffer = b.hudlessRefused = b.hudlessTagFailed = 0;
+        b.hudHold = b.hudFollow = 0;
         {
             Log::get().note("%s: ui texture 30s: from-layer=%llu empty=%llu copy-failed=%llu tag-failed=%llu",
                             b.host.Tag(),
