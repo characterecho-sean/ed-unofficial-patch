@@ -244,6 +244,7 @@ void xessShutdown() {}
 bool xessBuiltIn() { return false; }
 void xessFgNoteCamera(const float[4][4], float) {}   // XeSS Frame Generation's camera note: no bridge in the rig
 void fgD3d11PublishTemporalInputs(ID3D11DeviceContext*, const FgD3d11TemporalInputs&) {}
+void fgD3d11NoteResolveForInputs(const char*) {}
 bool xessEvaluate(ID3D11DeviceContext*,unsigned,ID3D11Texture2D*,ID3D11Texture2D*,ID3D11Texture2D*,
                   ID3D11Texture2D*,uint32_t,uint32_t,uint32_t,uint32_t,float,float,bool,bool,const char**) { return false; }
 bool dlaaEvaluate(ID3D11DeviceContext* c, int slot, ID3D11Texture2D* colour, ID3D11Texture2D*, ID3D11Texture2D*, ID3D11Texture2D* out,

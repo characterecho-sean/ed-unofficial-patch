@@ -65,6 +65,9 @@ struct FgHost::State {
     hudmotion::Tracker hudTracker;
     uint32_t hudDecidedId = 0;
     FgHudDecision hud;
+    const char* lastInputRefusal = "";   // TagRenderInputs: why the last call refused, "" once accepted
+    const char* loggedDisabledReason = nullptr;
+    unsigned disabledReasonLines = 0;
     fgpresented::PresentedTally tally;
 };
 
@@ -134,6 +137,8 @@ const char* FgHost::Tag() const { return state_->tag; }
 bool FgHost::Tearing() const { return state_->tearing; }
 uint32_t FgHost::FrameId() const { return state_->frames.Id(); }
 bool FgHost::HudlessMode() const { return state_->backend->HudlessMode(); }
+bool FgHost::HudCanFollow() const { return state_->backend->HudCanFollow(); }
+const char* FgHost::LastInputRefusal() const { return state_->lastInputRefusal; }
 
 HRESULT FgHost::Resize(uint32_t width, uint32_t height, DXGI_FORMAT format) {
     return state_->proxy->ResizeBuffers(0, width, height, format, Tearing() ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0);
@@ -184,7 +189,8 @@ FgHudDecision FgHost::HudDecision(const FgHudPose& pose, double thresholdDeg) {
                                                        pose.valid ? pose.quatPrev : nullptr);
     s.hudDecidedId = s.frames.Id();
     s.hud.onFoot = pose.onFoot;
-    s.hud.motion = s.hudTracker.step(sample, thresholdDeg, pose.onFoot) ? FgHudMotion::Follow : FgHudMotion::Hold;
+    const bool forceHold = pose.onFoot || !s.backend->HudCanFollow();
+    s.hud.motion = s.hudTracker.step(sample, thresholdDeg, forceHold) ? FgHudMotion::Follow : FgHudMotion::Hold;
     return s.hud;
 }
 
@@ -195,7 +201,11 @@ FgHudDecision FgHost::HudDecision() const {
 
 bool FgHost::TagRenderInputs(const FgRenderInputs& inputs) {
     State& s = *state_;
-    if (!s.proxy || !inputs.list || !inputs.motion.resource || !inputs.depth.resource) return false;
+    if (!s.proxy) { s.lastInputRefusal = "no-presenter"; return false; }
+    if (!inputs.list || !inputs.motion.resource || !inputs.depth.resource) {
+        s.lastInputRefusal = "no-shared-motion-or-depth";
+        return false;
+    }
     ComPtr<ID3D12Device> device;
     if (FAILED(inputs.list->GetDevice(IID_PPV_ARGS(device.GetAddressOf()))) || device.Get() != s.device.Get()) {
         if (!s.deviceNoted) {
@@ -203,6 +213,7 @@ bool FgHost::TagRenderInputs(const FgRenderInputs& inputs) {
             Log::get().note("%s: the render inputs now come from another D3D12 device; frame generation gets no inputs from it",
                             s.tag);
         }
+        s.lastInputRefusal = "other-d3d12-device";
         return false;
     }
     FgRenderInputs frame = inputs;
@@ -211,9 +222,12 @@ bool FgHost::TagRenderInputs(const FgRenderInputs& inputs) {
     frame.camera.valid = frame.camera.valid && s.rowsFrameId == frame.frameId;
     frame.reset.history = frame.reset.history || !frame.camera.valid;
     if (!s.backend->TagRenderInputs(frame)) {
+        const char* why = s.backend->LastInputRefusal();
+        s.lastInputRefusal = (why && why[0]) ? why : "backend-refused";
         s.frames.TagFailed();
         return false;
     }
+    s.lastInputRefusal = "";
     s.frames.TagRecorded();
     s.camera.valid = false;
     return true;
@@ -251,15 +265,23 @@ HRESULT FgHost::Present(UINT interval, UINT flags, const FgEnablePolicy& policy)
     if (flags & DXGI_PRESENT_TEST) return PresentTest(interval, flags, s.proxy.Get());
     const uint32_t id = s.frames.Id();
     const FgFrameEnable enable = s.frames.Evaluate(policy.wanted && policy.flatProfile && !s.fullscreen);
-    if (enable.changed) {
-        const char* reason = enable.enabled ? "inputs tagged on 2 frames in a row"
-                           : !policy.wanted ? policy.disabledReason
-                           : !policy.flatProfile ? "not the flat profile"
-                           : s.fullscreen ? "exclusive fullscreen"
-                           : enable.inputsTagged ? "waiting for a second frame with inputs"
-                           : s.frames.InputsFailed() ? "tagging this frame's inputs failed"
-                           : s.missingInputs;
-        s.backend->SetEnabled(enable.enabled, id, reason);
+    const char* reason = enable.enabled ? "inputs tagged on 2 frames in a row"
+                       : !policy.wanted ? policy.disabledReason
+                       : !policy.flatProfile ? "not the flat profile"
+                       : s.fullscreen ? "exclusive fullscreen"
+                       : enable.inputsTagged ? "waiting for a second frame with inputs"
+                       : s.frames.InputsFailed() ? "tagging this frame's inputs failed"
+                       : s.missingInputs;
+    if (enable.changed) s.backend->SetEnabled(enable.enabled, id, reason);
+    // A backend logs only its own on/off changes, so a session that never turns on says nothing. Name each new reason it
+    // stays off for, with the render-input refusal behind it, a bounded number of times.
+    if (enable.enabled) {
+        s.loggedDisabledReason = nullptr;
+    } else if (reason != s.loggedDisabledReason && s.disabledReasonLines < 32) {
+        ++s.disabledReasonLines;
+        s.loggedDisabledReason = reason;
+        Log::get().note("%s: frame generation off at frame %u: %s%s%s", s.tag, id, reason ? reason : "unspecified",
+                        s.lastInputRefusal[0] ? "; last input refusal: " : "", s.lastInputRefusal);
     }
     if (enable.enabled) {
         const uint32_t maximum = s.backend->MaxGeneratedFrames();

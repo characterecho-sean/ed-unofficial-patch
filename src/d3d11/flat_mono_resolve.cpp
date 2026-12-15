@@ -1699,6 +1699,7 @@ bool flatMonoResolve(ID3D11Device* device,ID3D11DeviceContext* context,const Fla
         ID3D11UnorderedAccessView* out=g.output[1].uav.Get();context->CSSetUnorderedAccessViews(4,1,&out,nullptr);
         context->CSSetShader(g.finish.Get(),nullptr,0);context->Dispatch((evalW+7)/8,(evalH+7)/8,1);
     }
+    if (f.slot == 0 && f.keepOffscreenMotion) fgD3d11NoteResolveForInputs(publishFg ? nullptr : "unjitter-failed");
     if (publishFg) {
         fgD3d11PublishTemporalInputs(context, {
             directFsr4 ? fsr4Direct.motionTex : g.motion.texture.Get(),

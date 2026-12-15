@@ -42,7 +42,10 @@ public:
     void Shutdown() override;
     uint32_t MaxGeneratedFrames() const override { return maximum_; }
     bool HudlessMode() const override { return true; }
+    // Configure registers HUDLessColor only, so AMD's SDK finds the UI by comparing it with the back buffer.
+    bool HudCanFollow() const override { return false; }
     bool TagRenderInputs(const FgRenderInputs&) override;
+    const char* LastInputRefusal() const override { return lastInputRefusal_; }
     FgPresentationTags TagPresentation(const FgPresentationInputs&) override;
     void StartFrame(uint32_t) override {}
     void EndRenderSubmit(uint32_t) override {}
@@ -58,6 +61,7 @@ private:
     static constexpr size_t kSlots = 3;
     uint32_t maximum_ = 0;
     bool wanted_ = false;
+    const char* lastInputRefusal_ = "no-sdk";   // TagRenderInputs: the check that refused the last frame, "" once accepted
 #if EDVR_HAVE_FSR4
     struct TextureCopy;
     struct Slot;
@@ -423,15 +427,18 @@ void FsrFgBackend::ClearSlots(bool releaseAllTextures) {
 }
 
 bool FsrFgBackend::TagRenderInputs(const FgRenderInputs& inputs) {
-    if (!state_ || Failed() || !inputs.frameId || !inputs.list || !inputs.motion.resource ||
-        !inputs.depth.resource || !inputs.width || !inputs.height || !inputs.camera.valid ||
-        !inputs.camera.parameters.valid || !std::isfinite(inputs.camera.frameMs) ||
-        inputs.camera.frameMs <= 0.f) return false;
+    const auto refuse = [this](const char* reason) { lastInputRefusal_ = reason; return false; };
+    if (!state_ || Failed()) return refuse("not-prepared-or-failed");
+    if (!inputs.frameId || !inputs.list || !inputs.motion.resource || !inputs.depth.resource || !inputs.width ||
+        !inputs.height) return refuse("no-inputs");
+    if (!inputs.camera.valid) return refuse("no-camera-this-frame");
+    if (!inputs.camera.parameters.valid) return refuse("camera-parameters");
+    if (!std::isfinite(inputs.camera.frameMs) || inputs.camera.frameMs <= 0.f) return refuse("frame-time");
     State& s = *state_;
     const auto& camera = inputs.camera.parameters;
     if (!(camera.nearPlane > 0.f) || !std::isfinite(camera.nearPlane) || camera.farPlane != FLT_MAX ||
         !(camera.verticalFov > 0.f && camera.verticalFov < 3.14159265f) ||
-        !(camera.viewSpaceToMeters > 0.f) || !std::isfinite(camera.viewSpaceToMeters)) return false;
+        !(camera.viewSpaceToMeters > 0.f) || !std::isfinite(camera.viewSpaceToMeters)) return refuse("camera-planes");
     const auto depth = inputs.depth.resource->GetDesc(), motion = inputs.motion.resource->GetDesc();
     if (depth.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D || motion.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D ||
         depth.Width != inputs.width || motion.Width != inputs.width ||
@@ -439,12 +446,13 @@ bool FsrFgBackend::TagRenderInputs(const FgRenderInputs& inputs) {
         depth.DepthOrArraySize != 1 || motion.DepthOrArraySize != 1 ||
         depth.MipLevels != 1 || motion.MipLevels != 1 ||
         depth.Format != DXGI_FORMAT_R32_FLOAT || motion.Format != DXGI_FORMAT_R16G16_FLOAT ||
-        depth.SampleDesc.Count != 1 || motion.SampleDesc.Count != 1) return false;
+        depth.SampleDesc.Count != 1 || motion.SampleDesc.Count != 1) return refuse("texture-shape");
     Slot* slot = AcquireSlot(inputs.frameId);
-    if (!slot) return false;
+    if (!slot) return refuse("no-free-slot");
     if (!EnsureTexture(s.device.Get(), slot->motion, inputs.width, inputs.height, motion.Format) ||
         !EnsureTexture(s.device.Get(), slot->depth, inputs.width, inputs.height, depth.Format))
-        return false;
+        return refuse("texture-allocation");
+    lastInputRefusal_ = "";
     transition(inputs.list, inputs.motion.resource, inputs.motion.state, D3D12_RESOURCE_STATE_COPY_SOURCE);
     transition(inputs.list, inputs.depth.resource, inputs.depth.state, D3D12_RESOURCE_STATE_COPY_SOURCE);
     transition(inputs.list, slot->motion.resource.Get(),

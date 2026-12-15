@@ -267,6 +267,7 @@ void xessFgNoteCamera(const float[4][4],float){}   // XeSS Frame Generation's ca
 void fgD3d11PublishTemporalInputs(ID3D11DeviceContext* ctx, const FgD3d11TemporalInputs& frame) {
     if (fgPublicationObserver) fgPublicationObserver(ctx, frame);
 }
+void fgD3d11NoteResolveForInputs(const char*) {}   // the feeder's log tally: no bridge in the rig
 // XeSS has no rejection-mask input. Observe its actual depth/motion/reset
 // arguments without fabricating a mask; the fixture checks final pixels too.
 bool xessEvaluate(ID3D11DeviceContext* c,unsigned,ID3D11Texture2D*,ID3D11Texture2D* depth,ID3D11Texture2D* mv,

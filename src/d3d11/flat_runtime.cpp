@@ -8364,7 +8364,9 @@ FlatRuntimeDrawScope::FlatRuntimeDrawScope(ID3D11DeviceContext* context, uint32_
     fetchCelestialRecords(ctx, f);   // planet patch motion: this frame's records for the resolve's t18
     concoursePaneBakeFrame(ctx, f.color, f.depth, f.camera, f.renderWidth, f.renderHeight);   // TEMPORARY (docs\concourse-cull-2026-11-05.md): one relaxed load when no bake runs
     f.keepOffscreenMotion = fgD3d11WantsTemporalInputs();   // frame generation's edge strip (fg_d3d11_feeder.h)
+    if (!f.keepOffscreenMotion) fgD3d11NoteResolveForInputs("not-wanted-at-resolve");
     if (!flatMonoResolve(s.device.Get(), ctx, f, &outputView, &s.reason)) {
+        if (f.keepOffscreenMotion) fgD3d11NoteResolveForInputs("resolve-refused");
         const char* temporalReason=s.reason;
         const char* fallbackReason=nullptr;
         // The SDK may clobber context state before returning failure. The
@@ -8729,7 +8731,9 @@ void FlatRuntimeDrawScope::treatHdr(const FlatMonoFrame& selected, uint32_t srvS
     fetchCelestialRecords(ctx, f);   // planet patch motion: this frame's records for the resolve's t18
     concoursePaneBakeFrame(ctx, f.color, f.depth, f.camera, f.renderWidth, f.renderHeight);   // TEMPORARY (docs\concourse-cull-2026-11-05.md): one relaxed load when no bake runs
     f.keepOffscreenMotion = fgD3d11WantsTemporalInputs();   // frame generation's edge strip (fg_d3d11_feeder.h)
+    if (!f.keepOffscreenMotion) fgD3d11NoteResolveForInputs("not-wanted-at-resolve");
     if (!flatMonoResolve(s.device.Get(), ctx, f, &outputView, &s.reason)) {
+        if (f.keepOffscreenMotion) fgD3d11NoteResolveForInputs("resolve-refused");
         const char* temporalReason = s.reason;
         // The backend (or the route's own guard) refused before H was written. Recover the jitter into H, or decline.
         if (recoverHdr(temporalReason, f)) { refuse(s); s.reason = "spatial-fallback"; }

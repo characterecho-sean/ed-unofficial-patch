@@ -22,6 +22,101 @@ void testFsrCamera() {
     check(!fgCameraParameters(rows).valid, "a non-finite world position refuses AMD camera metadata");
 }
 
+// Each refusal names its check for the render-inputs log line; an accepted camera says "ok".
+void testFsrCameraRefusalNames() {
+    float rows[6][4] = {{2, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 0, 1},
+                         {0, 0, .25f, 0}, {0, 0, 1, 0}, {12, -3, 40, 0}};
+    const char* why = nullptr;
+    check(fgCameraParameters(rows, &why).valid && why && std::strcmp(why, "ok") == 0, "an accepted camera names ok");
+    rows[0][2] = .1f;
+    check(!fgCameraParameters(rows, &why).valid && std::strcmp(why, "finite-depth-projection") == 0,
+          "a finite-far camera names finite-depth-projection");
+    rows[0][2] = 0;
+    rows[2][0] = .125f;
+    check(!fgCameraParameters(rows, &why).valid && std::strcmp(why, "off-centre") == 0, "an off-centre camera names off-centre");
+    rows[2][0] = 0;
+    rows[4][2] = -1;
+    check(!fgCameraParameters(rows, &why).valid && std::strcmp(why, "skewed-or-direction-mismatch") == 0,
+          "a direction receipt mismatch names skewed-or-direction-mismatch");
+    rows[4][2] = 1;
+    rows[5][0] = std::numeric_limits<float>::quiet_NaN();
+    check(!fgCameraParameters(rows, &why).valid && std::strcmp(why, "non-finite-row") == 0,
+          "a non-finite row names non-finite-row");
+}
+
+// fgRuntimeObject on fake COM objects: a 3DMigoto-style wrapper forwards QueryInterface(IUnknown) to the object it wraps.
+struct __declspec(uuid("6b1f53ef-27bc-4789-8f4a-edc0de000001")) IFgFakeContext : IUnknown {};
+struct FgFakeObject : IFgFakeContext {
+    FgFakeObject* identityTarget = nullptr;   // a wrapper's runtime object; null: this object is its own identity
+    bool answersInterface = true;             // false: QI for IFgFakeContext fails (an identity that cannot answer)
+    ULONG refs = 1;
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** out) override {
+        if (!out) return E_POINTER;
+        *out = nullptr;
+        if (riid == __uuidof(IUnknown)) {
+            FgFakeObject* id = identityTarget ? identityTarget : this;
+            id->AddRef();
+            *out = static_cast<IUnknown*>(id);
+            return S_OK;
+        }
+        if (riid == __uuidof(IFgFakeContext) && answersInterface) {
+            AddRef();
+            *out = static_cast<IFgFakeContext*>(this);
+            return S_OK;
+        }
+        return E_NOINTERFACE;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return ++refs; }
+    ULONG STDMETHODCALLTYPE Release() override { return --refs; }
+};
+
+void testRuntimeObjectBehindWrapper() {
+    FgFakeObject runtime, wrapper;
+    wrapper.identityTarget = &runtime;
+    IFgFakeContext* found = fgRuntimeObject<IFgFakeContext>(&wrapper);
+    check(found == &runtime, "a wrapper that forwards its identity yields the runtime's object");
+    check(runtime.refs == 2 && wrapper.refs == 1, "the runtime object comes back with one reference and nothing leaks");
+    if (found) found->Release();
+
+    FgFakeObject plain;
+    found = fgRuntimeObject<IFgFakeContext>(&plain);
+    check(found == &plain && plain.refs == 2, "an unwrapped object yields itself with a reference");
+    if (found) found->Release();
+
+    FgFakeObject mute, muted;
+    mute.answersInterface = false;
+    muted.identityTarget = &mute;
+    found = fgRuntimeObject<IFgFakeContext>(&muted);
+    check(found == &muted && muted.refs == 2 && mute.refs == 1,
+          "a wrapper whose identity cannot answer yields the wrapper, and the identity is released");
+    if (found) found->Release();
+    check(fgRuntimeObject<IFgFakeContext>(nullptr) == nullptr, "null yields null");
+}
+
+// Frame generation's frame time comes from the high-resolution counter, not the 15.6 ms tick clock that reads 0 ms on
+// about one frame in three at 90 fps (the flight of 2026-12-13: 712 of 2516 tags refused as frame-time).
+void testFrameTimeFromCounter() {
+    const int64_t hz = 10000000;   // a 10 MHz counter, as Windows reports on most machines
+    check(std::fabs(fgFrameTimeMs(1000000 + 111111, 1000000, hz, 0.f) - 11.1111f) < 1.e-3f,
+          "an 11.1 ms frame whose tick-clock delta read 0 ms times at 11.1 ms");
+    check(fgFrameTimeMs(1000000, 0, hz, 0.f) == 16.667f, "the first publication, with no tick delta either, times at 16.667 ms");
+    check(fgFrameTimeMs(1000000, 0, hz, 15.f) == 15.f, "the first publication takes a positive tick delta");
+    check(fgFrameTimeMs(1000000, 1000000, hz, 0.f) > 0.f, "a counter that did not advance still gives a positive frame time");
+    check(fgFrameTimeMs(1000000 + 3 * hz, 1000000, hz, 16.f) == 16.f, "a gap over a second (a pause, a load) takes the fallback");
+}
+
+// Refused render-input tags say why: the host's own checks first, then the backend's.
+void testRenderInputRefusalNames() {
+    auto fsr = makeFsrFgBackend();
+    check(!fsr->TagRenderInputs({}) && fsr->LastInputRefusal() && fsr->LastInputRefusal()[0],
+          "an FSR backend that refuses render inputs names a reason");
+    unsigned shutdowns = 0, attempts = 0;
+    FgHost host(std::make_unique<Backend>(shutdowns, attempts, false), "fg-host-test", "");
+    check(std::strcmp(host.LastInputRefusal(), "") == 0, "a host with no tags yet names no refusal");
+    check(!host.TagRenderInputs({}) && std::strcmp(host.LastInputRefusal(), "no-presenter") == 0,
+          "a host without a presenter names no-presenter");
+}
+
 void testFsrFailOpen() {
     char why[200]{};
     auto backend = makeFsrFgBackend();
@@ -32,6 +127,50 @@ void testFsrFailOpen() {
               !backend->EndPresent(1, true).valid,
           "unavailable FSR refuses input tags and never invents a presented count");
     backend->Shutdown();
+}
+
+// Camera rows whose forward axis is turned `deg` about up from +z (fg_hud_motion.h cameraBasis reads columns 0, 1 and 3).
+static void hudCameraRows(float deg, float rows[4][4]) {
+    const float r = deg * 3.14159265f / 180.f;
+    const float right[3] = {std::cos(r), 0.f, -std::sin(r)}, up[3] = {0.f, 1.f, 0.f}, forward[3] = {std::sin(r), 0.f, std::cos(r)};
+    std::memset(rows, 0, sizeof(float) * 16);
+    for (int i = 0; i < 3; ++i) {
+        rows[i][0] = right[i];
+        rows[i][1] = up[i];
+        rows[i][3] = forward[i];
+    }
+    rows[3][3] = 1.f;
+}
+
+// Two frames with a still ship and a 5 degree view turn in it: FOLLOW at the default threshold, unless the backend cannot carry it.
+static FgHudMotion hudAfterViewTurn(bool canFollow) {
+    unsigned shutdowns = 0, attempts = 0;
+    auto backend = std::make_unique<Backend>(shutdowns, attempts, false);
+    backend->hudCanFollow_ = canFollow;
+    FgHost host(std::move(backend), "fg-host-test", "");
+    FgHudPose pose;
+    pose.valid = true;
+    const float still[4] = {0.f, 0.f, 0.f, 1.f};
+    std::memcpy(pose.quatNow, still, sizeof(still));
+    std::memcpy(pose.quatPrev, still, sizeof(still));
+    FgHudMotion motion = FgHudMotion::Hold;
+    for (float deg : {0.f, 5.f}) {
+        FgCamera camera;
+        hudCameraRows(deg, camera.rows);
+        camera.valid = true;
+        host.NoteCamera(camera);
+        motion = host.HudDecision(pose, hudmotion::kDefaultThresholdDeg).motion;
+        host.DropFrame("hud test");
+    }
+    return motion;
+}
+
+void testHudFollowByBackend() {
+    check(hudAfterViewTurn(true) == FgHudMotion::Follow, "a view turn in the ship follows on a backend with a UI texture");
+    check(hudAfterViewTurn(false) == FgHudMotion::Hold,
+          "a backend that cannot carry FOLLOW holds the HUD through the same view turn");
+    check(!makeFsrFgBackend()->HudCanFollow(),
+          "FSR-FG finds the UI by comparing HUD-less and back buffer, so it never takes FOLLOW");
 }
 
 #if EDVR_HAVE_FSR4

@@ -75,6 +75,9 @@ struct FgD3d11TemporalInputs {
 // consume the publication. A native XeSS-SR tag on the shared queue skips
 // the copy.
 void fgD3d11PublishTemporalInputs(ID3D11DeviceContext*, const FgD3d11TemporalInputs&);
+// The flat resolve's slot-0 frames while frame generation wants inputs, for the "render inputs 30s" line: `skipped` names
+// why the resolve did not publish (a static string), or is null when it went on to publish.
+void fgD3d11NoteResolveForInputs(const char* skipped);
 
 // The HUD-less picture (XEFG_SWAPCHAIN_UI_MODE_BACKBUFFER_HUDLESS): XeSS-FG takes the UI as the difference between the back buffer and this.
 // True while the bridge can use one this frame. The render thread's.
