@@ -42,6 +42,8 @@ public:
     void Shutdown() override;
     uint32_t MaxGeneratedFrames() const override { return maximum_; }
     bool HudlessMode() const override { return true; }
+    // Configure registers HUDLessColor only, so AMD's SDK finds the UI by comparing it with the back buffer.
+    bool HudCanFollow() const override { return false; }
     bool TagRenderInputs(const FgRenderInputs&) override;
     FgPresentationTags TagPresentation(const FgPresentationInputs&) override;
     void StartFrame(uint32_t) override {}

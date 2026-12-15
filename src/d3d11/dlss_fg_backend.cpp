@@ -54,6 +54,8 @@ public:
     void Shutdown() override;
     uint32_t MaxGeneratedFrames() const override { return maximum_; }
     bool HudlessMode() const override { return true; }
+    // TagPresentation passes the UI texture (kBufferTypeUIColorAndAlpha) beside the HUD-less colour.
+    bool HudCanFollow() const override { return true; }
     bool TagRenderInputs(const FgRenderInputs&) override;
     FgPresentationTags TagPresentation(const FgPresentationInputs&) override;
     // Simulation and render timing come from the actual engine boundaries.

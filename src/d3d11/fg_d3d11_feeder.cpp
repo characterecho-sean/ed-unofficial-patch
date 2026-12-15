@@ -35,6 +35,8 @@
 #include "d3d11_dx12_bridge.h"
 #include "fg_host.h"
 #include "fg_camera_parameters.h"
+#include "fg_com_identity.h"
+#include "fg_frame_time.h"
 #include "fg_backend_factory.h"
 #include "fg_d3d11_handoff.h"
 #include "flat_compute_readback.h"
@@ -140,6 +142,8 @@ struct Bridge {
     ComPtr<IDXGIKeyedMutex> hudlessKey;
     ComPtr<ID3D12Resource> hudless12;
     uint64_t hudlessFromCopy = 0, hudlessFromBackBuffer = 0, hudlessRefused = 0, hudlessTagFailed = 0;
+    uint64_t hudHold = 0, hudFollow = 0;   // of hudlessFromCopy: the cockpit HUD left out (HOLD) or in (FOLLOW, fg_hud_motion.h)
+    int64_t lastPublishTicks = 0;            // QueryPerformanceCounter at the last camera note (fgFrameTimeMs)
     uint64_t hudlessReportMs = 0;
     bool hudlessRefusalNoted = false;
     // The UI texture (mode BACKBUFFER_HUDLESS_UITEXTURE): what the HUD-less picture lacks, with its alpha, for XeSS-FG to lay over.
@@ -192,6 +196,23 @@ struct Bridge {
 // Render-thread owner. A static destructor would release graphics objects
 // under the loader lock during process exit.
 Bridge* g_bridge = nullptr;
+
+// The module that owns a COM object's vtable: names who implements it (Windows' d3d11.dll, or a wrapper in a chained DLL).
+void vtableOwner(IUnknown* object, char* out, size_t outSize) {
+    std::snprintf(out, outSize, "none");
+    if (!object) return;
+    HMODULE module = nullptr;
+    const void* vtable = *reinterpret_cast<void* const*>(object);
+    if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                            static_cast<const char*>(vtable), &module) || !module) {
+        std::snprintf(out, outSize, "no module (%p)", vtable);
+        return;
+    }
+    char path[MAX_PATH] = {};
+    GetModuleFileNameA(module, path, MAX_PATH);
+    const char* name = std::strrchr(path, '\\');
+    std::snprintf(out, outSize, "%s", name ? name + 1 : path);
+}
 bool g_vendorSessionFailed = false;
 
 IDXGISwapChain* presenter(const Bridge& b) {
@@ -245,6 +266,25 @@ bool openD3D12(Bridge& b, IUnknown* device, bool xessSr, char* why, size_t whySi
         return false;
     }
     b.d11->GetImmediateContext(b.context.GetAddressOf());
+    // A wrapper in the chain (EDHM's d3d11_edhm.dll) gave the game its own device and context; the game's draws and the flat
+    // resolve reach the runtime's, and publish on that context. Work on the runtime's context and its device.
+    if (b.context) {
+        ComPtr<ID3D11DeviceContext> runtime;
+        runtime.Attach(fgRuntimeObject(b.context.Get()));
+        if (runtime && runtime.Get() != b.context.Get()) {
+            ComPtr<ID3D11Device> runtimeDevice;
+            runtime->GetDevice(runtimeDevice.GetAddressOf());
+            if (runtimeDevice) {
+                char contextOwner[MAX_PATH], runtimeOwner[MAX_PATH];
+                vtableOwner(b.context.Get(), contextOwner, sizeof(contextOwner));
+                vtableOwner(runtimeDevice.Get(), runtimeOwner, sizeof(runtimeOwner));
+                Log::get().note("%s: the swap chain's device is wrapped (context vtable in %s); using the context and device "
+                                "behind it (device vtable in %s)", b.host.Tag(), contextOwner, runtimeOwner);
+                b.context = runtime;
+                b.d11 = runtimeDevice;
+            }
+        }
+    }
     if (!b.context || FAILED(b.context.As(&b.ctx4))) {
         std::snprintf(why, whySize, "the D3D11 context has no ID3D11DeviceContext4");
         return false;
@@ -811,18 +851,26 @@ bool tagPresentation(Bridge& b, ID3D12GraphicsCommandList* list) {
     frame.height = b.height;
     const FgPresentationTags tags = b.host.TagPresentation(frame);
     if (!b.host.HudlessMode()) return true;
-    if (fresh) ++b.hudlessFromCopy;
-    else ++b.hudlessFromBackBuffer;
+    if (fresh) {
+        ++b.hudlessFromCopy;
+        if (b.host.HudDecision().motion == FgHudMotion::Follow) ++b.hudFollow;
+        else ++b.hudHold;
+    } else {
+        ++b.hudlessFromBackBuffer;
+    }
     if (!tags.hudlessAccepted) ++b.hudlessTagFailed;
     if (!tags.uiAccepted) ++b.uiTagFailed;
     const uint64_t now = GetTickCount64();
     if (!b.hudlessReportMs) b.hudlessReportMs = now;
     if (now - b.hudlessReportMs >= 30000) {
-        Log::get().note("%s: hud-less 30s: from-output-copy=%llu back-buffer=%llu refused=%llu tag-failed=%llu",
+        Log::get().note("%s: hud-less 30s: from-output-copy=%llu (hud hold=%llu follow=%llu%s) back-buffer=%llu refused=%llu tag-failed=%llu",
                         b.host.Tag(),
-                        static_cast<unsigned long long>(b.hudlessFromCopy), static_cast<unsigned long long>(b.hudlessFromBackBuffer),
+                        static_cast<unsigned long long>(b.hudlessFromCopy), static_cast<unsigned long long>(b.hudHold),
+                        static_cast<unsigned long long>(b.hudFollow), b.host.HudCanFollow() ? "" : ", follow off for this backend",
+                        static_cast<unsigned long long>(b.hudlessFromBackBuffer),
                         static_cast<unsigned long long>(b.hudlessRefused), static_cast<unsigned long long>(b.hudlessTagFailed));
         b.hudlessFromCopy = b.hudlessFromBackBuffer = b.hudlessRefused = b.hudlessTagFailed = 0;
+        b.hudHold = b.hudFollow = 0;
         {
             Log::get().note("%s: ui texture 30s: from-layer=%llu empty=%llu copy-failed=%llu tag-failed=%llu",
                             b.host.Tag(),
@@ -1284,7 +1332,11 @@ void fgD3d11PublishTemporalInputs(ID3D11DeviceContext* ctx, const FgD3d11Tempora
     std::memcpy(rows, frame.camera, sizeof(rows));
     FgCamera camera;
     std::memcpy(camera.rows, rows, sizeof(camera.rows));
-    camera.frameMs = frame.frameMs;
+    LARGE_INTEGER ticks{}, frequency{};
+    QueryPerformanceCounter(&ticks);
+    QueryPerformanceFrequency(&frequency);
+    camera.frameMs = fgFrameTimeMs(ticks.QuadPart, b->lastPublishTicks, frequency.QuadPart, frame.frameMs);
+    b->lastPublishTicks = ticks.QuadPart;
     camera.valid = true;
     camera.parameters = fgCameraParameters(rows);
     b->host.NoteCamera(camera);
