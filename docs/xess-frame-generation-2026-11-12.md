@@ -13,13 +13,13 @@
 - **Settings:**
   - `fix.xess_frame_generation`: on | off, default off.
   - `fix.xess_generated_frames`: 1 | 2 | 3 (2x | 3x | 4x), default 1.
-  - Both are on the flat F8 Performance tab, dimmed unless the AA mode is
-    `xess`. Counts above the GPU's maximum are refused (Intel 3, others 1).
+  - The flat F8 Performance tab dims Frame generation with AA Off. Counts
+    above the GPU's maximum are refused (Intel 3, others 1).
   - Not in VR, because XeSS-FG presents through a DXGI swap chain.
   - Needs Elite's Borderless or Windowed mode: exclusive fullscreen presents
     without generating, and the panel hint and the log say so.
-  - The bridge is made only at swap-chain creation, and only when the AA mode
-    is `xess` then: turning either on later takes effect at the next launch.
+  - The bridge is made at swap-chain creation with Frame generation and
+    temporal AA on. Cross-upscaler flights remain pending (2026-12-11).
 - **Fixed, F4 (flights 1-2):** XeSS-FG misplaced the strip a turn brings into
   view, because the prep wrote zero motion for pixels whose previous position
   was off screen.
@@ -67,15 +67,19 @@
   `libxess.dll` (`tools/fetch_xess.py`). Both are D3D12 only.
 - **Packaging:** rows `xess_fg` and `xess_ll` of `package_native.FILES`, the
   one table the installer, the packages and the launcher's schema-2 manifest
-  are written from: in the XeSS zip, `owned`, `when` flat profile only, and
-  placed only with `xess` (`kBlurbs` in `src/installer/plan.cpp`).
-- **The bridge (`src/d3d11/xess_fg.cpp`):**
+  are written from. Both are in the XeSS zip as flat-only `owned` files.
+  The installer stages them with the Intel license notices.
+- **The bridge (`src/d3d11/fg_d3d11_feeder.cpp` and
+  `src/d3d11/fg_host.cpp`, with `src/d3d11/xess_fg.cpp` as the Intel backend):**
+  - The feeder owns D3D11 texture handoff, the hidden window and the plain
+    fallback. The host owns the proxy presenter, frame admission and
+    HOLD/FOLLOW policy; the Intel backend owns XeSS-FG and XeLL calls.
   - On a flat launch with the key on, Elite's D3D11 swap chain is made on a
     hidden EDVR window and never presented.
   - An XeSS-FG proxy swap chain (D3D12, flip discard, 3 buffers, tearing where
-    supported) owns Elite's window. It runs on the XeSS-SR bridge's D3D12
-    device and queue (`xessBridgeOpen`), with two shared fences of its own
-    (`xessBridgeMakeFence`): `in`, signalled only by D3D11, and `out`,
+    supported) owns Elite's window. The feeder uses the XeSS-SR queue when
+    available on a XeSS-SR launch, and otherwise opens a D3D12 queue on
+    Elite's adapter. Its shared fences are `in`, signalled only by D3D11, and `out`,
     signalled only by D3D12. One writer per fence keeps both monotonic;
     sharing XeSS-SR's single counter let the fence go backwards when the two
     queues finished out of order (review, 2026-11-12).
@@ -97,16 +101,18 @@
     session: like main, device_hook.cpp hooks only the first swap chain (H7).
     The hidden window stays, since the old swap chain may live on it.
   - XeLL's sleep runs at the end of EDVR's Present hook.
-- **Inputs:** XeSS-SR's own motion (render grid, current -> previous pixels,
-  jitter removed) and depth (reversed infinite Z). Both are tagged
-  `RV_ONLY_NOW` on the XeSS-SR command list after its execute
-  (`xessSetInputTagger`), and count once that list is submitted.
+- **Inputs:** The flat resolve provides motion (current to previous, with
+  jitter removed) and reversed infinite depth at render size. On the shared
+  XeSS-SR queue these are tagged directly on the SR command list. Otherwise
+  the feeder copies the successful resolve's D3D11 textures to shared
+  resources and tags them on the proxy copy list. Only inputs for the
+  current present ID count.
 - **Frame constants:** view and projection split from the resolver's clip rows
   (`cameraMatrices`), jitter in render pixels, MV scale 1, reset = the
   resolver's reset.
 - **Enable and disable:**
   - Enabled after 2 consecutive presents with tagged inputs, and disabled on
-    any present without them (menus, a non-XeSS mode).
+    any present without them, including menus and refused resolves.
   - Exclusive fullscreen (Elite's Fullscreen mode) passes through without
     generating. Borderless and Windowed generate.
 - **Window queries:** the presenting swap chain (proxy, or the fallback)
@@ -133,7 +139,7 @@
 
 | Log line | Means |
 |---|---|
-| `xess-fg: not started: ...` | no bridge; the swap chain was made the usual way (includes an AA mode other than xess at launch) |
+| `xess-fg: not started: ...` | no bridge; the swap chain was made the usual way (includes AA Off at launch) |
 | `xess-fg: bridge ready: ...` | bridge up; names the proxy size, Elite's swap chain flags and the GPU's maximum |
 | `xess-fg: frame generation enabled/disabled at frame N: <reason>` | inputs started or stopped; the reason tells the setting, fullscreen, a failed tag and no resolve apart |
 | `xess-fg: N frames in a row could not be copied to the proxy ...` | the dropped-frame limit; a fault follows |

@@ -2597,6 +2597,26 @@ static void testXessPlanner() {
         check(plan.nextState.shaOf("xess") == "previous-ownership",
               "unreadable destination retains previous ownership evidence");
     }
+    {   // The flat payload can carry the frame generation pair without XeSS-SR.
+        PayloadInfo fg = flatPayloadFor("[fix]\r\ntemporal_aa = fsr4\r\nxess_frame_generation = on\r\n");
+        tset(fg, "xess_fg", "xess-fg-new");
+        tset(fg, "xess_ll", "xess-ll-new");
+        tset(fg, "xess_license", "xess-license-new");
+        tset(fg, "xess_third_party", "xess-third-party-new");
+        Options flatOptions = options;
+        flatOptions.scope = "flat";
+        const Plan plan = planInstall(baseSurvey(dir), flatOptions, fg);
+        check(!plan.blocked && hasStep(plan, Action::WritePayload, nullptr, L"libxess_fg.dll") &&
+              hasStep(plan, Action::WritePayload, nullptr, L"libxell.dll") &&
+              hasStep(plan, Action::WritePayload, nullptr, L"INTEL-XESS-LICENSE.txt") &&
+              hasStep(plan, Action::WritePayload, nullptr, L"INTEL-XESS-THIRD-PARTY.txt") &&
+              !hasStep(plan, Action::WritePayload, nullptr, L"libxess.dll"),
+              "a flat FSR 4 install places both XeSS-FG DLLs and notices without XeSS-SR", unifiedProblems(plan));
+        tdrop(fg, "xess_third_party");
+        const Plan missing = planInstall(baseSurvey(dir), flatOptions, fg);
+        check(missing.blocked && missing.steps.empty() && notesMention(missing, "license notices"),
+              "a flat XeSS-FG payload missing a license notice is rejected before staging", unifiedProblems(missing));
+    }
     {   // A broken installer payload is still rejected before any writes.
         PayloadInfo missing = p;
         tdrop(missing, "xess_license");

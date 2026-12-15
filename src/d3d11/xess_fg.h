@@ -8,13 +8,11 @@ namespace edvr {
 // (docs/xess-frame-generation-2026-11-12.md).
 //
 // Intel's XeSS-FG and XeLL are D3D12 only, and XeSS-FG works by owning the
-// window's swap chain. Elite is D3D11, so EDVR bridges: when
-// fix.xess_frame_generation is on as the flat profile creates its swap chain,
-// Elite's D3D11 swap chain is made on a hidden window of EDVR's, and each
-// Present is copied over the XeSS-SR D3D11/D3D12 device pair (xess_engine.cpp)
-// into an XeSS-FG proxy swap chain on Elite's real window, which XeSS-FG paces
-// with XeLL. The motion vectors and depth XeSS-SR already receives are tagged
-// for frame generation on the same D3D12 command list.
+// window's swap chain. When enabled at flat swap-chain creation with temporal
+// AA, the feeder copies Elite's D3D11 picture to the D3D12 proxy on the real
+// window. The shared XeSS-SR queue can tag depth and motion on the SR list.
+// On the independent FG queue the feeder tags the flat resolve's D3D11 inputs
+// alongside the current color, HUD-less color and UI texture.
 //
 // A fault in the bridge (a GPU wait that times out, a resize the proxy refuses,
 // a format XeSS-FG cannot present) stops frame generation for the session and
@@ -23,7 +21,7 @@ namespace edvr {
 //
 // Settings, read live (on a configuration change) while the bridge exists:
 //   fix.xess_frame_generation  on | off    frames are generated only on frames
-//                                          the flat XeSS-SR resolve ran
+//                                          a flat temporal resolve provided inputs
 //   fix.xess_generated_frames  1 | 2 | 3   generated frames per rendered frame,
 //                                          clamped to the GPU's maximum
 //   advanced.xess_fg_debug_view  off | tag | generated_only | generated_only_black

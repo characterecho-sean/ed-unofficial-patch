@@ -46,6 +46,8 @@ def flat_ini_bytes():
             b'# XeSS-SR needs libxess.dll beside the game; the launcher installs it when the release was built with the SDK.\r\n'
             b'# Press NumLock while the issue is visible to collect a diagnostic capture.\r\n'
             b'[fix]\r\ntemporal_aa = off\r\ntemporal_aa_model = k\r\nui_quality = 100\r\n\r\n'
+            b'#frame_generation = off\r\n#frame_generation_multiplier = 2\r\n'
+            b'#xess_frame_generation = off\r\n#xess_generated_frames = 1\r\n\r\n'
             b'[visual]\r\n'
             b'# intro_video: screen plays the launch movie as the game makes it; skip refuses it at launch.\r\n'
             b'# moved-from: fix.intro_video (default screen)\r\n'
