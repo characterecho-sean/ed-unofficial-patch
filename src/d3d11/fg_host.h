@@ -34,6 +34,7 @@ public:
     bool Tearing() const;
     uint32_t FrameId() const;
     bool HudlessMode() const;
+    bool HudCanFollow() const;
     HRESULT Resize(uint32_t width, uint32_t height, DXGI_FORMAT);
     void SetExclusiveFullscreen(bool fullscreen);
     void InvalidateEnableState();

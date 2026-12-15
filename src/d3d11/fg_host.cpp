@@ -134,6 +134,7 @@ const char* FgHost::Tag() const { return state_->tag; }
 bool FgHost::Tearing() const { return state_->tearing; }
 uint32_t FgHost::FrameId() const { return state_->frames.Id(); }
 bool FgHost::HudlessMode() const { return state_->backend->HudlessMode(); }
+bool FgHost::HudCanFollow() const { return state_->backend->HudCanFollow(); }
 
 HRESULT FgHost::Resize(uint32_t width, uint32_t height, DXGI_FORMAT format) {
     return state_->proxy->ResizeBuffers(0, width, height, format, Tearing() ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0);
@@ -184,7 +185,8 @@ FgHudDecision FgHost::HudDecision(const FgHudPose& pose, double thresholdDeg) {
                                                        pose.valid ? pose.quatPrev : nullptr);
     s.hudDecidedId = s.frames.Id();
     s.hud.onFoot = pose.onFoot;
-    s.hud.motion = s.hudTracker.step(sample, thresholdDeg, pose.onFoot) ? FgHudMotion::Follow : FgHudMotion::Hold;
+    const bool forceHold = pose.onFoot || !s.backend->HudCanFollow();
+    s.hud.motion = s.hudTracker.step(sample, thresholdDeg, forceHold) ? FgHudMotion::Follow : FgHudMotion::Hold;
     return s.hud;
 }
 

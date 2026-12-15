@@ -89,6 +89,10 @@ public:
     virtual void Shutdown() = 0;
     virtual uint32_t MaxGeneratedFrames() const = 0;
     virtual bool HudlessMode() const = 0;
+    // True when the backend can take FOLLOW (fg_hud_motion.h): the cockpit HUD inside the HUD-less picture, with the UI
+    // texture carrying it apart. A backend that finds the UI only by comparing the HUD-less picture with the back buffer
+    // must answer false: in FOLLOW the two match, it sees no UI, and it moves the HUD with the scene's motion.
+    virtual bool HudCanFollow() const = 0;
 
     virtual bool TagRenderInputs(const FgRenderInputs&) = 0;
     virtual FgPresentationTags TagPresentation(const FgPresentationInputs&) = 0;

@@ -11,11 +11,13 @@
 #include "dlss_fg_backend.h"
 #include "fg_host.h"
 #include "fg_camera_parameters.h"
+#include "fg_com_identity.h"
 #include "fsr_fg_backend.h"
 #include "fidelityfx_runtime.h"
 #include "load_proc.h"
 
 #include <cfloat>
+#include <cmath>
 #include <limits>
 #include <wrl/client.h>
 
@@ -370,6 +372,8 @@ public:
     void Shutdown() override { ++shutdowns_; }
     uint32_t MaxGeneratedFrames() const override { return 1; }
     bool HudlessMode() const override { return false; }
+    bool HudCanFollow() const override { return hudCanFollow_; }
+    bool hudCanFollow_ = true;
     bool TagRenderInputs(const FgRenderInputs&) override { return false; }
     FgPresentationTags TagPresentation(const FgPresentationInputs&) override { return {}; }
     void StartFrame(uint32_t) override {}
@@ -510,8 +514,10 @@ int main(int argc, char** argv) {
 #ifdef _WIN32
     testBackendRollback();
     testIsolatedFactories();
+    testHudFollowByBackend();
     testDlssFailOpen();
     testFsrCamera();
+    testRuntimeObjectBehindWrapper();
     testFsrFailOpen();
 #if EDVR_HAVE_FSR4
     testFsrRuntimeBoundary();
