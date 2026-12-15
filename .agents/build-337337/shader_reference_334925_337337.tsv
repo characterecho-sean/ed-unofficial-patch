@@ -1,0 +1,499 @@
+# Historical ED-UP shader references. UTF-8 TSV; one header row after comments.
+# Exactly 489 rows, one per historical first-column hash; - means not applicable or unknown.
+# hash_334925/hash_337337: ED-UP full-container FNV-1a-64; category: disposition/provenance.
+# stage/bytes: known container type/size; cb_edits: recorded b1/b2 edits or interface change.
+# source/origin/archive_check: container, map origin and static verification result.
+# hits/confirmed_on/live: source references, confirmation provenance and attributed sightings.
+# detail/verification: original disposition and bytecode/interface/EDHM evidence notes.
+# Stock live role resolved rows keep hash_337337=-: role evidence is not a byte-exact remap.
+# The 46 pure CB/patch pairs and 22 newly unchanged hashes remain in their staged lists.
+hash_334925	hash_337337	category	stage	bytes	cb_edits	source	origin	archive_check	hits	confirmed_on	live	detail	verification
+0544F1CC95FD1F12	D1D5D30894F7C143	pending_cb1_or_patch	-	-	88	Effects2_Win64_SM50.arc	-	-	flat_projection_recipes.h (+1 tools)	-	-	-	cb1-shifted stock and ED-UP patcher pairs (36): 334925=0544F1CC95FD1F12; 337337=D1D5D30894F7C143; Edits=88; Source=Effects2_Win64_SM50.arc; Primary src/d3d11/ & tools/ hits=flat_projection_recipes.h (+1 tools)
+1989E6D3B405FDE0	85CA0AD783DA26B9	pending_cb1_or_patch	-	-	2	Effects_Win64_SM50.arc	-	-	flat_projection_recipes.h, holo_material.h, native_on_foot_f115.h (+4 src) (+15 tools)	-	-	-	cb1-shifted stock and ED-UP patcher pairs (36): 334925=1989E6D3B405FDE0; 337337=85CA0AD783DA26B9; Edits=2; Source=Effects_Win64_SM50.arc; Primary src/d3d11/ & tools/ hits=flat_projection_recipes.h, holo_material.h, native_on_foot_f115.h, srv_turret_hud_shader.h (+3 src) (+15 tools) | SRV turret literals (src/d3d11/srv_turret_math.h, 23 distinct hashes): Literal (development / PR #396 1fc26d2f)=1989E6D3B405FDE0; Build-337337 hash=85CA0AD783DA26B9; Reverse 334925=—; Edits=2 b1; Status=newly resolved (pending)
+1B285CBC9F185D4D	156D7F419561D79C	pending_cb1_or_patch	-	-	19	Effects_Win64_SM50.arc	-	-	particle_fix.cpp, particle_fix.h	-	-	-	cb1-shifted stock and ED-UP patcher pairs (36): 334925=1B285CBC9F185D4D; 337337=156D7F419561D79C; Edits=19; Source=Effects_Win64_SM50.arc; Primary src/d3d11/ & tools/ hits=particle_fix.cpp, particle_fix.h
+1DEF9D1F9183B1B8	66E61A3AF1EC2717	pending_cb1_or_patch	-	-	2	Effects_Win64_SM50.arc	-	-	ui_layer_math.h	-	-	-	cb1-shifted stock and ED-UP patcher pairs (36): 334925=1DEF9D1F9183B1B8; 337337=66E61A3AF1EC2717; Edits=2; Source=Effects_Win64_SM50.arc; Primary src/d3d11/ & tools/ hits=ui_layer_math.h
+29D8624FD690277F	BCDC9661DBA23078	pending_cb1_or_patch	-	-	88	Effects2_Win64_SM50.arc	-	-	flat_projection_recipes.h (+1 tools)	-	-	-	cb1-shifted stock and ED-UP patcher pairs (36): 334925=29D8624FD690277F; 337337=BCDC9661DBA23078; Edits=88; Source=Effects2_Win64_SM50.arc; Primary src/d3d11/ & tools/ hits=flat_projection_recipes.h (+1 tools)
+2A4B54153FBF97EE	2C7B8241A33972D4	pending_cb1_or_patch	-	-	42	Effects2_Win64_SM50.arc	-	-	cockpit_glass_core.h, cockpit_glass_probe_core.h (+1 tools)	-	-	-	cb1-shifted stock and ED-UP patcher pairs (36): 334925=2A4B54153FBF97EE; 337337=2C7B8241A33972D4; Edits=42; Source=Effects2_Win64_SM50.arc; Primary src/d3d11/ & tools/ hits=cockpit_glass_core.h, cockpit_glass_probe_core.h (+1 tools)
+3245BAA85513D01B	471CBAD0CA230874	pending_cb1_or_patch	-	-	6	Effects2_Win64_SM50.arc	-	-	cockpit_glass_core.h, cockpit_glass_probe_core.h	-	-	-	cb1-shifted stock and ED-UP patcher pairs (36): 334925=3245BAA85513D01B; 337337=471CBAD0CA230874; Edits=6; Source=Effects2_Win64_SM50.arc; Primary src/d3d11/ & tools/ hits=cockpit_glass_core.h, cockpit_glass_probe_core.h
+34A1475B2C790DFA	FBC4C231191EBE17	pending_cb1_or_patch	-	-	80	Effects_Win64_SM50.arc	-	-	concourse_cull_core.h (+1 tools)	-	-	-	cb1-shifted stock and ED-UP patcher pairs (36): 334925=34A1475B2C790DFA; 337337=FBC4C231191EBE17; Edits=80; Source=Effects_Win64_SM50.arc; Primary src/d3d11/ & tools/ hits=concourse_cull_core.h (+1 tools)
+3B4EDBBAF1BA87BF	07F627073915726F	pending_cb1_or_patch	-	-	42	Effects2_Win64_SM50.arc	-	-	cockpit_glass_core.h, cockpit_glass_probe_core.h (+1 tools)	-	-	-	cb1-shifted stock and ED-UP patcher pairs (36): 334925=3B4EDBBAF1BA87BF; 337337=07F627073915726F; Edits=42; Source=Effects2_Win64_SM50.arc; Primary src/d3d11/ & tools/ hits=cockpit_glass_core.h, cockpit_glass_probe_core.h (+1 tools)
+3EAF4DB5B3E21089	24F234D71C21AEAF	pending_cb1_or_patch	-	-	41	Effects2_Win64_SM50.arc	-	-	cockpit_glass_probe_core.h (+2 tools)	-	-	-	cb1-shifted stock and ED-UP patcher pairs (36): 334925=3EAF4DB5B3E21089; 337337=24F234D71C21AEAF; Edits=41; Source=Effects2_Win64_SM50.arc; Primary src/d3d11/ & tools/ hits=cockpit_glass_probe_core.h (+2 tools)
+42747CC92CF844C4	8BF3105E514BC612	pending_cb1_or_patch	-	-	53	Effects2_Win64_SM50.arc	-	-	cockpit_glass_core.h, cockpit_glass_probe_core.h, cockpit_glass_shader.h (+1 tools)	-	-	-	cb1-shifted stock and ED-UP patcher pairs (36): 334925=42747CC92CF844C4; 337337=8BF3105E514BC612; Edits=53; Source=Effects2_Win64_SM50.arc; Primary src/d3d11/ & tools/ hits=cockpit_glass_core.h, cockpit_glass_probe_core.h, cockpit_glass_shader.h (+1 tools)
+4BF640EED290C885	909BA27B6AED88F2	pending_cb1_or_patch	-	-	42	Effects2_Win64_SM50.arc	-	-	cockpit_glass_core.h, cockpit_glass_probe_core.h (+1 tools)	-	-	-	cb1-shifted stock and ED-UP patcher pairs (36): 334925=4BF640EED290C885; 337337=909BA27B6AED88F2; Edits=42; Source=Effects2_Win64_SM50.arc; Primary src/d3d11/ & tools/ hits=cockpit_glass_core.h, cockpit_glass_probe_core.h (+1 tools)
+51EE1F922FD220B0	598174B6C0A54038	pending_cb1_or_patch	-	-	4	Effects2_Win64_SM50.arc	-	-	engine_velocity.cpp, engine_velocity_families.h, flat_projection_recipes.h (+2 tools)	-	-	-	cb1-shifted stock and ED-UP patcher pairs (36): 334925=51EE1F922FD220B0; 337337=598174B6C0A54038; Edits=4; Source=Effects2_Win64_SM50.arc; Primary src/d3d11/ & tools/ hits=engine_velocity.cpp, engine_velocity_families.h, flat_projection_recipes.h (+2 tools)
+5DAD41AA66757CE3	D3C1A35B5A0136EA	pending_cb1_or_patch	-	-	2	Effects_Win64_SM50.arc	-	-	eye_draw_snapshot.h, galaxy_map_ui.h, srv_turret_hud_shader.h (+2 src) (+6 tools)	-	-	-	cb1-shifted stock and ED-UP patcher pairs (36): 334925=5DAD41AA66757CE3; 337337=D3C1A35B5A0136EA; Edits=2; Source=Effects_Win64_SM50.arc; Primary src/d3d11/ & tools/ hits=eye_draw_snapshot.h, galaxy_map_ui.h, srv_turret_hud_shader.h, srv_turret_math.h (+1 src) (+6 tools) | SRV turret literals (src/d3d11/srv_turret_math.h, 23 distinct hashes): Literal (development / PR #396 1fc26d2f)=5DAD41AA66757CE3; Build-337337 hash=D3C1A35B5A0136EA; Reverse 334925=—; Edits=2 b1; Status=newly resolved (pending)
+63C6E375A08C78AA	CCBB3121C0FB009E	pending_cb1_or_patch	-	-	6	Effects2_Win64_SM50.arc	-	-	cockpit_glass_core.h, cockpit_glass_probe_core.h	-	-	-	cb1-shifted stock and ED-UP patcher pairs (36): 334925=63C6E375A08C78AA; 337337=CCBB3121C0FB009E; Edits=6; Source=Effects2_Win64_SM50.arc; Primary src/d3d11/ & tools/ hits=cockpit_glass_core.h, cockpit_glass_probe_core.h
+66B08F89E4926C01	D815573FC36B1A8B	pending_cb1_or_patch	-	-	88	Effects2_Win64_SM50.arc	-	-	concourse_cull_core.h (+1 tools)	-	-	-	cb1-shifted stock and ED-UP patcher pairs (36): 334925=66B08F89E4926C01; 337337=D815573FC36B1A8B; Edits=88; Source=Effects_Win64_SM50.arc; Primary src/d3d11/ & tools/ hits=concourse_cull_core.h (+1 tools)
+66F17D60A9A835AD	D228425FB6DD4EF3	pending_cb1_or_patch	-	-	3	Effects2_Win64_SM50.arc	-	-	flat_star_glow_math.h	-	-	-	cb1-shifted stock and ED-UP patcher pairs (36): 334925=66F17D60A9A835AD; 337337=D228425FB6DD4EF3; Edits=3; Source=Effects2_Win64_SM50.arc; Primary src/d3d11/ & tools/ hits=flat_star_glow_math.h
+6855D1919FC5E0C0	3E93C4A69DE22A8D	pending_cb1_or_patch	-	-	88	Effects2_Win64_SM50.arc	-	-	flat_projection_recipes.h (+1 tools)	-	-	-	cb1-shifted stock and ED-UP patcher pairs (36): 334925=6855D1919FC5E0C0; 337337=3E93C4A69DE22A8D; Edits=88; Source=Effects2_Win64_SM50.arc; Primary src/d3d11/ & tools/ hits=flat_projection_recipes.h (+1 tools)
+6B8C26FAC5558C6C	04E1EB5F97868490	pending_cb1_or_patch	-	-	165	Effects2_Win64_SM50.arc	-	-	flat_projection_recipes.h (PR #357 0e263f04 adds 04E1 beside 6B8C; collapse on apply) (+1 tools)	-	-	-	cb1-shifted stock and ED-UP patcher pairs (36): 334925=6B8C26FAC5558C6C; 337337=04E1EB5F97868490; Edits=165; Source=Effects2_Win64_SM50.arc; Primary src/d3d11/ & tools/ hits=flat_projection_recipes.h (PR #357 0e263f04 adds 04E1 beside 6B8C; collapse on apply) (+1 tools)
+7F770D61DEA7CD30	54C6487721F96748	pending_cb1_or_patch	-	-	53	Effects2_Win64_SM50.arc	-	-	cockpit_glass_core.h, cockpit_glass_probe_core.h, cockpit_glass_shader.h (+1 tools)	-	-	-	cb1-shifted stock and ED-UP patcher pairs (36): 334925=7F770D61DEA7CD30; 337337=54C6487721F96748; Edits=53; Source=Effects2_Win64_SM50.arc; Primary src/d3d11/ & tools/ hits=cockpit_glass_core.h, cockpit_glass_probe_core.h, cockpit_glass_shader.h (+1 tools)
+818212B5F404C002	56DFF5FD25277EA9	pending_cb1_or_patch	-	-	4	Effects2_Win64_SM50.arc	-	-	flat_projection_recipes.h (+3 tools)	-	-	-	cb1-shifted stock and ED-UP patcher pairs (36): 334925=818212B5F404C002; 337337=56DFF5FD25277EA9; Edits=4; Source=Effects2_Win64_SM50.arc; Primary src/d3d11/ & tools/ hits=flat_projection_recipes.h (+3 tools)
+925ACEDA0153AA5B	F021E50C34D03EA8	pending_cb1_or_patch	-	-	2	Effects_Win64_SM50.arc	-	-	holo_material.h, ui_layer_math.h (+5 tools)	-	-	-	cb1-shifted stock and ED-UP patcher pairs (36): 334925=925ACEDA0153AA5B; 337337=F021E50C34D03EA8; Edits=2; Source=Effects_Win64_SM50.arc; Primary src/d3d11/ & tools/ hits=holo_material.h, ui_layer_math.h (+5 tools)
+9A664735737E2667	8C6E6AD86810F715	pending_cb1_or_patch	-	-	87	Effects2_Win64_SM50.arc	-	-	flat_projection_recipes.h (+1 tools)	-	-	-	cb1-shifted stock and ED-UP patcher pairs (36): 334925=9A664735737E2667; 337337=8C6E6AD86810F715; Edits=87; Source=Effects2_Win64_SM50.arc; Primary src/d3d11/ & tools/ hits=flat_projection_recipes.h (+1 tools)
+A2965EC2931A39C8	2A24AB58F7A95816	pending_cb1_or_patch	-	-	31	Effects_Win64_SM50.arc	-	-	eye_panel_snapshot.h, flat_projection_recipes.h, holo_material.h (+3 src) (+10 tools)	-	-	-	cb1-shifted stock and ED-UP patcher pairs (36): 334925=A2965EC2931A39C8; 337337=2A24AB58F7A95816; Edits=31; Source=Effects_Win64_SM50.arc; Primary src/d3d11/ & tools/ hits=eye_panel_snapshot.h, flat_projection_recipes.h, holo_material.h, srv_turret_hud_shader.h (+2 src) (+10 tools) | SRV turret literals (src/d3d11/srv_turret_math.h, 23 distinct hashes): Literal (development / PR #396 1fc26d2f)=A2965EC2931A39C8; Build-337337 hash=2A24AB58F7A95816; Reverse 334925=—; Edits=31 b1; Status=newly resolved (pending)
+AFED1D4B087E18A9	5D76F1D90E099318	pending_cb1_or_patch	-	-	88	Effects2_Win64_SM50.arc	-	-	concourse_cull_core.h, flat_projection_recipes.h (+1 tools)	-	-	-	cb1-shifted stock and ED-UP patcher pairs (36): 334925=AFED1D4B087E18A9; 337337=5D76F1D90E099318; Edits=88; Source=Effects2_Win64_SM50.arc; Primary src/d3d11/ & tools/ hits=concourse_cull_core.h, flat_projection_recipes.h (+1 tools)
+B7413239ADAFF32A	053081A03F068DD9	pending_cb1_or_patch	-	-	11	Effects2_Win64_SM50.arc	-	-	flat_star_glow_math.h	-	-	-	cb1-shifted stock and ED-UP patcher pairs (36): 334925=B7413239ADAFF32A; 337337=053081A03F068DD9; Edits=11; Source=Effects2_Win64_SM50.arc; Primary src/d3d11/ & tools/ hits=flat_star_glow_math.h
+B75A6FF2CA9FA5D6	DBF16A9F9B1E37C7	pending_cb1_or_patch	-	-	7	Effects_Win64_SM50.arc	-	-	flat_projection_recipes.h, flat_runtime.cpp (+1 tools)	-	-	-	cb1-shifted stock and ED-UP patcher pairs (36): 334925=B75A6FF2CA9FA5D6; 337337=DBF16A9F9B1E37C7; Edits=7; Source=Effects_Win64_SM50.arc; Primary src/d3d11/ & tools/ hits=flat_projection_recipes.h, flat_runtime.cpp (+1 tools)
+BCF75CEA37060EAE	D04BB7D212805D01	pending_cb1_or_patch	-	-	4	ED-UP engineVelocityPatchPs	-	-	engine_velocity.cpp, engine_velocity_families.h (+1 tools)	-	-	-	cb1-shifted stock and ED-UP patcher pairs (36): 334925=BCF75CEA37060EAE; 337337=D04BB7D212805D01; Edits=4; Source=ED-UP engineVelocityPatchPs on 598174B6C0A54038 + 6879A569958A0AB7; Primary src/d3d11/ & tools/ hits=engine_velocity.cpp, engine_velocity_families.h (+1 tools)
+BD43EB1E0AAEFC7A	9B6B586E561C3475	pending_cb1_or_patch	-	-	4	Effects_Win64_SM50.arc	-	-	flat_forward_light.h (+1 tools)	-	-	-	cb1-shifted stock and ED-UP patcher pairs (36): 334925=BD43EB1E0AAEFC7A; 337337=9B6B586E561C3475; Edits=4; Source=Effects_Win64_SM50.arc; Primary src/d3d11/ & tools/ hits=flat_forward_light.h (+1 tools)
+C8FBD8A982C0729C	26A5403C87B54344	pending_cb1_or_patch	-	-	7	Effects2_Win64_SM50.arc	-	-	flat_projection_recipes.h (+2 tools)	-	-	-	cb1-shifted stock and ED-UP patcher pairs (36): 334925=C8FBD8A982C0729C; 337337=26A5403C87B54344; Edits=7; Source=Effects2_Win64_SM50.arc; Primary src/d3d11/ & tools/ hits=flat_projection_recipes.h (+2 tools)
+CAB49794BB439D03	7AB21760DAE294AB	pending_cb1_or_patch	-	-	88	Effects2_Win64_SM50.arc	-	-	flat_projection_recipes.h, flat_runtime.cpp (+1 tools)	-	-	-	cb1-shifted stock and ED-UP patcher pairs (36): 334925=CAB49794BB439D03; 337337=7AB21760DAE294AB; Edits=88; Source=Effects2_Win64_SM50.arc; Primary src/d3d11/ & tools/ hits=flat_projection_recipes.h, flat_runtime.cpp (+1 tools)
+CC4E0188DB8E7300	443D5EDF13279AA7	pending_cb1_or_patch	-	-	88	Effects2_Win64_SM50.arc	-	-	concourse_cull_core.h	-	-	-	cb1-shifted stock and ED-UP patcher pairs (36): 334925=CC4E0188DB8E7300; 337337=443D5EDF13279AA7; Edits=88; Source=Effects2_Win64_SM50.arc; Primary src/d3d11/ & tools/ hits=concourse_cull_core.h
+D0B9213C1F248335	5DFD210DE37D3310	pending_cb1_or_patch	-	-	88	Effects2_Win64_SM50.arc	-	-	flat_projection_recipes.h (+3 tools)	-	-	-	cb1-shifted stock and ED-UP patcher pairs (36): 334925=D0B9213C1F248335; 337337=5DFD210DE37D3310; Edits=88; Source=Effects2_Win64_SM50.arc; Primary src/d3d11/ & tools/ hits=flat_projection_recipes.h (+3 tools)
+EAB8A1C95A13FFBE	4BFF67D4B566EE0C	pending_cb1_or_patch	-	-	31	Effects_Win64_SM50.arc	-	-	flat_projection_recipes.h, holo_material.h, srv_turret_hud_shader.h (+2 src) (+15 tools)	-	-	-	cb1-shifted stock and ED-UP patcher pairs (36): 334925=EAB8A1C95A13FFBE; 337337=4BFF67D4B566EE0C; Edits=31; Source=Effects_Win64_SM50.arc; Primary src/d3d11/ & tools/ hits=flat_projection_recipes.h, holo_material.h, srv_turret_hud_shader.h, srv_turret_math.h (+1 src) (+15 tools) | SRV turret literals (src/d3d11/srv_turret_math.h, 23 distinct hashes): Literal (development / PR #396 1fc26d2f)=EAB8A1C95A13FFBE; Build-337337 hash=4BFF67D4B566EE0C; Reverse 334925=—; Edits=31 b1; Status=newly resolved (pending)
+F7AF326DCBE36AE9	063437213420E7C2	pending_cb1_or_patch	-	-	12	Effects_Win64_SM50.arc	-	-	flat_star_glow_math.h	-	-	-	cb1-shifted stock and ED-UP patcher pairs (36): 334925=F7AF326DCBE36AE9; 337337=063437213420E7C2; Edits=12; Source=Effects_Win64_SM50.arc; Primary src/d3d11/ & tools/ hits=flat_star_glow_math.h
+F90EA0D834A8B44E	D05331492B9D936E	pending_cb1_or_patch	-	-	42	Effects2_Win64_SM50.arc	-	-	cockpit_glass_core.h, cockpit_glass_probe_core.h (+1 tools)	-	-	-	cb1-shifted stock and ED-UP patcher pairs (36): 334925=F90EA0D834A8B44E; 337337=D05331492B9D936E; Edits=42; Source=Effects2_Win64_SM50.arc; Primary src/d3d11/ & tools/ hits=cockpit_glass_core.h, cockpit_glass_probe_core.h (+1 tools)
+0C8FCDB6A3BECCE6	49BD3C06FF10CF20	pending_cb2	-	-	8	Effects2_Win64_SM50.arc	-	-	flat_projection_recipes.h (+3 tools)	-	-	-	cb2-shifted stock radar pairs (10, all in Effects2_Win64_SM50.arc): 334925=0C8FCDB6A3BECCE6; 337337=49BD3C06FF10CF20; Stage=PS; cb2 edits=8; cb2 layout delta & notes=decl 14->13, row -1 + tail +1 scalar (3dm=a555a6cdc80553e3); Primary src/d3d11/ & tools/ hits=flat_projection_recipes.h (+3 tools)
+1E1C49DC51C0E509	17CAE5374E4920D6	pending_cb2	-	-	6	Effects2_Win64_SM50.arc	-	-	flat_projection_recipes.h, srv_turret_hud_shader.h, srv_turret_math.h (+6 tools)	-	-	-	cb2-shifted stock radar pairs (10, all in Effects2_Win64_SM50.arc): 334925=1E1C49DC51C0E509; 337337=17CAE5374E4920D6; Stage=PS; cb2 edits=6; cb2 layout delta & notes=decl 13->14, tail +1 scalar (3dm=b1f29dc866cb17fa); Primary src/d3d11/ & tools/ hits=flat_projection_recipes.h, srv_turret_hud_shader.h, srv_turret_math.h (+6 tools) | SRV turret literals (src/d3d11/srv_turret_math.h, 23 distinct hashes): Literal (development / PR #396 1fc26d2f)=1E1C49DC51C0E509; Build-337337 hash=17CAE5374E4920D6; Reverse 334925=—; Edits=6 b2; Status=newly resolved (pending, cb2)
+24214E7C45496BE0	1EEA0A40E001BB7A	pending_cb2	-	-	17	Effects2_Win64_SM50.arc	-	-	flat_projection_recipes.h (also ForwardColumns 8 -> 7) (+3 tools)	-	-	-	cb2-shifted stock radar pairs (10, all in Effects2_Win64_SM50.arc): 334925=24214E7C45496BE0; 337337=1EEA0A40E001BB7A; Stage=VS; cb2 edits=17; cb2 layout delta & notes=decl 13->12, cb2[2].xy->cb2[1].zw, ForwardColumns 8 -> 7; Primary src/d3d11/ & tools/ hits=flat_projection_recipes.h (+3 tools)
+3AD8AABF289A1D8E	58EB965B872A735B	pending_cb2	-	-	6	Effects2_Win64_SM50.arc	-	-	flat_projection_recipes.h (+4 tools)	-	-	-	cb2-shifted stock radar pairs (10, all in Effects2_Win64_SM50.arc): 334925=3AD8AABF289A1D8E; 337337=58EB965B872A735B; Stage=PS; cb2 edits=6; cb2 layout delta & notes=cb2[2].w->cb2[2].x + tail +1 scalar (3dm=97e6b9ff825cb157); Primary src/d3d11/ & tools/ hits=flat_projection_recipes.h (+4 tools)
+3B3433E4FEBBC37B	1DDF92CA04191F82	pending_cb2	-	-	5	Effects2_Win64_SM50.arc	-	-	flat_projection_recipes.h, srv_turret_hud_shader.h, srv_turret_math.h (+4 tools)	-	-	-	cb2-shifted stock radar pairs (10, all in Effects2_Win64_SM50.arc): 334925=3B3433E4FEBBC37B; 337337=1DDF92CA04191F82; Stage=PS; cb2 edits=5; cb2 layout delta & notes=Tail +1 scalar (3dm=5d106a121c0a90bc); Primary src/d3d11/ & tools/ hits=flat_projection_recipes.h, srv_turret_hud_shader.h, srv_turret_math.h (+4 tools) | SRV turret literals (src/d3d11/srv_turret_math.h, 23 distinct hashes): Literal (development / PR #396 1fc26d2f)=3B3433E4FEBBC37B; Build-337337 hash=1DDF92CA04191F82; Reverse 334925=—; Edits=5 b2; Status=newly resolved (pending, cb2)
+44DDCDEBAEA137D8	363A5DBB96D238A9	pending_cb2	-	-	4	Effects2_Win64_SM50.arc	-	-	srv_turret_hud_shader.h, srv_turret_math.h (+1 tools)	-	-	-	cb2-shifted stock radar pairs (10, all in Effects2_Win64_SM50.arc): 334925=44DDCDEBAEA137D8; 337337=363A5DBB96D238A9; Stage=VS; cb2 edits=4; cb2 layout delta & notes=cb2[2].xy->cb2[1].zw, cb2[2].w->cb2[2].x (SRV Turret D VS); Primary src/d3d11/ & tools/ hits=srv_turret_hud_shader.h, srv_turret_math.h (+1 tools) | SRV turret literals (src/d3d11/srv_turret_math.h, 23 distinct hashes): Literal (development / PR #396 1fc26d2f)=44DDCDEBAEA137D8; Build-337337 hash=363A5DBB96D238A9; Reverse 334925=—; Edits=4 b2; Status=newly resolved (pending, cb2)
+65861AC394D51526	C35DCD932351F64F	pending_cb2	-	-	1	Effects2_Win64_SM50.arc	-	-	flat_projection_recipes.h, srv_turret_hud_shader.h, srv_turret_math.h (+6 tools)	-	-	-	cb2-shifted stock radar pairs (10, all in Effects2_Win64_SM50.arc): 334925=65861AC394D51526; 337337=C35DCD932351F64F; Stage=PS; cb2 edits=1; cb2 layout delta & notes=Tail +1 scalar (3dm=2b803276d219086b); Primary src/d3d11/ & tools/ hits=flat_projection_recipes.h, srv_turret_hud_shader.h, srv_turret_math.h (+6 tools) | SRV turret literals (src/d3d11/srv_turret_math.h, 23 distinct hashes): Literal (development / PR #396 1fc26d2f)=65861AC394D51526; Build-337337 hash=C35DCD932351F64F; Reverse 334925=—; Edits=1 b2; Status=newly resolved (pending, cb2)
+9B34C331902DC1ED	8D82BA2B60F10B95	pending_cb2	-	-	3	Effects2_Win64_SM50.arc	-	-	flat_projection_recipes.h, holo_families.h, srv_turret_hud_shader.h, srv_turret_math.h (+6 tools)	-	-	-	cb2-shifted stock radar pairs (10, all in Effects2_Win64_SM50.arc): 334925=9B34C331902DC1ED; 337337=8D82BA2B60F10B95; Stage=VS; cb2 edits=3; cb2 layout delta & notes=cb2[3].w->cb2[3].z (ForwardColumns 8 unchanged); Primary src/d3d11/ & tools/ hits=flat_projection_recipes.h, holo_families.h, srv_turret_hud_shader.h, srv_turret_math.h (+6 tools) | SRV turret literals (src/d3d11/srv_turret_math.h, 23 distinct hashes): Literal (development / PR #396 1fc26d2f)=9B34C331902DC1ED; Build-337337 hash=8D82BA2B60F10B95; Reverse 334925=—; Edits=3 b2; Status=newly resolved (pending, cb2)
+A2C2D5510BF1926D	BF08C0104A38A843	pending_cb2	-	-	4	Effects2_Win64_SM50.arc	-	-	flat_projection_recipes.h, holo_families.h (+5 tools)	-	-	-	cb2-shifted stock radar pairs (10, all in Effects2_Win64_SM50.arc): 334925=A2C2D5510BF1926D; 337337=BF08C0104A38A843; Stage=VS; cb2 edits=4; cb2 layout delta & notes=cb2[2].xy->cb2[1].zw, cb2[2].w->cb2[2].x (ForwardColumns 7 unchanged); Primary src/d3d11/ & tools/ hits=flat_projection_recipes.h, holo_families.h (+5 tools)
+F321711CF47EB970	93834CF07473437C	pending_cb2	-	-	5	Effects2_Win64_SM50.arc	-	-	flat_projection_recipes.h (+5 tools)	-	-	-	cb2-shifted stock radar pairs (10, all in Effects2_Win64_SM50.arc): 334925=F321711CF47EB970; 337337=93834CF07473437C; Stage=PS; cb2 edits=5; cb2 layout delta & notes=Tail +1 scalar (3dm=d5838a28179d8e0d); Primary src/d3d11/ & tools/ hits=flat_projection_recipes.h (+5 tools)
+DF3503CD07F9B10C	2A6B42C61152A2B2	pending_interface_rewrite	-	-	Interface rewrite (+RADAR_LOCALKEY_COLOUR, v1.x->v1.w; ForwardColumns 6 unchanged)	Effects2_Win64_SM50.arc	-	-	flat_projection_recipes.h, holo_families.h, srv_turret_hud_shader.h, srv_turret_math.h (+10 tools)	-	-	-	Proven stock interface rewrite (1, apply together with live PS companion): 334925=DF3503CD07F9B10C; 337337=2A6B42C61152A2B2; Stage=VS; Source=Effects2_Win64_SM50.arc; Interface delta & code impact=Adds __USER_RADAR_LOCALKEY_COLOUR (o0.xyz), renumbers TEXCOORD o0->o1 and SV_POSITION o1->o2, moves distance input v1.x->v1.w; keeps CB2[10] and ForwardColumns, 6. Follow-up: update holo_families.h:37 and flat_projection_recipes.h:91 for both reported live PS roles (109EC520C264F17A SRV disc, 476BFE0758D13373 ship star stalk); update srv_turret_math.h:223 and srv_turret_hud_shader.h signature C together for the SRV pair only. See the F6 report below. | SRV turret literals (src/d3d11/srv_turret_math.h, 23 distinct hashes): Literal (development / PR #396 1fc26d2f)=DF3503CD07F9B10C; Build-337337 hash=2A6B42C61152A2B2; Reverse 334925=DF3503CD07F9B10C; Edits=rewrite; Status=proven interface rewrite (adds RADAR_LOCALKEY_COLOUR output; apply with live PS companion & signature C update)
+057F8E2778A5AAED	BDA252C98F57C13C	mapped_pr396	-	-	205	-	dump334925	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+16940F576006BE65	CE275087FB9FAA53	mapped_pr396	-	-	4	-	dump334925	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+1AE6AB9A94C0456E	4757660E153ACDE9	mapped_pr396	-	-	92	-	dump334925	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+2C3CB8F06C1CA6BC	5F46DE35B4E97DD1	mapped_pr396	-	-	205	-	dump334925	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+3B0B38CD96F53BC1	A51D9F0C69EEEBCF	mapped_pr396	-	-	80	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+43E5E6EB67AC751B	E36CA776858F585D	mapped_pr396	-	-	8	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+71DD9863DCFC0986	753E92EE407A5E9A	mapped_pr396	-	-	8	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+7AA0441EE0E88667	98B178C1002F5CBC	mapped_pr396	-	-	165	-	dump334925	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+98337732C955AD01	95FB5584E10F396B	mapped_pr396	-	-	87	-	dump334925	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+988711D4745DC5C7	36534E1FE44A2373	mapped_pr396	-	-	92	-	dump334925	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+CB53257EFE8B1696	1DDFB30B70E72A50	mapped_pr396	-	-	2 b1 + 6 b2	-	arc337337	Verified (Effects2_Win64_SM50.arc, fixed in 1fc26d2f)	-	-	-	-	Cross-check of already-mapped hashes (development, including PR #396 1fc26d2f): 334925=CB53257EFE8B1696; 337337=1DDFB30B70E72A50; Origin in shader_map.txt=arc337337; Provenance=Effects2_Win64_SM50.arc cb1+cb2 shift (2 cb1 + 6 cb2 edits; fixed in PR #396 1fc26d2f) | SRV turret literals (src/d3d11/srv_turret_math.h, 23 distinct hashes): Literal (development / PR #396 1fc26d2f)=1DDFB30B70E72A50; Build-337337 hash=1DDFB30B70E72A50; Reverse 334925=CB53257EFE8B1696; Edits=2 b1 + 6 b2; Status=remapped & verified in PR #396 1fc26d2f
+EEAAC839A9F09448	8E88218C7D01FB3A	mapped_pr396	-	-	13	-	dump334925	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+F786D34B5E118D5E	74FE3DE912E6354D	mapped_pr396	-	-	24	-	dump334925	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+4535ED6B17D6E4E7	EEE377DE046FCC5F	trace_only	-	-	2	Effects_Win64_SM50.arc	-	-	2 unsupported events (1 file)	-	-	-	Trace-only cb1 remaps and external live corroboration (7 pairs): Before (334925)=4535ED6B17D6E4E7; After (337337)=EEE377DE046FCC5F; b1 edits=2; Source=Effects_Win64_SM50.arc; Saved trace events (tools/flat_temporal_test/traces/)=2 unsupported events (1 file)
+6C416587F7C22B97	555B4FBC12BDF3CB	trace_only	-	-	2	Effects2_Win64_SM50.arc	-	-	62 unsupported events (11 files)	-	-	-	Trace-only cb1 remaps and external live corroboration (7 pairs): Before (334925)=6C416587F7C22B97; After (337337)=555B4FBC12BDF3CB; b1 edits=2; Source=Effects2_Win64_SM50.arc; Saved trace events (tools/flat_temporal_test/traces/)=62 unsupported events (11 files)
+A122B5117FEDDEBE	E10AC234042E303A	trace_only	-	-	4	Effects2_Win64_SM50.arc	-	-	53 unsupported events (1 file)	-	-	-	Trace-only cb1 remaps and external live corroboration (7 pairs): Before (334925)=A122B5117FEDDEBE; After (337337)=E10AC234042E303A; b1 edits=4; Source=Effects2_Win64_SM50.arc; Saved trace events (tools/flat_temporal_test/traces/)=53 unsupported events (1 file)
+BBCE5387EBD6D8B1	B7134EBEFCBDC1DD	trace_only	-	-	4	Effects2_Win64_SM50.arc	-	-	28 unsupported events (4 files)	-	-	-	Trace-only cb1 remaps and external live corroboration (7 pairs): Before (334925)=BBCE5387EBD6D8B1; After (337337)=B7134EBEFCBDC1DD; b1 edits=4; Source=Effects2_Win64_SM50.arc; Saved trace events (tools/flat_temporal_test/traces/)=28 unsupported events (4 files)
+CCE27E3C3850984F	99292F464D9D12AE	trace_only	-	-	4	Effects2_Win64_SM50.arc	-	-	16 unsupported events (4 files)	-	-	-	Trace-only cb1 remaps and external live corroboration (7 pairs): Before (334925)=CCE27E3C3850984F; After (337337)=99292F464D9D12AE; b1 edits=4; Source=Effects2_Win64_SM50.arc; Saved trace events (tools/flat_temporal_test/traces/)=16 unsupported events (4 files)
+E1C6F68FB5CA11A9	F11C368ECCDBB9D8	trace_only	-	-	4	Effects2_Win64_SM50.arc	-	-	8 unsupported events (4 files)	-	-	-	Trace-only cb1 remaps and external live corroboration (7 pairs): Before (334925)=E1C6F68FB5CA11A9; After (337337)=F11C368ECCDBB9D8; b1 edits=4; Source=Effects2_Win64_SM50.arc; Saved trace events (tools/flat_temporal_test/traces/)=8 unsupported events (4 files)
+F694F4DF8F988FAF	4C33A49811CA08C6	trace_only	-	-	4	Effects2_Win64_SM50.arc	-	-	5 unsupported events (1 file)	-	-	-	Trace-only cb1 remaps and external live corroboration (7 pairs): Before (334925)=F694F4DF8F988FAF; After (337337)=4C33A49811CA08C6; b1 edits=4; Source=Effects2_Win64_SM50.arc; Saved trace events (tools/flat_temporal_test/traces/)=5 unsupported events (1 file)
+07B3F82100F29401	07B3F82100F29401	unchanged_new	-	-	0	EliteDangerous64.exe	-	-	flat_runtime.cpp, flat_runtime_model.h (+2 tools)	-	-	-	Newly confirmed-unchanged hashes (22, pending confirmation): Hash (unchanged on 337337)=07B3F82100F29401; Source=EliteDangerous64.exe; Primary src/d3d11/ & tools/ hits=flat_runtime.cpp, flat_runtime_model.h (+2 tools)
+143AAE0597E2F7BF	143AAE0597E2F7BF	unchanged_new	-	-	0	EliteDangerous64.exe	-	-	vr_hud_glow_math.h, vr_star_glow_math.h (+9 tools)	-	-	-	Newly confirmed-unchanged hashes (22, pending confirmation): Hash (unchanged on 337337)=143AAE0597E2F7BF; Source=EliteDangerous64.exe; Primary src/d3d11/ & tools/ hits=vr_hud_glow_math.h, vr_star_glow_math.h (+9 tools)
+219323C8C025AD94	219323C8C025AD94	unchanged_new	-	-	0	Effects_Win64_SM50.arc	-	-	ui_layer_math.h (+1 tools)	-	-	-	Newly confirmed-unchanged hashes (22, pending confirmation): Hash (unchanged on 337337)=219323C8C025AD94; Source=Effects_Win64_SM50.arc; Primary src/d3d11/ & tools/ hits=ui_layer_math.h (+1 tools)
+25D5F73A4616093B	25D5F73A4616093B	unchanged_new	-	-	0	Effects_Win64_SM50.arc	-	-	concourse_cull_core.h, eye_draw_snapshot.h (+4 tools)	-	-	-	Newly confirmed-unchanged hashes (22, pending confirmation): Hash (unchanged on 337337)=25D5F73A4616093B; Source=Effects_Win64_SM50.arc; Primary src/d3d11/ & tools/ hits=concourse_cull_core.h, eye_draw_snapshot.h (+4 tools)
+2D8263CC54D55398	2D8263CC54D55398	unchanged_new	-	-	0	Effects_Win64_SM50.arc	-	-	flat_projection_recipes.h (+1 tools)	-	-	-	Newly confirmed-unchanged hashes (22, pending confirmation): Hash (unchanged on 337337)=2D8263CC54D55398; Source=Effects_Win64_SM50.arc; Primary src/d3d11/ & tools/ hits=flat_projection_recipes.h (+1 tools)
+3D8442D2FC1DCADD	3D8442D2FC1DCADD	unchanged_new	-	-	0	EliteDangerous64.exe	-	-	concourse_cull_core.h, flat_projection_recipes.h (+1 tools)	-	-	-	Newly confirmed-unchanged hashes (22, pending confirmation): Hash (unchanged on 337337)=3D8442D2FC1DCADD; Source=EliteDangerous64.exe; Primary src/d3d11/ & tools/ hits=concourse_cull_core.h, flat_projection_recipes.h (+1 tools)
+62FB9466E5F672F3	62FB9466E5F672F3	unchanged_new	-	-	0	EDHM v22.02 1a696e8bae6eec02-ps.txt	-	-	flat_projection_recipes.h	-	-	-	Newly confirmed-unchanged hashes (22, pending confirmation): Hash (unchanged on 337337)=62FB9466E5F672F3; Source=EDHM v22.02 1a696e8bae6eec02-ps.txt (stock 63ABD86359B57D01, 0 edits; v22.04 is 5F26E558A7CA0C50); Primary src/d3d11/ & tools/ hits=flat_projection_recipes.h
+70E6FCA6CF692D2A	70E6FCA6CF692D2A	unchanged_new	-	-	0	EliteDangerous64.exe	-	-	concourse_cull_core.h, flat_projection_recipes.h (+1 tools)	-	-	-	Newly confirmed-unchanged hashes (22, pending confirmation): Hash (unchanged on 337337)=70E6FCA6CF692D2A; Source=EliteDangerous64.exe; Primary src/d3d11/ & tools/ hits=concourse_cull_core.h, flat_projection_recipes.h (+1 tools)
+738A98ED038E58B7	738A98ED038E58B7	unchanged_new	-	-	0	Effects_Win64_SM50.arc	-	-	holo_material.h (+5 tools)	-	-	-	Newly confirmed-unchanged hashes (22, pending confirmation): Hash (unchanged on 337337)=738A98ED038E58B7; Source=Effects_Win64_SM50.arc; Primary src/d3d11/ & tools/ hits=holo_material.h (+5 tools)
+7F894EB5B6BA82A1	7F894EB5B6BA82A1	unchanged_new	-	-	0	EDHM 9129cec0b67ffecf-vs.txt	-	-	eye_draw_snapshot.h	-	-	-	Newly confirmed-unchanged hashes (22, pending confirmation): Hash (unchanged on 337337)=7F894EB5B6BA82A1; Source=EDHM 9129cec0b67ffecf-vs.txt (stock E904D334BC8B11EA, 0 edits); Primary src/d3d11/ & tools/ hits=eye_draw_snapshot.h
+89B662E266E5D73E	89B662E266E5D73E	unchanged_new	-	-	0	Effects_Win64_SM50.arc	-	-	concourse_cull_core.h, flat_projection_recipes.h (+2 tools)	-	-	-	Newly confirmed-unchanged hashes (22, pending confirmation): Hash (unchanged on 337337)=89B662E266E5D73E; Source=Effects_Win64_SM50.arc; Primary src/d3d11/ & tools/ hits=concourse_cull_core.h, flat_projection_recipes.h (+2 tools)
+9107E72CB016CC02	9107E72CB016CC02	unchanged_new	-	-	0	Effects_Win64_SM50.arc	-	-	scrim_fix.cpp, scrim_fix.h, srv_turret_hud_shader.h (+3 src) (+3 tools)	-	-	-	Newly confirmed-unchanged hashes (22, pending confirmation): Hash (unchanged on 337337)=9107E72CB016CC02; Source=Effects_Win64_SM50.arc; Primary src/d3d11/ & tools/ hits=scrim_fix.cpp, scrim_fix.h, srv_turret_hud_shader.h, srv_turret_math.h (+2 src) (+3 tools)
+952BBB182CE12A51	952BBB182CE12A51	unchanged_new	-	-	0	Effects_Win64_SM50.arc	-	-	flat_star_glow_math.h	-	-	-	Newly confirmed-unchanged hashes (22, pending confirmation): Hash (unchanged on 337337)=952BBB182CE12A51; Source=Effects_Win64_SM50.arc; Primary src/d3d11/ & tools/ hits=flat_star_glow_math.h
+99C21CEB7A699821	99C21CEB7A699821	unchanged_new	-	-	0	EliteDangerous64.exe	-	-	eye_tonemap_snapshot.h, tonemap_admit.h (+6 tools)	-	-	-	Newly confirmed-unchanged hashes (22, pending confirmation): Hash (unchanged on 337337)=99C21CEB7A699821; Source=EliteDangerous64.exe; Primary src/d3d11/ & tools/ hits=eye_tonemap_snapshot.h, tonemap_admit.h (+6 tools)
+B1CA8D8EEF7C886D	B1CA8D8EEF7C886D	unchanged_new	-	-	0	EDHM 35ba0b484a75eb96-ps.txt	-	-	flat_projection_recipes.h	-	-	-	Newly confirmed-unchanged hashes (22, pending confirmation): Hash (unchanged on 337337)=B1CA8D8EEF7C886D; Source=EDHM 35ba0b484a75eb96-ps.txt (stock 8DEF46452FA459F5, 0 edits); Primary src/d3d11/ & tools/ hits=flat_projection_recipes.h
+B4786E0A0B199285	B4786E0A0B199285	unchanged_new	-	-	0	Effects_Win64_SM50.arc	-	-	holo_material.h, srv_turret_hud_shader.h, srv_turret_math.h (+1 src) (+1 tools)	-	-	-	Newly confirmed-unchanged hashes (22, pending confirmation): Hash (unchanged on 337337)=B4786E0A0B199285; Source=Effects_Win64_SM50.arc; Primary src/d3d11/ & tools/ hits=holo_material.h, srv_turret_hud_shader.h, srv_turret_math.h, vscreen.cpp (+1 tools) | SRV turret literals (src/d3d11/srv_turret_math.h, 23 distinct hashes): Literal (development / PR #396 1fc26d2f)=B4786E0A0B199285; Build-337337 hash=B4786E0A0B199285; Reverse 334925=B4786E0A0B199285; Edits=0; Status=confirmed unchanged
+BD0FEB3276C8B2D7	BD0FEB3276C8B2D7	unchanged_new	-	-	0	EDHM 91badcb77f115370-ps.txt	-	-	ui_layer_math.h	-	-	-	Newly confirmed-unchanged hashes (22, pending confirmation): Hash (unchanged on 337337)=BD0FEB3276C8B2D7; Source=EDHM 91badcb77f115370-ps.txt (stock 964221955A9E77E7, 0 edits); Primary src/d3d11/ & tools/ hits=ui_layer_math.h
+BF2302BCC7B434DB	BF2302BCC7B434DB	unchanged_new	-	-	0	EliteDangerous64.exe	-	-	flat_dof_blur_math.h, flat_runtime.cpp, flat_runtime_model.h (+3 tools)	-	-	-	Newly confirmed-unchanged hashes (22, pending confirmation): Hash (unchanged on 337337)=BF2302BCC7B434DB; Source=EliteDangerous64.exe; Primary src/d3d11/ & tools/ hits=flat_dof_blur_math.h, flat_runtime.cpp, flat_runtime_model.h (+3 tools)
+C67370DE72E4422C	C67370DE72E4422C	unchanged_new	-	-	0	EDHM 3c368da8a7c2c1cb-ps.txt	-	-	flat_projection_recipes.h	-	-	-	Newly confirmed-unchanged hashes (22, pending confirmation): Hash (unchanged on 337337)=C67370DE72E4422C; Source=EDHM 3c368da8a7c2c1cb-ps.txt (stock 869FFF43E875906E, 0 edits); Primary src/d3d11/ & tools/ hits=flat_projection_recipes.h
+CB7AF179DF4E6A60	CB7AF179DF4E6A60	unchanged_new	-	-	0	EDHM 2e754bfb531333cf-ps.txt	-	-	flat_projection_recipes.h	-	-	-	Newly confirmed-unchanged hashes (22, pending confirmation): Hash (unchanged on 337337)=CB7AF179DF4E6A60; Source=EDHM 2e754bfb531333cf-ps.txt (stock DBF1725726018F52, 0 edits); Primary src/d3d11/ & tools/ hits=flat_projection_recipes.h
+EAA5F18F10533BD1	EAA5F18F10533BD1	unchanged_new	-	-	0	EDHM v22.02 380822531cf1f3d4-ps.txt	-	-	flat_mono_frame.h	-	-	-	Newly confirmed-unchanged hashes (22, pending confirmation): Hash (unchanged on 337337)=EAA5F18F10533BD1; Source=EDHM v22.02 380822531cf1f3d4-ps.txt (stock E8948389387DA083, 0 edits; v22.04 is 924FD06723B7FAB8); Primary src/d3d11/ & tools/ hits=flat_mono_frame.h
+F2F872B191F656D5	F2F872B191F656D5	unchanged_new	-	-	0	Effects_Win64_SM50.arc	-	-	ui_depth.cpp, ui_layer_math.h (+1 tools)	-	-	-	Newly confirmed-unchanged hashes (22, pending confirmation): Hash (unchanged on 337337)=F2F872B191F656D5; Source=Effects_Win64_SM50.arc; Primary src/d3d11/ & tools/ hits=ui_depth.cpp, ui_layer_math.h (+1 tools)
+015EF9349EC097E8	015EF9349EC097E8	unchanged_existing	PS	2036	-	Effects_Win64_SM50.arc	-	-	flat_runtime.cpp, motion_vs.h, ui_depth.cpp (+1 src)	PR #396 (1fc26d2f)	EDBF live	-	-
+0357BBB2DEE43C1F	0357BBB2DEE43C1F	unchanged_existing	VS	936	-	EliteDangerous64.exe	-	-	eye_draw_snapshot.h, flat_projection_recipes.h, gpu_pass_profile.cpp (+5 tools)	development + fixture	—	-	-
+06332CA168B6DA63	06332CA168B6DA63	unchanged_existing	PS	3156	-	Effects_Win64_SM50.arc	-	-	concourse_cull_core.h, flat_projection_recipes.h (+5 tools)	development + fixture	EDBF live	-	-
+074CB657FDBD43E6	074CB657FDBD43E6	unchanged_existing	CS	22868	-	EliteDangerous64.exe	-	-	flat_compute_model.h	development	—	-	-
+095030F27D2C362A	095030F27D2C362A	unchanged_existing	PS	1004	-	Effects_Win64_SM50.arc	-	-	concourse_cull_core.h, flat_projection_recipes.h, supercruise_lines.h (+3 tools)	development	EDBF live	-	-
+098C0764D28FC42C	098C0764D28FC42C	unchanged_existing	PS	424	-	Effects_Win64_SM50.arc	-	-	concourse_cull_core.h, flat_projection_recipes.h	development	—	-	-
+0A80DFD89B15A05B	0A80DFD89B15A05B	unchanged_existing	PS	1772	-	Effects_Win64_SM50.arc	-	-	concourse_cull_core.h, flat_projection_recipes.h	development	—	-	-
+0EE43D81E394E70C	0EE43D81E394E70C	unchanged_existing	VS	420	-	Effects_Win64_SM50.arc	-	-	eye_draw_snapshot.h, flat_inert_pairs.h, flat_projection_recipes.h (+1 src) (+4 tools)	development	—	-	-
+1012E00B3CB44469	1012E00B3CB44469	unchanged_existing	VS	1716	-	EliteDangerous64.exe	-	-	gui_draw_snapshot.h, ui_depth.cpp, ui_layer_math.h	development	—	-	-
+130FC0A72CE36CDB	130FC0A72CE36CDB	unchanged_existing	PS	476	-	Effects2_Win64_SM50.arc	-	-	flat_projection_recipes.h	development	—	-	-
+147E748F4CD3AE9A	147E748F4CD3AE9A	unchanged_existing	PS	4192	-	Effects_Win64_SM50.arc	-	-	eye_draw_snapshot.h, flat_runtime.cpp, flat_shader_capture.h (+2 src)	development	EDBF live	-	-
+1A53D2791C12CE92	1A53D2791C12CE92	unchanged_existing	PS	9672	-	EliteDangerous64.exe	-	-	flat_forward_light_runtime.inl, flat_projection_recipes.h	development	—	-	-
+1F17BF54DB6EE407	1F17BF54DB6EE407	unchanged_existing	VS	3096	-	Effects_Win64_SM50.arc	-	-	eye_draw_snapshot.h, flat_projection_recipes.h, weapons_fire.h (+4 tools)	development + fixture	—	-	-
+1F3AD1584D7FA3C8	1F3AD1584D7FA3C8	unchanged_existing	VS	1336	-	Effects_Win64_SM50.arc	-	-	concourse_cull_core.h, eye_draw_snapshot.h, flat_projection_recipes.h (+2 src)	development	—	-	-
+1F64463B15189104	1F64463B15189104	unchanged_existing	PS	5832	-	EliteDangerous64.exe	-	-	concourse_cull_core.h, flat_projection_recipes.h, flat_runtime.cpp	development	—	-	-
+20F383BBAC05C031	20F383BBAC05C031	unchanged_existing	VS	332	-	EliteDangerous64.exe	-	-	flat_mono_frame.h, flat_runtime.cpp, flat_runtime_model.h (+4 tools)	development	—	-	-
+222188632125D14B	222188632125D14B	unchanged_existing	PS	7836	-	EliteDangerous64.exe	-	-	flat_projection_recipes.h (+1 tools)	development + fixture	—	-	-
+24DE25E496342EB8	24DE25E496342EB8	unchanged_existing	VS	2688	-	EliteDangerous64.exe	-	-	flat_forward_light_runtime.inl, flat_projection_recipes.h, gpu_pass_profile.cpp	development	—	-	-
+258B95AC99520C1F	258B95AC99520C1F	unchanged_existing	PS	180	-	Effects2_Win64_SM50.arc; Effects_Win64_SM50.arc; EliteDangerous64.exe; S1.arc	-	-	flat_inert_pairs.h, ui_scene_composites.h (+7 tools)	development + fixture	EDBF live	-	-
+2D037A047171BF3B	2D037A047171BF3B	unchanged_existing	PS	584	-	Effects_Win64_SM50.arc	-	-	flat_projection_recipes.h (+2 tools)	development	—	-	-
+2D78DC3FD2C0C543	2D78DC3FD2C0C543	unchanged_existing	VS	516	-	EliteDangerous64.exe	-	-	eye_tonemap_snapshot.h, tonemap_admit.h (+4 tools)	development	—	-	-
+2DB678B6B558B604	2DB678B6B558B604	unchanged_existing	PS	5360	-	EliteDangerous64.exe	-	-	concourse_cull_core.h, flat_projection_recipes.h, flat_runtime.cpp (+3 tools)	development	EDBF live	-	-
+302226F2D8C0938A	302226F2D8C0938A	unchanged_existing	PS	1748	-	Effects_Win64_SM50.arc	-	-	flat_projection_recipes.h	development	—	-	-
+3154942271AD5810	3154942271AD5810	unchanged_existing	PS	1696	-	Effects2_Win64_SM50.arc	-	-	flat_projection_recipes.h	development	—	-	-
+33758387B70944A1	33758387B70944A1	unchanged_existing	PS	784	-	Effects_Win64_SM50.arc	-	-	flat_projection_recipes.h, ui_layer_math.h (+1 tools)	development + fixture	—	-	-
+37649F54AD53319C	37649F54AD53319C	unchanged_existing	PS	14456	-	EliteDangerous64.exe	-	-	concourse_cull_core.h	PR #396 (1fc26d2f)	—	-	-
+381D80284FE236F8	381D80284FE236F8	unchanged_existing	VS	584	-	Effects_Win64_SM50.arc	-	-	flat_projection_recipes.h (+2 tools)	development	—	-	-
+3BC6B5B66B852BB5	3BC6B5B66B852BB5	unchanged_existing	PS	880	-	Effects2_Win64_SM50.arc	-	-	flat_projection_recipes.h	development	—	-	-
+3F71C89CA34DF25B	3F71C89CA34DF25B	unchanged_existing	PS	3800	-	Effects2_Win64_SM50.arc	-	-	flat_projection_recipes.h	development	—	-	-
+41E245D488BFE83E	41E245D488BFE83E	unchanged_existing	VS	536	-	Effects_Win64_SM50.arc	-	-	flat_projection_recipes.h, flat_runtime.cpp, native_on_foot.cpp (+4 tools)	development	—	-	-
+4375B72964F386CD	4375B72964F386CD	unchanged_existing	PS	892	-	Effects2_Win64_SM50.arc	-	-	engine_velocity_families.h (+5 tools)	development	EDBF live	-	-
+43CA9F1C0AD2ACFE	43CA9F1C0AD2ACFE	unchanged_existing	VS	372	-	EliteDangerous64.exe	-	-	flat_mono_frame.h, flat_ui_layer_math.h	development	—	-	-
+46A041BDEB7440CB	46A041BDEB7440CB	unchanged_existing	CS	7392	-	EliteDangerous64.exe	-	-	flat_compute_capture.cpp, flat_compute_model.h	development	—	-	-
+46F92DC71BF8DFA5	46F92DC71BF8DFA5	unchanged_existing	PS	2008	-	Effects2_Win64_SM50.arc	-	-	eye_draw_snapshot.h, flat_camera_probe.h, flat_runtime.cpp (+3 src)	development	—	-	-
+494506A63091DF8C	494506A63091DF8C	unchanged_existing	PS	424	-	Effects_Win64_SM50.arc	-	-	flat_camera_probe.h, flat_projection_recipes.h, flat_runtime_model.h (+4 tools)	development	EDBF live	-	-
+4D516EF05C68FFA5	4D516EF05C68FFA5	unchanged_existing	VS	908	-	Effects_Win64_SM50.arc	-	-	eye_draw_snapshot.h, flat_projection_recipes.h, flat_runtime.cpp (+3 src)	development	—	-	-
+4EBA794D13603735	4EBA794D13603735	unchanged_existing	PS	792	-	Effects2_Win64_SM50.arc	-	-	flat_projection_recipes.h (+1 tools)	development + fixture	EDBF live	-	-
+4EDE4BC9003BE352	4EDE4BC9003BE352	unchanged_existing	VS	1168	-	Effects2_Win64_SM50.arc	-	-	srv_turret.cpp	development (srv_turret.cpp)	—	-	-
+50364C9D994141D5	50364C9D994141D5	unchanged_existing	PS	4792	-	EliteDangerous64.exe	-	-	concourse_cull_core.h, flat_forward_light_runtime.inl, flat_projection_recipes.h (+4 tools)	development	EDBF live	-	-
+525D47E3D5E2EFF4	525D47E3D5E2EFF4	unchanged_existing	VS	576	-	Effects_Win64_SM50.arc	-	-	flat_inert_pairs.h (+1 tools)	development + fixture	—	-	-
+53211E8C072CD02E	53211E8C072CD02E	unchanged_existing	VS	388	-	EliteDangerous64.exe	-	-	flat_inert_pairs.h (+4 tools)	development	—	-	-
+539A4858CE3A3477	539A4858CE3A3477	unchanged_existing	PS	668	-	Effects_Win64_SM50.arc	-	-	ui_layer_math.h	development	—	-	-
+5453D19B6D362364	5453D19B6D362364	unchanged_existing	VS	1384	-	Effects2_Win64_SM50.arc	-	-	flat_projection_recipes.h, holo_families.h (+4 tools)	development	—	-	-
+593EA04AEB69A3CE	593EA04AEB69A3CE	unchanged_existing	CS	20904	-	EliteDangerous64.exe	-	-	flat_compute_model.h	development	—	-	-
+5998146D464F5C0E	5998146D464F5C0E	unchanged_existing	CS	19288	-	EliteDangerous64.exe	-	-	flat_compute_capture.cpp, flat_compute_model.h, flat_projection_recipes.h (+1 src)	development	—	-	-
+5A887A688EA10D50	5A887A688EA10D50	unchanged_existing	PS	984	-	EliteDangerous64.exe	-	-	gui_draw_snapshot.h	development	EDBF live	-	-
+5BCB6B95BE7C0700	5BCB6B95BE7C0700	unchanged_existing	PS	3972	-	Effects_Win64_SM50.arc	-	-	concourse_cull_core.h, eye_draw_snapshot.h, flat_projection_recipes.h (+1 src) (+4 tools)	development	EDBF live	-	-
+5D07ACB4D5D5D92A	5D07ACB4D5D5D92A	unchanged_existing	PS	224	-	Effects_Win64_SM50.arc	-	-	flat_mono_frame.h	development	EDBF live	-	-
+5EC48683F6C86A42	5EC48683F6C86A42	unchanged_existing	PS	1908	-	EliteDangerous64.exe	-	-	ui_layer_math.h	development	—	-	-
+63ABD86359B57D01	63ABD86359B57D01	unchanged_existing	PS	664	-	Effects_Win64_SM50.arc	-	-	eye_draw_snapshot.h, flat_projection_recipes.h, ui_depth.cpp (+3 tools)	development	—	-	-
+642017A6FEDAE0E8	642017A6FEDAE0E8	unchanged_existing	VS	436	-	EliteDangerous64.exe	-	-	tonemap_admit.h	development	—	-	-
+65DAC561B5613454	65DAC561B5613454	unchanged_existing	PS	1176	-	Effects_Win64_SM50.arc	-	-	ui_layer_math.h	development	—	-	-
+666EF0C4C616F67E	666EF0C4C616F67E	unchanged_existing	VS	1284	-	EliteDangerous64.exe	-	-	gui_draw_snapshot.h, ui_depth.cpp, ui_layer_math.h	development	—	-	-
+6C28D59784CC493D	6C28D59784CC493D	unchanged_existing	PS	824	-	Effects_Win64_SM50.arc	-	-	ui_layer_math.h	development	—	-	-
+6DE70EBBF82FCBE6	6DE70EBBF82FCBE6	unchanged_existing	PS	2188	-	EliteDangerous64.exe	-	-	flat_ui_layer_math.h	development	—	-	-
+6EAA86EFE135B2D4	6EAA86EFE135B2D4	unchanged_existing	PS	2004	-	Effects_Win64_SM50.arc	-	-	concourse_cull_core.h, flat_projection_recipes.h, flat_runtime.cpp (+1 src) (+2 tools)	development + fixture	—	-	-
+6EEF165A350DA30F	6EEF165A350DA30F	unchanged_existing	PS	1804	-	Effects2_Win64_SM50.arc	-	-	flat_projection_recipes.h, orbital_width.h, supercruise_lines.h (+1 src) (+1 tools)	development	—	-	-
+6EF82262EB12A037	6EF82262EB12A037	unchanged_existing	PS	3544	-	Effects_Win64_SM50.arc	-	-	concourse_cull_core.h, flat_projection_recipes.h, flat_runtime.cpp (+4 tools)	development	EDBF live	-	-
+6F3252AB8579C1E3	6F3252AB8579C1E3	unchanged_existing	PS	336	-	Effects_Win64_SM50.arc	-	-	flat_projection_recipes.h	development	—	-	-
+6F4B7B60C6C15BBF	6F4B7B60C6C15BBF	unchanged_existing	VS	352	-	EliteDangerous64.exe	-	-	ui_layer_math.h	development	—	-	-
+6FE04AF836BB1DBA	6FE04AF836BB1DBA	unchanged_existing	CS	1388	-	EliteDangerous64.exe	-	-	skin_join.h, skin_ledger.h (+1 tools)	development	—	-	-
+71DD8B8B09060A81	71DD8B8B09060A81	unchanged_existing	VS	640	-	Effects_Win64_SM50.arc	-	-	flat_projection_recipes.h, holo_families.h (+3 tools)	development	—	-	-
+72BBDA3D4CD3E39B	72BBDA3D4CD3E39B	unchanged_existing	PS	528	-	Effects_Win64_SM50.arc	-	-	flat_projection_recipes.h (+2 tools)	development	—	-	-
+76BFC737F1F8CB83	76BFC737F1F8CB83	unchanged_existing	CS	3400	-	EliteDangerous64.exe	-	-	flat_compute_model.h	development	—	-	-
+777BF099CBAA7C50	777BF099CBAA7C50	unchanged_existing	PS	10584	-	EliteDangerous64.exe	-	-	flat_projection_recipes.h	development	—	-	-
+7B2A531B72941109	7B2A531B72941109	unchanged_existing	CS	340	-	EliteDangerous64.exe	-	-	skin_ledger.h	development	—	-	-
+7CECABDE34FFBE9E	7CECABDE34FFBE9E	unchanged_existing	PS	3172	-	EliteDangerous64.exe	-	-	concourse_cull_core.h, flat_deferred_camera.h, optimized_station.cpp (+4 tools)	development	EDBF live	-	-
+7E38A6AA1269C901	7E38A6AA1269C901	unchanged_existing	VS	548	-	EliteDangerous64.exe	-	-	flat_deferred_camera.h, optimized_station.cpp (+5 tools)	development + fixture	—	-	-
+7EAC71963E66C5FE	7EAC71963E66C5FE	unchanged_existing	PS	14700	-	EliteDangerous64.exe	-	-	flat_inert_pairs.h, flat_projection_recipes.h (+5 tools)	development + fixture	EDBF live	-	-
+7ECF7C83FD5AD373	7ECF7C83FD5AD373	unchanged_existing	PS	1420	-	Effects_Win64_SM50.arc	-	-	flat_projection_recipes.h	development	—	-	-
+8085AE8DD1906CDC	8085AE8DD1906CDC	unchanged_existing	PS	744	-	Effects2_Win64_SM50.arc	-	-	flat_projection_recipes.h, flat_runtime.cpp	development	—	-	-
+81812EF97FB4A361	81812EF97FB4A361	unchanged_existing	PS	3728	-	EliteDangerous64.exe	-	-	concourse_cull_core.h, flat_projection_recipes.h (+5 tools)	development + fixture	EDBF live	-	-
+823CC578F5510B24	823CC578F5510B24	unchanged_existing	CS	12168	-	EliteDangerous64.exe	-	-	flat_compute_capture.cpp, flat_compute_model.h	development	—	-	-
+8289669D93A18C1D	8289669D93A18C1D	unchanged_existing	VS	2704	-	EliteDangerous64.exe	-	-	flat_forward_light.h, flat_light_payload_capture.h, flat_projection_recipes.h (+1 src) (+4 tools)	development	—	-	-
+831DF02EBA8AE814	831DF02EBA8AE814	unchanged_existing	PS	808	-	EliteDangerous64.exe	-	-	fss_reveal_core.h	development	EDBF live	-	-
+84965D3C050FB01B	84965D3C050FB01B	unchanged_existing	PS	1724	-	EliteDangerous64.exe	-	-	concourse_cull_core.h, flat_projection_recipes.h (+4 tools)	development	—	-	-
+85565E9261812E2F	85565E9261812E2F	unchanged_existing	PS	592	-	Effects_Win64_SM50.arc	-	-	ui_depth.cpp, ui_layer_math.h	development	EDBF live	-	-
+855C469156AB997F	855C469156AB997F	unchanged_existing	PS	488	-	Effects_Win64_SM50.arc	-	-	galaxy_map_ui.h, ui_layer_math.h	development	—	-	-
+869FFF43E875906E	869FFF43E875906E	unchanged_existing	PS	264	-	Effects_Win64_SM50.arc	-	-	flat_projection_recipes.h, supercruise_lines.h (+2 tools)	development	—	-	-
+8ADB2A81A45E8A4B	8ADB2A81A45E8A4B	unchanged_existing	PS	496	-	Effects_Win64_SM50.arc	-	-	ui_depth.cpp, ui_layer_math.h	development	EDBF live	-	-
+8BD7C37ABCEE7E45	8BD7C37ABCEE7E45	unchanged_existing	VS	916	-	Effects_Win64_SM50.arc	-	-	concourse_cull_core.h, eye_draw_snapshot.h, flat_projection_recipes.h (+2 src)	development	—	-	-
+8DEF46452FA459F5	8DEF46452FA459F5	unchanged_existing	PS	5832	-	Effects_Win64_SM50.arc	-	-	concourse_cull_core.h, flat_projection_recipes.h, ui_depth.cpp (+4 tools)	development + fixture	—	-	-
+9270C355389DA302	9270C355389DA302	unchanged_existing	PS	1568	-	EliteDangerous64.exe	-	-	flat_mono_frame.h	development	EDBF live	-	-
+92FF8499ED345759	92FF8499ED345759	unchanged_existing	PS	2260	-	Effects_Win64_SM50.arc	-	-	concourse_cull_core.h, flat_projection_recipes.h	development	EDBF live	-	-
+953C8123AD8DC13B	953C8123AD8DC13B	unchanged_existing	VS	528	-	Effects_Win64_SM50.arc	-	-	fss_reveal_core.h	development	—	-	-
+9611A454527F7FEB	9611A454527F7FEB	unchanged_existing	VS	1188	-	Effects2_Win64_SM50.arc	-	-	flat_projection_recipes.h, holo_families.h, srv_turret_math.h (+4 tools)	development	—	-	SRV turret literals (src/d3d11/srv_turret_math.h, 23 distinct hashes): Literal (development / PR #396 1fc26d2f)=9611A454527F7FEB; Build-337337 hash=9611A454527F7FEB; Reverse 334925=9611A454527F7FEB; Edits=0; Status=confirmed unchanged
+963B52C73B4143AC	963B52C73B4143AC	unchanged_existing	VS	3208	-	EliteDangerous64.exe	-	-	eye_draw_snapshot.h, flat_forward_light_runtime.inl, flat_projection_recipes.h (+4 tools)	development	—	-	-
+964221955A9E77E7	964221955A9E77E7	unchanged_existing	PS	552	-	Effects_Win64_SM50.arc	-	-	galaxy_map_ui.h, ui_layer_math.h	development	—	-	-
+97DBC87FCAA429C4	97DBC87FCAA429C4	unchanged_existing	PS	2124	-	Effects_Win64_SM50.arc	-	-	concourse_cull_core.h, eye_draw_snapshot.h, flat_projection_recipes.h (+1 src) (+4 tools)	development	EDBF live	-	-
+992DE24C01E04A27	992DE24C01E04A27	unchanged_existing	PS	9568	-	EliteDangerous64.exe	-	-	flat_projection_recipes.h	development	—	-	-
+9FFA5D5E79F04873	9FFA5D5E79F04873	unchanged_existing	VS	1012	-	Effects_Win64_SM50.arc	-	-	concourse_cull_core.h, eye_draw_snapshot.h, flat_projection_recipes.h (+1 tools)	development	—	-	-
+A1B7CFCD0BE7493E	A1B7CFCD0BE7493E	unchanged_existing	VS	2476	-	EliteDangerous64.exe	-	-	flat_projection_recipes.h, flat_runtime.cpp, gpu_pass_profile.cpp (+3 tools)	development	—	-	-
+A3E5D3FCBC1165F8	A3E5D3FCBC1165F8	unchanged_existing	VS	1728	-	EliteDangerous64.exe	-	-	gui_draw_snapshot.h, ui_depth.cpp, ui_layer_math.h	development	—	-	-
+A47A3315FFF5E2E4	A47A3315FFF5E2E4	unchanged_existing	VS	460	-	Effects_Win64_SM50.arc	-	-	eye_draw_snapshot.h, flat_projection_recipes.h, supercruise_lines.h (+2 tools)	development	—	-	-
+A52ECB960783BB35	A52ECB960783BB35	unchanged_existing	VS	528	-	EliteDangerous64.exe	-	-	flat_projection_recipes.h	development	—	-	-
+A7339D1F8A5AC0D0	A7339D1F8A5AC0D0	unchanged_existing	VS	2780	-	EliteDangerous64.exe	-	-	flat_projection_recipes.h	development	—	-	-
+A75C1DB6562B8CA7	A75C1DB6562B8CA7	unchanged_existing	PS	4572	-	Effects_Win64_SM50.arc	-	-	concourse_cull_core.h, eye_draw_snapshot.h, flat_projection_recipes.h (+1 src) (+3 tools)	development	EDBF live	-	-
+AC3CE66FBAF0FA9A	AC3CE66FBAF0FA9A	unchanged_existing	PS	13496	-	EliteDangerous64.exe	-	-	concourse_cull_core.h	PR #396 (1fc26d2f)	EDBF live	-	-
+B11CD77D729C2AEE	B11CD77D729C2AEE	unchanged_existing	PS	776	-	Effects2_Win64_SM50.arc	-	-	flat_projection_recipes.h	development	—	-	-
+B121A79E457669E8	B121A79E457669E8	unchanged_existing	VS	3096	-	EliteDangerous64.exe	-	-	flat_projection_recipes.h	development	—	-	-
+B2DE0A41A4C2B4F5	B2DE0A41A4C2B4F5	unchanged_existing	PS	2020	-	Effects2_Win64_SM50.arc	-	-	concourse_cull_core.h, flat_projection_recipes.h (+1 tools)	development	—	-	-
+B403F48CB35D9739	B403F48CB35D9739	unchanged_existing	PS	100	-	Effects2_Win64_SM50.arc; Effects_Win64_SM50.arc; EliteDangerous64.exe	-	-	flat_inert_pairs.h, flat_projection_recipes.h (+4 tools)	development	EDBF live	-	-
+B40B0462256E31C2	B40B0462256E31C2	unchanged_existing	PS	384	-	Effects2_Win64_SM50.arc	-	-	flat_projection_recipes.h, native_on_foot_f87.h (+3 tools)	development + fixture	EDBF live	-	-
+B553BB479B7C0B97	B553BB479B7C0B97	unchanged_existing	VS	1964	-	Effects2_Win64_SM50.arc	-	-	flat_inert_pairs.h, remlok_fix.h, visor_axis_math.h (+1 tools)	development + fixture	—	-	-
+B7790CBFC6554097	B7790CBFC6554097	unchanged_existing	VS	1828	-	Effects_Win64_SM50.arc	-	-	eye_draw_snapshot.h, flat_projection_recipes.h, ui_depth.cpp (+1 src) (+3 tools)	development	—	-	-
+B8E727E94D44D891	B8E727E94D44D891	unchanged_existing	CS	1868	-	EliteDangerous64.exe	-	-	gpu_pass_profile.cpp	development	—	-	-
+B932058F26B76691	B932058F26B76691	unchanged_existing	VS	1240	-	Effects2_Win64_SM50.arc	-	-	flat_projection_recipes.h, holo_families.h, srv_turret_math.h (+4 tools)	development	—	-	SRV turret literals (src/d3d11/srv_turret_math.h, 23 distinct hashes): Literal (development / PR #396 1fc26d2f)=B932058F26B76691; Build-337337 hash=B932058F26B76691; Reverse 334925=B932058F26B76691; Edits=0; Status=confirmed unchanged
+B98B140FC83B4448	B98B140FC83B4448	unchanged_existing	PS	10552	-	EliteDangerous64.exe	-	-	concourse_cull_core.h	PR #396 (1fc26d2f)	—	-	-
+BA65C50BBA1ECCBB	BA65C50BBA1ECCBB	unchanged_existing	PS	4320	-	Effects_Win64_SM50.arc	-	-	eye_draw_snapshot.h, flat_shader_capture.h, flat_star_glow_math.h	development	—	-	-
+BD801F2FB02522EB	BD801F2FB02522EB	unchanged_existing	PS	1756	-	Effects_Win64_SM50.arc	-	-	concourse_cull_core.h, eye_draw_snapshot.h, flat_projection_recipes.h (+3 src) (+4 tools)	development	EDBF live	-	-
+BE02244365AD810C	BE02244365AD810C	unchanged_existing	PS	—	-	EDHM t120 override (fixture)	-	-	flat_projection_recipes.h (+1 tools)	development + fixture	—	-	-
+BE3EA29C554ABFF3	BE3EA29C554ABFF3	unchanged_existing	PS	6024	-	Effects2_Win64_SM50.arc	-	-	flat_projection_recipes.h (+3 tools)	development	EDBF live	-	-
+BFD75730622BB17C	BFD75730622BB17C	unchanged_existing	PS	4256	-	Effects2_Win64_SM50.arc	-	-	flat_projection_recipes.h (+4 tools)	development	EDBF live	-	-
+C0C4E6413DF14E9A	C0C4E6413DF14E9A	unchanged_existing	PS	748	-	EliteDangerous64.exe	-	-	gui_draw_snapshot.h	development	EDBF live	-	-
+C49F999F7D3C801D	C49F999F7D3C801D	unchanged_existing	PS	8680	-	Effects_Win64_SM50.arc	-	-	concourse_cull_core.h, flat_projection_recipes.h, flat_runtime.cpp (+1 src) (+1 tools)	development	—	-	-
+C5A5C7E8216CB9AF	C5A5C7E8216CB9AF	unchanged_existing	PS	2028	-	Effects2_Win64_SM50.arc	-	-	concourse_cull_core.h, flat_projection_recipes.h (+4 tools)	development	—	-	-
+C5DF9CC943476289	C5DF9CC943476289	unchanged_existing	PS	896	-	Effects_Win64_SM50.arc	-	-	concourse_cull_core.h, flat_projection_recipes.h, weapons_fire.h (+1 tools)	development	—	-	-
+C6E6E419DA9F6FAD	C6E6E419DA9F6FAD	unchanged_existing	PS	3868	-	EliteDangerous64.exe	-	-	concourse_cull_core.h, flat_forward_light.h, flat_light_payload_capture.h (+1 src) (+4 tools)	development	EDBF live	-	-
+C89DD4ED362D743F	C89DD4ED362D743F	unchanged_existing	PS	1152	-	EliteDangerous64.exe	-	-	flat_ui_layer_math.h	development	—	-	-
+CB95394B50D737D6	CB95394B50D737D6	unchanged_existing	PS	384	-	EliteDangerous64.exe	-	-	flat_forward_light.h (+4 tools)	development	EDBF live	-	-
+CDDFE2157F5654B8	CDDFE2157F5654B8	unchanged_existing	PS	—	-	EDHM t120 override (fixture)	-	-	flat_projection_recipes.h (+1 tools)	development + fixture	—	-	-
+CE24A73943632F55	CE24A73943632F55	unchanged_existing	VS	2744	-	EliteDangerous64.exe	-	-	flat_projection_recipes.h, flat_runtime.cpp	development	—	-	-
+CFA91824129ECBBC	CFA91824129ECBBC	unchanged_existing	VS	332	-	EliteDangerous64.exe	-	-	flat_inert_pairs.h, flat_mono_frame.h, flat_runtime.cpp (+3 src)	development	—	-	-
+CFE84157BC76E921	CFE84157BC76E921	unchanged_existing	PS	360	-	Effects2_Win64_SM50.arc	-	-	eye_draw_snapshot.h, motion_vs.h, vscreen.cpp (+1 tools)	development	—	-	-
+D3891373E13BAD40	D3891373E13BAD40	unchanged_existing	PS	11544	-	EliteDangerous64.exe	-	-	flat_projection_recipes.h	development	—	-	-
+DB899F4BD577F2E5	DB899F4BD577F2E5	unchanged_existing	PS	704	-	Effects_Win64_SM50.arc	-	-	concourse_cull_core.h, eye_draw_snapshot.h, flat_runtime.cpp (+3 src)	development	—	-	-
+DBF1725726018F52	DBF1725726018F52	unchanged_existing	PS	2172	-	Effects_Win64_SM50.arc	-	-	flat_projection_recipes.h, supercruise_lines.h (+1 tools)	development	—	-	-
+DD371C57C9093BB8	DD371C57C9093BB8	unchanged_existing	PS	5880	-	Effects_Win64_SM50.arc	-	-	concourse_cull_core.h, flat_projection_recipes.h, flat_runtime.cpp (+3 tools)	development	—	-	-
+DE0E1C56AAE678C5	DE0E1C56AAE678C5	unchanged_existing	PS	1068	-	EliteDangerous64.exe	-	-	gui_draw_snapshot.h	development	EDBF live	-	-
+DE3602618E7E7F7E	DE3602618E7E7F7E	unchanged_existing	PS	1556	-	EliteDangerous64.exe	-	-	flat_star_glow_math.h	development	—	-	-
+DE65BFFF2F12ECC6	DE65BFFF2F12ECC6	unchanged_existing	PS	2944	-	EliteDangerous64.exe	-	-	flat_dof_blur_math.h, flat_mono_frame.h	development	EDBF live	-	-
+DED8796049C7BB4A	DED8796049C7BB4A	unchanged_existing	PS	268	-	EliteDangerous64.exe	-	-	flat_mono_frame.h, flat_runtime.cpp, flat_runtime_model.h (+1 src) (+4 tools)	development	—	-	-
+DEF19B035D5EDEDC	DEF19B035D5EDEDC	unchanged_existing	VS	332	-	EliteDangerous64.exe; S1.arc	-	-	flat_forward_light.h, flat_runtime.cpp, flat_runtime_model.h (+2 src) (+4 tools)	development	—	-	-
+DFCBA0EC70B03C9B	DFCBA0EC70B03C9B	unchanged_existing	PS	372	-	EliteDangerous64.exe	-	-	flat_runtime.cpp, flat_runtime_model.h	development	—	-	-
+E8948389387DA083	E8948389387DA083	unchanged_existing	PS	3192	-	EliteDangerous64.exe	-	-	flat_ui_layer_math.h	development	—	-	-
+E8FDC0D92EEBA6D7	E8FDC0D92EEBA6D7	unchanged_existing	VS	220	-	Effects_Win64_SM50.arc; EliteDangerous64.exe	-	-	flat_inert_pairs.h, flat_mono_frame.h (+4 tools)	development	—	-	-
+E904D334BC8B11EA	E904D334BC8B11EA	unchanged_existing	VS	1332	-	Effects_Win64_SM50.arc	-	-	eye_draw_snapshot.h, flat_projection_recipes.h, supercruise_lines.h (+3 tools)	development	—	-	-
+EB0245DE0BB23BB6	EB0245DE0BB23BB6	unchanged_existing	CS	8848	-	EliteDangerous64.exe	-	-	flat_compute_capture.cpp, flat_compute_model.h, flat_projection_recipes.h (+1 src)	development	—	-	-
+EF103A7CB4A8369A	EF103A7CB4A8369A	unchanged_existing	VS	512	-	EliteDangerous64.exe	-	-	intro_curve.h	development	—	-	-
+F1FB2EEFB662F3AA	F1FB2EEFB662F3AA	unchanged_existing	CS	9912	-	EliteDangerous64.exe	-	-	gpu_pass_profile.cpp	development	—	-	-
+F7CED6628283EAD1	F7CED6628283EAD1	unchanged_existing	CS	1840	-	EliteDangerous64.exe	-	-	flat_compute_model.h	development	—	-	-
+F8FA801F2CB1E27C	F8FA801F2CB1E27C	unchanged_existing	VS	616	-	EliteDangerous64.exe	-	-	flat_projection_recipes.h, native_on_foot.cpp (+5 tools)	development + fixture	—	-	-
+F9CFC798F21E9AEA	F9CFC798F21E9AEA	unchanged_existing	VS	452	-	EliteDangerous64.exe	-	-	flat_mono_frame.h, flat_ui_layer_math.h	development	—	-	-
+FA7411BF7E4C4088	FA7411BF7E4C4088	unchanged_existing	PS	2784	-	Effects2_Win64_SM50.arc	-	-	flat_projection_recipes.h (+1 tools)	development + fixture	EDBF live	-	-
+FC1193AFFC596F74	FC1193AFFC596F74	unchanged_existing	VS	252	-	EliteDangerous64.exe; S1.arc	-	-	flat_inert_pairs.h (+6 tools)	development + fixture	—	-	-
+FCF7BD2896751D96	FCF7BD2896751D96	unchanged_existing	VS	484	-	Effects_Win64_SM50.arc	-	-	eye_draw_snapshot.h, night_vision.cpp	PR #396 (1fc26d2f)	—	-	-
+FCFAD73924BF45B9	FCFAD73924BF45B9	unchanged_existing	PS	3668	-	EliteDangerous64.exe	-	-	concourse_cull_core.h, flat_inert_pairs.h, flat_runtime_model.h	development	—	-	-
+FD32C5433BD4C015	FD32C5433BD4C015	unchanged_existing	PS	864	-	Effects2_Win64_SM50.arc	-	-	flat_projection_recipes.h	development	—	-	-
+FEDE6C9825C3828E	FEDE6C9825C3828E	unchanged_existing	PS	424	-	Effects_Win64_SM50.arc	-	-	ui_layer_math.h	development	—	-	-
+FEE777E92850B390	FEE777E92850B390	unchanged_existing	PS	2244	-	EliteDangerous64.exe	-	-	flat_mono_frame.h, flat_shader_capture.h	development	—	-	-
+8A08FF781272C5F6	8A08FF781272C5F6	unchanged_tools	PS	216	-	Effects_Win64_SM50.arc	-	-	flat_domain_admission_tests.h, scene.h	tools/ + fixture	EDBF live	-	-
+912477AEF6958379	912477AEF6958379	unchanged_tools	PS	664	-	Effects_Win64_SM50.arc	-	-	flat_shader_classifier_tests.h (also srv_turret_math.h:22 comment)	tools/ + fixture	EDBF live	-	-
+DFED8E1C9E191BEC	DFED8E1C9E191BEC	unchanged_tools	VS	768	-	EliteDangerous64.exe	-	-	vr_camera_census_test.cpp	tools/	—	-	-
+1FBA99C4911D7ACF	-	ED-UP self-hash	-	-	-	-	-	-	particle_fix.cpp	-	-	Dead August-2026 compiled flare VS (9db31a9c); not stock	Historical ED-UP self-hashes in src/d3d11/particle_fix.cpp (2, not stock): Listed hash=1FBA99C4911D7ACF; Generating ED-UP HLSL=src/d3d11/flare_vs.h (kFlareWorldVS); First commit=9db31a9c (2026-08-29); Emitted bytes=4,800; Underlying stock VS (334925 -> 337337)=6041FD2D3D0164E1 → 06DFDD62A0DF8791 (not a remap target)
+DB113566B6A59C5B	-	ED-UP self-hash	-	-	-	-	-	-	particle_fix.cpp	-	-	Dead August-2026 compiled plume VS (6ef98a48); not stock	Historical ED-UP self-hashes in src/d3d11/particle_fix.cpp (2, not stock): Listed hash=DB113566B6A59C5B; Generating ED-UP HLSL=src/d3d11/particle_vs.h (guarded kParticleWorldVS); First commit=6ef98a48 (2026-08-23); Emitted bytes=7,300; Underlying stock VS (334925 -> 337337)=EB787F983BC1F5A3 → 4F5EDD992B016C8D (not a remap target)
+1F8D73118F42ED8B	-	ED-UP self-hash	-	-	-	-	-	-	native_on_foot.cpp	-	-	OpenXR skybox HLSL source-string hash (temporal_shader_build.cpp:1474)	-
+76BF170A625F18E3	-	EDHM pending	-	-	-	-	-	-	flat_projection_recipes.h	-	-	c96ccbcb35950166-ps.txt (radar disc PS; stock rewritten)	Non-stock EDHM overrides awaiting EDHM's 337337 update (12 hashes, 2 files): File=src/d3d11/flat_projection_recipes.h; Line (PR #396)=L92; Hash=76BF170A625F18E3; EDHM ShaderFixes file & build-337337 status=c96ccbcb35950166-ps.txt (radar disc PS; underlying stock interface rewritten)
+02CC981DF36257C3	-	EDHM pending	-	-	-	-	-	-	flat_projection_recipes.h	-	-	0f80d300a37639f3-ps.txt (radar disc PS; stock rewritten)	Non-stock EDHM overrides awaiting EDHM's 337337 update (12 hashes, 2 files): File=src/d3d11/flat_projection_recipes.h; Line (PR #396)=L93; Hash=02CC981DF36257C3; EDHM ShaderFixes file & build-337337 status=0f80d300a37639f3-ps.txt (radar disc PS; underlying stock interface rewritten)
+EC998602427115F3	-	EDHM pending	-	-	-	-	-	-	flat_projection_recipes.h	-	-	a555a6cdc80553e3-ps.txt (hooks cb2-shifted 0C8FCDB6 -> 49BD3C06)	Non-stock EDHM overrides awaiting EDHM's 337337 update (12 hashes, 2 files): File=src/d3d11/flat_projection_recipes.h; Line (PR #396)=L154; Hash=EC998602427115F3; EDHM ShaderFixes file & build-337337 status=a555a6cdc80553e3-ps.txt (hooks cb2-shifted stock 0C8FCDB6A3BECCE6 -> 49BD3C06FF10CF20)
+A8570CC2875ECC7C	-	EDHM pending	-	-	-	-	-	-	flat_projection_recipes.h	-	-	v22.02 c4f04894e3f6ae79-ps.txt (b1 shift predicts 0AB01B903126624A)	Non-stock EDHM overrides awaiting EDHM's 337337 update (12 hashes, 2 files): File=src/d3d11/flat_projection_recipes.h; Line (PR #396)=L392; Hash=A8570CC2875ECC7C; EDHM ShaderFixes file & build-337337 status=v22.02 c4f04894e3f6ae79-ps.txt (b1 shift predicts 0AB01B903126624A, 2 edits; hooks EA02FAC2 -> F98A4172, new 3dm c99fe0e26fb7d976; v22.04 is CEB005EBB3BC59D9)
+A8A8C196617726EA	-	EDHM pending	-	-	-	-	-	-	flat_projection_recipes.h	-	-	v22.02/v22.04 9798f7cba8194a6c-ps.txt (b1 shift predicts 8D81E5613F993F0D)	Non-stock EDHM overrides awaiting EDHM's 337337 update (12 hashes, 2 files): File=src/d3d11/flat_projection_recipes.h; Line (PR #396)=L392; Hash=A8A8C196617726EA; EDHM ShaderFixes file & build-337337 status=v22.02/v22.04 9798f7cba8194a6c-ps.txt (b1 shift predicts 8D81E5613F993F0D, 2 edits; hooks E95634B0 -> E6E29EE4, new 3dm b8091a679addbe1b)
+16F88966C091FC55	-	EDHM pending	-	-	-	-	-	-	flat_projection_recipes.h	-	-	v22.02 b4523c39a461fd35-ps.txt (b1 shift predicts DDC8489991D03E62)	Non-stock EDHM overrides awaiting EDHM's 337337 update (12 hashes, 2 files): File=src/d3d11/flat_projection_recipes.h; Line (PR #396)=L394; Hash=16F88966C091FC55; EDHM ShaderFixes file & build-337337 status=v22.02 b4523c39a461fd35-ps.txt (b1 shift predicts DDC8489991D03E62, 27 edits; hooks A2965EC2 -> 2A24AB58, new 3dm 3e934d97cbcd7307; v22.04 is 134D967A180B4BE1)
+289C3EA6EA3EFAF9	-	EDHM pending	-	-	-	-	-	-	flat_projection_recipes.h	-	-	d5838a28179d8e0d-ps.txt (hooks cb2-shifted F321711C -> 93834CF0)	Non-stock EDHM overrides awaiting EDHM's 337337 update (12 hashes, 2 files): File=src/d3d11/flat_projection_recipes.h; Line (PR #396)=L397; Hash=289C3EA6EA3EFAF9; EDHM ShaderFixes file & build-337337 status=d5838a28179d8e0d-ps.txt (hooks cb2-shifted stock F321711CF47EB970 -> 93834CF07473437C)
+0FAE3495E01DE787	-	EDHM pending	-	-	-	-	-	-	flat_projection_recipes.h	-	-	2b803276d219086b-ps.txt (hooks cb2-shifted 65861AC3 -> C35DCD93)	Non-stock EDHM overrides awaiting EDHM's 337337 update (12 hashes, 2 files): File=src/d3d11/flat_projection_recipes.h; Line (PR #396)=L398; Hash=0FAE3495E01DE787; EDHM ShaderFixes file & build-337337 status=2b803276d219086b-ps.txt (hooks cb2-shifted stock 65861AC394D51526 -> C35DCD932351F64F)
+5270C41523EAF95A	-	EDHM pending	-	-	-	-	-	-	flat_projection_recipes.h	-	-	b1f29dc866cb17fa-ps.txt (hooks cb2-shifted 1E1C49DC -> 17CAE537)	Non-stock EDHM overrides awaiting EDHM's 337337 update (12 hashes, 2 files): File=src/d3d11/flat_projection_recipes.h; Line (PR #396)=L400; Hash=5270C41523EAF95A; EDHM ShaderFixes file & build-337337 status=b1f29dc866cb17fa-ps.txt (hooks cb2-shifted stock 1E1C49DC51C0E509 -> 17CAE5374E4920D6)
+4F39912FEED610E2	-	EDHM pending	-	-	-	-	-	-	flat_projection_recipes.h	-	-	97e6b9ff825cb157-ps.txt (hooks cb2-shifted 3AD8AABF -> 58EB965B)	Non-stock EDHM overrides awaiting EDHM's 337337 update (12 hashes, 2 files): File=src/d3d11/flat_projection_recipes.h; Line (PR #396)=L401; Hash=4F39912FEED610E2; EDHM ShaderFixes file & build-337337 status=97e6b9ff825cb157-ps.txt (hooks cb2-shifted stock 3AD8AABF289A1D8E -> 58EB965B872A735B)
+9FDA9FAB05B654BD	-	EDHM pending	-	-	-	-	-	-	flat_projection_recipes.h	-	-	5d106a121c0a90bc-ps.txt (hooks cb2-shifted 3B3433E4 -> 1DDF92CA)	Non-stock EDHM overrides awaiting EDHM's 337337 update (12 hashes, 2 files): File=src/d3d11/flat_projection_recipes.h; Line (PR #396)=L402; Hash=9FDA9FAB05B654BD; EDHM ShaderFixes file & build-337337 status=5d106a121c0a90bc-ps.txt (hooks cb2-shifted stock 3B3433E4FEBBC37B -> 1DDF92CA04191F82)
+0D4329BDF65DE8F7	-	EDHM pending	-	-	-	-	-	-	flat_ui_layer_math.h	-	-	External 2026-10-15 EDHM tone PS (underlying stock E8948389 unchanged)	Non-stock EDHM overrides awaiting EDHM's 337337 update (12 hashes, 2 files): File=src/d3d11/flat_ui_layer_math.h; Line (PR #396)=L123; Hash=0D4329BDF65DE8F7; EDHM ShaderFixes file & build-337337 status=External 2026-10-15 reporter EDHM tone PS (kFlatUiSourceTonePsEdhm); not present in EDHM v13.4–v22.04 or git history. Stock E8948389387DA083 (380822531cf1f3d4) and all known EDHM variants of it have 0 cb1 edits on 337337.
+8C08EB252B0F6095	-	Stock live role resolved	-	-	-	-	-	-	flat_projection_recipes.h, srv_turret_math.h	-	-	SRV disc PS 109EC520C264F17A and ship star-stalk PS 476BFE0758D13373, both with VS 2A6B42C61152A2B2 (n=6, i=2). Flat projection needs both PS roles; turret signature C needs only the SRV pair and simultaneous interface update. Not a byte-exact historical remap.	SRV turret literals (src/d3d11/srv_turret_math.h, 23 distinct hashes): Literal (development / PR #396 1fc26d2f)=8C08EB252B0F6095; Build-337337 hash=109EC520C264F17A; Reverse 334925=—; Edits=—; Status=reported live SRV disc role with VS 2A6B42C61152A2B2; not a byte-exact historical remap; apply with signature C interface update | Reported live F6 role identifications (2026-12-10, 2 historical hashes): File=src/d3d11/flat_projection_recipes.h / srv_turret_math.h; Line (PR #396)=L92; Historical hash=8C08EB252B0F6095; Reported live role and follow-up=Two PS roles, both paired with VS 2A6B42C61152A2B2: SRV disc 109EC520C264F17A (n=6, i=2, before 363A5DBB/1DDFB30B and 8D82BA2B/1DDF92CA), and ship star stalk 476BFE0758D13373 (n=6, i=2, before BF08C010/58EB965B and the star icon). Flat projection needs both PS hashes; turret signature C needs only the SRV pair and a simultaneous VS/PS interface update.
+F8D8A92E96419901	-	Stock live role resolved	-	-	-	-	-	-	holo_families.h	-	-	kHoloIconCore VS 855D6B4132A573C7, with companion PS A7D3B388586A8A90 (n=6, i=1, ship radar arrival star). The companion is neither another VS nor a proven remap of historical PS 16196F69ADE35E77.	Reported live F6 role identifications (2026-12-10, 2 historical hashes): File=src/d3d11/holo_families.h; Line (PR #396)=L35; Historical hash=F8D8A92E96419901; Reported live role and follow-up=kHoloIconCore is VS 855D6B4132A573C7, paired with PS A7D3B388586A8A90 (n=6, i=1, arrival star in range, after 2A6B42C6/476BFE07 and BF08C010/58EB965B). A7D3B388586A8A90 is a companion PS, neither a second VS nor a proven remap of historical PS 16196F69ADE35E77.
+0146ABCC53240479	72B92CF7CB0182D0	mapped_existing	-	-	2	-	fixture	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+01A029C7DBD48554	F082A7D06B1F67DE	mapped_existing	-	-	7	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+01DA82F8D0EA0C99	BE0937494FCBFB31	mapped_existing	-	-	7	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+025B4B9FF54622ED	D82FF0374080640D	mapped_existing	-	-	6	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+03B17F89B31C4788	4C0B48DA485FD229	mapped_existing	-	-	4	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+042056C6AC779D4E	6DDBAE35CE149FB6	mapped_existing	-	-	—	-	dump	ED-UP engineVelocityPatchPs (reproduced)	-	-	-	-	Cross-check of already-mapped hashes (development, including PR #396 1fc26d2f): 334925=042056C6AC779D4E; 337337=6DDBAE35CE149FB6; Origin in shader_map.txt=dump; Provenance=ED-UP engineVelocityPatchPs on stock PS 3505920C4AF897A7 + VS 01BC4D64051EFDEF
+067CBE05E7EF7F32	B71DF948F4B82D89	mapped_existing	-	-	42	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+06AA136E4D58CBA2	3E405053C3FF29DD	mapped_existing	-	-	8	-	fixture	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+0A298DE7DF833A46	27C00040F754630B	mapped_existing	-	-	8	-	fixture	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+0B5981F2AEF7D80A	3D65AFC3F6AB048A	mapped_existing	-	-	6	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+0B71713BCDE4B6C0	98C38D157B844847	mapped_existing	-	-	5	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+0C4E76889907B963	1A31088E387124E7	mapped_existing	-	-	7	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+0D617929FED842F0	4627DE2364DDE981	mapped_existing	-	-	—	-	fixture	EDHM t120 override	-	-	-	-	Cross-check of already-mapped hashes (development, including PR #396 1fc26d2f): 334925=0D617929FED842F0; 337337=4627DE2364DDE981; Origin in shader_map.txt=fixture; Provenance=EDHM t120 override (ShaderFixes/9c8893e01f362425-ps.txt, 2 b1 edits)
+0DF03E64DF9DBEF1	634A942BBE49F2BD	mapped_existing	-	-	4	-	fixture	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+114AF608F86D9ED8	9431170286419DBA	mapped_existing	-	-	7	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+12382D2EA45E9632	F576B509683F05FC	mapped_existing	-	-	8	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+124D7F3F649138D4	CCA13AFCA326AE80	mapped_existing	-	-	5	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+13B224F056C39D85	EB18B00A332BD15A	mapped_existing	-	-	6	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+154FB5A453F3D2E9	069ABE1B01341B75	mapped_existing	-	-	6	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+174E8D76363BE337	E4CC5ED18EE4BDCF	mapped_existing	-	-	6	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+188A933094FB422A	5E17E115A911BF3A	mapped_existing	-	-	2	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+194DD6A677084A74	8DC55B20CD9769FA	mapped_existing	-	-	4	-	dump	ED-UP engineVelocityPatchPs(skinExport=true) on stock 634A942B + B959D660	-	-	-	-	Cross-check of already-mapped hashes (development, including PR #396 1fc26d2f): 334925=194DD6A677084A74; 337337=8DC55B20CD9769FA; Origin in shader_map.txt=dump; Provenance=ED-UP engineVelocityPatchPs(skinExport=true) on stock PS 634A942BBE49F2BD + VS B959D660CFF69FDF (4 b1 edits)
+19F70CE80DA3242B	E6DB93C0029BF73B	mapped_existing	-	-	8	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+1C5062229AA40CE4	39E6FABB3E793583	mapped_existing	-	-	5	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+1E1E004BD5442A7A	17CF91951A23D316	mapped_existing	-	-	5	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+203DF51758AADC4D	B83C108DD3EECC4B	mapped_existing	-	-	4	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+235567BE2840B3ED	61A9C0A713B726A2	mapped_existing	-	-	4	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+2376A8D9AA874372	B96F0248A2C17B85	mapped_existing	-	-	4	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+2519C9050946D545	AB7D6E15743E6F8C	mapped_existing	-	-	3	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+25CC28229319DFA8	54A18153C0018AF1	mapped_existing	-	-	—	-	dump	ED-UP engineVelocityPatchPs (reproduced)	-	-	-	-	Cross-check of already-mapped hashes (development, including PR #396 1fc26d2f): 334925=25CC28229319DFA8; 337337=54A18153C0018AF1; Origin in shader_map.txt=dump; Provenance=ED-UP engineVelocityPatchPs on stock PS 2CB80C50F6800E89
+2684F02B9B0BB0DE	A0857BBD1D4191AA	mapped_existing	-	-	6	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+26EA0826BD6824E6	E41F460D0349AF68	mapped_existing	-	-	4	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+26FC402B1274EE7B	1B7E16923ECBAB2F	mapped_existing	-	-	5	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+2B3F53DDA00256E2	319EF4363FD82C16	mapped_existing	-	-	6	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+2BAE3742FEB916D9	785E3419173BCDBD	mapped_existing	-	-	2	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+2BB766C168B450A2	B4B0617F15AC05C7	mapped_existing	-	-	6	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+2BF557356A28AA0D	443BD941BA403D81	mapped_existing	-	-	20	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+2C3ADCD2FCD47298	6F6C07795D7C8ACC	mapped_existing	-	-	4	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+2CECEC3065EF0D4A	0465548F9DE478A3	mapped_existing	-	-	2	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	SRV turret literals (src/d3d11/srv_turret_math.h, 23 distinct hashes): Literal (development / PR #396 1fc26d2f)=0465548F9DE478A3; Build-337337 hash=0465548F9DE478A3; Reverse 334925=2CECEC3065EF0D4A; Edits=2 b1; Status=already remapped & verified
+2F924695596C8195	27FAD72AF3E0A191	mapped_existing	-	-	—	-	dump	ED-UP engineVelocityPatchPs (reproduced)	-	-	-	-	Cross-check of already-mapped hashes (development, including PR #396 1fc26d2f): 334925=2F924695596C8195; 337337=27FAD72AF3E0A191; Origin in shader_map.txt=dump; Provenance=ED-UP engineVelocityPatchPs on stock PS D058BF44A4CAFD22
+3028E7C6E0E097F9	AB0532E54BDDCBED	mapped_existing	-	-	5	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+3064D7F445192FDD	9088752DCAD14D45	mapped_existing	-	-	5	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+318693134643131A	432C0E037063CB72	mapped_existing	-	-	7	-	fixture	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+33A5025C48FC8259	DB14AF2F2F33D220	mapped_existing	-	-	7	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+33DFFE4870508698	EA5221804457099F	mapped_existing	-	-	62	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+3434972DB5336AA4	4237767EC21C819F	mapped_existing	-	-	4	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+34CCFAAB1EAD90BE	B5B01D7783BD5783	mapped_existing	-	-	6	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+3507358D373C79C3	D520BCB07C31F89E	mapped_existing	-	-	90	-	fixture	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+3530A6FD15EDE145	8EEE713148717129	mapped_existing	-	-	8	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+359BF8FF5CFAA4C3	D18F501A6F2A6CF1	mapped_existing	-	-	5	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+361CD4B7FF213A01	7A0059C9974D8403	mapped_existing	-	-	5	-	fixture	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+3789CA2062E196FB	A80A924286B9BEB2	mapped_existing	-	-	2	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+38470D38E07CBDEB	683FD259D160428A	mapped_existing	-	-	2	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+39CC20727A27FD17	546890AFBE934D6F	mapped_existing	-	-	6	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+3D05E7CF11AC9BEE	7C7D221D48456CFE	mapped_existing	-	-	7	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+41152F82C6E8BE1F	A06033D8A3015744	mapped_existing	-	-	4	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+41DDAD26FE2034A7	FFBB944B34245482	mapped_existing	-	-	4	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+42AC0CACC9CDF72B	D3DFF7ED9AD76FB3	mapped_existing	-	-	14	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+436193B352A2897E	6879A569958A0AB7	mapped_existing	-	-	6	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+4411D5EF62CDC66A	85924DC8A6074C7C	mapped_existing	-	-	5	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+4435F2E50020E7F3	07A6C49334B64D81	mapped_existing	-	-	6	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+44C290CC444D1EBE	789A1FF276CBA64E	mapped_existing	-	-	5	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+4504BC268E109C31	3EC912B4E2509CC2	mapped_existing	-	-	4	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+451A82D4DD1BA254	46B412B3CF0A542B	mapped_existing	-	-	4	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+46546443FD3C3F88	C0A4BB02264120C5	mapped_existing	-	-	2	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+4888F2B05460FA9B	B72DAB5653AB1636	mapped_existing	-	-	2	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+48D45E37C62839E9	CD4D7209BD2776ED	mapped_existing	-	-	4	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+4A0748B67A27F71E	36BA73EB9B415820	mapped_existing	-	-	6	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+4AEC439CEC7FFDCE	41237E1DB6480A4A	mapped_existing	-	-	4	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+4BDE4DBF88C2BA27	801966BC89187690	mapped_existing	-	-	19	-	fixture	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+4D24A7A6C2D12733	CF53603A63ECE672	mapped_existing	-	-	8	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+4DBE9258D3C4D3DA	9FA2623BAFB4585F	mapped_existing	-	-	5	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+4E4FF61E8A08FC7E	17D38FAC3280DC85	mapped_existing	-	-	52	-	fixture	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+4EF6DDB075A927FA	E262B84818F23EF6	mapped_existing	-	-	2	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+50A516DA6DFE2A7C	944BDEB58BDCDF10	mapped_existing	-	-	4	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+5559BD94B6852E83	8F0406C30FE7F2DC	mapped_existing	-	-	5	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	SRV turret literals (src/d3d11/srv_turret_math.h, 23 distinct hashes): Literal (development / PR #396 1fc26d2f)=8F0406C30FE7F2DC; Build-337337 hash=8F0406C30FE7F2DC; Reverse 334925=5559BD94B6852E83; Edits=5 b1; Status=already remapped & verified
+5B0068AF5630F96B	11828D7A3FFACCD2	mapped_existing	-	-	6	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+5B4D8E894EEDA8B4	28D1B2FD91879AA8	mapped_existing	-	-	6	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+5C1D8EF529324A22	ADDFAD4A6ABE2A97	mapped_existing	-	-	2	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+5C36AF051B98B9F1	354FFA688F456FB6	mapped_existing	-	-	5	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+5DA53D8B0133341E	78851FEC3D9213ED	mapped_existing	-	-	6	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+5E417E9DF2E7F9E6	3424B5F5874AD629	mapped_existing	-	-	8	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+5EAFFCD01B97D0C4	4A82105E63EEBC33	mapped_existing	-	-	2	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+6041FD2D3D0164E1	06DFDD62A0DF8791	mapped_existing	-	-	20	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+60D69AB6C65C549A	416EFA7992C6D7CA	mapped_existing	-	-	4	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+617C6E44A034E0C2	F5096E66B0E96BB4	mapped_existing	-	-	14	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+61AE8EB05FDC18DD	FABC4C3582ECC7D8	mapped_existing	-	-	6	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+627FEC646836683F	5A87AD6A0E752E0A	mapped_existing	-	-	205	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+637C27B86091BD60	212BB86FC85AB518	mapped_existing	-	-	6	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+63B1524A9F805A4C	AC7319C2ADC03F66	mapped_existing	-	-	4	-	fixture	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+669CC896CA4AA988	CCD6DDBE2023964D	mapped_existing	-	-	22	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+66DE2CADB1F4AE6B	A89938EF767C26BE	mapped_existing	-	-	6	-	fixture	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+68ABCB9FEF6CA66C	4699FD1D4843BE5C	mapped_existing	-	-	5	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+68DDDEF04D9894AF	31CB1843F539317A	mapped_existing	-	-	9	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+6D2158CFE759A3BE	6E0FF482B7C2FCE6	mapped_existing	-	-	7	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+6D8886012A4C6785	B0F72470A44A40D8	mapped_existing	-	-	2	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+6DB587D29F43A9A6	FCA0A99B141D833A	mapped_existing	-	-	6	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+6FD4C38BA927C8C7	73DCE520EC5A6DDF	mapped_existing	-	-	9	-	fixture	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+702C3974A260DE14	1B17001A2C27BEBF	mapped_existing	-	-	87	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+70F56E2EB7032E1A	F36532A719856B86	mapped_existing	-	-	41	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+7268762D11A610F2	A63F538442BEB4F0	mapped_existing	-	-	4	-	fixture	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+72BDD292154158AD	E409CC47AB266661	mapped_existing	-	-	5	-	fixture	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+75D12D8561BA8525	955020BEA565271E	mapped_existing	-	-	92	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+76849D64AC657DB9	88D0953403630544	mapped_existing	-	-	8	-	fixture	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+76ED1E4F8C72C26E	545C1F5A01ECFA42	mapped_existing	-	-	2	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+78F5F08D02EE38CC	AD5A48A68F9E6C6E	mapped_existing	-	-	23	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+7B0DC42D383F694C	B959D660CFF69FDF	mapped_existing	-	-	7	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+7F9B650EC1A1E570	2C1D8DF41A7FDC64	mapped_existing	-	-	7	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+8056C9D5F22007F9	8498969BB8AE955B	mapped_existing	-	-	6	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+8106B439CD518CFC	F9434D535D23F270	mapped_existing	-	-	6	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+81216C77F90DEDD6	9A80F437CC6C9D3C	mapped_existing	-	-	2	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	SRV turret literals (src/d3d11/srv_turret_math.h, 23 distinct hashes): Literal (development / PR #396 1fc26d2f)=9A80F437CC6C9D3C; Build-337337 hash=9A80F437CC6C9D3C; Reverse 334925=81216C77F90DEDD6; Edits=2 b1; Status=already remapped & verified
+8134D09E3462E904	13803C81BC6CFF56	mapped_existing	-	-	2	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+820E5C131B99361D	BA25E5C3C5001497	mapped_existing	-	-	2	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+84F6596FAF22CCFA	89DD0A0BC175604A	mapped_existing	-	-	5	-	fixture	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+8591A46B10497299	2330ACA259E63141	mapped_existing	-	-	80	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+864F1F949851B8DE	4C6ECE5D2FCDA820	mapped_existing	-	-	4	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+8717694A527EC745	4E79695C65405FF5	mapped_existing	-	-	87	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+87EF79B19297B8C4	447F4426B84FDA59	mapped_existing	-	-	30	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+87FCE198053AA4B9	08833A899C67111C	mapped_existing	-	-	6	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+889A5279E68F0672	E2DA11C67C3A1DE1	mapped_existing	-	-	6	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+88DCF1164C640EC3	69791899DF4B9F7E	mapped_existing	-	-	2	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+899165B9EE284E74	F7B16C89F0D913D5	mapped_existing	-	-	6	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+8B589D25B2A0ADDC	67AE6A496923EFE7	mapped_existing	-	-	7	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+8C091FFD08644E02	9B5E70DC18A70C28	mapped_existing	-	-	6	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+91F8937EDA723663	5DB94CE9F5F9596F	mapped_existing	-	-	4	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+939D01F28D1FEEA8	128798F964672DC3	mapped_existing	-	-	4	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+94676B1FD0DF150F	EBA3FAA76D616AB6	mapped_existing	-	-	2	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+94D5C556DFD6D705	65A104DD004F56B8	mapped_existing	-	-	7	-	fixture	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+94EA991C3A03DBD9	1C3DBDA36EC6E5C0	mapped_existing	-	-	3	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+95D01BA609BF7500	8B44D9063A1E8A39	mapped_existing	-	-	2	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+98397963AAEC45D3	B38FE3C0DB06E947	mapped_existing	-	-	6	-	fixture	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+989E043933A369AB	73947D5C6720B7D4	mapped_existing	-	-	2	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+99B41C87E45319E6	53B07FFDC5F0794D	mapped_existing	-	-	23	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+9ABF60B4B51F2C1F	43A738A9467F9CB6	mapped_existing	-	-	4	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+9AEC596A2B036EA6	479789D0AA4876DF	mapped_existing	-	-	20	-	fixture	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+9BFC7FD232328391	72A645B0F8726E57	mapped_existing	-	-	5	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+9D800F45B12A6AAC	8CE395239A9E204B	mapped_existing	-	-	8	-	dump	ED-UP engineVelocityPatchVsSkin (reg 5) on stock B959D660	-	-	-	-	Cross-check of already-mapped hashes (development, including PR #396 1fc26d2f): 334925=9D800F45B12A6AAC; 337337=8CE395239A9E204B; Origin in shader_map.txt=dump; Provenance=ED-UP engineVelocityPatchVsSkin (reg 5) on stock VS B959D660CFF69FDF (8 b1 edits)
+9F4BBCFCD3B68BC9	5FE3BC280DFEFE15	mapped_existing	-	-	21	-	fixture	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+A17504A2627767F2	249A9F129BD0A4E9	mapped_existing	-	-	4	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+A1CE8A95F0D23260	6B38CC31B29EB074	mapped_existing	-	-	7	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+A473A867BDDBC342	7D42770E56151593	mapped_existing	-	-	3	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+A4A19FAF8D08E1D6	F7D1124819FB0569	mapped_existing	-	-	7	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+A4D03619D631B186	59A23EE4E4F29063	mapped_existing	-	-	2	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	SRV turret literals (src/d3d11/srv_turret_math.h, 23 distinct hashes): Literal (development / PR #396 1fc26d2f)=59A23EE4E4F29063; Build-337337 hash=59A23EE4E4F29063; Reverse 334925=A4D03619D631B186; Edits=2 b1; Status=already remapped & verified
+A5E2331517988BD8	2ACC4632020CDEC1	mapped_existing	-	-	205	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+A6070F9DD1CFB601	57FE400BE913432B	mapped_existing	-	-	4	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+A6A39338C06E03A1	2046C2F60892FFB1	mapped_existing	-	-	7	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+A888D51024D9798E	F8B8F9BD03EE64A5	mapped_existing	-	-	2	-	issue387	Verified (Effects_Win64_SM50.arc)	-	-	-	-	SRV turret literals (src/d3d11/srv_turret_math.h, 23 distinct hashes): Literal (development / PR #396 1fc26d2f)=F8B8F9BD03EE64A5; Build-337337 hash=F8B8F9BD03EE64A5; Reverse 334925=A888D51024D9798E; Edits=2 b1; Status=already remapped & verified
+A8E4D93B8B294505	4F35E78BB85BEEF8	mapped_existing	-	-	7	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+A90825082F36756E	CCEFE0DF627878D7	mapped_existing	-	-	8	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+A9975F91040B0BCD	EC3AF8F78AC926EF	mapped_existing	-	-	2	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+AACFDCF2FB9AD809	B2652AC486875E77	mapped_existing	-	-	6	-	fixture	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+ABF539A8C5CCC1B7	97FDA0D073F21306	mapped_existing	-	-	6	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+ACE405F428C17EF6	C57D51F9B5CAC21F	mapped_existing	-	-	5	-	fixture	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+AD050E528C0E8B17	EC45FFADDCCA40E1	mapped_existing	-	-	2	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+AE3D10F3D40D688C	6D0AA6D0845EFA92	mapped_existing	-	-	5	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+AFBCD3ADB9092F78	655BAD446020636C	mapped_existing	-	-	20	-	fixture	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+AFFEF0187F1EBC9F	7835A7781B08D616	mapped_existing	-	-	4	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+B018D143700AB803	96E5335E27592314	mapped_existing	-	-	2	-	issue387	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+B10B032BDFD46700	40A7736ED56EF38F	mapped_existing	-	-	2	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+B12F7A618E1BDE98	2943865EDBA6E60D	mapped_existing	-	-	2	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+B43A856E285815E3	212A6C03B44A14F0	mapped_existing	-	-	6	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+B46E52A1E0B2F39C	867C016BF07CFF5F	mapped_existing	-	-	4	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+B70DF49F678E806F	AADD5C4EE282FF70	mapped_existing	-	-	4	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+B7650788F5DB6714	468BCDFA2B539B40	mapped_existing	-	-	87	-	fixture	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+B7D50283329322C3	D6EF0CB9E2044EFF	mapped_existing	-	-	4	-	fixture	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+BA16062A2EB66F1F	D25C297596B6A0D6	mapped_existing	-	-	2	-	fixture	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+BB31244E30265F2D	CB13746679DE7928	mapped_existing	-	-	6	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+BBAD1CA808E1E292	8176C9726939E516	mapped_existing	-	-	20	-	fixture	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+BBDE4E71FB78528A	A67821C901672FE2	mapped_existing	-	-	4	-	fixture	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+BBE58E40FE88EC80	4B621C3D293A069C	mapped_existing	-	-	6	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+BD59C4EF0DA3B1E2	85238AB973FAF4F2	mapped_existing	-	-	4	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+BF0CE0DA543D491F	518F0A13A60E2818	mapped_existing	-	-	5	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+BFE51414CC3024B4	1393C4A69E90B3F7	mapped_existing	-	-	6	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+C171BD0C4B585221	64082DBBD59D476E	mapped_existing	-	-	6	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+C21E17F391CC04AF	321C0CDC195E77CF	mapped_existing	-	-	—	-	dump	ED-UP engineVelocityPatchPs (reproduced)	-	-	-	-	Cross-check of already-mapped hashes (development, including PR #396 1fc26d2f): 334925=C21E17F391CC04AF; 337337=321C0CDC195E77CF; Origin in shader_map.txt=dump; Provenance=ED-UP engineVelocityPatchPs on stock PS 4351BB298DD54DB0
+C2208C162D010083	8C40A543ABE88D40	mapped_existing	-	-	6	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+C31238331D8AC3D4	9B1195D037242B7A	mapped_existing	-	-	8	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+C4835018A5128866	C2CF2B4AFEF9C352	mapped_existing	-	-	—	-	dump	ED-UP engineVelocityPatchPs (reproduced)	-	-	-	-	Cross-check of already-mapped hashes (development, including PR #396 1fc26d2f): 334925=C4835018A5128866; 337337=C2CF2B4AFEF9C352; Origin in shader_map.txt=dump; Provenance=ED-UP engineVelocityPatchPs on stock PS BE4D858CA791CEC9
+C4B4B334B26E81A9	B232077D472397FD	mapped_existing	-	-	2	-	issue387	Verified (Effects_Win64_SM50.arc)	-	-	-	-	SRV turret literals (src/d3d11/srv_turret_math.h, 23 distinct hashes): Literal (development / PR #396 1fc26d2f)=B232077D472397FD; Build-337337 hash=B232077D472397FD; Reverse 334925=C4B4B334B26E81A9; Edits=2 b1; Status=already remapped & verified
+C53F124D7D591509	56D0BD460CE63F9E	mapped_existing	-	-	6	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+C6CD9AEBDEA803EE	D8C206D4FCE5546D	mapped_existing	-	-	6	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+C7FA0C0F5DD49180	922068CF3AB866A7	mapped_existing	-	-	13	-	fixture	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+CAD1F585EDDC5641	19F93A94D2792964	mapped_existing	-	-	—	-	fixture	EDHM t120 override	-	-	-	-	Cross-check of already-mapped hashes (development, including PR #396 1fc26d2f): 334925=CAD1F585EDDC5641; 337337=19F93A94D2792964; Origin in shader_map.txt=fixture; Provenance=EDHM t120 strip override (ShaderFixes match, 4 b1 edits)
+CB429E043DBB2506	8777A914179151A3	mapped_existing	-	-	4	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+CB9F297EFF264251	BDF925F20369FAA1	mapped_existing	-	-	4	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+CBB1A87D6023B2A8	48F3AD6ADC3C0BCD	mapped_existing	-	-	88	-	fixture	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+CCDB2A91490F8755	8F2036A036B24867	mapped_existing	-	-	3	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+CE844D87026C684C	D18C4A0170526CED	mapped_existing	-	-	4	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+CF4ECC0397199145	C502C634EE9AFDFD	mapped_existing	-	-	7	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+CF534B32F491561A	BE4D858CA791CEC9	mapped_existing	-	-	4	-	fixture	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+CFC9094F7EEE21E2	B27B964808BA7FED	mapped_existing	-	-	2	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+CFCA8FFC6B058630	29A981F1A8AC3462	mapped_existing	-	-	2	-	fixture	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+D005EBB14A22EA0E	680412EBDED19709	mapped_existing	-	-	2	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+D1281DF454A153AD	1F148B1E2B0E3584	mapped_existing	-	-	12	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+D31DCAFA7C05CB47	D058BF44A4CAFD22	mapped_existing	-	-	4	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+D56F859BE4781431	CFABD28247E7DA9E	mapped_existing	-	-	2	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+D8FCE3CEA16B9B51	3217EC31A43D73AC	mapped_existing	-	-	7	-	fixture	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+D95905C18B7FAD93	0A190932D6A6975B	mapped_existing	-	-	12	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+D99AFDC250D19A3F	3A1F9455F5460BC6	mapped_existing	-	-	7	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+DB3E8D20CF53FBC0	2CB80C50F6800E89	mapped_existing	-	-	7	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+DB79AE788E049DFD	0082491602416C98	mapped_existing	-	-	4	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+DC603C35BBE74B31	03D864AE0E759465	mapped_existing	-	-	4	-	fixture	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+DE545DC8EE4FBB87	01BC4D64051EFDEF	mapped_existing	-	-	6	-	issue387	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+E23C45251B7ECDFE	35CF635E6F1042DD	mapped_existing	-	-	5	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+E308565BF97FDE0B	35891B1994DFCB4A	mapped_existing	-	-	8	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+E46E3E4832B2FDB0	3505920C4AF897A7	mapped_existing	-	-	4	-	issue387	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+E508648660A352B2	1A6EE8FA9FE4F7B6	mapped_existing	-	-	2	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+E54F2A902E5631F6	40E82D7E4A32D1FF	mapped_existing	-	-	2	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+E86271E464CCDC1D	BDEC75BB5FD84820	mapped_existing	-	-	4	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+E92C14AA3E51C743	83B49D330B073D9A	mapped_existing	-	-	2	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+E95634B0F61D218F	E6E29EE4A860F7BE	mapped_existing	-	-	2	-	fixture	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	SRV turret literals (src/d3d11/srv_turret_math.h, 23 distinct hashes): Literal (development / PR #396 1fc26d2f)=E6E29EE4A860F7BE; Build-337337 hash=E6E29EE4A860F7BE; Reverse 334925=E95634B0F61D218F; Edits=2 b1; Status=already remapped & verified
+EA02FAC2BD6C643C	F98A4172A82672DD	mapped_existing	-	-	2	-	fixture	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	SRV turret literals (src/d3d11/srv_turret_math.h, 23 distinct hashes): Literal (development / PR #396 1fc26d2f)=F98A4172A82672DD; Build-337337 hash=F98A4172A82672DD; Reverse 334925=EA02FAC2BD6C643C; Edits=2 b1; Status=already remapped & verified
+EB5234DB6ADB491D	2778CA603B194DB9	mapped_existing	-	-	6	-	fixture	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+EB686C4180DFC6A6	F824C9CD27C313C0	mapped_existing	-	-	5	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+EB787F983BC1F5A3	4F5EDD992B016C8D	mapped_existing	-	-	24	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+EBA95E15B0A66102	47AB9706D0F817FA	mapped_existing	-	-	4	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+EC8132B90115EB9F	716F2BF29B7231D3	mapped_existing	-	-	6	-	fixture	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+ED91F94EC94FA5C2	159BB11A8C0FBC9B	mapped_existing	-	-	92	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+EFDF9BCB97E166A1	ADF1E5599CBFA24E	mapped_existing	-	-	2	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+EFE42AC6142C1815	89C7E90B3DD97430	mapped_existing	-	-	7	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+F0BAE053476F8730	34E6C6448C83257C	mapped_existing	-	-	3	-	fixture	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+F10792B40AE3ED42	5302E343D5A66EAD	mapped_existing	-	-	7	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+F1502353BE051A2D	3166A05E0D13698C	mapped_existing	-	-	8	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+F1670378EE92F1E1	812B39C4590E5C01	mapped_existing	-	-	8	-	fixture	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+F512712C40D93C12	546345D9FD8EFEC5	mapped_existing	-	-	7	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+F516BF0201303B87	A084ED9D2DBAC4CE	mapped_existing	-	-	7	-	fixture	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+F70549D991FF0E9B	97078BEF0BABB4E8	mapped_existing	-	-	4	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+F7A6E916F14A3B1A	A939F527831BDC9B	mapped_existing	-	-	9	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
+FC43E42710010343	4351BB298DD54DB0	mapped_existing	-	-	4	-	dump	Verified (Effects2_Win64_SM50.arc)	-	-	-	-	-
+FD77C2EBFFAC7D9C	8DE1C67BA66D0A1F	mapped_existing	-	-	5	-	dump	Verified (Effects_Win64_SM50.arc)	-	-	-	-	-
