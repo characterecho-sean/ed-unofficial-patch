@@ -27,6 +27,7 @@
 #include "../common/guard.h"
 #include "../common/iniedit.h"
 #include "../common/log.h"
+#include "../common/log_retention.h"
 #include "../common/real_dll_choice.h"
 #include "../common/module_pin.h"
 #include "../common/native_startup.h"
@@ -436,6 +437,24 @@ void chainThroughOtherProxy(edvr::Config& cfg) {
 
 INIT_ONCE g_initOnce = INIT_ONCE_STATIC_INIT;
 
+// Old logs, the runtime's included (log_retention.h). Run whether or not log.enabled writes one now: the runtime writes its
+// log either way, into <game>\edup_logs, which log.dir does not move.
+void pruneOldLogs(edvr::Config& cfg) {
+    const int keep = cfg.getIntInRange("log.keep_sessions", 20, 0, 10000);
+    edvr::LogPruneResult total = edvr::pruneLogFolder(cfg.logDir(), keep);
+    const std::wstring gameLogs = *g_moduleDir + L"\\edup_logs";
+    if (_wcsicmp(gameLogs.c_str(), cfg.logDir().c_str()) != 0) {
+        const edvr::LogPruneResult game = edvr::pruneLogFolder(gameLogs, keep);
+        total.removed += game.removed;
+        total.failed += game.failed;
+    }
+    if (total.removed || total.failed) {
+        edvr::Log::get().note("log housekeeping: removed %u old log file(s), keeping the newest %d session(s) of each kind "
+                              "(log.keep_sessions); %u could not be removed",
+                              total.removed, keep, total.failed);
+    }
+}
+
 BOOL CALLBACK initOnceCallback(PINIT_ONCE, PVOID, PVOID*) {
     edvr::breadcrumb("gfx: first export call, opening log");
     edvr::Config& cfg = edvr::Config::get();
@@ -444,6 +463,7 @@ BOOL CALLBACK initOnceCallback(PINIT_ONCE, PVOID, PVOID*) {
     edvr::reportDeprecatedEnvironment();
     edvr::Log::get().note("ed-up d3d11 proxy attached; module dir %S",
                           g_moduleDir->c_str());
+    pruneOldLogs(cfg);
     // THIS DLL IS PINNED HERE, once, before anything can start that outlives a
     // call: the journal worker starts at the first Present tick and fix.ui_quality's
     // HMD Quality refresh (a thread-pool callback) at the first frame boundary,
