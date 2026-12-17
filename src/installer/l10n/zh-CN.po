@@ -16,762 +16,770 @@ msgstr ""
 "PO-Revision-Date: 2026-12-09 19:46\n"
 
 msgid "Setup"
-msgstr ""
+msgstr "安装"
 
 msgid "Settings"
-msgstr ""
+msgstr "设置"
 
 msgid "Browse..."
-msgstr ""
+msgstr "浏览…"
 
 msgid "Keep the settings I have changed"
-msgstr ""
+msgstr "保留我修改过的设置"
 
 msgid "Install"
-msgstr ""
+msgstr "安装"
 
 msgid "Repair"
-msgstr ""
+msgstr "修复"
 
 msgid "Uninstall"
-msgstr ""
+msgstr "卸载"
 
 msgid "Save logs"
-msgstr ""
+msgstr "保存日志"
 
 msgid "VR and flat (recommended)"
-msgstr ""
+msgstr "VR 和平面(屏幕)模式（推荐）"
 
 msgid "VR only"
-msgstr ""
+msgstr "仅 VR"
 
 msgid "Flat only"
-msgstr ""
+msgstr "仅平面(屏幕)模式"
 
 msgid "VR"
-msgstr ""
+msgstr "VR"
 
 msgid "Flat"
-msgstr ""
+msgstr "平面(屏幕)模式"
 
 msgid "Download & install"
-msgstr ""
+msgstr "下载并安装"
 
 msgid "Download & update"
-msgstr ""
+msgstr "下载并更新"
 
 msgid "Include release candidates"
-msgstr ""
+msgstr "包含候选版本"
 
 msgid "Play"
-msgstr ""
+msgstr "启动"
 
 msgid "Play VR"
-msgstr ""
+msgstr "启动 VR"
 
 msgid "Play flat"
-msgstr ""
+msgstr "启动平面(屏幕)模式"
 
 msgid "Start Elite directly (no Frontier launcher)"
-msgstr ""
+msgstr "直接启动 Elite（不使用 Frontier 启动器）"
 
 msgid "Use Frontier account login"
-msgstr ""
+msgstr "使用 Frontier 账号登录"
 
 msgid "Close the launcher once Elite has started"
-msgstr ""
+msgstr "Elite 启动后关闭启动器"
 
 msgid "Clean purge on uninstall"
-msgstr ""
+msgstr "卸载时彻底清理"
 
 msgid "Clean purge permanently deletes ED-UP settings, logs, install records, the user settings folder, and everything inside edup_backup\\ (including any backups of other mods' files or earlier edup.ini copies)."
-msgstr ""
+msgstr "卸载时彻底删除 ED-UP 设置、日志、安装记录、用户设置文件夹，以及 edup_backup\\ 中的所有内容（包括其他 Mod 文件的备份和早期 edup.ini 副本）。"
 
 msgid "Status"
-msgstr ""
+msgstr "状态"
 
 msgid "Updates"
-msgstr ""
+msgstr "更新"
 
 msgid "Install & repair"
-msgstr ""
+msgstr "安装与修复"
 
 msgid "Log"
-msgstr ""
+msgstr "日志"
 
 msgid "Launch"
-msgstr ""
+msgstr "启动"
 
 msgid "Language"
-msgstr ""
+msgstr "语言"
 
 msgid "Install ED-UP for:"
-msgstr ""
+msgstr "安装 ED-UP 的模式："
 
 msgid "The fixes"
-msgstr ""
+msgstr "修复功能"
 
 msgid "not installed"
-msgstr ""
+msgstr "未安装"
 
 msgid "ED-UP installed as d3d11.dll"
-msgstr ""
+msgstr "ED-UP 已安装为 d3d11.dll"
 
 msgid "Flash fix, native on foot"
-msgstr ""
+msgstr "闪烁修复、原生步行 VR"
 
 msgid "Elite's 3D mode is unknown: ED-UP starts in VR."
-msgstr ""
+msgstr "Elite 的 3D 模式未知，ED-UP 将以 VR 模式启动。"
 
 msgid "Elite's 3D mode is unset: flat install runs its flat fixes."
-msgstr ""
+msgstr "Elite 的 3D 模式未设置，平面(屏幕)模式安装将运行相应修复。"
 
 msgid "Elite's 3D mode is off: ED-UP runs its flat fixes."
-msgstr ""
+msgstr "Elite 的 3D 模式已关闭，ED-UP 将运行平面(屏幕)模式修复。"
 
 msgid "Elite's 3D mode is on: ED-UP runs its VR fixes."
-msgstr ""
+msgstr "Elite 的 3D 模式已开启，ED-UP 将运行 VR 修复。"
 
 msgid "This install does not include flat: ED-UP stays out of the way."
-msgstr ""
+msgstr "此安装不包含平面(屏幕)模式，ED-UP 将保持停用。"
 
 msgid "This install does not include VR: turn 3D off in Elite or use Play flat."
-msgstr ""
+msgstr "此安装不包含 VR，请在 Elite 中关闭 3D，或使用“启动平面(屏幕)模式”。"
 
 msgid "Nothing is changed until you confirm it, and every file replaced is copied into edup_backup\\ first."
-msgstr ""
+msgstr "确认前不会更改任何内容，所有被替换的文件都会先复制到 edup_backup\\。"
 
 msgid "Pick an install above first."
-msgstr ""
+msgstr "请先选择上面的安装模式。"
 
 msgid "loading"
-msgstr ""
+msgstr "正在加载"
 
 msgid "no release downloaded yet"
-msgstr ""
+msgstr "尚未下载版本"
 
 msgid "no local package"
-msgstr ""
+msgstr "没有本地安装包"
 
 msgid "launcher"
-msgstr ""
+msgstr "启动器"
 
 msgid "unofficial patch for Elite Dangerous in VR and flat"
-msgstr ""
+msgstr "Elite Dangerous 的 VR 与平面(屏幕)模式非官方补丁"
 
 msgid "Elite is already running."
-msgstr ""
+msgstr "Elite 已经在运行。"
 
 msgid "Signs in to Epic and Frontier, starts Elite itself, and exits once Elite is running."
-msgstr ""
+msgstr "登录 Epic 和 Frontier，自行启动 Elite，并在游戏运行后退出。"
 
 msgid "Signs in itself. If that fails, it starts EDLaunch."
-msgstr ""
+msgstr "自行登录，失败后启动 EDLaunch。"
 
 msgid "Signs in with your Frontier account. If that fails, it starts through Steam."
-msgstr ""
+msgstr "使用 Frontier 账号登录，失败后通过 Steam 启动。"
 
 msgid "Signs in itself. If that fails, it starts through Steam."
-msgstr ""
+msgstr "自行登录，失败后通过 Steam 启动。"
 
 msgid "Starts EDLaunch with the mode you pick, then closes it when Elite exits."
-msgstr ""
+msgstr "按你选择的模式启动 EDLaunch，并在 Elite 退出后关闭它。"
 
 msgid "Starts EDLaunch in VR, then closes it when Elite exits."
-msgstr ""
+msgstr "以 VR 模式启动 EDLaunch，并在 Elite 退出后关闭它。"
 
 msgid "Starts EDLaunch in flat, then closes it when Elite exits."
-msgstr ""
+msgstr "以平面(屏幕)模式启动 EDLaunch，并在 Elite 退出后关闭它。"
 
 msgid "Update"
-msgstr ""
+msgstr "更新"
 
 msgid "Reinstall"
-msgstr ""
+msgstr "重新安装"
 
 msgid "Copy path"
-msgstr ""
+msgstr "复制路径"
 
 msgid "Show folder"
-msgstr ""
+msgstr "打开文件夹"
 
 msgid "Search settings"
-msgstr ""
+msgstr "搜索设置"
 
 msgid "holds d3d11.dll; Install chains both"
-msgstr ""
+msgstr "占用 d3d11.dll；安装会串联两者"
 
 msgid "holds d3d11.dll; Repair chains both"
-msgstr ""
+msgstr "占用 d3d11.dll；修复会串联两者"
 
 msgid "Alongside"
-msgstr ""
+msgstr "同时"
 
 msgid "another mod"
-msgstr ""
+msgstr "另一个 Mod"
 
 msgid ", chained through "
-msgstr ""
+msgstr "，通过 "
 
 msgid "Elite Dangerous"
-msgstr ""
+msgstr "Elite Dangerous"
 
 msgid "Email"
-msgstr ""
+msgstr "电子邮箱"
 
 msgid "Password"
-msgstr ""
+msgstr "密码"
 
 msgid "Code"
-msgstr ""
+msgstr "验证码"
 
 msgid "Remember my password on this PC"
-msgstr ""
+msgstr "在此电脑上记住我的密码"
 
 msgid "Sign in"
-msgstr ""
+msgstr "登录"
 
 msgid "Continue"
-msgstr ""
+msgstr "继续"
 
 msgid "Cancel"
-msgstr ""
+msgstr "取消"
 
 msgid "Enter both the email and the password."
-msgstr ""
+msgstr "请输入电子邮箱和密码。"
 
 msgid "Type the code from the email."
-msgstr ""
+msgstr "输入邮件中的验证码。"
 
 msgid "Sign in to Frontier"
-msgstr ""
+msgstr "登录 Frontier"
 
 msgid "Enter the code from Frontier"
-msgstr ""
+msgstr "输入 Frontier 验证码"
 
 #, c-format
 msgid "Frontier emailed a verification code to %s."
-msgstr ""
+msgstr "Frontier 已将验证码发送到 %s。"
 
 msgid "Your password goes only to Frontier's servers. It is stored encrypted for this Windows user, and only if the box is ticked."
-msgstr ""
+msgstr "你的密码只会发送到 Frontier 的服务器。勾选此项后，密码才会以加密形式为此 Windows 用户保存。"
 
 msgid "Your password goes only to Frontier's servers. Under Wine or Proton the saved password is not strongly protected on this PC."
-msgstr ""
+msgstr "你的密码只会发送到 Frontier 的服务器。在 Wine 或 Proton 下，此电脑上保存的密码无法得到强保护。"
 
 msgid "Sets Elite's 3D mode in Settings.xml, then starts Elite through Steam."
-msgstr ""
+msgstr "在 Settings.xml 中设置 Elite 的 3D 模式，然后通过 Steam 启动 Elite。"
 
 msgid "Sets Elite's 3D mode in Settings.xml, then starts Elite through Epic."
-msgstr ""
+msgstr "在 Settings.xml 中设置 Elite 的 3D 模式，然后通过 Epic 启动 Elite。"
 
 msgid "VR 3D mode"
-msgstr ""
+msgstr "VR 3D 模式"
 
 msgid "Not Set"
-msgstr ""
+msgstr "未设置"
 
 msgid "Choose your preferred VR 3D mode before launching in VR."
-msgstr ""
+msgstr "选择在 VR 中启动前要使用的 VR 3D 模式。"
 
 msgid "HMD (Headphones)"
-msgstr ""
+msgstr "头戴式显示器（耳机）"
 
 msgid "HMD (Speakers)"
-msgstr ""
+msgstr "头戴式显示器（扬声器）"
 
 msgid "HMD Cinema (Headphones)"
-msgstr ""
+msgstr "HMD 影院（耳机）"
 
 msgid "HMD Cinema (Speakers)"
-msgstr ""
+msgstr "HMD 影院（扬声器）"
 
 msgid "Skip the Epic launcher"
-msgstr ""
+msgstr "跳过 Epic 启动器"
 
 msgid "Ask on Discord"
-msgstr ""
+msgstr "在 Discord 上询问"
 
 msgid "ED-UP installed as openvr_api.dll"
-msgstr ""
+msgstr "ED-UP 已安装为 openvr_api.dll"
 
 msgid "no Openvr folder found under this install"
-msgstr ""
+msgstr "此安装下未找到 Openvr 文件夹"
 
 msgid "not installed · the game's own runtime is in place"
-msgstr ""
+msgstr "未安装 · 当前使用游戏自带运行库"
 
 msgid "Install record"
-msgstr ""
+msgstr "安装记录"
 
 msgid "older than the files here; Update refreshes it"
-msgstr ""
+msgstr "早于此处文件；“更新”会刷新记录"
 
 msgid "The game's runtime"
-msgstr ""
+msgstr "游戏运行库"
 
 msgid "the game's own runtime is in place"
-msgstr ""
+msgstr "当前使用游戏自带运行库"
 
 msgid "safe, renamed openvr_api_orig.dll"
-msgstr ""
+msgstr "安全，已重命名为 openvr_api_orig.dll"
 
 msgid "ED-UP's runtime is in place; flat restores the game's own"
-msgstr ""
+msgstr "ED-UP运行库已安装；平面(屏幕)模式会恢复游戏自带运行库"
 
 msgid "not found"
-msgstr ""
+msgstr "未找到"
 
 msgid "ED-UP's own runtime is in place"
-msgstr ""
+msgstr "ED-UP自有运行库已安装"
 
 msgid "the game's own runtime; the install replaces it"
-msgstr ""
+msgstr "游戏自带运行库；安装将替换它"
 
 msgid "Your settings"
-msgstr ""
+msgstr "你的设置"
 
 msgid "edup.ini kept"
-msgstr ""
+msgstr "已保留 edup.ini"
 
 msgid "edup.ini not yet"
-msgstr ""
+msgstr "尚未处理 edup.ini"
 
 msgid "edup-flat.ini kept"
-msgstr ""
+msgstr "已保留 edup-flat.ini"
 
 msgid "edup-flat.ini not yet"
-msgstr ""
+msgstr "尚未处理 edup-flat.ini"
 
 msgid "edup-flat.ini not yet (edup.ini is copied into it)"
-msgstr ""
+msgstr "尚未处理 edup-flat.ini（edup.ini 会复制到其中）"
 
 msgid "running — close it before installing anything"
-msgstr ""
+msgstr "正在运行 — 请在安装前关闭它"
 
 msgid "running from a different folder — not this install"
-msgstr ""
+msgstr "正从其他文件夹运行 — 当前安装不是该实例"
 
 msgid "could not check whether it is running — nothing will be installed"
-msgstr ""
+msgstr "无法检查它是否正在运行 — 不会安装任何内容"
 
 msgid "ED-UP is installed in this folder, but this launcher has no local release package yet.\r\n"
 "\r\n"
 "Press Download when Updates shows a release to enable repair and updates, or start the launcher with --payload and the folder of an unpacked ed-up zip."
-msgstr ""
+msgstr "ED-UP 已安装在此文件夹中，但启动器尚未有本地版本安装包。\r\n"
+"\r\n"
+"当“更新”显示有版本后，点击“下载”即可启用修复和更新；也可以使用 --payload 以及未解压 ed-up 压缩包的文件夹启动启动器。"
 
 msgid "There is nothing to install from yet.\r\n"
 "\r\n"
 "Press Download when Updates shows a release, or start the launcher with --payload and the folder of an unpacked ed-up zip."
-msgstr ""
+msgstr "暂无可安装内容。\r\n"
+"\r\n"
+"当“更新”显示有版本后，点击“下载”；也可以使用 --payload 以及未解压 ed-up 压缩包的文件夹启动启动器。"
 
 msgid "Checking for updates..."
-msgstr ""
+msgstr "正在检查更新…"
 
 #, c-format
 msgid "ED-UP %s is available."
-msgstr ""
+msgstr "ED-UP %s 可用。"
 
 #, c-format
 msgid "ED-UP %s package available for repair and updates."
-msgstr ""
+msgstr "ED-UP %s 安装包可用于修复和更新。"
 
 #, c-format
 msgid "ED-UP %s is ready to install."
-msgstr ""
+msgstr "ED-UP %s 已准备好安装。"
 
 msgid "Updating the launcher..."
-msgstr ""
+msgstr "正在更新启动器…"
 
 msgid "Starting the update..."
-msgstr ""
+msgstr "正在开始更新…"
 
 msgid "The launcher was updated. Close this window and start ED-UP again to carry on."
-msgstr ""
+msgstr "启动器已更新。关闭此窗口，然后重新启动 ED-UP 继续。"
 
 msgid "Written into the "
-msgstr ""
+msgstr "已写入上方安装的 "
 
 msgid " of the install above, and live within a second. The few that need a game restart are marked."
-msgstr ""
+msgstr "，并会在一秒内生效。需要重启游戏的项目会标出。"
 
 msgid "EDHM compatibility"
-msgstr ""
+msgstr "EDHM 兼容性"
 
 msgid "(Experimental) Use tailored 2DMigoto dll for EDHM compatibility improvements."
-msgstr ""
+msgstr "（实验性）使用定制的 2DMigoto DLL 以改善 EDHM 兼容性。"
 
 msgid "Backs up your standard d3d11_edhm.dll and d3dx.ini settings, installs the signed 2DMigoto build, and applies ED-UP compatibility settings. Turning off restores them."
-msgstr ""
+msgstr "备份标准 d3d11_edhm.dll 和 d3dx.ini 设置，安装已签名的 2DMigoto 版本，并应用 ED-UP 兼容性设置。关闭后恢复原设置。"
 
 msgid "Hide Refresh/Reload messages from EDHM"
-msgstr ""
+msgstr "隐藏 EDHM 的刷新/重载消息"
 
 msgid "Sets [Logging] show_reload_message = 0 in d3dx.ini while 2DMigoto is active; unchecking or turning 2DMigoto off restores your original setting."
-msgstr ""
+msgstr "在 2DMigoto 启用期间，将 d3dx.ini 中的 [Logging] show_reload_message 设置为 0；取消勾选或关闭 2DMigoto 后恢复原设置。"
 
 msgid "Hide Warnings from EDHM"
-msgstr ""
+msgstr "隐藏 EDHM 警告"
 
 msgid "Sets [Logging] show_warnings = 0 in d3dx.ini while 2DMigoto is active; unchecking or turning 2DMigoto off restores your original setting."
-msgstr ""
+msgstr "在 2DMigoto 启用期间，将 d3dx.ini 中的 [Logging] show_warnings 设置为 0；取消勾选或关闭 2DMigoto 后恢复原设置。"
 
 msgid "Requires 2DMigoto"
-msgstr ""
+msgstr "需要 2DMigoto"
 
 msgid "d3dx.ini not found"
-msgstr ""
+msgstr "未找到 d3dx.ini"
 
 msgid "d3dx.ini unreadable"
-msgstr ""
+msgstr "无法读取 d3dx.ini"
 
 msgid "d3dx.ini read-only"
-msgstr ""
+msgstr "d3dx.ini 为只读"
 
 msgid "d3dx.ini unsupported encoding"
-msgstr ""
+msgstr "d3dx.ini 编码不受支持"
 
 msgid "Close Elite first"
-msgstr ""
+msgstr "请先关闭 Elite"
 
 msgid "Hidden"
-msgstr ""
+msgstr "已隐藏"
 
 msgid "Shown"
-msgstr ""
+msgstr "已显示"
 
 msgid "Something has interfered with the download, please check your antivirus and try again."
-msgstr ""
+msgstr "下载受到干扰，请检查杀毒软件后重试。"
 
 msgid "No install selected"
-msgstr ""
+msgstr "未选择安装模式"
 
 msgid "Applying..."
-msgstr ""
+msgstr "正在应用…"
 
 msgid "2DMigoto active"
-msgstr ""
+msgstr "2DMigoto 已启用"
 
 msgid "2DMigoto still on disk"
-msgstr ""
+msgstr "磁盘上仍保留 2DMigoto"
 
 msgid "d3dx.ini restore pending"
-msgstr ""
+msgstr "等待恢复 d3dx.ini"
 
 msgid "Restore standard"
-msgstr ""
+msgstr "恢复标准版本"
 
 msgid "Download a release first"
-msgstr ""
+msgstr "请先下载版本"
 
 msgid "Download required"
-msgstr ""
+msgstr "需要下载"
 
 msgid "Download now"
-msgstr ""
+msgstr "立即下载"
 
 msgid "Checking..."
-msgstr ""
+msgstr "正在检查…"
 
 msgid "Not in this release"
-msgstr ""
+msgstr "此版本未包含"
 
 msgid "EDHM not detected"
-msgstr ""
+msgstr "未检测到 EDHM"
 
 msgid "EDHM updated externally"
-msgstr ""
+msgstr "EDHM 已被外部更新"
 
 msgid "Pending install"
-msgstr ""
+msgstr "等待安装"
 
 msgid "Apply now"
-msgstr ""
+msgstr "立即应用"
 
 msgid "Standard EDHM"
-msgstr ""
+msgstr "标准 EDHM"
 
 msgid "Off"
-msgstr ""
+msgstr "关闭"
 
 msgid "VR headset"
-msgstr ""
+msgstr "VR 头显"
 
 msgid "Refresh"
-msgstr ""
+msgstr "刷新"
 
 msgid "Ready"
-msgstr ""
+msgstr "就绪"
 
 msgid "Standby"
-msgstr ""
+msgstr "待机"
 
 msgid "Runtime off"
-msgstr ""
+msgstr "运行时已关闭"
 
 msgid "Not configured"
-msgstr ""
+msgstr "未配置"
 
 msgid "Check failed"
-msgstr ""
+msgstr "检查失败"
 
 msgid "VR runtime"
-msgstr ""
+msgstr "VR 运行时"
 
 msgid "None"
-msgstr ""
+msgstr "无"
 
 msgid "Checking VR headset and runtime..."
-msgstr ""
+msgstr "正在检查 VR 头显和运行时…"
 
 msgid "Inspecting the active OpenXR runtime, running VR services, and connected hardware."
-msgstr ""
+msgstr "正在检查当前 OpenXR 运行时、正在运行的 VR 服务和已连接的硬件。"
 
 msgid "No headset detected"
-msgstr ""
+msgstr "未检测到头显"
 
 msgid "No VR runtime found"
-msgstr ""
+msgstr "未找到 VR 运行时"
 
 msgid "Waiting for headset"
-msgstr ""
+msgstr "等待头显"
 
 msgid "VR headset detected"
-msgstr ""
+msgstr "已检测到 VR 头显"
 
 msgid "Connected and ready for VR launch."
-msgstr ""
+msgstr "已连接，可启动 VR。"
 
 #, c-format
 msgid "Connected via %s and ready for VR launch."
-msgstr ""
+msgstr "已通过 %s 连接，可启动 VR。"
 
 #, c-format
 msgid "%s is running, but no active headset responded. Wake or connect your headset, then refresh."
-msgstr ""
+msgstr "%s 正在运行，但没有活动头显响应。请唤醒或连接头显，然后刷新。"
 
 #, c-format
 msgid "Detected over USB. Start %s to connect before launching Elite in VR."
-msgstr ""
+msgstr "已通过 USB 检测到头显。请先启动 %s 进行连接，再以 VR 模式启动 Elite。"
 
 #, c-format
 msgid "%s is running while %s is set as your active OpenXR runtime. Switch OpenXR or start %s."
-msgstr ""
+msgstr "%s 正在运行，但 %s 被设置为当前 OpenXR 运行时。请切换 OpenXR，或启动 %s。"
 
 #, c-format
 msgid "%s is your active OpenXR runtime, but is not running yet. Start it or connect your headset."
-msgstr ""
+msgstr "%s 是当前 OpenXR 运行时，但尚未运行。请启动它或连接头显。"
 
 msgid "Active OpenXR runtime file is missing. Open SteamVR, Meta Horizon Link, Virtual Desktop, or Pimax Play to restore it."
-msgstr ""
+msgstr "当前 OpenXR 运行时文件缺失。请打开 SteamVR、Meta Horizon Link、Virtual Desktop 或 Pimax Play 进行恢复。"
 
 msgid "No active OpenXR runtime is registered. Start SteamVR, Meta Horizon Link, Virtual Desktop, Pimax Play, or WiVRn to enable VR."
-msgstr ""
+msgstr "未注册活动 OpenXR 运行时。请启动 SteamVR、Meta Horizon Link、Virtual Desktop、Pimax Play 或 WiVRn 以启用 VR。"
 
 #, c-format
 msgid "%s was found on Linux, but no Windows OpenXR runtime is registered in this Wine/Proton prefix."
-msgstr ""
+msgstr "在 Linux 上找到了 %s，但此 Wine/Proton 前缀中未注册 Windows OpenXR 运行时。"
 
 #, c-format
 msgid "The active OpenXR runtime could not be queried. Restart %s and refresh."
-msgstr ""
+msgstr "无法查询当前 OpenXR 运行时。请重启 %s 并刷新。"
 
 msgid "Detected over USB, but no active OpenXR runtime is registered yet."
-msgstr ""
+msgstr "已通过 USB 检测到头显，但尚未注册活动 OpenXR 运行时。"
 
 msgid "OpenComposite is installed as Elite's openvr_api.dll, so ED-UP's VR bridge is not active."
-msgstr ""
+msgstr "OpenComposite 已安装为 Elite 的 openvr_api.dll，因此 ED-UP 的 VR 桥接未启用。"
 
 msgid "edup_openxr.ini could not be read by ED-UP. Repair ED-UP or fix the file, then refresh."
-msgstr ""
+msgstr "ED-UP 无法读取 edup_openxr.ini。请修复 ED-UP 或修正该文件，然后刷新。"
 
 msgid "Active OpenXR runtime library is missing. Open SteamVR, Meta Horizon Link, Virtual Desktop, or Pimax Play to restore it."
-msgstr ""
+msgstr "当前 OpenXR 运行时库缺失。请打开 SteamVR、Meta Horizon Link、Virtual Desktop 或 Pimax Play 进行恢复。"
 
 msgid "No active OpenXR runtime was found. Elite may fail to start in VR.\n\n"
 "Launch in VR anyway?"
-msgstr ""
+msgstr "未找到活动 OpenXR 运行时。Elite 可能无法启动 VR。\n\n"
+"仍要启动 VR 吗？"
 
 msgid "Your active OpenXR runtime file is missing. Open SteamVR, Meta Horizon Link, Virtual Desktop, or Pimax Play to restore it.\n\n"
 "Launch in VR anyway?"
-msgstr ""
+msgstr "当前 OpenXR 运行时文件缺失。请打开 SteamVR、Meta Horizon Link、Virtual Desktop 或 Pimax Play 进行恢复。\n\n"
+"仍要启动 VR 吗？"
 
 msgid "Your active OpenXR runtime library is missing. Open SteamVR, Meta Horizon Link, Virtual Desktop, or Pimax Play to restore it.\n\n"
 "Launch in VR anyway?"
-msgstr ""
+msgstr "当前 OpenXR 运行时库缺失。请打开 SteamVR、Meta Horizon Link、Virtual Desktop 或 Pimax Play 进行恢复。\n\n"
+"仍要启动 VR 吗？"
 
 msgid "edup_openxr.ini could not be read by ED-UP, so Elite will not start in VR. Repair ED-UP or fix the file.\n\n"
 "Launch in VR anyway?"
-msgstr ""
+msgstr "ED-UP 无法读取 edup_openxr.ini，因此 Elite 不会启动 VR。请修复 ED-UP 或修正该文件。\n\n"
+"仍要启动 VR 吗？"
 
 #, c-format
 msgid "%s did not respond in time. Live checks are paused until you restart the launcher."
-msgstr ""
+msgstr "%s 未及时响应。实时检查已暂停，直到你重启启动器。"
 
 msgid "Theme: follow Windows (switch to light)"
-msgstr ""
+msgstr "主题：跟随 Windows（切换到浅色）"
 
 msgid "Theme: light (switch to dark)"
-msgstr ""
+msgstr "主题：浅色（切换到深色）"
 
 msgid "Theme: dark (follow Windows)"
-msgstr ""
+msgstr "主题：深色（跟随 Windows）"
 
 msgid "This install only includes flat mode. Turn 3D off in Elite or select FLAT and press Play."
-msgstr ""
+msgstr "此安装仅包含平面(屏幕)模式。请在 Elite 中关闭 3D，或选择“平面(屏幕)模式”后点击“启动”。"
 
 msgid "Could not verify that Elite is closed."
-msgstr ""
+msgstr "无法确认 Elite 已关闭。"
 
 msgid "FLAT"
-msgstr ""
+msgstr "平面(屏幕)模式"
 
 msgid "Launch Mode"
-msgstr ""
+msgstr "启动模式"
 
 msgid "Preset"
-msgstr ""
+msgstr "预设"
 
 msgid "Default"
-msgstr ""
+msgstr "默认"
 
 msgid "Settings presets"
-msgstr ""
+msgstr "设置预设"
 
 msgid "VR presets"
-msgstr ""
+msgstr "VR 预设"
 
 msgid "Flat presets"
-msgstr ""
+msgstr "平面(屏幕)模式预设"
 
 msgid "Editing"
-msgstr ""
+msgstr "编辑中"
 
 msgid "Default edits apply live (marked rows need a restart)."
-msgstr ""
+msgstr "默认修改会即时生效（需要重启的行会标记出来）。"
 
 msgid "Default edits save right away; press Play to apply."
-msgstr ""
+msgstr "默认修改会立即保存，点击“启动”即可应用。"
 
 msgid "Preset draft: edits stay unsaved until you save."
-msgstr ""
+msgstr "预设草稿：修改内容会保持未保存状态，直到你保存。"
 
 msgid "Unsaved preset changes. Save or discard before playing."
-msgstr ""
+msgstr "预设有未保存的修改。请在启动前保存或放弃修改。"
 
 msgid "The settings preset could not be read."
-msgstr ""
+msgstr "无法读取设置预设。"
 
 msgid "In-game settings changes were detected while this preset was active:"
-msgstr ""
+msgstr "检测到此预设处于活动状态期间游戏内设置发生变化："
 
 msgid "Yes: Save those changes to that preset and continue with:"
-msgstr ""
+msgstr "是：将这些修改保存到该预设，然后继续："
 
 msgid "No: Discard the in-game changes and continue"
-msgstr ""
+msgstr "否：放弃游戏内修改并继续"
 
 msgid "Cancel: Do not launch Elite"
-msgstr ""
+msgstr "取消：不启动 Elite"
 
 msgid "Settings were changed in-game while a preset was active. Launch cancelled so those changes are not overwritten."
-msgstr ""
+msgstr "预设处于活动状态期间游戏内设置发生了变化。已取消启动，以免覆盖这些修改。"
 
 msgid "Could not save in-game changes back to the active preset."
-msgstr ""
+msgstr "无法将游戏内修改保存回活动预设。"
 
 msgid "Could not record the active settings preset."
-msgstr ""
+msgstr "无法记录活动设置预设。"
 
 msgid "Save changes"
-msgstr ""
+msgstr "保存修改"
 
 msgid "Discard changes"
-msgstr ""
+msgstr "放弃修改"
 
 msgid "Discard your unsaved settings changes?"
-msgstr ""
+msgstr "放弃尚未保存的设置修改？"
 
 msgid "Save or discard your changes on the Settings tab first."
-msgstr ""
+msgstr "请先在“设置”选项卡中保存或放弃修改。"
 
 msgid "The saved settings changed while you were editing. Use Save as new to keep your edits, or discard them and reload the saved settings."
-msgstr ""
+msgstr "编辑期间保存的设置发生了变化。使用“另存为新预设”保留修改，或放弃修改并重新载入已保存的设置。"
 
 msgid "New name"
-msgstr ""
+msgstr "新名称"
 
 msgid "New preset name"
-msgstr ""
+msgstr "新预设名称"
 
 msgid "Save as new"
-msgstr ""
+msgstr "另存为新预设"
 
 msgid "Remove preset"
-msgstr ""
+msgstr "删除预设"
 
 msgid "Remove this preset?"
-msgstr ""
+msgstr "删除此预设？"
 
 msgid "Minimize"
-msgstr ""
+msgstr "最小化"
 
 msgid "Maximize"
-msgstr ""
+msgstr "最大化"
 
 msgid "Restore"
-msgstr ""
+msgstr "还原"
 
 msgid "Close"
-msgstr ""
+msgstr "关闭"
 
 msgid "Requests the selected mode in Steam. If Proton waits, close ED-UP."
-msgstr ""
+msgstr "向 Steam 请求所选模式。如果 Proton 等待，请关闭 ED-UP。"
 
 #, c-format
 msgid "Earlier update expired. Press Download for ED-UP %s."
-msgstr ""
+msgstr "之前的更新已过期。点击“下载”获取 ED-UP %s。"
 
 msgid "Incompatible d3dx.ini"
-msgstr ""
+msgstr "不兼容的 d3dx.ini"
 
 msgid "Retry download"
-msgstr ""
+msgstr "重试下载"
 
 msgid "Unverified"
-msgstr ""
+msgstr "未验证"
 
 msgid "Select Refresh to check your headset."
-msgstr ""
+msgstr "选择“刷新”检查头显。"
 
 msgid "Runtime unverified"
-msgstr ""
+msgstr "运行时未验证"
 
 msgid "Headset status unknown"
-msgstr ""
+msgstr "头显状态未知"
 
 msgid "Wine/Proton OpenXR bridge"
-msgstr ""
+msgstr "Wine/Proton OpenXR 桥接"
 
 #, c-format
 msgid "%s is running on the host. This Wine/Proton session could not verify OpenXR access."
-msgstr ""
+msgstr "%s 正在主机上运行。此 Wine/Proton 会话无法验证 OpenXR 访问。"
 
 msgid "The Wine/Proton OpenXR bridge is configured. Access to its Linux runtime could not be verified."
-msgstr ""
+msgstr "Wine/Proton OpenXR 桥接已配置。无法验证对其 Linux 运行时的访问。"
 
 msgid "Open settings folder"
-msgstr ""
+msgstr "打开设置文件夹"
 
 msgid "Could not open the settings folder. You can open this path in your file manager:"
-msgstr ""
+msgstr "无法打开设置文件夹。你可以在文件管理器中打开此路径："
 
 msgid "Other product"
-msgstr ""
+msgstr "其他产品"
 
 msgid "looks newer; check which folder your launcher starts"
-msgstr ""
+msgstr "看起来更新；请检查启动器启动的是哪个文件夹"
 
 msgid "also sits in Products\\"
-msgstr ""
+msgstr "也位于 Products\\ 中"
 
