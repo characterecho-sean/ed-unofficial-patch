@@ -58,6 +58,7 @@
 #include "../../src/common/temporal_mode.h"
 #include "../../src/common/texture_lod_bias.h"
 #include "../../src/common/log.h"
+#include "../../src/common/log_retention.h"
 #include "../../src/d3d11/native_on_foot_f162.h"   // F162: the ADS sight eye key's text (a header with no dependencies)
 #include "config_contract_gen.h"   // build\gen: the tables the DLLs register, from the real edup.ini
 
@@ -2146,6 +2147,76 @@ void run(const std::wstring& scratch) {
 
 }  // namespace logcases
 
+// --- log.keep_sessions: which old logs a start-up removes (src\common\log_retention.h) ----------------------------------------------------------
+static void logRetentionCases(const std::wstring& root, const std::wstring& scratch) {
+    using Names = std::vector<std::wstring>;
+    const auto same = [](Names got, Names want) {
+        std::sort(got.begin(), got.end());
+        std::sort(want.begin(), want.end());
+        return got == want;
+    };
+    const Names ours = {
+        L"edvr_gfx_20261201_100000.log", L"edvr_gfx_20261201_100000.tail-001.log", L"edvr_gfx_20261201_100000.tail-002.log",
+        L"edvr_gfx_20261202_100000.log",
+        L"edvr_gfx_20261203_100000.log", L"edvr_gfx_20261203_100000_123_4567.log", L"edvr_gfx_20261203_100000_123_4567.tail-007.log",
+        L"edvr_openxr_20261101_090000_137_31292.log", L"edvr_openxr_20261102_090000_001_88.log",
+        L"edvr_vr_20260101_080000.log",
+    };
+    // Every one of these is older than the rest and none may ever go: captures, renamed or foreign logs, near misses.
+    const Names others = {
+        L"onfoot_20200101_000000_000.rec", L"gpu_pass_profile_20200101_000000.csv", L"edvr_gfx_flight.log", L"edvr_gfx_20200101_000000.log.txt",
+        L"edvr_gfx_20200101_000000 - copy.log", L"edvr_gfx_20200101_00000.log", L"edvr_launcher_20200101_000000.log",
+        L"edvr_gfx_20200101_000000_12_5.log", L"edvr_gfx_20200101_000000.tail-1.log", L"flight.edvr_gfx_20200101_000000.log",
+    };
+    Names all = ours;
+    all.insert(all.end(), others.begin(), others.end());
+
+    check(logFilesToRemove(all, 0).empty() && logFilesToRemove(all, -1).empty(), "log retention: keep 0 (or less) removes nothing");
+    check(logFilesToRemove(all, 20).empty(), "log retention: fewer sessions than the limit removes nothing");
+    check(same(logFilesToRemove(all, 2),
+               {L"edvr_gfx_20261201_100000.log", L"edvr_gfx_20261201_100000.tail-001.log", L"edvr_gfx_20261201_100000.tail-002.log",
+                L"edvr_gfx_20261202_100000.log"}),
+          "log retention: keep 2 removes the older sessions of a kind with their tail segments, counting each kind on its own");
+    check(same(logFilesToRemove(all, 1),
+               {L"edvr_gfx_20261201_100000.log", L"edvr_gfx_20261201_100000.tail-001.log", L"edvr_gfx_20261201_100000.tail-002.log",
+                L"edvr_gfx_20261202_100000.log", L"edvr_gfx_20261203_100000.log", L"edvr_openxr_20261101_090000_137_31292.log"}),
+          "log retention: a second log in the same second (the _mmm_pid name) is the newer session; only ED-UP's own names are touched");
+
+    const std::wstring dir = scratch + L"\\retention";
+    CreateDirectoryW(scratch.c_str(), nullptr);
+    CreateDirectoryW(dir.c_str(), nullptr);
+    CreateDirectoryW((dir + L"\\edvr_gfx_20200101_000000.log").c_str(), nullptr);   // a folder with a log's name
+    const auto make = [&](const std::wstring& name) {
+        const HANDLE f = CreateFileW((dir + L"\\" + name).c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (f != INVALID_HANDLE_VALUE) CloseHandle(f);
+    };
+    const auto exists = [&](const std::wstring& name) { return GetFileAttributesW((dir + L"\\" + name).c_str()) != INVALID_FILE_ATTRIBUTES; };
+    for (const std::wstring& name : all) make(name);
+    // A log another process is writing, opened as Log opens its own: it cannot be deleted, and the rest still are.
+    const HANDLE held = CreateFileW((dir + L"\\edvr_gfx_20261202_100000.log").c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+                                    FILE_ATTRIBUTE_NORMAL, nullptr);
+    const LogPruneResult r = pruneLogFolder(dir, 2);
+    check(held != INVALID_HANDLE_VALUE && r.removed == 3 && r.failed == 1 && exists(L"edvr_gfx_20261202_100000.log") &&
+              !exists(L"edvr_gfx_20261201_100000.log") && !exists(L"edvr_gfx_20261201_100000.tail-002.log") &&
+              exists(L"edvr_gfx_20261203_100000.log") && exists(L"edvr_openxr_20261101_090000_137_31292.log"),
+          "log retention: in a real folder the old sessions go, a log in use is counted and left",
+          std::to_string(r.removed) + " removed, " + std::to_string(r.failed) + " failed");
+    if (held != INVALID_HANDLE_VALUE) CloseHandle(held);
+    bool untouched = exists(L"edvr_gfx_20200101_000000.log");
+    for (const std::wstring& name : others) untouched = untouched && exists(name);
+    check(untouched, "log retention: captures, renamed logs, near-miss names and a folder named like a log are all still there");
+    const LogPruneResult none = pruneLogFolder(dir + L"\\absent", 2);
+    check(none.removed == 0 && none.failed == 0, "log retention: a folder that is not there is nothing to do");
+    for (const std::wstring& name : all) DeleteFileW((dir + L"\\" + name).c_str());
+
+    // The one caller: the graphics proxy, at start-up, with the default the shipped ini documents.
+    const std::string proxy = readRepoFile(root, L"src\\d3d11\\d3d11_proxy.cpp");
+    const std::string ini = readRepoFile(root, L"edup.ini");
+    check(proxy.find("getIntInRange(\"log.keep_sessions\", 20, 0, 10000)") != std::string::npos &&
+              proxy.find("    pruneOldLogs(cfg);") != std::string::npos && ini.find("\n#keep_sessions = 20") != std::string::npos,
+          "log retention: the proxy prunes at start-up and the shipped edup.ini documents the default it reads");
+}
+
 int main(int argc, char** argv) {
     // Unbuffered, so a crash does not take the output with it: the first run of
     // this test appeared to die before its first printf, which was only the
@@ -3121,6 +3192,7 @@ int main(int argc, char** argv) {
         iniNameCases(scratch);
         raceCase(scratch);
         shareDeleteCase(scratch);
+        logRetentionCases(dir, scratch);
     }
 
     // An old/full INI cannot widen a flat installation, even through numeric
