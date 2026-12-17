@@ -2,7 +2,7 @@
 
 ED-UP does three jobs. It can upscale the picture. It draws Odyssey's on-foot game in stereo. It corrects drawings that are right on a monitor and wrong when each eye has its own view.
 
-The fixes below are release 0.25.1. [Every setting and its default](https://github.com/characterecho-sean/ed-unofficial-patch/blob/main/docs/fixes.md) is the long page. The notes of each release name anything that release adds.
+The fixes below are release 0.25.2. [Every setting and its default](https://github.com/characterecho-sean/ed-unofficial-patch/blob/main/docs/fixes.md) is the long page. The notes of each release name anything that release adds.
 
 The changes live in memory while Elite runs. ED-UP leaves the game's files on disk as Frontier wrote them. It leaves your account, ships, cargo, credits, and missions alone. Look to aim is the one place it turns your commander, and it does that with the same kind of input a mouse sends. It leaves anti-cheat untouched, and it runs under its own name.
 
