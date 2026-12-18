@@ -6,6 +6,8 @@
 #include "../../src/d3d11/concourse_glass_layout.h"   // the glass pixel shader recognised by its layout (pure; the container checksum needs DxilHash.cpp)
 #include "../../src/d3d11/concourse_cull_core.h"   // the concourse cull: allow-list, gate, judge, rig verdict, pane triples (pure)
 #include "concourse_back_pair_tests.h"
+#include "concourse_cube_size_tests.h"
+#include "concourse_front_pair_tests.h"
 #include "../../src/d3d11/concourse_vr_bake_core.h"   // the concourse cull's VR bake: the aim, the conversions, the pitch, the face test (pure)
 #include "../../src/d3d11/avatar_hooks_core.h"
 #include "../../src/d3d11/journal_watch.h"   // journalSeatedFromFlags (a constexpr; the rig does not link the watcher)
@@ -5044,6 +5046,8 @@ int main(int argc, char** argv) {
         }
 
         concourseBackPairTests(check);
+        concourseCubeSizeTests(check);
+        concourseFrontPairTests(check);
 
         // The backdrop cube's face mapping (PROTOTYPE): D3D TextureCube addressing, faces +X -X +Y -Y +Z -Z.
         {

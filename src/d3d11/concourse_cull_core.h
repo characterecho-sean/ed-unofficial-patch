@@ -867,6 +867,16 @@ private:
 // The capture shader writes the texel of normalize(v2); the display shader samples the cube with the same direction. The helper below is the C++ twin of the HLSL text
 // beside it (the tests pin the C++; the two are written to be read side by side).
 constexpr uint32_t kBackdropCubeSize = 2048;     // about 23 texels a degree at a face's centre (a bake's frame at 90 degrees is 12 pixels a degree at 1080p, 24 at 4K); 2 textures of 192 MB, the distance pair a quarter of that. Still far more than the windows use: most of a cube is never looked at
+inline uint32_t backdropCubeSizeFor(uint32_t frameHeight) noexcept {
+    if (frameHeight == 0) return kBackdropCubeSize;   // the first VR tone draw or flat resolve may not have supplied a height yet
+    return frameHeight < 256u ? 256u : frameHeight < kBackdropCubeSize ? frameHeight : kBackdropCubeSize;
+}
+inline uint32_t backdropCubeMipCount(uint32_t size) noexcept {
+    uint32_t n = 1;
+    for (; size > 1; size >>= 1) ++n;
+    return n;
+}
+inline uint32_t backdropCubeDispatchGroups(uint32_t size) noexcept { return (size + 31u) / 32u; }
 // What starts a bake with no ride. A load straight into the room has no lift to arm one, so the room's being in view for a moment with no bake starts it: until then the cull waits,
 // and the room and its windows are the game's own. A render size that has risen since the bake starts another, once it has held steady: the picture is as sharp as the frames it was
 // captured from, up to the cube's own size. Lowering it does not: a sharper picture does no harm. A bake that fails is tried kBakeNoRideTries times, and the game's own picture stays.
