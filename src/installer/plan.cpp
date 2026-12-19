@@ -448,6 +448,7 @@ const FileBlurb kBlurbs[] = {
     {"xess_ll", "XeSS", "Intel's Xe Low Latency runtime", "for xess_frame_generation", "xess"},
     {"fsr4_loader", "FSR 4", "AMD's FSR 4 runtime", "for temporal_aa = fsr4", nullptr},
     {"fsr4_upscaler", "FSR 4", "AMD's FSR 4 upscaler", "for temporal_aa = fsr4", "fsr4_loader"},
+    {"fsr_fg", "FSR 4", "AMD's FidelityFX Frame Generation runtime", "for FSR frame generation", "fsr4_loader"},
     {"fsr4_license", "FSR 4", nullptr, nullptr, "fsr4_loader"},
     {"edhm_2dmigoto", "EDHM 2DMigoto", "tailored 2DMigoto runtime for EDHM", "for experimental EDHM compatibility", nullptr},
     {"edhm_2dmigoto_license", "EDHM 2DMigoto", nullptr, nullptr, "edhm_2dmigoto"},
@@ -1818,10 +1819,16 @@ Plan planInstall(const Survey& s, const Options& o, const PayloadInfo& p) {
         plan.problems.push_back("XeSS runtime lacks its license notices; nothing will be installed.");
         return plan;
     }
-    // AMD's licence terms travel with the runtime too: the loader without its notice, or without the upscaler it loads, is not installed.
+    // AMD's licence terms travel with the runtime too: the loader without its notice, or without the upscaler it loads, is not installed,
+    // and frame generation is not installed without the loader and licence it ships with.
     if (p.find("fsr4_loader") && (!p.find("fsr4_license") || !p.find("fsr4_upscaler"))) {
         plan.blocked = true;
         plan.problems.push_back("FSR 4 runtime lacks its license notice or its upscaler; nothing will be installed.");
+        return plan;
+    }
+    if (p.find("fsr_fg") && (!p.find("fsr4_loader") || !p.find("fsr4_license"))) {
+        plan.blocked = true;
+        plan.problems.push_back("FSR frame generation runtime lacks the FSR 4 loader or its license notice; nothing will be installed.");
         return plan;
     }
     auto placeOwned = [&](const Placed& f) {
