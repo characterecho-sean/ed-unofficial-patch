@@ -16,6 +16,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 FUNCTIONS = (
+    "bdFrontPair", "bdFrontSize", "makeFrontPair", "storeFrontPair",
     "releaseBackPair", "ensureBackPair", "backdropPublishFront", "backdropReset",
     "vrBakeHoldsCube", "bakeTick", "concoursePaneBakeArm",
     "concoursePaneVrBakeArm", "concoursePaneBakeCancel",
@@ -23,7 +24,7 @@ FUNCTIONS = (
 
 
 def route(source, name):
-    pattern = rf"^(?:void|bool) {name}\([^\n]*\) noexcept \{{"
+    pattern = rf"^(?:void|bool|UINT|BackdropFrontStore&) {name}\([^\n]*\) noexcept \{{"
     matches = list(re.finditer(pattern, source, re.M))
     if len(matches) != 1:
         raise ValueError(f"expected one definition of {name}, got {len(matches)}")
@@ -68,16 +69,21 @@ def main(argv=None):
         generated = work / "routes.cpp"
         generated.write_text(
             '#include "concourse_back_pair_routes.h"\n' + functions
-            + '\nint main() { return runBackPairRoutes(); }\n', encoding="utf-8")
+            + '\nint main(int argc, char**) { if (argc > 1) { prepareFrontPairExitCheck(); return 0; } '
+            + 'runBackPairRoutes(); concourseFrontPairTests(checkRoute); concourseCubeSizeTests(checkRoute); concourseBackPairTests(checkRoute); '
+            + 'std::printf("concourse combined: %d checks, %d failures\\n", checks, failures); return failures ? 1 : 0; }\n', encoding="utf-8")
         binary = work / ("routes.exe" if os.name == "nt" else "routes")
         if os.name == "nt":
             command = [compiler, "/nologo", "/std:c++17", "/EHsc", "/W4",
                        f"/I{fixture.parent}", f"/I{root}", str(generated), f"/Fe{binary}"]
         else:
-            command = [compiler, "-std=c++17", "-Wall", "-Wextra", "-pedantic",
+            command = [compiler, "-std=c++17", "-pthread", "-Wall", "-Wextra", "-pedantic",
                        "-I", str(fixture.parent), "-I", str(root), str(generated), "-o", str(binary)]
         subprocess.run(command, cwd=work, check=True)
-        return subprocess.run([str(binary)], cwd=work, check=False).returncode
+        result = subprocess.run([str(binary)], cwd=work, check=False)
+        if result.returncode:
+            return result.returncode
+        return subprocess.run([str(binary), "--process-exit"], cwd=work, check=False).returncode
 
 
 if __name__ == "__main__":
