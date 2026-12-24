@@ -64,7 +64,48 @@ manifest, the launcher installs them as it installs XeSS's, and packaging fails
 allows redistributing the binaries unmodified, so they keep AMD's own Authenticode
 signature and no signing step touches them.
 
-Then build:
+### Optional NVIDIA Streamline SDK
+
+```
+python tools\fetch_streamline.py
+```
+
+The fetcher verifies NVIDIA's Streamline 2.14.16 x64 release archive and stages
+28 files. The subset includes headers, license notices, and six production
+DLLs: `sl.interposer.dll`, `sl.common.dll`, `sl.dlss_g.dll`, `sl.pcl.dll`,
+`sl.reflex.dll`, and `nvngx_dlssg.dll`. Each staged file has its own SHA-256
+pin, and the DLLs must be x64 PE images. The default destination is
+`%LOCALAPPDATA%\EDUP\streamline-sdk`. Use `--dest third_party\streamline`
+for a checkout-local copy or `EDUP_STREAMLINE_SDK` to point the build at an
+existing copy. `--verify DIR` checks a copy without downloading, and
+`--dry-run` shows the pins without network access or filesystem writes.
+[NVIDIA Streamline SDK 2.14.16](https://github.com/NVIDIA-RTX/Streamline/releases/tag/v2.14.16)
+
+The build verifies the selected copy before setting `EDVR_HAVE_STREAMLINE=1`.
+If automatic lookup finds no SDK or `EDUP_STREAMLINE_SDK=none` is set, the
+build sets `EDVR_HAVE_STREAMLINE=0`. A selected SDK that fails verification
+stops the build. Earlier four-DLL caches fail verification because they lack
+`sl.reflex.dll` and `nvngx_dlssg.dll`. The fetcher leaves those caches intact.
+Use a fresh `--dest` and point `EDUP_STREAMLINE_SDK` at it.
+
+NVIDIA requires Streamline Reflex for DLSS-G and lists `nvngx_dlssg.dll`
+alongside the DLSS-G plugin.
+[NVIDIA's DLSS-G programming guide](https://github.com/NVIDIA-RTX/Streamline/blob/v2.14.16/docs/ProgrammingGuideDLSS_G.md#80-integrate-sl-reflex),
+[NVIDIA's SDK build file](https://github.com/NVIDIA-RTX/Streamline/blob/v2.14.16/CMakeLists.txt#L85-L101)
+
+NVIDIA's Streamline license permits distribution of covered material with its
+copyright and permission notices. The archive also carries third-party
+notices, an RTX SDK license and a Reflex SDK license. The RTX SDK license
+limits distribution to object code incorporated into an application with
+additional functionality and requires protective downstream terms. The
+Reflex supplement limits the distributable portions to the items it lists.
+The SDK stays in the developer or CI cache. Release bundling requires the
+maintainer to confirm the applicable terms and notices for each DLL.
+[Streamline license](https://github.com/NVIDIA-RTX/Streamline/blob/625db07d4bca5abc67d781c42af7e7fb0761f1b6/license.txt),
+[third-party notices](https://github.com/NVIDIA-RTX/Streamline/blob/625db07d4bca5abc67d781c42af7e7fb0761f1b6/3rd-party-licenses.md),
+[release archive with NVIDIA's SDK licenses](https://github.com/NVIDIA-RTX/Streamline/releases/tag/v2.14.16)
+
+### Run the build
 
 ```
 build.bat --wait-lock --jobs 4
@@ -109,6 +150,10 @@ the replacement after the Wine or Proton process exits.
 Build logs, phase timings, and failed flat pixel fixtures are
 uploaded separately even when a gate fails. The workflow does not create a
 GitHub release or use signing secrets.
+
+A manual dispatch runs full Windows validation with the verified Streamline
+SDK first and then with `EDUP_STREAMLINE_SDK=none`. Packaging uses the second
+build. Other runs validate with Streamline disabled.
 
 A push to a `codex/release-*` branch runs the entire build and package path. If
 the commit already has a release tag, the runner uses its exact version;

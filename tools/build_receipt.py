@@ -15,9 +15,9 @@ THE INPUT RULE (2026-10-01).  The fingerprint covers exactly:
   2. every untracked file git does not ignore (a new source file that has not
      been `git add`ed yet is still an input);
   3. every file under the named ignored dependency folders, DEPENDENCY_ROOTS:
-     the fetched NVIDIA SDK, FidelityFX checkout, pinned OpenXR loader, XeSS
-     SDK and FSR 4 SDK are git-ignored (licence, size) but ARE compiled or
-     linked into the DLLs, so a change to one must change the fingerprint.
+     the fetched NVIDIA SDK, FidelityFX checkout, OpenXR loader, XeSS SDK,
+     Streamline SDK and FSR 4 SDK are git-ignored (licence, size). The
+     fingerprint must cover these inputs to the DLLs.
 Everything else git ignores is not an input: reviews/ (local review write-ups),
 logs, build output, scratch.  Writing or updating a local review therefore
 cannot make `build.bat --dll-only` refuse when no compiled input changed.  The
@@ -48,7 +48,7 @@ EXCLUDED_PARTS = {"__pycache__", ".pytest_cache"}
 # Git-ignored folders that are compiled inputs and so stay in the fingerprint
 # (see THE INPUT RULE above).  Relative to the repository root, forward slashes.
 DEPENDENCY_ROOTS = ("third_party/ngx", "third_party/ffx-dx11", "third_party/openxr/loader", "third_party/xess",
-                    "third_party/fsr4", "third_party/edhm_2dmigoto")
+                    "third_party/fsr4", "third_party/edhm_2dmigoto", "third_party/streamline")
 
 
 def _excluded(relative):
