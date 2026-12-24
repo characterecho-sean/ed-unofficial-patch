@@ -71,8 +71,44 @@ void depthProbeNoteDraw(ID3D11DeviceContext* ctx, void* dsv, bool rtvEyeSized,
 // 49 innermost samples of the flown 2026-09-22 window, all on its prologue and
 // epilogue. It is also a term of the draw gate (vscreen.cpp drawGateSubscribed),
 // so arming it holds the gate open and the AA-off draw fast path (draw_fast_path.h) shut.
-namespace detail { extern bool g_depthProbeWanted; }
+namespace detail {
+extern bool g_depthProbeWanted;
+// Inline per-draw counter state for the steady-state repeat-DSV case of
+// depthProbeNoteDraw. Armed after a frame's first draw on a target when no
+// layout census runs (g_layoutTarget < 0); cleared on frame boundary, clear,
+// shutdown, target eviction, or layout census activation so any first bind,
+// camera latch, or DSV change still goes through depthProbeNoteDraw.
+struct DepthProbeFast {
+    void*     lastDsv = nullptr;
+    uint32_t  drawsThisFrame = 0;
+    uint32_t  eyeRtvDrawsThisFrame = 0;
+    uint32_t  drawsWithDsvThisFrame = 0;
+    uint32_t* targetDraws = nullptr;
+    uint32_t* targetEyeRtvDraws = nullptr;
+    uint32_t* targetNullRtvDraws = nullptr;
+};
+extern DepthProbeFast g_depthProbeFast;
+}  // namespace detail
 inline bool depthProbeWanted() { return detail::g_depthProbeWanted; }
+inline bool depthProbeCanFastDraw(void* dsv) {
+    return dsv != nullptr && dsv == detail::g_depthProbeFast.lastDsv;
+}
+inline void depthProbeNoteDrawFast(ID3D11DeviceContext* ctx, void* dsv, bool rtvEyeSized,
+                                   bool rtvNull) {
+    detail::DepthProbeFast& f = detail::g_depthProbeFast;
+    if (dsv && dsv == f.lastDsv) {
+        ++f.drawsThisFrame;
+        if (rtvEyeSized) {
+            ++f.eyeRtvDrawsThisFrame;
+            ++(*f.targetEyeRtvDraws);
+        }
+        ++f.drawsWithDsvThisFrame;
+        ++(*f.targetDraws);
+        if (rtvNull) ++(*f.targetNullRtvDraws);
+        return;
+    }
+    depthProbeNoteDraw(ctx, dsv, rtvEyeSized, rtvNull);
+}
 
 // The indirect draws (DrawIndexedInstancedIndirect and its twin), which
 // never reach the classifier: counted and their depth target noted, so a

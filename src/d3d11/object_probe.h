@@ -44,9 +44,19 @@ void objectProbeConfigure(Config& cfg);
 namespace detail {
 extern bool g_objectProbeOn;
 extern bool g_objectProbeLedgerOn;
+extern uint32_t g_objectProbeChecksLeft;
 }  // namespace detail
 inline bool objectProbeWantsDraws() {
     return detail::g_objectProbeOn || detail::g_objectProbeLedgerOn;
+}
+// True only when objectProbeOnEyeDraw can do work for this draw: either an eye-run
+// ledger is active, or the pool probe still has per-frame t33 checks remaining on
+// an instanced draw. Once the pool is found, g_objectProbeChecksLeft stays 0 for
+// ~1 s so steady-state eye draws skip the cross-TU call altogether.
+inline bool objectProbeEyeDrawNeedsCall(char kind, uint32_t instances) {
+    return detail::g_objectProbeLedgerOn ||
+           (detail::g_objectProbeOn && detail::g_objectProbeChecksLeft != 0 &&
+            (kind == 'X' || kind == 'N') && instances != 0);
 }
 
 // One eye draw, after the eye gate: an instanced draw may be asked for its
