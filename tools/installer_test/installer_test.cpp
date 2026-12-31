@@ -6115,6 +6115,22 @@ static void testProbe(const std::wstring& scratch) {
     DllInfo unknown = fakeDll(DllKind::D3d11Provider, L"C:\\x\\d3d11.dll", "x", L"Something Else");
     expectEq(toUtf8(chainNameFor(unknown)), "d3d11_other.dll",
              "an unrecognised mod still gets a name of its own");
+
+    // #436: the version strings are the file's own, whatever it is called. Wine and Valve's Proton answer
+    // GetFileVersionInfoW for a mod's d3d11.dll with their builtin's, so this fails there without the fix; on
+    // Windows it holds either way. Wine marks its own DLLs in the DOS stub and answers truthfully for those,
+    // so the mark is cleared to make the copy somebody else's DLL. On Windows that only changes the stub's text.
+    std::string mod = readAll(joinPath(system, L"kernel32.dll"));
+    check(mod.size() > 0x80, "a DLL is read to stand in for a mod");
+    if (mod.size() > 0x80) std::fill_n(mod.begin() + 0x40, 0x20, '\0');
+    const std::wstring named = joinPath(scratch, L"d3d11.dll");
+    const std::wstring neutral = joinPath(scratch, L"some_mod.dll");
+    check(writeAll(named, mod) && writeAll(neutral, mod), "it is written under two names");
+    const std::string description = toUtf8(probeDll(neutral).description);
+    check(!description.empty(), "its description is read");
+    expectEq(toUtf8(probeDll(named).description), description, "and is the same when it is called d3d11.dll");
+    DeleteFileW(named.c_str());
+    DeleteFileW(neutral.c_str());
 }
 
 // ---------------------------------------------------------------------------

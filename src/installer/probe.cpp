@@ -181,11 +181,18 @@ void parsePe(const unsigned char* base, DWORD size, PeFacts* facts) {
 }
 
 bool loadVersionResource(const std::wstring& path, std::vector<unsigned char>* buf) {
-    DWORD handle = 0;
-    const DWORD size = GetFileVersionInfoSizeW(path.c_str(), &handle);
-    if (size == 0) return false;
-    buf->resize(size);
-    return GetFileVersionInfoW(path.c_str(), 0, size, buf->data()) != FALSE;
+    // Not GetFileVersionInfoW: Wine and Valve's Proton answer it for a file named like one of their own
+    // DLLs (d3d11.dll, dxgi.dll) with their builtin's version, so EDHM's d3d11.dll read as "Wine" (#436).
+    // LOAD_LIBRARY_AS_DATAFILE alone opens the file on disk there; adding LOAD_LIBRARY_AS_IMAGE_RESOURCE
+    // brings the builtin back. There is no fallback to the API, which would bring it back too.
+    const HMODULE file = LoadLibraryExW(path.c_str(), nullptr, LOAD_LIBRARY_AS_DATAFILE);
+    if (!file) return false;
+    const HRSRC found = FindResourceW(file, MAKEINTRESOURCEW(VS_VERSION_INFO), RT_VERSION);
+    const HGLOBAL loaded = found ? LoadResource(file, found) : nullptr;
+    const auto* bytes = loaded ? static_cast<const unsigned char*>(LockResource(loaded)) : nullptr;
+    if (bytes) buf->assign(bytes, bytes + SizeofResource(file, found));
+    FreeLibrary(file);
+    return !buf->empty();
 }
 
 std::wstring queryVersionString(const std::vector<unsigned char>& buf, const wchar_t* field) {
