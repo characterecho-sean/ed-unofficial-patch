@@ -199,6 +199,36 @@ int journalPickChecks() {
     return bad;
 }
 
+// WHETHER THE RE-GLOB WALK MAY BE SKIPPED, as a table.
+//
+// The stat that replaces most four-second walks. Only an unchanged, nonzero
+// folder time, a proven-ours tailed file and no forced walk skip; every
+// other combination walks, because a walk is the only way to learn that a
+// newer journal appeared.
+int journalReglobSkipChecks() {
+    int bad = 0;
+    auto want = [&](const char* what, bool haveHandle, bool ours, uint64_t dirTime,
+                    uint64_t dirTimeAtLastWalk, bool forceDue, bool skip) {
+        ++g_checks;
+        if (journalReglobSkip(haveHandle, ours, dirTime, dirTimeAtLastWalk, forceDue) == skip) return;
+        printf("  FAIL  %s -- journalReglobSkip said the opposite of %s\n", what,
+               skip ? "skip" : "walk");
+        ++bad;
+    };
+    want("an unchanged folder time, ours, a handle, no forced walk, skips", true, true, 100, 100, false, true);
+    want("a changed folder time walks", true, true, 101, 100, false, false);
+    want("a foreign file walks even when the folder time is unchanged", true, false, 100, 100, false, false);
+    want("a forced walk (60 s) walks even when the folder time is unchanged", true, true, 100, 100, true, false);
+    want("no handle walks", false, true, 100, 100, false, false);
+    want("a zero folder time walks", true, true, 0, 100, false, false);
+    want("no stored folder time yet walks", true, true, 100, 0, false, false);
+    want("a zero folder time on both sides still walks", true, true, 0, 0, false, false);
+    if (!bad) {
+        printf("  ok    the re-glob skips only an unchanged folder time over a proven-ours file, and walks on any doubt\n");
+    }
+    return bad;
+}
+
 // PHASE-0 TIMING FOR PERIODIC WORK (src/common/periodic_work.h), as a table.
 //
 // It is tested here because this rig already links the biggest operation it
@@ -1654,6 +1684,32 @@ int journalWorkerChecks() {
         stopWorker();
     }
 
+    // --------------------------- 9. a new journal is still adopted after skips
+    // At 10% a re-glob check is due every 400 ms and a forced walk every 6 s, so a
+    // journal adopted within 4 s was found by the folder's time. Once the first (ours) journal
+    // is tailed, appending to it does not change the folder's last-write time,
+    // so those checks skip the walk. Creating a second journal does change it,
+    // and the next check must walk and adopt it.
+    {
+        const std::wstring d = makeDir(L"skip-adopt");
+        journalWatchTestSetCadencePercent(10);
+        const std::wstring first = d + L"\\Journal.2026-09-29T100000.01.log";
+        writeWhole(first, ev("LoadGame"));
+        writeWhole(d + L"\\Status.json", statusText(0x10, 1, 0));
+        journalWatchConfigure();
+        verify(tickUntil([] { return journalGameplay(); }, 10000),
+               "the first journal is adopted");
+        // Let several re-glob checks run over the unchanged folder, so the
+        // skips the adoption below must survive through are exercised.
+        const ULONGLONG t0 = GetTickCount64();
+        while (GetTickCount64() - t0 < 1000) journalWatchTick();
+        writeWhole(d + L"\\Journal.2026-09-29T100100.01.log", ev("Embark"));
+        verify(tickUntil([] { return journalEmbarks() > 0; }, 4000),
+               "a journal created after re-glob skips is still adopted at the next check, "
+               "and read from the top");
+        stopWorker();
+    }
+
     // ------------------------------------------------------------------- done
     journalWatchTestSetCadencePercent(100);
     Config::get().set("d3d11.journal_watch", "0");
@@ -1835,6 +1891,7 @@ int main(int argc, char** argv) {
     // Pure decisions over numbers, so they run once here.
     g_bad += eyeShapeChecks();
     g_bad += journalPickChecks();
+    g_bad += journalReglobSkipChecks();
     g_bad += periodicWorkChecks();
     g_bad += loggedNotesChecks();
     g_bad += boundarySourceChecks(dir);

@@ -417,6 +417,23 @@ struct JournalPick {
 JournalPick journalPickNewest(const uint64_t* creation, const uint64_t* write,
                               size_t count, uint64_t notBefore);
 
+// MAY THE RE-GLOB BE SKIPPED, as a pure decision over the directory's
+// last-write time alone. The caller reads that time with
+// GetFileAttributesExW before any walk, and passes whether a forced walk is
+// due (60 s since the last real walk, cadence-scaled by the caller).
+//
+// Skipping is safe only while the file being tailed is proven to be this
+// session's own: a foreign journal may be replaced by ours at any moment,
+// and its provenance is only learned from a walk. A zero time on either
+// side means no usable reading, and a missing handle means there is
+// nothing to keep tailing, so all of those walk. A changed time walks:
+// a file was created or removed in the folder, which is the only thing
+// the walk exists to notice. Otherwise -- same nonzero time, ours, a
+// handle, and no forced walk -- the walk would find what it found last
+// time, and is skipped.
+bool journalReglobSkip(bool haveHandle, bool ours, uint64_t dirTime,
+                       uint64_t dirTimeAtLastWalk, bool forceDue);
+
 // Windows' Saved Games folder (FOLDERID_SavedGames): the name in the user's
 // language, and where the user moved it. Empty if Windows does not answer.
 // The graphics DLL does not link shell32, so this loads it for the call.
@@ -426,8 +443,9 @@ std::wstring journalKnownSavedGamesFolder();
 // never calls them, and at their defaults they change nothing.
 //
 // Called on the worker's thread immediately before each piece of file work, with
-// the piece's name: "status" (the Status.json read), "reglob" (the directory
-// walk), "open" (the journal open) or "tail" (the tail read). All but "open"
+// the piece's name: "status" (the Status.json read), "reglob" (the re-glob
+// check, which may skip the directory walk when the folder's last-write time
+// is unchanged), "open" (the journal open) or "tail" (the tail read). All but "open"
 // sit inside the phase-0 timing scopes, so a hook that sleeps makes that
 // operation slow, as a slow disk would. A rig blocks in it to hold the worker
 // mid-I/O while it runs the Present-thread tick, and records the calling thread

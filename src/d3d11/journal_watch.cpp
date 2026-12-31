@@ -35,8 +35,11 @@ namespace {
 // Was 45 frames, which is half a second at 90Hz and 0.63/0.38 at the other two.
 constexpr uint64_t kPollMs = 500;
 
-// Re-glob for a newer journal file every eighth poll: a new part or a relaunch
-// appears within that, and directory listings are the expensive half.
+// Check for a newer journal file every eighth poll: a new part or a relaunch
+// appears within that, and directory listings are the expensive half. The
+// check reads the folder's last-write time and skips the walk when it is
+// unchanged (journalReglobSkip), so most checks are a stat, not a walk;
+// a walk is forced every kReglobForceMs regardless.
 //
 // The comment here used to say "~12 s", which was true when the poll was 90
 // frames and somebody assumed 60Hz. Nobody updated it when the poll was halved,
@@ -44,6 +47,7 @@ constexpr uint64_t kPollMs = 500;
 // the poll interval now, so it cannot drift again.
 constexpr uint32_t kReglobPolls = 8;
 constexpr uint64_t kReglobMs = kReglobPolls * kPollMs;   // 4 s
+constexpr uint64_t kReglobForceMs = 60000;                // 60 s: a walk no matter what the folder says
 
 // Status.json's own clock when a consumer asked for low latency (the FSS
 // mode latch -- a screen that engages a second late is a screen the player
@@ -287,7 +291,10 @@ struct Session {
     Published    pub;            // built up as it reads, handed over by publish()
     uint64_t     statusMs = 0;   // Status.json's own clock
     uint64_t     pollMs = 0;     // last poll
-    uint64_t     reglobMs = 0;   // last directory re-glob
+    uint64_t     reglobMs = 0;   // last re-glob check (walk or skip)
+    uint64_t     walkMs = 0;     // last real directory walk
+    uint64_t     dirTimeAtWalk = 0;   // the folder's last-write time read just before that walk
+    bool         currentOurs = false; // the last walk's winner was created since we started
     uint32_t     faults = 0;
     bool         faultsNoted = false;
     std::wstring file;           // the journal currently tailed
@@ -324,8 +331,9 @@ struct Session {
     // (src/common/periodic_work.h says what is written and why). Each is timed
     // separately because they run on different clocks and cost different
     // things: the Status.json read as often as every 100 ms, the tail slice
-    // every 500 ms, and the directory walk every four seconds, whose price
-    // grows with every journal the player has ever kept. PeriodicWork belongs to
+    // every 500 ms, and the re-glob check every four seconds (a walk only
+    // when the folder changed, the file is unproven, or 60 s passed), whose
+    // price grows with every journal the player has ever kept. PeriodicWork belongs to
     // one thread, and these belong to the worker: they were the Present thread's
     // until the file work moved.
     PeriodicWork workStatus{"journal_status"};
@@ -503,6 +511,16 @@ uint64_t asU64(const FILETIME& t) {
     return (static_cast<uint64_t>(t.dwHighDateTime) << 32) | t.dwLowDateTime;
 }
 
+// The folder's last-write time, the re-glob check's only question. False
+// (and out untouched) when Windows does not answer, which the caller treats
+// as a reason to walk rather than a time to compare.
+bool journalDirTime(const std::wstring& dir, uint64_t& out) {
+    WIN32_FILE_ATTRIBUTE_DATA data{};
+    if (!GetFileAttributesExW(dir.c_str(), GetFileExInfoStandard, &data)) return false;
+    out = asU64(data.ftLastWriteTime);
+    return true;
+}
+
 // The newest Journal.*.log that could belong to THIS session, or empty.
 // `ours` reports whether the winner was CREATED since we started.
 //
@@ -514,8 +532,10 @@ uint64_t asU64(const FILETIME& t) {
 // `enumerated` is how many journal files the walk found, for the phase-0
 // timing: the walk's cost is the number of files in the folder.
 std::wstring newestJournal(const Session& s, bool& ours, size_t& enumerated) {
+    // ioSite("reglob") and the timing scope live in pass(), around the
+    // stat that may skip this walk, so a skipped check is announced and
+    // timed the same as a walk.
     enumerated = 0;
-    ioSite("reglob");
     // The walk collects; journalPickNewest decides. The decision is a pure
     // function over times so it can be put in a table -- see its header.
     WIN32_FIND_DATAW fd{};
@@ -795,13 +815,29 @@ bool pass(Session& s, char* buf) {
         bool ours = false;
         std::wstring newest;
         {
-            // The walk and the pick only, not the file open below: that runs
-            // when the journal CHANGES, which is once in a while, not on the
-            // four-second beat this is timing.
+            // The stat, the walk and the pick only, not the file open below:
+            // that runs when the journal CHANGES, which is once in a while,
+            // not on the four-second beat this is timing. The stat sits in
+            // the scope with the walk, so a skipped check is still timed and
+            // still announced by ioSite; only the context (files enumerated)
+            // is absent on a skip, which is the point of one.
             PeriodicWorkScope timing(s.workReglob);
-            size_t enumerated = 0;
-            newest = newestJournal(s, ours, enumerated);
-            timing.setContext(enumerated);
+            ioSite("reglob");
+            uint64_t dirTime = 0;
+            const bool read = journalDirTime(s.dir, dirTime);
+            if (!read || !journalReglobSkip(s.handle != INVALID_HANDLE_VALUE, s.currentOurs,
+                                            dirTime, s.dirTimeAtWalk,
+                                            dueMs(s.walkMs, cadence(kReglobForceMs)))) {
+                // Read before the walk and store the pre-walk value, so a
+                // file created during the walk bumps the next read and is
+                // not missed. A failed read stores nothing and walks.
+                if (read && dirTime != 0) s.dirTimeAtWalk = dirTime;
+                s.walkMs = stampMs();
+                size_t enumerated = 0;
+                newest = newestJournal(s, ours, enumerated);
+                s.currentOurs = ours;
+                timing.setContext(enumerated);
+            }
         }
         if (!newest.empty() && newest != s.file) {
             closeFile(s);
@@ -1090,6 +1126,15 @@ JournalPick journalPickNewest(const uint64_t* creation, const uint64_t* write,
         }
     }
     return best;
+}
+
+bool journalReglobSkip(bool haveHandle, bool ours, uint64_t dirTime,
+                       uint64_t dirTimeAtLastWalk, bool forceDue) {
+    if (!haveHandle || !ours || forceDue || dirTime == 0 || dirTimeAtLastWalk == 0 ||
+        dirTime != dirTimeAtLastWalk) {
+        return false;
+    }
+    return true;
 }
 
 // FOLDERID_SavedGames from the SDK's knownfolders.h (10.0.26100):
