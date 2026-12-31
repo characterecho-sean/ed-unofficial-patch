@@ -9,6 +9,10 @@ struct ID3D11Device;
 
 namespace edvr {
 
+// True under Wine, Proton included (ntdll exports wine_get_version).
+// Shared by the vendor fix and the d3d11 proxy's missing-export log line.
+bool underWine();
+
 struct DxgiVendorFixAttachResult {
     bool installed = false;
     bool alreadyInstalled = false;

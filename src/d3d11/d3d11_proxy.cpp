@@ -521,10 +521,22 @@ BOOL CALLBACK initOnceCallback(PINIT_ONCE, PVOID, PVOID*) {
     edvr::gameBuildStartup(&edvr::vrSsaaHoldInstallAfterResolve);
 
     if (g_missingExports) {
-        edvr::Log::get().note(
-            "WARNING: %zu of %zu d3d11 exports did not resolve; regenerate the thunks "
-            "against this machine's d3d11.dll with build.bat",
-            g_missingExports, kExportCount);
+        if (edvr::underWine() && g_realCreateDevice) {
+            // Under Wine d3d11.dll is usually DXVK (Proton) or DXMT (macOS),
+            // which export only a few of the Windows exports, so most thunks
+            // cannot resolve there. That is expected, not a stale thunk table:
+            // say so plainly. A missing D3D11CreateDevice still takes the
+            // WARNING branch (g_realCreateDevice, probed in loaderPhase).
+            edvr::Log::get().note(
+                "%zu of %zu d3d11 exports did not resolve; expected under Wine/Proton, "
+                "where DXVK or DXMT stands in for d3d11.dll and exports only a few of them",
+                g_missingExports, kExportCount);
+        } else {
+            edvr::Log::get().note(
+                "WARNING: %zu of %zu d3d11 exports did not resolve; regenerate the thunks "
+                "against this machine's d3d11.dll with build.bat",
+                g_missingExports, kExportCount);
+        }
     }
     // Install IAT hooks on the game executable for LoadLibrary deadlock bypass
     edvr::iatHookInstall("kernel32.dll", "LoadLibraryA",

@@ -74,11 +74,6 @@ bool g_stoodDown = false;
 std::atomic<bool> g_noteDone{false};
 std::atomic<bool> g_firstRewriteLogged{false};
 
-bool underWine() {
-    const HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
-    return ntdll != nullptr && GetProcAddress(ntdll, "wine_get_version") != nullptr;
-}
-
 std::string adapterNameUtf8(const wchar_t (&description)[128]) {
     wchar_t safe[129] = {};
     dxgiVendorCopyDescription(description, safe);
@@ -282,6 +277,12 @@ void logInstalled(const DXGI_ADAPTER_DESC& desc, const char* source, uint32_t sl
 }
 
 }  // namespace
+
+// Wine answers wine_get_version from ntdll; Windows does not export it.
+bool underWine() {
+    const HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
+    return ntdll != nullptr && GetProcAddress(ntdll, "wine_get_version") != nullptr;
+}
 
 DxgiVendorFixAttachResult dxgiVendorFixAttachAdapter(IDXGIAdapter* adapter, bool allowSlot8) {
     ExclusiveLock lock;
