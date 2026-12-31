@@ -1877,15 +1877,13 @@ void stepPluginSetting(int psIdx, int dir) {
             val = (val + (dir >= 0 ? 1 : count - 1)) % count;
         }
     } else if (ps.type == EDVR_PLUGIN_SETTING_INT) {
-        val += dir * ps.stepValue;
+        val += dir * plugins::effectiveIntStepValue(ps.stepValue);
         if (val < ps.minValue) val = ps.minValue;
         if (val > ps.maxValue) val = ps.maxValue;
     } else if (ps.type == EDVR_PLUGIN_SETTING_FLOAT) {
         float fval = 0.0f;
         memcpy(&fval, &val, sizeof(float));
-        float fstep = 0.05f;
-        memcpy(&fstep, &ps.stepValue, sizeof(float));
-        if (fstep == 0.0f) fstep = 0.05f;
+        float fstep = plugins::effectiveFloatStepValue(ps.stepValue);
         float fmin = 0.0f, fmax = 1.0f;
         memcpy(&fmin, &ps.minValue, sizeof(float));
         memcpy(&fmax, &ps.maxValue, sizeof(float));
@@ -1902,27 +1900,29 @@ void stepPluginSetting(int psIdx, int dir) {
         callSettingSetterSafely(ps.setter, ps.key.c_str(), val, ps.userData);
     }
 
-    WriteJob job;
-    job.destination = WriteDestination::PluginSetting;
-    job.dotted = plugins::pluginSettingIniKey(ps.owner, ps.header, ps.key);   // the key registration reads the value back from
-    if (ps.type == EDVR_PLUGIN_SETTING_BOOL) {
-        job.value = (val != 0) ? "on" : "off";
-    } else if (ps.type == EDVR_PLUGIN_SETTING_CHOICE) {
-        if (!ps.choiceOptions.empty() && val >= 0 && val < static_cast<int64_t>(ps.choiceOptions.size())) {
-            job.value = ps.choiceOptions[static_cast<size_t>(val)];
+    if (plugins::persistsPluginSettingValue(ps.type)) {
+        WriteJob job;
+        job.destination = WriteDestination::PluginSetting;
+        job.dotted = plugins::pluginSettingIniKey(ps.owner, ps.header, ps.key);   // the key registration reads the value back from
+        if (ps.type == EDVR_PLUGIN_SETTING_BOOL) {
+            job.value = (val != 0) ? "on" : "off";
+        } else if (ps.type == EDVR_PLUGIN_SETTING_CHOICE) {
+            if (!ps.choiceOptions.empty() && val >= 0 && val < static_cast<int64_t>(ps.choiceOptions.size())) {
+                job.value = ps.choiceOptions[static_cast<size_t>(val)];
+            } else {
+                job.value = std::to_string(val);
+            }
+        } else if (ps.type == EDVR_PLUGIN_SETTING_FLOAT) {
+            float fval = 0.0f;
+            memcpy(&fval, &val, sizeof(float));
+            char buf[32];
+            snprintf(buf, sizeof(buf), "%.2f", fval);
+            job.value = buf;
         } else {
             job.value = std::to_string(val);
         }
-    } else if (ps.type == EDVR_PLUGIN_SETTING_FLOAT) {
-        float fval = 0.0f;
-        memcpy(&fval, &val, sizeof(float));
-        char buf[32];
-        snprintf(buf, sizeof(buf), "%.2f", fval);
-        job.value = buf;
-    } else {
-        job.value = std::to_string(val);
+        enqueueWrite(job);
     }
-    enqueueWrite(job);
     g_s.contentDirty = true;
 }
 
@@ -6339,7 +6339,7 @@ static int registerPluginSettingLocked(const char* ownerId, const EdvrPluginSett
     row.type = setting->type;
     row.minValue = setting->minValue;
     row.maxValue = setting->maxValue;
-    row.stepValue = setting->stepValue != 0 ? setting->stepValue : 1;
+    row.stepValue = setting->stepValue;   // verbatim, including 0: the per-type default is applied when stepped
     row.defaultValue = setting->defaultValue;
     row.getter = setting->getter;
     row.setter = setting->setter;

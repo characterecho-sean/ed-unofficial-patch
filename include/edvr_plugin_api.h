@@ -84,7 +84,8 @@ typedef enum EdvrPluginSettingType {
 //   INT     the number; saved as a decimal integer.
 //   FLOAT   IEEE-754 float bits in the low 4 bytes of the int64_t (memcpy a float into a zeroed int64_t; do not cast); saved
 //           with 2 decimals, so finer steps do not survive a restart.
-//   ACTION  the setter is called with 1 each time the row is run. A FLOAT row needs an explicit stepValue (float bits).
+//   ACTION  the setter is called with 1 each time the row is run; nothing is saved to the ini.
+//           A stepValue of 0 steps by 1 for INT and by 0.05 for FLOAT (float bits for FLOAT); an explicit stepValue is used as given.
 // Registration also calls setter once (see registerSetting below), with the restored value: the value saved in the ini
 // for this addon, header and key if there is one, else defaultValue.
 // Callback to read the current setting value from the plugin

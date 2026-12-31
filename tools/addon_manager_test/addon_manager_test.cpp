@@ -1074,6 +1074,32 @@ int main(int argc, char** argv) {
         }
     }
 
+    // Case 27: a zero step defaults per type, and an ACTION row persists nothing. Registration keeps stepValue
+    // verbatim, so these helpers see the 0: forcing it to 1 at registration stored integer 1 as a FLOAT's step
+    // bits (a denormal ~1.4e-45) and the FLOAT 0.05 fallback never fired. (stepPluginSetting itself lives in
+    // menu.cpp, so the step/persist decisions it makes are the helpers above.)
+    {
+        auto encodeFloat = [](float f) { int64_t v = 0; memcpy(&v, &f, sizeof(float)); return v; };
+        check(edvr::plugins::effectiveFloatStepValue(0) == 0.05f,
+              "stepdefaults: a FLOAT registered with step 0 steps by 0.05");
+        check(0.5f + edvr::plugins::effectiveFloatStepValue(0) > 0.54f &&
+              0.5f + edvr::plugins::effectiveFloatStepValue(0) < 0.56f,
+              "stepdefaults: a FLOAT at 0.5 with step 0 moves to ~0.55, not by a denormal");
+        check(edvr::plugins::effectiveFloatStepValue(encodeFloat(0.25f)) == 0.25f,
+              "stepdefaults: an explicit FLOAT step (float bits) is used as given");
+        check(edvr::plugins::effectiveIntStepValue(0) == 1,
+              "stepdefaults: an INT registered with step 0 still steps by 1");
+        check(edvr::plugins::effectiveIntStepValue(5) == 5,
+              "stepdefaults: an explicit INT step is used as given");
+        check(!edvr::plugins::persistsPluginSettingValue(EDVR_PLUGIN_SETTING_ACTION),
+              "stepdefaults: running an ACTION row writes nothing to the ini (its setter still gets 1)");
+        check(edvr::plugins::persistsPluginSettingValue(EDVR_PLUGIN_SETTING_BOOL) &&
+              edvr::plugins::persistsPluginSettingValue(EDVR_PLUGIN_SETTING_CHOICE) &&
+              edvr::plugins::persistsPluginSettingValue(EDVR_PLUGIN_SETTING_INT) &&
+              edvr::plugins::persistsPluginSettingValue(EDVR_PLUGIN_SETTING_FLOAT),
+              "stepdefaults: BOOL, CHOICE, INT and FLOAT rows still persist their value");
+    }
+
     // Case 21 (PR #92 review): the singleton is leaked on purpose. Leave a healthy addon loaded and initialised, with no shutdown(),
     // and let checkNoShutdownAtExit look for its onShutdown after the CRT has run its exit-time destructors.
     {

@@ -15,6 +15,7 @@
 #include "../../include/edvr_plugin_api.h"
 
 #include <cstdint>
+#include <cstring>
 #include <mutex>
 #include <set>
 #include <string>
@@ -40,6 +41,22 @@ struct PluginSettingRow {
     int64_t cachedValue = 0;
     bool retired = false;   // its owner is gone or faulted: inert (no callbacks), awaiting erase on the menu thread
 };
+
+// A row keeps the registered stepValue verbatim, including 0: the default depends on the type, so it is applied
+// when the row is stepped, not when it is registered (forcing 0 to 1 at registration would store integer 1 as a
+// FLOAT's step bits, a denormal ~1.4e-45, and hide the FLOAT fallback).
+inline int64_t effectiveIntStepValue(int64_t stepValue) {
+    return stepValue != 0 ? stepValue : 1;
+}
+inline float effectiveFloatStepValue(int64_t stepValue) {
+    float step = 0.0f;
+    std::memcpy(&step, &stepValue, sizeof(float));
+    return step == 0.0f ? 0.05f : step;
+}
+// An ACTION row calls its setter with 1 but has no value to restore, so running it writes nothing to the ini.
+inline bool persistsPluginSettingValue(EdvrPluginSettingType type) {
+    return type != EDVR_PLUGIN_SETTING_ACTION;
+}
 
 class PluginRowRegistry {
 public:
